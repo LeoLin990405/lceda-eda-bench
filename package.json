@@ -1,7 +1,7 @@
 {
   "name": "lceda-eda-bench",
-  "version": "0.1.0",
-  "description": "EDA-Bench: 面向嘉立创EDA专业版(.eprj3 / CLI)的硬件 AI 自动化评测基准、四态确定性裁判台与多模型长程回归平台 (#嘉立创EDA AI生态热身赛)",
+  "version": "0.2.0",
+  "description": "EDA-Bench: 面向嘉立创EDA专业版(.eprj3 / CLI)的硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台 (#嘉立创EDA AI生态热身赛)",
   "type": "module",
   "engines": {
     "node": ">=22.0.0"
@@ -14,7 +14,10 @@
     "typecheck": "tsc --noEmit",
     "test": "tsc && node --test dist/test/*.test.js",
     "doctor": "tsc && node dist/cli.js doctor",
-    "verify-oracle": "tsc && node dist/cli.js verify-oracle"
+    "list-tasks": "tsc && node dist/cli.js list-tasks",
+    "list-vendors": "tsc && node dist/cli.js list-vendors",
+    "verify-oracle": "tsc && node dist/cli.js verify-oracle",
+    "report": "tsc && node dist/cli.js report --runs-dir runs --out-dir reports"
   },
   "keywords": [
     "easyeda",

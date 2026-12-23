@@ -1,30 +1,37 @@
 # EDA-Bench · 嘉立创 EDA 专业版硬件 AI 自动化评测基准与四态确定性裁判台
 
-> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（M1 骨架与确定性裁判核心已跑通）
+> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（M2 已落地：3 块真实 `.eprj3` 硬件板 · 12 道分级任务 · 12 家全球模型适配 · BYO-Agent · SHA-256 防篡改账本 · 静态交互式排行榜）
 
-**EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准与五层四态确定性裁判台**——硬件开发领域的「SWE-bench + Harness」。
-
-它不替代画板 Agent，而是为所有画板/改板/审图 Agent 与多厂商大模型提供**可复现、确定性、零主观拍脑袋**的工程评测标尺。
+**EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台**——硬件开发领域的「SWE-bench + Harness」。
 
 ---
 
-## 核心特性
+## 核心亮点与工程架构
 
 1. **五层四态确定性裁判器（`PASS | FAIL | INCONCLUSIVE | ERROR`）**：
-   - 严格区分模型产出的电路/格式缺陷（`FAIL`）与 CLI 崩溃/桥接断连/超时等环境故障（`ERROR`），不把不确定性强行归零。
-   - **L1 格式合宪层**：调用 `lceda-pro format validate` 校验 `.esch2` 零 ERROR，发现损坏源码立即精准定位行号并安全短路。
-   - **L2 落盘与布局一致层**：强制经过 `waitForPersistReady` + `waitForAllDocsConsistent` 屏障，执行 `checkComponentOverlaps` 零重叠核验。
-   - **L3 电气 DRC 门禁层**：执行 `eda.sch_Drc.check(true, false, true)`，分级统计 `fatalError` / `error` / 非允许 `warn`。
-   - **L4 网表拓扑 + BOM + 禁改区零漂移层**：解析实时导出的 JLCEDA `.enet` 网表与 BOM，断言关键节点连通性、电源防短路不变量、器件 LCSC 料号/阻值规格及禁改器件零缺失。
-   - **L5 可视化与审计证据层**：自动导出原理图 PNG、Netlist、BOM、`report.json`、`report.md` 与 `events.jsonl` 断点事件账本。
-2. **无头沙箱看门狗（Zero-Leak Session Watchdog）**：每次评测自动复制干净 `.eprj3` 快照至隔离沙箱，执行结束强制 `session close --destroy`（兜底 `abort`），确保百次评测零窗口残留、绝不污染原始工程。
-3. **分级真实 `.eprj3` 基准集与 Oracle 自检**：内置真实立创在售器件构成的基准工程与故障注入器，`verify-oracle` 一键证明「黄金解 100% `PASS`，注入故障态 100% 在预期层级 `FAIL`」。
+   - 严格隔离模型缺陷（`FAIL`）与基础设施故障（`ERROR`，如缺 CLI、桥接断连、API 限流），绝不把不确定性强行归零污染模型榜单。
+   - **L1 格式合宪层**：`lceda-pro format validate` 校验 `.esch2` 零 ERROR，发现损坏源码立即定位行号并安全短路。
+   - **L2 落盘与布局一致层**：强制等待 `waitForPersistReady` + `waitForAllDocsConsistent` 屏障，执行 `checkComponentOverlaps` 零重叠检查。
+   - **L3 电气 DRC 门禁层**：调用 `eda.sch_Drc.check(true, false, true)` 分级统计 `fatalError` / `error` / 非允许 `warn`。
+   - **L4 网表拓扑 + 防短路 + BOM + 禁改区漂移层**：解析 JLCEDA v2.0.0 JSON 网表（`.enet`）与 BOM，逐条断言关键网络连通、电源/总线防短路、器件阻值与 LCSC 料号规格及禁改器件零漂移。
+   - **L5 视觉与防篡改审计层**：自动归档原理图 PNG、Netlist、BOM、`report.json`、`report.md` 以及 **SHA-256 哈希链审计账本（`events.jsonl`）**，支持 `eda-bench verify-ledger` 一键验签防伪造。
+2. **3 块真实在售立创器件 `.eprj3` 工程 × 12 道分级基准任务**：
+   - `fixtures/board-555-typec`：21 器件 1S 锂电 Type-C + TP4056 + CMOS TLC555 呼吸灯板
+   - `fixtures/board-ldo-3v3-power`：11 器件 USB-C + SS34 防反接肖特基 + AMS1117-3.3 1A 电源模块
+   - `fixtures/board-i2c-sensor-bus`：9 器件 3.3V I2C 传感器双 Qwiic 集线板（含 4.7kΩ SDA/SCL 上拉）
+   - 覆盖全部 5 大类：`T1` 故障修复、`T2` 受控 ECO、`T3` 格式合宪、`T4` 异常恢复、`T5` 多轮长程约束保持。
+3. **12 家全球模型统一适配 + 长程上下文消融开关（`raw` vs `managed`）**：
+   - 内置 Anthropic / OpenAI / Google / DeepSeek / Alibaba(Qwen) / Moonshot(Kimi) / Zhipu(GLM) / MiniMax / ByteDance(豆包) / StepFun / Xiaomi(MiMo) / Ollama 统一零依赖客户端。
+   - 支持 `--context-mode raw`（原始长对话直灌）与 `--context-mode managed`（结构化压缩 + 钉选 `[CONSTRAINT_LEDGER]` 硬件约束账本）对照消融实验。
+4. **BYO-Agent 社区生态接入 + Jev Cost-to-Outcome 排行榜**：
+   - 任意第三方 CLI Agent 或社区参赛 Skill 可通过 `eda-bench run-byo` 一行接入沙箱跑分。
+   - `eda-bench report` 生成零外部依赖、支持深浅色切换的交互式 HTML 排行榜（含 Jev `USD/PASS` 效率前沿 SVG 图、Failure Taxonomy 失效分布与一键复制复现命令）。
 
 ---
 
 ## 环境要求与安装
 
-- **嘉立创 EDA 专业版桌面客户端 `v4.1.118+`**（已实测 `v4.1.128`，国内版 `lceda-pro` 或国际版 `easyeda-pro`，无需登录即可在默认 `HALF_OFFLINE` 模式运行）
+- **嘉立创 EDA 专业版桌面客户端 `v4.1.118+`**（已实测 `v4.1.128`，国内版 `lceda-pro` 或国际版 `easyeda-pro`，默认 `HALF_OFFLINE` 免登录运行）
 - **Node.js `>= 22.0.0`**（零运行时外部依赖）
 
 ```bash
@@ -34,44 +41,38 @@ npm run build
 
 ---
 
-## 快速开始与预期结果
+## 常用命令与预期结果
 
-### 1. 检测本地 `lceda-pro` CLI 与无头桥接状态
 ```bash
+# 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor
-```
-**预期结果**：返回 JSON，包含 `"ok": true`、`version`（如 `"4.1.128.eafc08c8"`）、`mode`（`"HALF_OFFLINE"`）与 `doctor.connected`。
 
-### 2. 运行单元测试（离线、无需启动 EDA 客户端）
-```bash
+# 2. 运行离线单元测试（7 组测试，无需启动客户端）
 npm test
-```
-**预期结果**：全部 4 组测试通过（4 态聚合语义、`.enet` 解析、网表断链/短路/BOM 漂移检出、BOM CSV 解析）。
 
-### 3. 查看内置基准任务列表
-```bash
+# 3. 查看 12 道基准任务与 12 家模型厂商配置状态
 node dist/cli.js list-tasks
-```
+node dist/cli.js list-vendors
 
-### 4. 运行端到端 Oracle 自检（真实驱动 `lceda-pro` 无头会话）
-```bash
+# 4. 全量 Oracle 自检（3 块真实板 × 12 题 = 24 次无头沙箱验证 + 零会话泄漏核验）
 npm run verify-oracle
-```
-**预期结果**：对首批 4 个基准任务（`T1-fault-broken-cc1`、`T2-eco-prog-resistor-guard`、`T4-adversarial-corrupt-esch2`、`T5-multiturn-cmos555-drift`）逐一校验：
-- 黄金工程全部 `PASS`；
-- 故障注入工程全部在预期层级（`L1_FORMAT` 或 `L4_TOPOLOGY_BOM`）精确 `FAIL`；
-- `activeSessionsRemaining === 0`（零窗口泄漏）。
 
-### 5. 对任意 `.eprj3` 工程独立执行裁判
-```bash
-node dist/cli.js judge --project fixtures/board-555-typec/Warmup_555_Breathing_LED.eprj3 --task T1-fault-broken-cc1
+# 5. 验证任意运行记录的 SHA-256 哈希链防篡改账本
+node dist/cli.js verify-ledger runs/<run-id>/events.jsonl
+
+# 6. 驱动任意模型跑单题（支持 raw vs managed 长程上下文消融）
+DEEPSEEK_API_KEY=... node dist/cli.js run-model --vendor deepseek --task T1-555-broken-cc1 --context-mode managed
+
+# 7. 接入任意第三方 Skill / CLI Agent（BYO-Agent 协议）
+node dist/cli.js run-byo --agent-name "MySkill" --task T1-i2c-missing-sda-pullup --cmd "<your-agent-command>"
+
+# 8. 汇总 runs/ 生成 Markdown + 交互式 HTML 排行榜
+node dist/cli.js report --runs-dir runs --out-dir reports
 ```
 
 ---
 
-## 当前版本范围与现有限制（M1）
+## 当前进展与现有限制（M2 → M3）
 
-- **已完成（M1）**：跨平台 CLI 探测与无头看门狗、五层四态确定性裁判器、`.eprj3`/`.enet`/BOM 解析器、1 套完整 21 器件 1S 锂电 555 呼吸灯基准工程与 4 个带故障注入的基准任务。
-- **现有限制 & 下阶段路线（M2–M3）**：
-  - M2 将扩展至 12+ 个涵盖多类硬件电路的分级任务，并实现可插拔 Reference Harness（含 `raw` vs `managed` 长程上下文管理消融实验开关与 BYO-Agent 外部 Skill 接入协议）。
-  - M3 将在同一版本下完成 **10+ 家大模型厂商**全量实测、生成静态交互式 HTML 排行榜，并补充 PCB 级 DRC/布局断言。
+- **已完成（M1–M2）**：跨平台无头沙箱驱动、五层四态裁判器、SHA-256 哈希链事件账本、3 块真实 `.eprj3` 硬件板 × 12 道 Oracle 验通任务、12 家厂商统一适配与 `raw/managed` 消融引擎、BYO-Agent 运行器、静态交互式 HTML 排行榜。
+- **M3 待补全**：使用同一发布版本完成 ≥10 家真实大模型厂商全量实测榜单、实测接入社区公开 Skill 样例、完成 Windows & Linux 跨平台实测验证并录制完整演示视频。
