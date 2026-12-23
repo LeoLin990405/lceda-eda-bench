@@ -2,11 +2,12 @@ import { exec } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { detectCli } from './cli-driver.js';
-import { judgeProject } from './judge.js';
-import { createSandboxCopy, EventLedger, verifyEventLedger } from './sandbox.js';
-import { classifyFailure, type TrialSummaryRecord } from './taxonomy.js';
-import type { ContextMode, JudgeReport, TaskSpec } from './types.js';
+import { classifyFailure } from '../core/taxonomy.js';
+import type { ContextMode, JudgeReport, TaskSpec, TrialSummaryRecord } from '../core/types.js';
+import { createSandboxCopy } from '../drivers/eprj3-fs.js';
+import { detectCli } from '../drivers/lceda-cli.js';
+import { judgeProject } from '../judge/five-layer-judge.js';
+import { EventLedger, verifyEventLedger } from '../ledger/hash-ledger.js';
 
 const execAsync = promisify(exec);
 
@@ -28,11 +29,6 @@ export interface ByoRunResult {
   agentExitCode: number;
 }
 
-/**
- * BYO-Agent Plug-in Runner (coding-agent-eval inspired):
- * Runs ANY external CLI agent or community Skill inside an isolated .eprj3 sandbox,
- * exposing EDA_BENCH_* env vars, then grades the modified sandbox with all 5 layers.
- */
 export async function runByoAgent(opts: ByoRunOptions): Promise<ByoRunResult> {
   const startMs = Date.now();
   const safeAgent = opts.agentName.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -42,9 +38,7 @@ export async function runByoAgent(opts: ByoRunOptions): Promise<ByoRunResult> {
 
   const ledger = new EventLedger(runId, path.join(outDir, 'events.jsonl'));
   const detection = await detectCli();
-  if (!detection.ok) {
-    throw new Error(`CLI_NOT_FOUND: ${detection.warnings.join('; ')}`);
-  }
+  if (!detection.ok) throw new Error(`CLI_NOT_FOUND: ${detection.warnings.join('; ')}`);
 
   const sandbox = await createSandboxCopy(opts.fixtureDir, opts.task.eprj3Filename, runId);
   await ledger.record('SANDBOX_CREATED', {
@@ -115,12 +109,7 @@ export async function runByoAgent(opts: ByoRunOptions): Promise<ByoRunResult> {
       runId: `${runId}-judge`,
     });
 
-    await ledger.record('RUN_COMPLETE', {
-      agentExitCode,
-      verdict: report.verdict,
-      score: report.score,
-    });
-
+    await ledger.record('RUN_COMPLETE', { agentExitCode, verdict: report.verdict, score: report.score });
     const ledgerCheck = await verifyEventLedger(path.join(outDir, 'events.jsonl'));
     const tax = classifyFailure(report);
     const l4 = report.layers.find((l) => l.layer === 'L4_TOPOLOGY_BOM');
@@ -156,11 +145,7 @@ export async function runByoAgent(opts: ByoRunOptions): Promise<ByoRunResult> {
         : undefined,
     };
 
-    await writeFile(
-      path.join(outDir, 'trial-summary.json'),
-      `${JSON.stringify(summary, null, 2)}\n`,
-      'utf8',
-    );
+    await writeFile(path.join(outDir, 'trial-summary.json'), `${JSON.stringify(summary, null, 2)}\n`, 'utf8');
     return { summary, report, agentExitCode };
   } finally {
     await sandbox.cleanup();

@@ -1,231 +1,13 @@
-export type ProviderProtocol = 'openai-chat' | 'anthropic-messages' | 'gemini-generate';
+import type {
+  ChatMessage,
+  LlmProviderPort,
+  ProviderResponse,
+  ToolCall,
+  ToolDef,
+} from '../core/types.js';
+import { ProviderInfraError, type ResolvedProviderConfig } from './presets.js';
 
-export interface VendorPreset {
-  id: string;
-  displayName: string;
-  protocol: ProviderProtocol;
-  defaultBaseUrl: string;
-  defaultModel: string;
-  apiKeyEnv: string;
-  /** Indicative USD per 1M tokens for Jev Cost-to-Outcome accounting */
-  inputUsdPer1M: number;
-  outputUsdPer1M: number;
-}
-
-export const VENDOR_PRESETS: Record<string, VendorPreset> = {
-  anthropic: {
-    id: 'anthropic',
-    displayName: 'Anthropic (Claude)',
-    protocol: 'anthropic-messages',
-    defaultBaseUrl: 'https://api.anthropic.com/v1',
-    defaultModel: 'claude-sonnet-4-5',
-    apiKeyEnv: 'ANTHROPIC_API_KEY',
-    inputUsdPer1M: 3.0,
-    outputUsdPer1M: 15.0,
-  },
-  openai: {
-    id: 'openai',
-    displayName: 'OpenAI',
-    protocol: 'openai-chat',
-    defaultBaseUrl: 'https://api.openai.com/v1',
-    defaultModel: 'gpt-4.1',
-    apiKeyEnv: 'OPENAI_API_KEY',
-    inputUsdPer1M: 2.0,
-    outputUsdPer1M: 8.0,
-  },
-  google: {
-    id: 'google',
-    displayName: 'Google (Gemini)',
-    protocol: 'gemini-generate',
-    defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-    defaultModel: 'gemini-2.5-pro',
-    apiKeyEnv: 'GEMINI_API_KEY',
-    inputUsdPer1M: 1.25,
-    outputUsdPer1M: 10.0,
-  },
-  deepseek: {
-    id: 'deepseek',
-    displayName: 'DeepSeek',
-    protocol: 'openai-chat',
-    defaultBaseUrl: 'https://api.deepseek.com/v1',
-    defaultModel: 'deepseek-chat',
-    apiKeyEnv: 'DEEPSEEK_API_KEY',
-    inputUsdPer1M: 0.27,
-    outputUsdPer1M: 1.1,
-  },
-  qwen: {
-    id: 'qwen',
-    displayName: 'Alibaba (Qwen)',
-    protocol: 'openai-chat',
-    defaultBaseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    defaultModel: 'qwen-plus',
-    apiKeyEnv: 'DASHSCOPE_API_KEY',
-    inputUsdPer1M: 0.4,
-    outputUsdPer1M: 1.2,
-  },
-  kimi: {
-    id: 'kimi',
-    displayName: 'Moonshot (Kimi)',
-    protocol: 'openai-chat',
-    defaultBaseUrl: 'https://api.moonshot.cn/v1',
-    defaultModel: 'kimi-k2-0711-preview',
-    apiKeyEnv: 'MOONSHOT_API_KEY',
-    inputUsdPer1M: 0.6,
-    outputUsdPer1M: 2.5,
-  },
-  glm: {
-    id: 'glm',
-    displayName: 'Zhipu (GLM)',
-    protocol: 'openai-chat',
-    defaultBaseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-    defaultModel: 'glm-4.5',
-    apiKeyEnv: 'ZHIPU_API_KEY',
-    inputUsdPer1M: 0.5,
-    outputUsdPer1M: 2.0,
-  },
-  minimax: {
-    id: 'minimax',
-    displayName: 'MiniMax',
-    protocol: 'openai-chat',
-    defaultBaseUrl: 'https://api.minimax.chat/v1',
-    defaultModel: 'MiniMax-M1',
-    apiKeyEnv: 'MINIMAX_API_KEY',
-    inputUsdPer1M: 0.4,
-    outputUsdPer1M: 2.2,
-  },
-  doubao: {
-    id: 'doubao',
-    displayName: 'ByteDance (豆包)',
-    protocol: 'openai-chat',
-    defaultBaseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
-    defaultModel: 'doubao-seed-1-6-250615',
-    apiKeyEnv: 'ARK_API_KEY',
-    inputUsdPer1M: 0.35,
-    outputUsdPer1M: 1.4,
-  },
-  stepfun: {
-    id: 'stepfun',
-    displayName: 'StepFun (阶跃星辰)',
-    protocol: 'openai-chat',
-    defaultBaseUrl: 'https://api.stepfun.com/v1',
-    defaultModel: 'step-2-16k',
-    apiKeyEnv: 'STEPFUN_API_KEY',
-    inputUsdPer1M: 0.5,
-    outputUsdPer1M: 2.0,
-  },
-  mimo: {
-    id: 'mimo',
-    displayName: 'Xiaomi (MiMo)',
-    protocol: 'openai-chat',
-    defaultBaseUrl: 'https://api.xiaomimimo.com/v1',
-    defaultModel: 'mimo-v2-flash',
-    apiKeyEnv: 'MIMO_API_KEY',
-    inputUsdPer1M: 0.15,
-    outputUsdPer1M: 0.6,
-  },
-  ollama: {
-    id: 'ollama',
-    displayName: 'Ollama (Local)',
-    protocol: 'openai-chat',
-    defaultBaseUrl: 'http://127.0.0.1:11434/v1',
-    defaultModel: 'qwen2.5-coder:7b',
-    apiKeyEnv: 'OLLAMA_API_KEY',
-    inputUsdPer1M: 0.0,
-    outputUsdPer1M: 0.0,
-  },
-};
-
-export interface ToolDef {
-  name: string;
-  description: string;
-  parameters: Record<string, unknown>;
-}
-
-export interface ToolCall {
-  id: string;
-  name: string;
-  arguments: Record<string, unknown>;
-}
-
-export interface ChatMessage {
-  role: 'system' | 'user' | 'assistant' | 'tool';
-  content: string;
-  toolCalls?: ToolCall[];
-  toolCallId?: string;
-  toolName?: string;
-}
-
-export interface ProviderResponse {
-  content: string;
-  toolCalls: ToolCall[];
-  inputTokens: number;
-  outputTokens: number;
-  estimatedUsd: number;
-}
-
-export class ProviderInfraError extends Error {
-  constructor(
-    public readonly code: string,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'ProviderInfraError';
-  }
-}
-
-export interface ResolvedProviderConfig {
-  vendorId: string;
-  displayName: string;
-  protocol: ProviderProtocol;
-  baseUrl: string;
-  model: string;
-  apiKey: string;
-  inputUsdPer1M: number;
-  outputUsdPer1M: number;
-}
-
-export function resolveProviderConfig(opts: {
-  vendor: string;
-  model?: string;
-  baseUrl?: string;
-  apiKeyEnv?: string;
-  protocol?: ProviderProtocol;
-}): ResolvedProviderConfig {
-  const key = opts.vendor.toLowerCase();
-  const preset = VENDOR_PRESETS[key];
-  const protocol: ProviderProtocol = opts.protocol ?? preset?.protocol ?? 'openai-chat';
-  const baseUrl = (opts.baseUrl ?? preset?.defaultBaseUrl ?? '').replace(/\/+$/, '');
-  const model = opts.model ?? preset?.defaultModel ?? '';
-  const envName = opts.apiKeyEnv ?? preset?.apiKeyEnv ?? `${key.toUpperCase()}_API_KEY`;
-  const apiKey = process.env[envName] ?? (key === 'ollama' ? 'ollama' : '');
-
-  if (!baseUrl) {
-    throw new ProviderInfraError(
-      'MISSING_BASE_URL',
-      `Unknown vendor "${opts.vendor}" without --base-url`,
-    );
-  }
-  if (!model) {
-    throw new ProviderInfraError('MISSING_MODEL', `No model specified for vendor "${opts.vendor}"`);
-  }
-  if (!apiKey && key !== 'ollama') {
-    throw new ProviderInfraError(
-      'MISSING_API_KEY',
-      `Environment variable ${envName} is not set for vendor "${opts.vendor}"`,
-    );
-  }
-
-  return {
-    vendorId: key,
-    displayName: preset?.displayName ?? opts.vendor,
-    protocol,
-    baseUrl,
-    model,
-    apiKey,
-    inputUsdPer1M: preset?.inputUsdPer1M ?? 0,
-    outputUsdPer1M: preset?.outputUsdPer1M ?? 0,
-  };
-}
+export { ProviderInfraError };
 
 function estimateCost(cfg: ResolvedProviderConfig, inTok: number, outTok: number): number {
   return (inTok / 1_000_000) * cfg.inputUsdPer1M + (outTok / 1_000_000) * cfg.outputUsdPer1M;
@@ -248,27 +30,38 @@ function safeParseArgs(raw: unknown): Record<string, unknown> {
   return {};
 }
 
-export async function callProvider(
-  cfg: ResolvedProviderConfig,
-  messages: ChatMessage[],
-  tools: ToolDef[],
-  timeoutMs = 90_000,
-): Promise<ProviderResponse> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    if (cfg.protocol === 'openai-chat') {
-      return await callOpenAiCompatible(cfg, messages, tools, controller.signal);
+export class HttpLlmProvider implements LlmProviderPort {
+  public readonly vendorId: string;
+  public readonly displayName: string;
+  public readonly model: string;
+
+  constructor(private readonly cfg: ResolvedProviderConfig) {
+    this.vendorId = cfg.vendorId;
+    this.displayName = cfg.displayName;
+    this.model = cfg.model;
+  }
+
+  async complete(
+    messages: ChatMessage[],
+    tools: ToolDef[],
+    timeoutMs = 90_000,
+  ): Promise<ProviderResponse> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      if (this.cfg.protocol === 'openai-chat') {
+        return await callOpenAiCompatible(this.cfg, messages, tools, controller.signal);
+      }
+      if (this.cfg.protocol === 'anthropic-messages') {
+        return await callAnthropic(this.cfg, messages, tools, controller.signal);
+      }
+      return await callGemini(this.cfg, messages, tools, controller.signal);
+    } catch (err) {
+      if (err instanceof ProviderInfraError) throw err;
+      throw new ProviderInfraError('PROVIDER_REQUEST_FAILED', String(err));
+    } finally {
+      clearTimeout(timer);
     }
-    if (cfg.protocol === 'anthropic-messages') {
-      return await callAnthropic(cfg, messages, tools, controller.signal);
-    }
-    return await callGemini(cfg, messages, tools, controller.signal);
-  } catch (err) {
-    if (err instanceof ProviderInfraError) throw err;
-    throw new ProviderInfraError('PROVIDER_REQUEST_FAILED', String(err));
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -280,11 +73,7 @@ async function callOpenAiCompatible(
 ): Promise<ProviderResponse> {
   const oaiMessages = messages.map((m) => {
     if (m.role === 'tool') {
-      return {
-        role: 'tool',
-        tool_call_id: m.toolCallId ?? 'call_0',
-        content: m.content,
-      };
+      return { role: 'tool', tool_call_id: m.toolCallId ?? 'call_0', content: m.content };
     }
     if (m.role === 'assistant' && m.toolCalls && m.toolCalls.length > 0) {
       return {
@@ -293,10 +82,7 @@ async function callOpenAiCompatible(
         tool_calls: m.toolCalls.map((tc) => ({
           id: tc.id,
           type: 'function',
-          function: {
-            name: tc.name,
-            arguments: JSON.stringify(tc.arguments),
-          },
+          function: { name: tc.name, arguments: JSON.stringify(tc.arguments) },
         })),
       };
     }
@@ -311,11 +97,7 @@ async function callOpenAiCompatible(
   if (tools.length > 0) {
     body.tools = tools.map((t) => ({
       type: 'function',
-      function: {
-        name: t.name,
-        description: t.description,
-        parameters: t.parameters,
-      },
+      function: { name: t.name, description: t.description, parameters: t.parameters },
     }));
   }
 
@@ -338,10 +120,7 @@ async function callOpenAiCompatible(
     choices?: Array<{
       message?: {
         content?: string | null;
-        tool_calls?: Array<{
-          id?: string;
-          function?: { name?: string; arguments?: string };
-        }>;
+        tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }>;
       };
     }>;
     usage?: { prompt_tokens?: number; completion_tokens?: number };
@@ -409,11 +188,7 @@ async function callAnthropic(
       temperature: 0,
       system: systemText,
       messages: anthMessages,
-      tools: tools.map((t) => ({
-        name: t.name,
-        description: t.description,
-        input_schema: t.parameters,
-      })),
+      tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })),
     }),
     signal,
   });
@@ -505,12 +280,7 @@ async function callGemini(
 
   const data = (await res.json()) as {
     candidates?: Array<{
-      content?: {
-        parts?: Array<{
-          text?: string;
-          functionCall?: { name?: string; args?: unknown };
-        }>;
-      };
+      content?: { parts?: Array<{ text?: string; functionCall?: { name?: string; args?: unknown } }> };
     }>;
     usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
   };

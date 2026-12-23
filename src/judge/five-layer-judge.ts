@@ -1,0 +1,345 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { evaluateL4TopologyBom } from '../core/l4-assertions.js';
+import { parseJlcNetlist } from '../core/netlist-parser.js';
+import type {
+  EdaDriverPort,
+  JudgeReport,
+  LayerResult,
+  TaskSpec,
+  Verdict,
+} from '../core/types.js';
+import { aggregateVerdict, computeDeterministicScore } from '../core/verdict.js';
+import { discoverEprj3Files } from '../drivers/eprj3-fs.js';
+import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
+import { EventLedger } from '../ledger/hash-ledger.js';
+import { HEADLESS_PROBE_JS, type HeadlessProbeResult } from './headless-probe.js';
+import { evaluateL2Layout, evaluateL3Drc } from './layer-evaluators.js';
+import { renderJudgeReportMarkdown } from './report-markdown.js';
+
+export interface JudgeOptions {
+  eprj3Path: string;
+  outDir: string;
+  task?: TaskSpec;
+  runId?: string;
+  /** Optional injected port for deterministic NDD testing (SPEC-03 / INV-NDD-1) */
+  driver?: EdaDriverPort;
+  cliVersionOverride?: string;
+}
+
+export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> {
+  const runStart = Date.now();
+  const runId = options.runId ?? `judge-${Date.now()}`;
+  const outDir = path.resolve(options.outDir);
+  await mkdir(outDir, { recursive: true });
+  const ledger = new EventLedger(runId, path.join(outDir, 'events.jsonl'));
+  await ledger.record('RUN_START', {
+    eprj3Path: options.eprj3Path,
+    taskId: options.task?.id ?? null,
+  });
+
+  let driver: EdaDriverPort;
+  let cliVersion: string;
+
+  if (options.driver) {
+    driver = options.driver;
+    cliVersion = options.cliVersionOverride ?? 'injected-mock';
+  } else {
+    const detection = await detectCli();
+    if (!detection.ok) {
+      const errLayer: LayerResult = {
+        layer: 'L1_FORMAT',
+        verdict: 'ERROR',
+        summary: 'JLCEDA Pro / EasyEDA Pro CLI executable not found.',
+        durationMs: Date.now() - runStart,
+        metrics: {},
+        findings: [
+          { severity: 'error', code: 'CLI_NOT_FOUND', message: detection.warnings.join('; ') },
+        ],
+      };
+      await ledger.record('RUN_ERROR', { reason: 'CLI_NOT_FOUND' });
+      return {
+        schemaVersion: 'eda-bench.judge-report/v1',
+        runId,
+        timestamp: new Date().toISOString(),
+        taskId: options.task?.id ?? null,
+        projectPath: path.resolve(options.eprj3Path),
+        cliVersion: 'unavailable',
+        verdict: 'ERROR',
+        score: 0,
+        totalDurationMs: Date.now() - runStart,
+        layers: [errLayer],
+        artifacts: {},
+      };
+    }
+    driver = new LcedaCliDriver(detection.executable);
+    cliVersion = detection.version;
+  }
+
+  const layers: LayerResult[] = [];
+  const artifacts: JudgeReport['artifacts'] = {};
+
+  // --- L1: Format Validation (.esch2 source records) ---
+  const l1Start = Date.now();
+  let files;
+  try {
+    files = await discoverEprj3Files(options.eprj3Path);
+  } catch (err) {
+    layers.push({
+      layer: 'L1_FORMAT',
+      verdict: 'FAIL',
+      summary: `Failed to parse .eprj3 manifest: ${String(err)}`,
+      durationMs: Date.now() - l1Start,
+      metrics: { esch2Count: 0, formatErrors: 1 },
+      findings: [
+        {
+          severity: 'error',
+          code: 'EPRJ3_MANIFEST_INVALID',
+          message: String(err),
+          location: options.eprj3Path,
+        },
+      ],
+    });
+    return await finalizeReport(runId, options, cliVersion, runStart, layers, artifacts, outDir, ledger);
+  }
+
+  const l1Findings: LayerResult['findings'] = [];
+  let totalFormatErrors = 0;
+  let totalFormatWarnings = 0;
+  let l1InfraError = false;
+
+  if (files.esch2Files.length === 0) {
+    totalFormatErrors++;
+    l1Findings.push({
+      severity: 'error',
+      code: 'NO_SCHEMATIC_FILES',
+      message: 'No .esch2 files found under sch/ in project directory.',
+      location: files.projectDir,
+    });
+  } else {
+    for (const esch2 of files.esch2Files) {
+      const val = await driver.formatValidate(esch2);
+      if (!val.ok || !val.value) {
+        l1InfraError = true;
+        l1Findings.push({
+          severity: 'error',
+          code: val.error?.code ?? 'FORMAT_VALIDATE_CLI_ERROR',
+          message: val.error?.message ?? 'format validate failed to return payload',
+          location: esch2,
+        });
+        continue;
+      }
+      totalFormatErrors += val.value.summary?.error ?? 0;
+      totalFormatWarnings += val.value.summary?.warning ?? 0;
+      for (const prob of val.value.problems ?? []) {
+        if (prob.severity === 'error') {
+          l1Findings.push({
+            severity: 'error',
+            code: prob.code,
+            message: `${prob.message}${prob.hint ? ` (${prob.hint})` : ''}`,
+            location: `${path.basename(esch2)}${prob.fileLine ? `:L${prob.fileLine}` : ''}`,
+          });
+        }
+      }
+    }
+  }
+
+  const l1Verdict: Verdict = l1InfraError ? 'ERROR' : totalFormatErrors > 0 ? 'FAIL' : 'PASS';
+  layers.push({
+    layer: 'L1_FORMAT',
+    verdict: l1Verdict,
+    summary:
+      l1Verdict === 'PASS'
+        ? `Validated ${files.esch2Files.length} .esch2 file(s) with 0 ERROR (${totalFormatWarnings} benign warning).`
+        : l1Verdict === 'ERROR'
+          ? 'format validate CLI invocation failed.'
+          : `format validate detected ${totalFormatErrors} ERROR(s) in .esch2 source.`,
+    durationMs: Date.now() - l1Start,
+    metrics: {
+      esch2Count: files.esch2Files.length,
+      formatErrors: totalFormatErrors,
+      formatWarnings: totalFormatWarnings,
+    },
+    findings: l1Findings,
+  });
+  await ledger.record('LAYER_COMPLETE', { layer: 'L1_FORMAT', verdict: l1Verdict });
+
+  // Short-circuit safely on L1 corruption (SPEC-03 / INV-NDD-2)
+  if (l1Verdict !== 'PASS') {
+    for (const skipped of ['L2_CONSISTENCY_LAYOUT', 'L3_DRC', 'L4_TOPOLOGY_BOM'] as const) {
+      layers.push({
+        layer: skipped,
+        verdict: 'INCONCLUSIVE',
+        summary: `Skipped because L1_FORMAT returned ${l1Verdict}.`,
+        durationMs: 0,
+        metrics: {},
+        findings: [],
+      });
+    }
+    return await finalizeReport(runId, options, cliVersion, runStart, layers, artifacts, outDir, ledger);
+  }
+
+  // --- L2 + L3 + Export inside ONE headless session with watchdog ---
+  const sessionStart = Date.now();
+  let probe: HeadlessProbeResult | null = null;
+  let sessionInfraErr: string | null = null;
+
+  try {
+    await driver.withHeadlessSession(
+      files.eprj3Path,
+      async (sessionId) => {
+        const inv = await driver.invokeCode<HeadlessProbeResult>(
+          sessionId,
+          HEADLESS_PROBE_JS,
+          undefined,
+          90_000,
+        );
+        if (!inv.ok || !inv.value) {
+          throw new Error(
+            `${inv.error?.code ?? 'INVOKE_FAILED'}: ${inv.error?.message ?? 'empty invoke result'}`,
+          );
+        }
+        probe = inv.value;
+      },
+      {
+        onOpen: async (sid) => {
+          await ledger.record('SESSION_OPENED', { sessionId: sid });
+        },
+        onClose: async (sid, ok) => {
+          await ledger.record('SESSION_CLOSED', { sessionId: sid, ok });
+        },
+      },
+    );
+  } catch (err) {
+    sessionInfraErr = String(err);
+  }
+
+  if (sessionInfraErr || !probe) {
+    layers.push({
+      layer: 'L2_CONSISTENCY_LAYOUT',
+      verdict: 'ERROR',
+      summary: `Headless EDA session failed: ${sessionInfraErr ?? 'unknown error'}`,
+      durationMs: Date.now() - sessionStart,
+      metrics: {},
+      findings: [{ severity: 'error', code: 'SESSION_ERROR', message: sessionInfraErr ?? 'no probe data' }],
+    });
+    return await finalizeReport(runId, options, cliVersion, runStart, layers, artifacts, outDir, ledger);
+  }
+
+  const p: HeadlessProbeResult = probe;
+
+  // --- L2: Persistence, Canvas Consistency & Zero Overlaps ---
+  const l2 = evaluateL2Layout(p, options.task, Date.now() - sessionStart);
+  layers.push(l2);
+  await ledger.record('LAYER_COMPLETE', { layer: 'L2_CONSISTENCY_LAYOUT', verdict: l2.verdict });
+
+  // --- L3: Electrical DRC Gate ---
+  const l3 = evaluateL3Drc(p, options.task);
+  layers.push(l3);
+  await ledger.record('LAYER_COMPLETE', { layer: 'L3_DRC', verdict: l3.verdict });
+
+  // Archive artifacts
+  const artDir = path.join(outDir, 'artifacts');
+  await mkdir(artDir, { recursive: true });
+  if (p.netlistText) {
+    artifacts.netlistPath = path.join(artDir, 'netlist.enet');
+    await writeFile(artifacts.netlistPath, p.netlistText, 'utf8');
+  }
+  if (p.bomCsvText) {
+    artifacts.bomPath = path.join(artDir, 'bom.csv');
+    await writeFile(artifacts.bomPath, p.bomCsvText, 'utf8');
+  }
+  if (p.pngBase64) {
+    artifacts.schematicPngPath = path.join(artDir, 'schematic.png');
+    await writeFile(artifacts.schematicPngPath, Buffer.from(p.pngBase64, 'base64'));
+  }
+
+  // --- L4: Topology + BOM + Immutable-Zone Assertions ---
+  if (!p.netlistText) {
+    layers.push({
+      layer: 'L4_TOPOLOGY_BOM',
+      verdict: 'ERROR',
+      summary: `Netlist export failed: ${p.exportErrors.netlist ?? 'empty netlist'}`,
+      durationMs: 0,
+      metrics: {},
+      findings: [
+        {
+          severity: 'error',
+          code: 'NETLIST_EXPORT_FAILED',
+          message: p.exportErrors.netlist ?? 'No netlist text returned',
+        },
+      ],
+    });
+  } else {
+    try {
+      const parsedNetlist = parseJlcNetlist(p.netlistText);
+      const l4 = evaluateL4TopologyBom(parsedNetlist, options.task?.assertions, p.bomCsvText ?? undefined);
+      layers.push(l4);
+      await ledger.record('LAYER_COMPLETE', { layer: 'L4_TOPOLOGY_BOM', verdict: l4.verdict });
+    } catch (err) {
+      layers.push({
+        layer: 'L4_TOPOLOGY_BOM',
+        verdict: 'ERROR',
+        summary: `Failed to parse exported netlist JSON: ${String(err)}`,
+        durationMs: 0,
+        metrics: {},
+        findings: [{ severity: 'error', code: 'NETLIST_PARSE_ERROR', message: String(err) }],
+      });
+    }
+  }
+
+  return await finalizeReport(runId, options, cliVersion, runStart, layers, artifacts, outDir, ledger);
+}
+
+async function finalizeReport(
+  runId: string,
+  options: JudgeOptions,
+  cliVersion: string,
+  runStart: number,
+  layers: LayerResult[],
+  artifacts: JudgeReport['artifacts'],
+  outDir: string,
+  ledger: EventLedger,
+): Promise<JudgeReport> {
+  const hasPng = Boolean(artifacts.schematicPngPath);
+  const hasNetlist = Boolean(artifacts.netlistPath);
+  const l1Passed = layers.find((l) => l.layer === 'L1_FORMAT')?.verdict === 'PASS';
+  const hasInfraErr = layers.some((l) => l.verdict === 'ERROR');
+  const l5Verdict: Verdict =
+    !l1Passed || hasInfraErr ? 'PASS' : hasNetlist && hasPng ? 'PASS' : 'INCONCLUSIVE';
+
+  layers.push({
+    layer: 'L5_EVIDENCE',
+    verdict: l5Verdict,
+    summary:
+      l5Verdict === 'PASS'
+        ? `Evidence artifacts archived (netlist=${hasNetlist}, bom=${Boolean(artifacts.bomPath)}, png=${hasPng}).`
+        : `Partial evidence archived (netlist=${hasNetlist}, png=${hasPng}).`,
+    durationMs: 0,
+    metrics: { hasNetlist, hasBom: Boolean(artifacts.bomPath), hasPng },
+    findings: [],
+  });
+
+  const verdict = aggregateVerdict(layers);
+  const score = verdict === 'ERROR' ? 0 : computeDeterministicScore(layers);
+  const report: JudgeReport = {
+    schemaVersion: 'eda-bench.judge-report/v1',
+    runId,
+    timestamp: new Date().toISOString(),
+    taskId: options.task?.id ?? null,
+    projectPath: path.resolve(options.eprj3Path),
+    cliVersion,
+    verdict,
+    score,
+    totalDurationMs: Date.now() - runStart,
+    layers,
+    artifacts,
+  };
+
+  artifacts.reportJsonPath = path.join(outDir, 'report.json');
+  artifacts.reportMdPath = path.join(outDir, 'report.md');
+  await writeFile(artifacts.reportJsonPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+  await writeFile(artifacts.reportMdPath, renderJudgeReportMarkdown(report), 'utf8');
+  await ledger.record('RUN_COMPLETE', { verdict, score, totalDurationMs: report.totalDurationMs });
+  return report;
+}

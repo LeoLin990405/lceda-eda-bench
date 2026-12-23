@@ -4,11 +4,17 @@ import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { CliDetection, CliEnvelope } from './types.js';
+import type {
+  CliDetection,
+  CliEnvelope,
+  EdaDriverPort,
+  FormatValidateValue,
+  SessionInfo,
+} from '../core/types.js';
 
 const execFileAsync = promisify(execFile);
 
-export interface ExecResult {
+interface ExecResult {
   stdout: string;
   stderr: string;
   exitCode: number;
@@ -23,11 +29,7 @@ async function isExecutable(filePath: string): Promise<boolean> {
   }
 }
 
-async function runRaw(
-  executable: string,
-  args: string[],
-  timeoutMs = 30_000,
-): Promise<ExecResult> {
+async function runRaw(executable: string, args: string[], timeoutMs = 30_000): Promise<ExecResult> {
   try {
     const { stdout, stderr } = await execFileAsync(executable, args, {
       timeout: timeoutMs,
@@ -64,7 +66,6 @@ function parseEnvelope<T = unknown>(raw: ExecResult): CliEnvelope<T> {
   try {
     return JSON.parse(text) as CliEnvelope<T>;
   } catch {
-    // Some CLI builds emit diagnostic lines before JSON; scan last JSON line
     const lines = text.split(/\r?\n/).reverse();
     for (const line of lines) {
       const trimmed = line.trim();
@@ -92,13 +93,9 @@ function parseVersionHeader(helpText: string): {
 } {
   const firstLine = helpText.split(/\r?\n/, 1)[0]?.trim() ?? '';
   const jlcMatch = firstLine.match(/JLCEDA\s+Pro\s+([0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9a-f]+)?)/i);
-  if (jlcMatch?.[1]) {
-    return { edition: 'mainland', version: jlcMatch[1] };
-  }
+  if (jlcMatch?.[1]) return { edition: 'mainland', version: jlcMatch[1] };
   const easyMatch = firstLine.match(/EasyEDA\s+Pro\s+([0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9a-f]+)?)/i);
-  if (easyMatch?.[1]) {
-    return { edition: 'international', version: easyMatch[1] };
-  }
+  if (easyMatch?.[1]) return { edition: 'international', version: easyMatch[1] };
   return { edition: 'unknown', version: '' };
 }
 
@@ -160,9 +157,7 @@ function candidateExecutables(): Array<{ path: string; command: 'lceda-pro' | 'e
 
 export async function detectCli(): Promise<CliDetection> {
   const warnings: string[] = [];
-  const candidates = candidateExecutables();
-
-  for (const cand of candidates) {
+  for (const cand of candidateExecutables()) {
     if (!(await isExecutable(cand.path))) continue;
     const help = await runRaw(cand.path, ['--help'], 15_000);
     if (help.exitCode !== 0 || !help.stdout.trim()) {
@@ -179,11 +174,9 @@ export async function detectCli(): Promise<CliDetection> {
     const modeRes = parseEnvelope<{ mode?: 'ONLINE' | 'HALF_OFFLINE' | 'OFFLINE' }>(
       await runRaw(cand.path, ['mode', 'query'], 15_000),
     );
-
     if (!cand.onPath) {
       warnings.push(`CLI detected at ${cand.path} (not on PATH); using absolute path.`);
     }
-
     return {
       ok: true,
       edition,
@@ -202,7 +195,6 @@ export async function detectCli(): Promise<CliDetection> {
       warnings,
     };
   }
-
   return {
     ok: false,
     edition: 'unknown',
@@ -217,78 +209,30 @@ export async function detectCli(): Promise<CliDetection> {
   };
 }
 
-export interface FormatValidateValue {
-  ok: boolean;
-  input?: {
-    kind?: string;
-    bytes?: number;
-    records?: number;
-    path?: string;
-  };
-  summary?: {
-    error: number;
-    warning: number;
-    info: number;
-    byCode?: Record<string, number>;
-  };
-  problems?: Array<{
-    severity: 'error' | 'warning' | 'info';
-    code: string;
-    message: string;
-    hint?: string;
-    field?: string;
-    fileLine?: number;
-    type?: string;
-    id?: string;
-  }>;
-}
-
-export interface SessionInfo {
-  sessionId: string;
-  renderId?: number;
-  status?: string;
-  headless?: boolean;
-  origin?: string;
-  path?: string | null;
-  title?: string | null;
-}
-
-export class LcedaCliDriver {
+export class LcedaCliDriver implements EdaDriverPort {
   constructor(public readonly executable: string) {}
 
   async formatValidate(filePath: string, timeoutMs = 30_000): Promise<CliEnvelope<FormatValidateValue>> {
-    const raw = await runRaw(
-      this.executable,
-      ['format', 'validate', '--file', filePath],
-      timeoutMs,
+    return parseEnvelope<FormatValidateValue>(
+      await runRaw(this.executable, ['format', 'validate', '--file', filePath], timeoutMs),
     );
-    return parseEnvelope<FormatValidateValue>(raw);
   }
 
   async listSessions(timeoutMs = 15_000): Promise<CliEnvelope<SessionInfo[]>> {
-    const raw = await runRaw(this.executable, ['session', 'list'], timeoutMs);
-    return parseEnvelope<SessionInfo[]>(raw);
+    return parseEnvelope<SessionInfo[]>(await runRaw(this.executable, ['session', 'list'], timeoutMs));
   }
 
   async openHeadless(projectPath?: string, timeoutMs = 30_000): Promise<CliEnvelope<{ sessionId: string }>> {
     const args = ['open', '--headless', 'true'];
-    if (projectPath) {
-      args.push('--path', projectPath);
-    }
-    const raw = await runRaw(this.executable, args, timeoutMs);
-    return parseEnvelope<{ sessionId: string }>(raw);
+    if (projectPath) args.push('--path', projectPath);
+    return parseEnvelope<{ sessionId: string }>(await runRaw(this.executable, args, timeoutMs));
   }
 
   async closeSession(sessionId: string, timeoutMs = 20_000): Promise<CliEnvelope<unknown>> {
     const closeRes = parseEnvelope(
-      await runRaw(
-        this.executable,
-        ['session', 'close', '--session', sessionId, '--destroy'],
-        timeoutMs,
-      ),
+      await runRaw(this.executable, ['session', 'close', '--session', sessionId, '--destroy'], timeoutMs),
     );
     if (closeRes.ok) return closeRes;
-    // Fallback watchdog abort for stuck CLI-owned headless session
     return parseEnvelope(
       await runRaw(this.executable, ['session', 'abort', '--session', sessionId], timeoutMs),
     );
@@ -304,28 +248,14 @@ export class LcedaCliDriver {
     const codeFile = path.join(tmpDir, 'op.js');
     try {
       await writeFile(codeFile, code, 'utf8');
-      const cliArgs = [
-        'invoke',
-        '--session',
-        sessionId,
-        '--timeout',
-        String(timeoutMs),
-        '--code-file',
-        codeFile,
-      ];
-      if (argsObj !== undefined) {
-        cliArgs.push('--args', JSON.stringify(argsObj));
-      }
-      const raw = await runRaw(this.executable, cliArgs, timeoutMs + 15_000);
-      return parseEnvelope<T>(raw);
+      const cliArgs = ['invoke', '--session', sessionId, '--timeout', String(timeoutMs), '--code-file', codeFile];
+      if (argsObj !== undefined) cliArgs.push('--args', JSON.stringify(argsObj));
+      return parseEnvelope<T>(await runRaw(this.executable, cliArgs, timeoutMs + 15_000));
     } finally {
       await rm(tmpDir, { recursive: true, force: true }).catch(() => {});
     }
   }
 
-  /**
-   * Managed headless session lifecycle with guaranteed cleanup watchdog.
-   */
   async withHeadlessSession<T>(
     projectPath: string | undefined,
     fn: (sessionId: string) => Promise<T>,

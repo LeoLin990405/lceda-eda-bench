@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
-import { appendFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import os from 'node:os';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { TrialEvent } from './types.js';
+import type { TrialEvent } from '../core/types.js';
 
 export interface ChainedTrialEvent extends TrialEvent {
   seq: number;
@@ -23,8 +22,8 @@ function hashEvent(seq: number, prevHash: string, ev: TrialEvent): string {
 }
 
 /**
- * Append-only SHA-256 hash-linked audit ledger (memfw-inspired provenance chain).
- * Each line links to the previous event's SHA-256 so benchmark runs are tamper-evident.
+ * Append-only SHA-256 hash-linked audit ledger (SPEC-01 & SPEC-03 / INV-NDD-2).
+ * Resets cleanly on seq === 0 so re-running into the same directory never corrupts the chain.
  */
 export class EventLedger {
   private seq = 0;
@@ -146,41 +145,5 @@ export async function verifyEventLedger(filePath: string): Promise<LedgerVerific
     filePath,
     eventCount: lines.length,
     headHash: expectedPrev,
-  };
-}
-
-export interface SandboxHandle {
-  runId: string;
-  sandboxDir: string;
-  eprj3Path: string;
-  cleanup: () => Promise<void>;
-}
-
-function resolveSandboxRoot(): string {
-  const custom = process.env.EDA_BENCH_SANDBOX_ROOT?.trim();
-  if (custom) return custom;
-  return path.join(os.homedir(), 'Documents', 'LCEDA-Pro', 'projects', '_eda_bench_sandbox');
-}
-
-export async function createSandboxCopy(
-  fixtureDir: string,
-  eprj3Filename: string,
-  runId: string,
-): Promise<SandboxHandle> {
-  const safeId = runId.replace(/[^a-zA-Z0-9_-]/g, '_');
-  const root = resolveSandboxRoot();
-  const sandboxDir = path.join(root, safeId);
-  await rm(sandboxDir, { recursive: true, force: true });
-  await mkdir(sandboxDir, { recursive: true });
-  await cp(fixtureDir, sandboxDir, { recursive: true });
-
-  const eprj3Path = path.join(sandboxDir, eprj3Filename);
-  return {
-    runId,
-    sandboxDir,
-    eprj3Path,
-    cleanup: async () => {
-      await rm(sandboxDir, { recursive: true, force: true }).catch(() => {});
-    },
   };
 }

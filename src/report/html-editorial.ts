@@ -1,40 +1,8 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import {
-  buildVendorLeaderboard,
-  type TrialSummaryRecord,
-  type VendorLeaderboardRow,
-} from './taxonomy.js';
-
-export async function collectTrialSummaries(runsDir: string): Promise<TrialSummaryRecord[]> {
-  const results: TrialSummaryRecord[] = [];
-  async function walk(dir: string): Promise<void> {
-    let entries;
-    try {
-      entries = await readdir(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const ent of entries) {
-      const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) {
-        await walk(full);
-      } else if (ent.isFile() && ent.name === 'trial-summary.json') {
-        try {
-          const parsed = JSON.parse(await readFile(full, 'utf8')) as TrialSummaryRecord;
-          if (parsed && parsed.runId && parsed.verdict) {
-            results.push(parsed);
-          }
-        } catch {
-          // ignore unreadable json
-        }
-      }
-    }
-  }
-  await walk(path.resolve(runsDir));
-  results.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-  return results;
-}
+import type { TrialSummaryRecord } from '../core/types.js';
+import { buildVendorLeaderboard, type VendorLeaderboardRow } from '../eval/edd-metrics.js';
+import { collectTrialSummaries } from './collector.js';
 
 function esc(str: string): string {
   return str
@@ -51,10 +19,10 @@ export function renderMarkdownLeaderboard(
   const lines: string[] = [
     '# EDA-Bench 多模型与 Agent 确定性评测排行榜',
     '',
-    '> **#嘉立创EDA AI生态热身赛** · 自动生成于 `' + new Date().toISOString() + '`',
-    `> 共统计 **${records.length}** 次沙箱实测，覆盖 **${new Set(records.map((r) => r.taskId)).size}** 个 \`.eprj3\` 基准任务。`,
+    `> **#嘉立创EDA AI生态热身赛** · 自动生成于 \`${new Date().toISOString()}\``,
+    `> 共统计 **${records.length}** 次沙箱实测，覆盖 **${new Set(records.map((r) => r.taskId)).size}** 个 \`.eprj3\` 基准任务（遵循 SPEC-02 双分母纪律：同时公开决断通过率与端到端可用率）。`,
     '',
-    '| 厂商 / Agent | 模型 | 上下文模式 | 有效测试 | 通过率 (PASS) | 均分 | 约束保持率 | 成本 / PASS (Jev) | 工具浪费率 | ERROR 隔离 |',
+    '| 厂商 / Agent | 模型 | 上下文模式 | 决断通过率 (Capability) | 端到端通过率 (Reliability) | 均分 | 约束保持率 | USD / PASS (Jev) | P50/P95 | ERROR 率 |',
     '|---|---|---|---:|---:|---:|---:|---:|---:|---:|',
   ];
 
@@ -62,11 +30,10 @@ export function renderMarkdownLeaderboard(
     const costStr = r.usdPerVerifiedPass !== null ? `$${r.usdPerVerifiedPass.toFixed(4)}` : '—';
     const retStr = r.avgConstraintRetentionPct !== null ? `${r.avgConstraintRetentionPct}%` : '—';
     lines.push(
-      `| ${r.vendor} | \`${r.model}\` | \`${r.contextMode}\` | ${r.trialsScored}/${r.trialsTotal} | **${r.verifiedPassRate}%** (${r.passCount}) | ${r.avgScore} | ${retStr} | ${costStr} | ${r.toolWastePct}% | ${r.errorCount} |`,
+      `| ${r.vendor} | \`${r.model}\` | \`${r.contextMode}\` | **${r.decisivePassRate}%** (${r.passCount}/${r.decisiveCount}) | ${r.endToEndPassRate}% (${r.passCount}/${r.trialsTotal}) | ${r.avgScore} | ${retStr} | ${costStr} | ${r.latencyP50Ms}/${r.latencyP95Ms}ms | ${r.infraErrorRatePct}% |`,
     );
   }
 
-  // Raw vs Managed ablation summary when both exist for any vendor+model
   const rawMap = new Map<string, VendorLeaderboardRow>();
   const managedMap = new Map<string, VendorLeaderboardRow>();
   for (const r of rows) {
@@ -80,19 +47,19 @@ export function renderMarkdownLeaderboard(
       '',
       '## 长程上下文管理消融对比（`raw` vs `managed`）',
       '',
-      '| 模型 | `raw` 通过率 | `managed` 通过率 | 通过率提升 | `raw` 均分 | `managed` 均分 | Token 变化 |',
+      '| 模型 | `raw` 决断通过率 | `managed` 决断通过率 | 提升 | `raw` 均分 | `managed` 均分 | Token 变化 |',
       '|---|---:|---:|---:|---:|---:|---:|',
     );
     for (const k of pairedKeys) {
       const a = rawMap.get(k)!;
       const b = managedMap.get(k)!;
-      const dPass = (b.verifiedPassRate - a.verifiedPassRate).toFixed(1);
+      const dPass = (b.decisivePassRate - a.decisivePassRate).toFixed(1);
       const tokDelta =
         a.totalTokens > 0
           ? `${(((b.totalTokens - a.totalTokens) / a.totalTokens) * 100).toFixed(1)}%`
           : '—';
       lines.push(
-        `| ${k} | ${a.verifiedPassRate}% | **${b.verifiedPassRate}%** | ${Number(dPass) >= 0 ? '+' : ''}${dPass}% | ${a.avgScore} | **${b.avgScore}** | ${tokDelta} |`,
+        `| ${k} | ${a.decisivePassRate}% | **${b.decisivePassRate}%** | ${Number(dPass) >= 0 ? '+' : ''}${dPass}% | ${a.avgScore} | **${b.avgScore}** | ${tokDelta} |`,
       );
     }
   }
@@ -110,25 +77,23 @@ function buildParetoSvg(rows: VendorLeaderboardRow[]): string {
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
+  const useTokens = rows.some((r) => r.totalTokens > 0);
   const maxX = Math.max(
     1000,
-    ...rows.map((r) => (r.totalTokens > 0 ? r.totalTokens / Math.max(1, r.trialsScored) : r.avgLatencyMs)),
+    ...rows.map((r) => (useTokens ? r.totalTokens / Math.max(1, r.trialsScored) : r.avgLatencyMs)),
   );
-  const useTokens = rows.some((r) => r.totalTokens > 0);
   const xLabel = useTokens ? 'Avg Tokens / Trial (lower is leaner)' : 'Avg Latency ms / Trial';
 
   const dots = rows
     .map((r, idx) => {
-      const xVal = useTokens
-        ? r.totalTokens / Math.max(1, r.trialsScored)
-        : r.avgLatencyMs;
+      const xVal = useTokens ? r.totalTokens / Math.max(1, r.trialsScored) : r.avgLatencyMs;
       const cx = padL + Math.min(1, xVal / maxX) * plotW;
-      const cy = padT + (1 - r.verifiedPassRate / 100) * plotH;
+      const cy = padT + (1 - r.endToEndPassRate / 100) * plotH;
       const fill = r.contextMode === 'managed' ? '#D97757' : '#5E5D59';
       const shortLbl = `${r.vendor.split(' ')[0]} (${r.contextMode})`;
       return `<g>
         <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="6" fill="${fill}" opacity="0.92">
-          <title>${esc(r.vendor)} · ${esc(r.model)} [${r.contextMode}]: PASS ${r.verifiedPassRate}%, Score ${r.avgScore}, ${Math.round(xVal)}</title>
+          <title>${esc(r.vendor)} · ${esc(r.model)} [${r.contextMode}]: Decisive ${r.decisivePassRate}%, E2E ${r.endToEndPassRate}%, Score ${r.avgScore}</title>
         </circle>
         <text x="${(cx + 9).toFixed(1)}" y="${(cy + (idx % 2 === 0 ? -4 : 12)).toFixed(1)}" font-size="11" fill="var(--ink-2)">${esc(shortLbl)}</text>
       </g>`;
@@ -147,16 +112,12 @@ function buildParetoSvg(rows: VendorLeaderboardRow[]): string {
   </svg>`;
 }
 
-/**
- * Generates a zero-dependency, self-contained Claude.app Editorial HTML leaderboard
- * (#FAF9F5 Warm Alabaster / #262624 Warm Charcoal / #D97757 Terracotta, Dual-Gate Dark Mode).
- */
 export function renderHtmlLeaderboard(
   rows: VendorLeaderboardRow[],
   records: TrialSummaryRecord[],
 ): string {
   const totalPass = records.filter((r) => r.verdict === 'PASS').length;
-  const totalScored = records.filter((r) => r.verdict !== 'ERROR').length;
+  const totalDecisive = records.filter((r) => r.verdict === 'PASS' || r.verdict === 'FAIL').length;
   const totalVerifiedLedger = records.filter((r) => r.ledgerVerified).length;
   const distinctTasks = new Set(records.map((r) => r.taskId)).size;
   const distinctVendors = new Set(records.map((r) => r.vendor)).size;
@@ -172,18 +133,19 @@ export function renderHtmlLeaderboard(
   const tableRowsHtml = rows
     .map((r) => {
       const badgeCls =
-        r.verifiedPassRate >= 80 ? 'badge-pass' : r.verifiedPassRate >= 50 ? 'badge-warn' : 'badge-fail';
+        r.decisivePassRate >= 80 ? 'badge-pass' : r.decisivePassRate >= 50 ? 'badge-warn' : 'badge-fail';
       const costStr = r.usdPerVerifiedPass !== null ? `$${r.usdPerVerifiedPass.toFixed(4)}` : '—';
       const retStr = r.avgConstraintRetentionPct !== null ? `${r.avgConstraintRetentionPct}%` : '—';
       return `<tr data-mode="${esc(r.contextMode)}" data-kind="${esc(r.agentKind)}">
         <td><strong>${esc(r.vendor)}</strong><div class="sub">${esc(r.model)}</div></td>
         <td><span class="chip">${esc(r.contextMode)}</span> <span class="chip chip-muted">${esc(r.agentKind)}</span></td>
-        <td class="num"><span class="badge ${badgeCls}">${r.verifiedPassRate}%</span> <span class="sub">(${r.passCount}/${r.trialsScored})</span></td>
+        <td class="num"><span class="badge ${badgeCls}">${r.decisivePassRate}%</span> <span class="sub">(${r.passCount}/${r.decisiveCount})</span></td>
+        <td class="num">${r.endToEndPassRate}% <span class="sub">(${r.passCount}/${r.trialsTotal})</span></td>
         <td class="num">${r.avgScore}</td>
         <td class="num">${retStr}</td>
         <td class="num">${costStr}</td>
-        <td class="num">${r.avgLatencyMs} ms</td>
-        <td class="num">${r.errorCount}</td>
+        <td class="num">${r.latencyP50Ms}/${r.latencyP95Ms}ms</td>
+        <td class="num">${r.infraErrorRatePct}%</td>
       </tr>`;
     })
     .join('\n');
@@ -294,28 +256,17 @@ export function renderHtmlLeaderboard(
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0;
-    background: var(--bg-canvas);
-    color: var(--ink-1);
+    margin: 0; background: var(--bg-canvas); color: var(--ink-1);
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
-    line-height: 1.55;
-    -webkit-font-smoothing: antialiased;
+    line-height: 1.55; -webkit-font-smoothing: antialiased;
   }
   header {
-    border-bottom: 1px solid var(--line-1);
-    padding: 18px 28px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
+    border-bottom: 1px solid var(--line-1); padding: 18px 28px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   }
   .brand { display: flex; align-items: baseline; gap: 12px; }
   .brand h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
-  .tag {
-    font-size: 12px; padding: 2px 8px; border-radius: 999px;
-    background: var(--accent-soft); color: var(--accent); font-weight: 600;
-  }
+  .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
   .controls { display: flex; gap: 8px; align-items: center; }
   button {
     border: 1px solid var(--line-2); background: var(--bg-surface); color: var(--ink-1);
@@ -323,15 +274,9 @@ export function renderHtmlLeaderboard(
   }
   button:active { transform: scale(0.97); }
   button.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-  main { max-width: 1180px; margin: 0 auto; padding: 24px 28px 64px; }
-  .kpis {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 14px; margin-bottom: 22px;
-  }
-  .card {
-    background: var(--bg-surface); border: 1px solid var(--line-1);
-    border-radius: 12px; padding: 16px 18px;
-  }
+  main { max-width: 1220px; margin: 0 auto; padding: 24px 28px 64px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 22px; }
+  .card { background: var(--bg-surface); border: 1px solid var(--line-1); border-radius: 12px; padding: 16px 18px; }
   .kpi-label { font-size: 12px; color: var(--ink-2); }
   .kpi-val { font-size: 26px; font-weight: 650; margin-top: 4px; letter-spacing: -0.02em; }
   .grid-2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-bottom: 22px; }
@@ -342,14 +287,9 @@ export function renderHtmlLeaderboard(
   th, td { padding: 10px 10px; border-bottom: 1px solid var(--line-1); text-align: left; }
   th { font-size: 11.5px; color: var(--ink-2); font-weight: 600; }
   .num { text-align: right; font-variant-numeric: tabular-nums; }
-  .chip {
-    display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 6px;
-    background: var(--bg-recessed); color: var(--ink-1); font-family: ui-monospace, SFMono-Regular, monospace;
-  }
+  .chip { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 6px; background: var(--bg-recessed); color: var(--ink-1); font-family: ui-monospace, SFMono-Regular, monospace; }
   .chip-muted { color: var(--ink-2); }
-  .badge {
-    display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px;
-  }
+  .badge { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; }
   .badge-pass { background: var(--ok-soft); color: var(--ok); }
   .badge-fail { background: var(--danger-soft); color: var(--danger); }
   .badge-warn { background: var(--warn-soft); color: var(--warn); }
@@ -381,26 +321,27 @@ export function renderHtmlLeaderboard(
 <main>
   <section class="kpis">
     <div class="card"><div class="kpi-label">总实测次数（沙箱隔离）</div><div class="kpi-val">${records.length}</div></div>
-    <div class="card"><div class="kpi-label">总体确定性通过率</div><div class="kpi-val">${totalScored > 0 ? ((totalPass / totalScored) * 100).toFixed(1) : '0.0'}%</div></div>
+    <div class="card"><div class="kpi-label">决断通过率 (INV-EDD-3)</div><div class="kpi-val">${totalDecisive > 0 ? ((totalPass / totalDecisive) * 100).toFixed(1) : '0.0'}%</div></div>
     <div class="card"><div class="kpi-label">覆盖真实 .eprj3 任务数</div><div class="kpi-val">${distinctTasks}</div></div>
     <div class="card"><div class="kpi-label">参测厂商 / Agent 数</div><div class="kpi-val">${distinctVendors}</div></div>
     <div class="card"><div class="kpi-label">SHA-256 账本防篡改验签</div><div class="kpi-val">${totalVerifiedLedger}/${records.length}</div></div>
   </section>
 
   <section class="card" style="margin-bottom:22px;">
-    <h2>多模型厂商 &amp; BYO-Agent 排行榜（含 Jev Cost-to-Outcome）</h2>
+    <h2>多模型厂商 &amp; BYO-Agent 排行榜（SPEC-02 双分母纪律 · Jev Cost-to-Outcome）</h2>
     <div class="table-wrap">
       <table id="lbTable">
         <thead>
           <tr>
             <th>厂商 / 模型</th>
             <th>模式 / 类型</th>
-            <th class="num">确定性通过率</th>
+            <th class="num">决断通过率</th>
+            <th class="num">端到端可用率</th>
             <th class="num">五层均分</th>
             <th class="num">约束保持率</th>
             <th class="num">USD / PASS</th>
-            <th class="num">平均耗时</th>
-            <th class="num">ERROR 隔离</th>
+            <th class="num">P50/P95</th>
+            <th class="num">ERROR 率</th>
           </tr>
         </thead>
         <tbody>${tableRowsHtml}</tbody>
@@ -410,7 +351,7 @@ export function renderHtmlLeaderboard(
 
   <section class="grid-2">
     <div class="card">
-      <h2>效率前沿图（Pass Rate vs Token / Latency）</h2>
+      <h2>效率前沿图（E2E Pass Rate vs Token / Latency）</h2>
       ${buildParetoSvg(rows)}
     </div>
     <div class="card">

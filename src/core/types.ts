@@ -1,0 +1,303 @@
+/**
+ * Canonical 4-state verdict semantics (SPEC-02 / INV-EDD-1):
+ * - PASS: all required deterministic checks passed
+ * - FAIL: confirmed design/format/layout/DRC/topology/BOM defect
+ * - INCONCLUSIVE: non-blocking ambiguity or upstream L1 short-circuit
+ * - ERROR: harness/infrastructure failure (never coerced into PASS or FAIL)
+ */
+export type Verdict = 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'ERROR';
+
+export type LayerId =
+  | 'L1_FORMAT'
+  | 'L2_CONSISTENCY_LAYOUT'
+  | 'L3_DRC'
+  | 'L4_TOPOLOGY_BOM'
+  | 'L5_EVIDENCE';
+
+export type ContextMode = 'raw' | 'managed';
+
+export type TaskCategory =
+  | 'T1_FAULT_REPAIR'
+  | 'T2_SCOPED_ECO'
+  | 'T3_FORMAT_COMPLIANCE'
+  | 'T4_ADVERSARIAL_RECOVERY'
+  | 'T5_MULTITURN_CONSTRAINTS';
+
+export type FailureMode =
+  | 'NONE'
+  | 'FORMAT_CORRUPTION'
+  | 'LAYOUT_OVERLAP'
+  | 'ELECTRICAL_DRC'
+  | 'TOPOLOGY_DISCONNECT'
+  | 'POWER_SHORT'
+  | 'CONSTRAINT_DRIFT'
+  | 'MISSING_COMPONENT'
+  | 'INFRA_ERROR'
+  | 'INCONCLUSIVE';
+
+export interface CliDetection {
+  ok: boolean;
+  edition: 'mainland' | 'international' | 'unknown';
+  command: 'lceda-pro' | 'easyeda-pro' | '';
+  executable: string;
+  version: string;
+  onPath: boolean;
+  mode?: 'ONLINE' | 'HALF_OFFLINE' | 'OFFLINE' | 'UNKNOWN';
+  doctor?: {
+    ok: boolean;
+    connected: boolean;
+    endpoint: string | null;
+    bridgeVersion: string | null;
+    versionMatch: boolean | null;
+  };
+  warnings: string[];
+}
+
+export interface CliEnvelope<T = unknown> {
+  ok: boolean;
+  value?: T;
+  error?: {
+    code: string;
+    message: string;
+    cause?: unknown;
+  };
+  logs?: string[];
+  durationMs?: number;
+}
+
+export interface FormatValidateValue {
+  ok: boolean;
+  input?: {
+    kind?: string;
+    bytes?: number;
+    records?: number;
+    path?: string;
+  };
+  summary?: {
+    error: number;
+    warning: number;
+    info: number;
+    byCode?: Record<string, number>;
+  };
+  problems?: Array<{
+    severity: 'error' | 'warning' | 'info';
+    code: string;
+    message: string;
+    hint?: string;
+    field?: string;
+    fileLine?: number;
+    type?: string;
+    id?: string;
+  }>;
+}
+
+export interface SessionInfo {
+  sessionId: string;
+  renderId?: number;
+  status?: string;
+  headless?: boolean;
+  origin?: string;
+  path?: string | null;
+  title?: string | null;
+}
+
+/**
+ * Port interface isolating nondeterministic desktop EDA CLI calls (SPEC-01 / INV-SDD-2 & INV-NDD-1).
+ */
+export interface EdaDriverPort {
+  readonly executable: string;
+  formatValidate(filePath: string, timeoutMs?: number): Promise<CliEnvelope<FormatValidateValue>>;
+  listSessions(timeoutMs?: number): Promise<CliEnvelope<SessionInfo[]>>;
+  invokeCode<T = unknown>(
+    sessionId: string,
+    code: string,
+    argsObj?: Record<string, unknown>,
+    timeoutMs?: number,
+  ): Promise<CliEnvelope<T>>;
+  withHeadlessSession<T>(
+    projectPath: string | undefined,
+    fn: (sessionId: string) => Promise<T>,
+    hooks?: {
+      onOpen?: (sessionId: string) => Promise<void> | void;
+      onClose?: (sessionId: string, ok: boolean) => Promise<void> | void;
+    },
+  ): Promise<T>;
+}
+
+export type ProviderProtocol = 'openai-chat' | 'anthropic-messages' | 'gemini-generate';
+
+export interface ToolDef {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface ToolCall {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string;
+  toolCalls?: ToolCall[];
+  toolCallId?: string;
+  toolName?: string;
+}
+
+export interface ProviderResponse {
+  content: string;
+  toolCalls: ToolCall[];
+  inputTokens: number;
+  outputTokens: number;
+  estimatedUsd: number;
+}
+
+/**
+ * Port interface isolating nondeterministic LLM network calls (SPEC-01 / INV-SDD-2 & INV-NDD-1).
+ */
+export interface LlmProviderPort {
+  readonly vendorId: string;
+  readonly displayName: string;
+  readonly model: string;
+  complete(
+    messages: ChatMessage[],
+    tools: ToolDef[],
+    timeoutMs?: number,
+  ): Promise<ProviderResponse>;
+}
+
+export interface LayerResult {
+  layer: LayerId;
+  verdict: Verdict;
+  summary: string;
+  durationMs: number;
+  metrics: Record<string, number | string | boolean | null>;
+  findings: Array<{
+    severity: 'error' | 'warn' | 'info';
+    code: string;
+    message: string;
+    location?: string;
+  }>;
+}
+
+export interface PinRef {
+  designator: string;
+  pin: string;
+}
+
+export interface ConnectionAssertion {
+  id: string;
+  description: string;
+  mustConnect: PinRef[];
+  netNamePattern?: string;
+}
+
+export interface NoShortAssertion {
+  id: string;
+  description: string;
+  pinA: PinRef;
+  pinB: PinRef;
+}
+
+export interface BomValueConstraint {
+  id: string;
+  designator: string;
+  description: string;
+  expectedPattern: string;
+  supplierPartPattern?: string;
+}
+
+export interface TaskAssertions {
+  requiredDesignators: string[];
+  immutableDesignators?: string[];
+  connections: ConnectionAssertion[];
+  noShorts: NoShortAssertion[];
+  bomConstraints: BomValueConstraint[];
+  allowedDrcWarnRules?: string[];
+  maxComponentOverlaps?: number;
+  requireFormatZeroErrors?: boolean;
+}
+
+export interface FaultInjectionSpec {
+  id: string;
+  description: string;
+  expectedFailingLayer: LayerId;
+  apply: (sandboxProjectDir: string) => Promise<void>;
+}
+
+export interface TaskSpec {
+  id: string;
+  title: string;
+  category: TaskCategory;
+  difficulty: 'easy' | 'medium' | 'hard';
+  fixtureName: string;
+  eprj3Filename: string;
+  prompt: string;
+  followUpTurns?: string[];
+  assertions: TaskAssertions;
+  faultInjection?: FaultInjectionSpec;
+}
+
+export interface JudgeReport {
+  schemaVersion: 'eda-bench.judge-report/v1';
+  runId: string;
+  timestamp: string;
+  taskId: string | null;
+  projectPath: string;
+  cliVersion: string;
+  verdict: Verdict;
+  score: number;
+  totalDurationMs: number;
+  layers: LayerResult[];
+  artifacts: {
+    netlistPath?: string;
+    bomPath?: string;
+    schematicPngPath?: string;
+    reportJsonPath?: string;
+    reportMdPath?: string;
+  };
+}
+
+export interface TrialEvent {
+  ts: string;
+  runId: string;
+  type:
+    | 'RUN_START'
+    | 'SANDBOX_CREATED'
+    | 'SESSION_OPENED'
+    | 'LAYER_COMPLETE'
+    | 'SESSION_CLOSED'
+    | 'SANDBOX_CLEANED'
+    | 'RUN_COMPLETE'
+    | 'RUN_ERROR';
+  data: Record<string, unknown>;
+}
+
+export interface TrialSummaryRecord {
+  runId: string;
+  timestamp: string;
+  vendor: string;
+  model: string;
+  agentKind: 'reference-harness' | 'byo-agent' | 'oracle';
+  contextMode: ContextMode;
+  taskId: string;
+  taskCategory?: string;
+  /** Optional ground truth label for EDD oracle calibration */
+  expectedVerdict?: 'PASS' | 'FAIL';
+  verdict: Verdict;
+  score: number;
+  failureMode: FailureMode;
+  totalDurationMs: number;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedUsd: number;
+  turns: number;
+  toolCalls: number;
+  failedToolCalls: number;
+  constraintRetentionPct: number | null;
+  ledgerVerified: boolean;
+  reproCommand: string;
+  schematicPngRelPath?: string;
+}

@@ -1,56 +1,3 @@
-import { readdir, readFile } from 'node:fs/promises';
-import path from 'node:path';
-
-export interface Eprj3ProjectFiles {
-  projectDir: string;
-  eprj3Path: string;
-  projectName: string;
-  esch2Files: string[];
-  epcb2Files: string[];
-}
-
-export async function discoverEprj3Files(eprj3Path: string): Promise<Eprj3ProjectFiles> {
-  const absPath = path.resolve(eprj3Path);
-  const projectDir = path.dirname(absPath);
-  const raw = await readFile(absPath, 'utf8');
-  const manifest = JSON.parse(raw) as { name?: string };
-
-  const esch2Files: string[] = [];
-  const epcb2Files: string[] = [];
-
-  async function walk(dir: string): Promise<void> {
-    let entries;
-    try {
-      entries = await readdir(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const ent of entries) {
-      const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) {
-        await walk(full);
-      } else if (ent.isFile()) {
-        if (ent.name.endsWith('.esch2')) esch2Files.push(full);
-        else if (ent.name.endsWith('.epcb2')) epcb2Files.push(full);
-      }
-    }
-  }
-
-  await walk(path.join(projectDir, 'sch'));
-  await walk(path.join(projectDir, 'pcb'));
-
-  esch2Files.sort();
-  epcb2Files.sort();
-
-  return {
-    projectDir,
-    eprj3Path: absPath,
-    projectName: manifest.name ?? path.basename(absPath, '.eprj3'),
-    esch2Files,
-    epcb2Files,
-  };
-}
-
 export interface ParsedPin {
   number: string;
   name: string;
@@ -97,7 +44,7 @@ interface RawJlcNetlist {
 }
 
 /**
- * Parses JLCEDA Pro v2.0.0 JSON netlist (.enet) into deterministic component & net graph structures.
+ * Pure parser for JLCEDA Pro v2.0.0 JSON netlist (.enet).
  */
 export function parseJlcNetlist(netlistText: string): ParsedNetlist {
   const data = JSON.parse(netlistText) as RawJlcNetlist;
@@ -147,10 +94,6 @@ export function parseJlcNetlist(netlistText: string): ParsedNetlist {
   };
 }
 
-/**
- * Resolves the electrical net(s) connected to a pin matched by pinNumber or pinName (case-insensitive).
- * Returns all matched pin entries so multi-pin groups like Type-C VBUS/GND work deterministically.
- */
 export function resolvePinMatches(
   netlist: ParsedNetlist,
   designator: string,

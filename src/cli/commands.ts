@@ -1,0 +1,367 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { classifyFailure } from '../core/taxonomy.js';
+import type { ContextMode, ProviderProtocol, TrialSummaryRecord } from '../core/types.js';
+import { createSandboxCopy } from '../drivers/eprj3-fs.js';
+import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
+import { computeEddConfusionMetrics } from '../eval/edd-metrics.js';
+import { renderEddScorecardMarkdown } from '../eval/scorecard.js';
+import { judgeProject } from '../judge/five-layer-judge.js';
+import { verifyEventLedger } from '../ledger/hash-ledger.js';
+import { VENDOR_PRESETS } from '../providers/presets.js';
+import { collectOracleLabeledTrials } from '../report/collector.js';
+import { generateReports } from '../report/html-editorial.js';
+import { runByoAgent } from '../runners/byo-agent.js';
+import { runReferenceHarness } from '../runners/reference-harness.js';
+import { findTask, TASK_REGISTRY } from '../tasks/registry.js';
+import type { ParsedCliArgs } from './args.js';
+
+export function printHelp(): void {
+  console.log(`EDA-Bench CLI v0.3.0 (#嘉立创EDA AI生态热身赛 · SDD/EDD/NDD/AIDD)
+
+Usage:
+  eda-bench doctor
+  eda-bench list-tasks
+  eda-bench list-vendors
+  eda-bench judge --project <path/to/Project.eprj3> [--task <task-id>] [--out <dir>]
+  eda-bench verify-oracle [--task <task-id>] [--out <dir>]
+  eda-bench verify-ledger <path/to/events.jsonl>
+  eda-bench edd-eval --runs-dir <oracle-runs-dir> [--out <scorecard.md>]
+  eda-bench run-model --vendor <id> --task <task-id> [--model <name>] [--context-mode raw|managed] [--base-url <url>] [--api-key-env <ENV>] [--no-fault] [--out <dir>]
+  eda-bench run-byo --agent-name <name> --task <task-id> --cmd "<command>" [--model <label>] [--no-fault] [--out <dir>]
+  eda-bench report --runs-dir <dir> [--out-dir <dir>]
+
+Exit codes:
+  0  PASS / command succeeded
+  1  FAIL (deterministic defect, oracle mismatch, or failed EDD calibration)
+  2  ERROR / INCONCLUSIVE (infrastructure or CLI error)
+`);
+}
+
+export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): Promise<number> {
+  const { cmd, positional, flags } = parsed;
+  switch (cmd) {
+    case 'doctor': {
+      const info = await detectCli();
+      console.log(JSON.stringify(info, null, 2));
+      return info.ok ? 0 : 2;
+    }
+    case 'list-tasks': {
+      const rows = TASK_REGISTRY.map((t) => ({
+        id: t.id,
+        category: t.category,
+        difficulty: t.difficulty,
+        fixture: t.fixtureName,
+        turns: 1 + (t.followUpTurns?.length ?? 0),
+        hasFaultInjector: Boolean(t.faultInjection),
+        title: t.title,
+      }));
+      console.log(JSON.stringify(rows, null, 2));
+      return 0;
+    }
+    case 'list-vendors': {
+      const rows = Object.values(VENDOR_PRESETS).map((v) => ({
+        id: v.id,
+        displayName: v.displayName,
+        protocol: v.protocol,
+        defaultModel: v.defaultModel,
+        apiKeyEnv: v.apiKeyEnv,
+        keyConfigured: Boolean(process.env[v.apiKeyEnv]) || v.id === 'ollama',
+      }));
+      console.log(JSON.stringify(rows, null, 2));
+      return 0;
+    }
+    case 'judge': {
+      const project = typeof flags.project === 'string' ? flags.project : '';
+      if (!project) {
+        console.error('Missing required flag: --project <path/to/Project.eprj3>');
+        return 2;
+      }
+      const taskId = typeof flags.task === 'string' ? flags.task : undefined;
+      const task = taskId ? findTask(taskId) : undefined;
+      if (taskId && !task) {
+        console.error(`Unknown task id: ${taskId}`);
+        return 2;
+      }
+      const outDir =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(repoRoot, 'runs', `judge-${Date.now()}`);
+
+      const report = await judgeProject({ eprj3Path: project, outDir, task });
+      const tax = classifyFailure(report);
+      console.log(
+        JSON.stringify(
+          {
+            runId: report.runId,
+            verdict: report.verdict,
+            score: report.score,
+            failureMode: tax.primary,
+            totalDurationMs: report.totalDurationMs,
+            layers: report.layers.map((l) => ({ layer: l.layer, verdict: l.verdict, summary: l.summary })),
+            artifacts: report.artifacts,
+          },
+          null,
+          2,
+        ),
+      );
+      if (report.verdict === 'PASS') return 0;
+      if (report.verdict === 'FAIL') return 1;
+      return 2;
+    }
+    case 'verify-oracle': {
+      return await runVerifyOracle(flags, repoRoot);
+    }
+    case 'verify-ledger': {
+      const filePath = positional[0];
+      if (!filePath) {
+        console.error('Usage: eda-bench verify-ledger <path/to/events.jsonl>');
+        return 2;
+      }
+      const res = await verifyEventLedger(path.resolve(filePath));
+      console.log(JSON.stringify(res, null, 2));
+      return res.ok ? 0 : 1;
+    }
+    case 'edd-eval': {
+      const runsDir =
+        typeof flags['runs-dir'] === 'string'
+          ? path.resolve(flags['runs-dir'])
+          : path.join(repoRoot, 'runs');
+      const trials = await collectOracleLabeledTrials(runsDir);
+      const metrics = computeEddConfusionMetrics(trials);
+      const md = renderEddScorecardMarkdown(path.basename(runsDir), metrics);
+      if (typeof flags.out === 'string') {
+        const outPath = path.resolve(flags.out);
+        await mkdir(path.dirname(outPath), { recursive: true });
+        await writeFile(outPath, md, 'utf8');
+      }
+      console.log(JSON.stringify({ runsDir, ...metrics }, null, 2));
+      return metrics.calibrationReady ? 0 : 1;
+    }
+    case 'run-model': {
+      const vendor = typeof flags.vendor === 'string' ? flags.vendor : '';
+      const taskId = typeof flags.task === 'string' ? flags.task : '';
+      if (!vendor || !taskId) {
+        console.error('Missing required flags: --vendor <id> --task <task-id>');
+        return 2;
+      }
+      const task = findTask(taskId);
+      if (!task) {
+        console.error(`Unknown task id: ${taskId}`);
+        return 2;
+      }
+      const contextMode: ContextMode = flags['context-mode'] === 'raw' ? 'raw' : 'managed';
+      const outDir =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(repoRoot, 'runs', `${vendor}-${taskId}-${contextMode}-${Date.now()}`);
+
+      const res = await runReferenceHarness({
+        task,
+        fixtureDir: path.join(repoRoot, 'fixtures', task.fixtureName),
+        outDir,
+        vendor,
+        model: typeof flags.model === 'string' ? flags.model : undefined,
+        baseUrl: typeof flags['base-url'] === 'string' ? flags['base-url'] : undefined,
+        apiKeyEnv: typeof flags['api-key-env'] === 'string' ? flags['api-key-env'] : undefined,
+        protocol: typeof flags.protocol === 'string' ? (flags.protocol as ProviderProtocol) : undefined,
+        contextMode,
+        injectFault: flags['no-fault'] !== true,
+      });
+      console.log(JSON.stringify(res.summary, null, 2));
+      if (res.summary.verdict === 'PASS') return 0;
+      if (res.summary.verdict === 'FAIL') return 1;
+      return 2;
+    }
+    case 'run-byo': {
+      const agentName = typeof flags['agent-name'] === 'string' ? flags['agent-name'] : '';
+      const taskId = typeof flags.task === 'string' ? flags.task : '';
+      const command = typeof flags.cmd === 'string' ? flags.cmd : '';
+      if (!agentName || !taskId || !command) {
+        console.error('Missing required flags: --agent-name <name> --task <task-id> --cmd "<command>"');
+        return 2;
+      }
+      const task = findTask(taskId);
+      if (!task) {
+        console.error(`Unknown task id: ${taskId}`);
+        return 2;
+      }
+      const outDir =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(repoRoot, 'runs', `byo-${agentName.replace(/[^a-zA-Z0-9_-]/g, '_')}-${taskId}-${Date.now()}`);
+
+      const res = await runByoAgent({
+        agentName,
+        modelLabel: typeof flags.model === 'string' ? flags.model : 'external-cli',
+        command,
+        task,
+        fixtureDir: path.join(repoRoot, 'fixtures', task.fixtureName),
+        outDir,
+        contextMode: flags['context-mode'] === 'raw' ? 'raw' : 'managed',
+        injectFault: flags['no-fault'] !== true,
+      });
+      console.log(JSON.stringify(res.summary, null, 2));
+      if (res.summary.verdict === 'PASS') return 0;
+      if (res.summary.verdict === 'FAIL') return 1;
+      return 2;
+    }
+    case 'report': {
+      const runsDir =
+        typeof flags['runs-dir'] === 'string' ? path.resolve(flags['runs-dir']) : path.join(repoRoot, 'runs');
+      const outDir =
+        typeof flags['out-dir'] === 'string' ? path.resolve(flags['out-dir']) : path.join(repoRoot, 'reports');
+      const res = await generateReports(runsDir, outDir);
+      console.log(JSON.stringify(res, null, 2));
+      return 0;
+    }
+    case 'help':
+    case '--help':
+    case '-h':
+      printHelp();
+      return 0;
+    default:
+      console.error(`Unknown command: ${cmd}`);
+      printHelp();
+      return 2;
+  }
+}
+
+async function runVerifyOracle(flags: Record<string, string | boolean>, repoRoot: string): Promise<number> {
+  const taskId = typeof flags.task === 'string' ? flags.task : undefined;
+  const tasks = taskId
+    ? [findTask(taskId)].filter((x): x is NonNullable<typeof x> => Boolean(x))
+    : TASK_REGISTRY;
+  if (tasks.length === 0) {
+    console.error(`Unknown task id: ${taskId}`);
+    return 2;
+  }
+
+  const baseOut =
+    typeof flags.out === 'string'
+      ? path.resolve(flags.out)
+      : path.join(repoRoot, 'runs', `oracle-${Date.now()}`);
+
+  const detection = await detectCli();
+  if (!detection.ok) {
+    console.error('CLI detection failed:', detection.warnings.join('; '));
+    return 2;
+  }
+
+  const results: Array<{
+    taskId: string;
+    goldenVerdict: string;
+    faultedVerdict: string;
+    expectedFaultLayer: string;
+    actualFaultLayers: string[];
+    ledgerVerified: boolean;
+    oracleOk: boolean;
+  }> = [];
+
+  let allOk = true;
+  for (const task of tasks) {
+    const fixtureDir = path.join(repoRoot, 'fixtures', task.fixtureName);
+    const goldenOut = path.join(baseOut, task.id, 'golden');
+    const goldenSb = await createSandboxCopy(fixtureDir, task.eprj3Filename, `${task.id}-golden-${Date.now()}`);
+    let goldenReport;
+    try {
+      goldenReport = await judgeProject({
+        eprj3Path: goldenSb.eprj3Path,
+        outDir: goldenOut,
+        task,
+        runId: `${task.id}-golden`,
+      });
+    } finally {
+      await goldenSb.cleanup();
+    }
+
+    const goldenLedger = await verifyEventLedger(path.join(goldenOut, 'events.jsonl'));
+    const gL4 = goldenReport.layers.find((l) => l.layer === 'L4_TOPOLOGY_BOM');
+    const gChecked = Number(gL4?.metrics.assertionsChecked ?? 0);
+    const gFailed = Number(gL4?.metrics.assertionsFailed ?? 0);
+    const goldenSummary: TrialSummaryRecord = {
+      runId: goldenReport.runId,
+      timestamp: goldenReport.timestamp,
+      vendor: 'Oracle (Golden Reference)',
+      model: 'golden-fixture',
+      agentKind: 'oracle',
+      contextMode: 'managed',
+      taskId: task.id,
+      taskCategory: task.category,
+      expectedVerdict: 'PASS',
+      verdict: goldenReport.verdict,
+      score: goldenReport.score,
+      failureMode: classifyFailure(goldenReport).primary,
+      totalDurationMs: goldenReport.totalDurationMs,
+      inputTokens: 0,
+      outputTokens: 0,
+      estimatedUsd: 0,
+      turns: 0,
+      toolCalls: 0,
+      failedToolCalls: 0,
+      constraintRetentionPct: gChecked > 0 ? Number((((gChecked - gFailed) / gChecked) * 100).toFixed(1)) : 100,
+      ledgerVerified: goldenLedger.ok,
+      reproCommand: `node dist/cli.js verify-oracle --task ${task.id}`,
+    };
+    await writeFile(path.join(goldenOut, 'trial-summary.json'), `${JSON.stringify(goldenSummary, null, 2)}\n`, 'utf8');
+
+    let faultedVerdict = 'SKIPPED';
+    let actualFaultLayers: string[] = [];
+    let faultOk = true;
+    let faultLedgerOk = true;
+
+    if (task.faultInjection) {
+      const faultOut = path.join(baseOut, task.id, 'fault');
+      const faultSb = await createSandboxCopy(fixtureDir, task.eprj3Filename, `${task.id}-fault-${Date.now()}`);
+      try {
+        await task.faultInjection.apply(faultSb.sandboxDir);
+        const faultReport = await judgeProject({
+          eprj3Path: faultSb.eprj3Path,
+          outDir: faultOut,
+          task,
+          runId: `${task.id}-fault`,
+        });
+        faultedVerdict = faultReport.verdict;
+        actualFaultLayers = faultReport.layers.filter((l) => l.verdict === 'FAIL').map((l) => l.layer);
+        faultOk =
+          faultReport.verdict === 'FAIL' &&
+          actualFaultLayers.includes(task.faultInjection.expectedFailingLayer);
+        faultLedgerOk = (await verifyEventLedger(path.join(faultOut, 'events.jsonl'))).ok;
+      } finally {
+        await faultSb.cleanup();
+      }
+    }
+
+    const ledgerVerified = goldenLedger.ok && faultLedgerOk;
+    const oracleOk = goldenReport.verdict === 'PASS' && faultOk && ledgerVerified;
+    if (!oracleOk) allOk = false;
+    results.push({
+      taskId: task.id,
+      goldenVerdict: goldenReport.verdict,
+      faultedVerdict,
+      expectedFaultLayer: task.faultInjection?.expectedFailingLayer ?? 'NONE',
+      actualFaultLayers,
+      ledgerVerified,
+      oracleOk,
+    });
+  }
+
+  const driver = new LcedaCliDriver(detection.executable);
+  const sessList = await driver.listSessions();
+  const activeSessions = (sessList.value ?? []).filter((s) => s.status !== 'closed');
+
+  console.log(
+    JSON.stringify(
+      {
+        oraclePassed: allOk && activeSessions.length === 0,
+        tasksVerified: results.length,
+        activeSessionsRemaining: activeSessions.length,
+        outDir: baseOut,
+        results,
+      },
+      null,
+      2,
+    ),
+  );
+  return allOk && activeSessions.length === 0 ? 0 : 1;
+}

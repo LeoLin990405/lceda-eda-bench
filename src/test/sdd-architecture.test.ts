@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
+
+async function listTsFiles(dir: string): Promise<string[]> {
+  const out: string[] = [];
+  const entries = await readdir(dir, { withFileTypes: true });
+  for (const e of entries) {
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) out.push(...(await listTsFiles(full)));
+    else if (e.isFile() && e.name.endsWith('.ts')) out.push(full);
+  }
+  return out;
+}
+
+test('INV-SDD-1: pure src/core/ and src/eval/ modules NEVER import I/O, child_process, drivers, or providers', async () => {
+  const forbiddenPatterns = [
+    /from\s+['"]node:(fs|fs\/promises|child_process|os|http|https)['"]/,
+    /from\s+['"]\.\.?\/(drivers|providers|runners|judge|cli|ledger)\//,
+  ];
+  for (const sub of ['core', 'eval']) {
+    const files = await listTsFiles(path.join(REPO_ROOT, 'src', sub));
+    assert.ok(files.length > 0, `Expected TS files in src/${sub}`);
+    for (const f of files) {
+      const src = await readFile(f, 'utf8');
+      for (const re of forbiddenPatterns) {
+        assert.doesNotMatch(
+          src,
+          re,
+          `INV-SDD-1 violation in ${path.relative(REPO_ROOT, f)}: matched forbidden import ${re}`,
+        );
+      }
+    }
+  }
+});
+
+test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async () => {
+  const expectedExports: Array<[string, string[]]> = [
+    ['../core/verdict.js', ['aggregateVerdict', 'computeDeterministicScore']],
+    ['../core/netlist-parser.js', ['parseJlcNetlist', 'resolvePinMatches', 'parseBomCsv']],
+    ['../core/l4-assertions.js', ['evaluateL4TopologyBom']],
+    ['../core/taxonomy.js', ['classifyFailure']],
+    [
+      '../core/context-policy.js',
+      ['buildConstraintLedgerBlock', 'summarizeToolResultForManagedMode', 'compactManagedMessages'],
+    ],
+    ['../eval/edd-metrics.js', ['computeEddConfusionMetrics', 'computeLatencyPercentiles', 'buildVendorLeaderboard']],
+    ['../eval/scorecard.js', ['renderEddScorecardMarkdown']],
+    ['../ledger/hash-ledger.js', ['EventLedger', 'verifyEventLedger']],
+    ['../drivers/lceda-cli.js', ['detectCli', 'LcedaCliDriver']],
+    ['../drivers/eprj3-fs.js', ['discoverEprj3Files', 'createSandboxCopy']],
+    [
+      '../drivers/esch2-mutator.js',
+      ['overrideComponentAttrInEsch2', 'replaceTokenInEsch2', 'replaceLastTokensInEsch2'],
+    ],
+    ['../judge/five-layer-judge.js', ['judgeProject']],
+    ['../providers/presets.js', ['VENDOR_PRESETS', 'resolveProviderConfig', 'ProviderInfraError']],
+    ['../providers/http-client.js', ['HttpLlmProvider', 'ProviderInfraError']],
+    ['../runners/reference-harness.js', ['runReferenceHarness']],
+    ['../runners/byo-agent.js', ['runByoAgent']],
+    ['../tasks/registry.js', ['TASK_REGISTRY', 'findTask']],
+    ['../report/html-editorial.js', ['renderMarkdownLeaderboard', 'renderHtmlLeaderboard', 'generateReports']],
+  ];
+
+  for (const [modPath, symbols] of expectedExports) {
+    const mod = (await import(modPath)) as Record<string, unknown>;
+    for (const sym of symbols) {
+      assert.ok(sym in mod, `INV-SDD-3 violation: missing export "${sym}" in ${modPath}`);
+    }
+  }
+});
+
+test('INV-AIDD-2: AGENTS.md, SPEC-01..04, zero runtime deps, and modular LOC discipline hold', async () => {
+  const pkg = JSON.parse(await readFile(path.join(REPO_ROOT, 'package.json'), 'utf8')) as {
+    dependencies?: Record<string, string>;
+  };
+  assert.equal(Object.keys(pkg.dependencies ?? {}).length, 0, 'Expected zero runtime npm dependencies');
+
+  for (const doc of [
+    'AGENTS.md',
+    'docs/specs/SPEC-01-modular-architecture.md',
+    'docs/specs/SPEC-02-edd-four-state-judge.md',
+    'docs/specs/SPEC-03-ndd-negative-isolation.md',
+    'docs/specs/SPEC-04-aidd-agent-ergonomics.md',
+  ]) {
+    const text = await readFile(path.join(REPO_ROOT, doc), 'utf8');
+    assert.ok(text.length > 200, `Expected non-empty spec/guide: ${doc}`);
+  }
+
+  for (const layer of ['core', 'eval', 'ledger', 'drivers', 'judge']) {
+    const files = await listTsFiles(path.join(REPO_ROOT, 'src', layer));
+    for (const f of files) {
+      const loc = (await readFile(f, 'utf8')).split('\n').length;
+      assert.ok(
+        loc <= 420,
+        `INV-AIDD-2 violation: ${path.relative(REPO_ROOT, f)} is ${loc} LOC (limit: 420)`,
+      );
+    }
+  }
+});
