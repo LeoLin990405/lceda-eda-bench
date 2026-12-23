@@ -1,6 +1,6 @@
 # EDA-Bench · 嘉立创 EDA 专业版硬件 AI 自动化评测基准与四态确定性裁判台
 
-> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（M3-B 已落地：macOS / Ubuntu Linux / Windows 11 三端 72 轮真机无头 100% 通过 · 3 块真实 `.eprj3` 硬件板 · 12 道分级任务 · 12 家全球模型适配 · BYO-Agent · SHA-256 防篡改账本 · 静态交互式排行榜）
+> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（M3 工程验收已就绪：**13 家全球独立模型厂商 70 轮真机实测** · **macOS / Ubuntu / Windows 11 三端 72 轮 100% 校准** · **7 厂商 `raw vs managed` 长程消融** · 官方 `easyeda-cli` Skill 3/3 通过 · SHA-256 防篡改账本 · 交互式 HTML 排行榜）
 
 **EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台**——硬件开发领域的「SWE-bench + Harness」。
 
@@ -72,11 +72,17 @@ node dist/cli.js report --runs-dir runs --out-dir reports
 
 ---
 
-## 当前进展与现有限制（M3-B → M3-A）
+## 实测证据与报告索引
 
-- **已完成（M1–M2 + M3-B）**：
+- **13 家全球厂商实测与长程消融报告**：[docs/MULTI_VENDOR_BENCHMARK_REPORT.md](docs/MULTI_VENDOR_BENCHMARK_REPORT.md)（70 轮真机实测、133/133 SHA-256 账本验签、0 泄漏会话）
+- **交互式排行榜（可直接浏览器打开）**：[reports/leaderboard.html](reports/leaderboard.html) · [reports/leaderboard.md](reports/leaderboard.md)（含 [矩阵分榜](reports/matrix/leaderboard.md) 与 [消融分榜](reports/ablation/leaderboard.md)）
+- **三端跨平台实机验证报告**：[docs/CROSS_PLATFORM_REPORT.md](docs/CROSS_PLATFORM_REPORT.md)（macOS / Ubuntu 26.04 Xvfb / Windows 11 三端累计 72 轮无头实测 `FPR=0% / FNR=0%`）
+- **目标验收表（对齐官方 AI 评审模板）**：[docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)
+
+## 当前进展与现有限制（M3 收官）
+
+- **已完成（G1–G4 全部完成，G5 完成技术部分）**：
   - 跨平台无头沙箱驱动、五层四态裁判器、SHA-256 哈希链事件账本、SDD/EDD/NDD/AIDD 规范与 16 组自动化架构守护测试；
-  - 3 块真实 `.eprj3` 硬件板 × 12 道分级任务；
-  - **三端真机全量验证通过**（macOS 26.7.1 arm64 / Ubuntu 26.04.1 LTS x86_64 Xvfb / Windows 11 AMD64，三端累计 72 轮真实无头裁判均为 `TP=12 / TN=12 / FP=0 / FN=0 / FPR=0% / FNR=0% / 0 泄漏会话`，详见 [三端跨平台验证报告](docs/CROSS_PLATFORM_REPORT.md)）；
-  - 12 家厂商统一适配与 `raw/managed` 消融引擎、BYO-Agent 运行器、Claude.app Editorial 交互式 HTML 排行榜。
-- **M3-A 待补全**：使用同一发布版本完成 ≥10 家真实大模型厂商 `raw` vs `managed` 全量实测榜单、接入社区公开 Skill 样例实测，并录制完整演示视频。
+  - 3 块真实 `.eprj3` 硬件板 × 12 道分级任务，三端实机 72 轮 100% 通过；
+  - **13 家独立全球厂商**同一版本同测试集实测（11 家 3/3 满分 + 2 家本地 Ollama 开源模型真实区分能力与稳定性）、**7 厂商 `raw` vs `managed` T5 消融**（阿里 `qwen4:35b-a3b` 降本 **-81.3% Token** 且通过率 50%→100%）、官方 `easyeda-cli` Skill 3/3 实测接入。
+- **最后一步**：录制演示视频（展示真实输入 → 无头五层裁判 → 异常拦截 → 交互式 HTML 排行榜）并提交至 OSHWHub 活动页。

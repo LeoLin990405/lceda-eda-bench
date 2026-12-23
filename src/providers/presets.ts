@@ -128,7 +128,17 @@ export const VENDOR_PRESETS: Record<string, VendorPreset> = {
     displayName: 'Ollama (Local)',
     protocol: 'openai-chat',
     defaultBaseUrl: 'http://127.0.0.1:11434/v1',
-    defaultModel: 'qwen2.5-coder:7b',
+    defaultModel: 'qwen4:35b-a3b',
+    apiKeyEnv: 'OLLAMA_API_KEY',
+    inputUsdPer1M: 0.0,
+    outputUsdPer1M: 0.0,
+  },
+  muse: {
+    id: 'muse',
+    displayName: 'Muse (Glimmer)',
+    protocol: 'openai-chat',
+    defaultBaseUrl: 'http://127.0.0.1:11434/v1',
+    defaultModel: 'muse-glimmer-1.5:latest',
     apiKeyEnv: 'OLLAMA_API_KEY',
     inputUsdPer1M: 0.0,
     outputUsdPer1M: 0.0,
@@ -165,11 +175,13 @@ export function resolveProviderConfig(opts: {
 }): ResolvedProviderConfig {
   const key = opts.vendor.toLowerCase();
   const preset = VENDOR_PRESETS[key];
-  const protocol: ProviderProtocol = opts.protocol ?? preset?.protocol ?? 'openai-chat';
   const baseUrl = (opts.baseUrl ?? preset?.defaultBaseUrl ?? '').replace(/\/+$/, '');
+  const isLocalEndpoint = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/i.test(baseUrl);
+  const protocol: ProviderProtocol =
+    opts.protocol ?? (isLocalEndpoint ? 'openai-chat' : preset?.protocol ?? 'openai-chat');
   const model = opts.model ?? preset?.defaultModel ?? '';
   const envName = opts.apiKeyEnv ?? preset?.apiKeyEnv ?? `${key.toUpperCase()}_API_KEY`;
-  const apiKey = process.env[envName] ?? (key === 'ollama' ? 'ollama' : '');
+  const apiKey = process.env[envName] ?? (key === 'ollama' || isLocalEndpoint ? 'ollama' : '');
 
   if (!baseUrl) {
     throw new ProviderInfraError(
@@ -180,7 +192,7 @@ export function resolveProviderConfig(opts: {
   if (!model) {
     throw new ProviderInfraError('MISSING_MODEL', `No model specified for vendor "${opts.vendor}"`);
   }
-  if (!apiKey && key !== 'ollama') {
+  if (!apiKey && key !== 'ollama' && !isLocalEndpoint) {
     throw new ProviderInfraError(
       'MISSING_API_KEY',
       `Environment variable ${envName} is not set for vendor "${opts.vendor}"`,
@@ -194,7 +206,7 @@ export function resolveProviderConfig(opts: {
     baseUrl,
     model,
     apiKey,
-    inputUsdPer1M: preset?.inputUsdPer1M ?? 0,
-    outputUsdPer1M: preset?.outputUsdPer1M ?? 0,
+    inputUsdPer1M: isLocalEndpoint ? 0 : (preset?.inputUsdPer1M ?? 0),
+    outputUsdPer1M: isLocalEndpoint ? 0 : (preset?.outputUsdPer1M ?? 0),
   };
 }

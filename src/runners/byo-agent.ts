@@ -1,5 +1,5 @@
 import { exec } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { classifyFailure } from '../core/taxonomy.js';
@@ -75,19 +75,28 @@ export async function runByoAgent(opts: ByoRunOptions): Promise<ByoRunResult> {
       'utf8',
     );
 
+    const cleanEnv: Record<string, string | undefined> = {};
+    for (const [k, v] of Object.entries(process.env)) {
+      if (k === 'CLAUDECODE' || k.startsWith('CLAUDE_CODE_')) continue;
+      cleanEnv[k] = v;
+    }
+    const usagePath = path.join(outDir, 'agent-usage.json');
+
     try {
       const res = await execAsync(opts.command, {
         cwd: sandbox.sandboxDir,
-        timeout: opts.timeoutMs ?? 180_000,
+        timeout: opts.timeoutMs ?? 240_000,
         maxBuffer: 32 * 1024 * 1024,
         env: {
-          ...process.env,
+          ...cleanEnv,
           EDA_BENCH_PROJECT: sandbox.eprj3Path,
           EDA_BENCH_DIR: sandbox.sandboxDir,
           EDA_BENCH_PROMPT: opts.task.prompt,
           EDA_BENCH_CLI: detection.executable,
           EDA_BENCH_TASK_ID: opts.task.id,
           EDA_BENCH_TASK_JSON: taskMetaPath,
+          EDA_BENCH_CONTEXT_MODE: opts.contextMode ?? 'managed',
+          EDA_BENCH_USAGE_OUT: usagePath,
         },
       });
       stdout = String(res.stdout ?? '');
@@ -118,6 +127,19 @@ export async function runByoAgent(opts: ByoRunOptions): Promise<ByoRunResult> {
     const constraintRetentionPct =
       l4Checked > 0 ? Number((((l4Checked - l4Failed) / l4Checked) * 100).toFixed(1)) : null;
 
+    let usageStats: {
+      inputTokens?: number;
+      outputTokens?: number;
+      estimatedUsd?: number;
+      turns?: number;
+      toolCalls?: number;
+    } = {};
+    try {
+      usageStats = JSON.parse(await readFile(usagePath, 'utf8'));
+    } catch {
+      // optional sidecar
+    }
+
     const summary: TrialSummaryRecord = {
       runId,
       timestamp: new Date().toISOString(),
@@ -131,15 +153,15 @@ export async function runByoAgent(opts: ByoRunOptions): Promise<ByoRunResult> {
       score: report.score,
       failureMode: tax.primary,
       totalDurationMs: Date.now() - startMs,
-      inputTokens: 0,
-      outputTokens: 0,
-      estimatedUsd: 0,
-      turns: 1,
-      toolCalls: 1,
+      inputTokens: usageStats.inputTokens ?? 0,
+      outputTokens: usageStats.outputTokens ?? 0,
+      estimatedUsd: usageStats.estimatedUsd ?? 0,
+      turns: usageStats.turns ?? 1,
+      toolCalls: usageStats.toolCalls ?? 1,
       failedToolCalls: agentExitCode === 0 ? 0 : 1,
       constraintRetentionPct,
       ledgerVerified: ledgerCheck.ok,
-      reproCommand: `node dist/cli.js run-byo --agent-name "${opts.agentName}" --task ${opts.task.id} --cmd "${opts.command.replace(/"/g, '\\"')}"`,
+      reproCommand: `node dist/cli.js run-byo --agent-name "${opts.agentName}" --model "${opts.modelLabel}" --context-mode ${opts.contextMode ?? 'managed'} --task ${opts.task.id} --cmd "${opts.command.replace(/"/g, '\\"')}"`,
       schematicPngRelPath: report.artifacts.schematicPngPath
         ? path.relative(outDir, report.artifacts.schematicPngPath)
         : undefined,

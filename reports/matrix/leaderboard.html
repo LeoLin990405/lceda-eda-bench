@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EDA-Bench · 嘉立创EDA硬件AI四态确定性评测台</title>
+<style>
+  :root {
+    --bg-canvas: #FAF9F5;
+    --bg-surface: #FFFFFF;
+    --bg-recessed: #F0EEE6;
+    --bg-code: #F5F4EE;
+    --ink-1: #141413;
+    --ink-2: #5E5D59;
+    --ink-3: #87867F;
+    --line-1: rgba(31, 30, 29, 0.09);
+    --line-2: rgba(31, 30, 29, 0.16);
+    --accent: #D97757;
+    --accent-soft: rgba(217, 119, 87, 0.14);
+    --ok: #2D6A4F;
+    --ok-soft: rgba(45, 106, 79, 0.12);
+    --warn: #9A6700;
+    --warn-soft: rgba(154, 103, 0, 0.12);
+    --danger: #B42318;
+    --danger-soft: rgba(180, 35, 24, 0.12);
+  }
+  :root[data-theme="dark"] {
+    --bg-canvas: #262624;
+    --bg-surface: #30302E;
+    --bg-recessed: #1F1F1D;
+    --bg-code: #1B1B19;
+    --ink-1: #ECEBE6;
+    --ink-2: #B4B3AC;
+    --ink-3: #85847D;
+    --line-1: rgba(255, 255, 255, 0.085);
+    --line-2: rgba(255, 255, 255, 0.15);
+    --accent: #E2886A;
+    --accent-soft: rgba(226, 136, 106, 0.16);
+    --ok: #52B788;
+    --ok-soft: rgba(82, 183, 136, 0.16);
+    --warn: #E9C46A;
+    --warn-soft: rgba(233, 196, 106, 0.16);
+    --danger: #F97066;
+    --danger-soft: rgba(249, 112, 102, 0.16);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg-canvas: #262624;
+      --bg-surface: #30302E;
+      --bg-recessed: #1F1F1D;
+      --bg-code: #1B1B19;
+      --ink-1: #ECEBE6;
+      --ink-2: #B4B3AC;
+      --ink-3: #85847D;
+      --line-1: rgba(255, 255, 255, 0.085);
+      --line-2: rgba(255, 255, 255, 0.15);
+      --accent: #E2886A;
+      --accent-soft: rgba(226, 136, 106, 0.16);
+      --ok: #52B788;
+      --ok-soft: rgba(82, 183, 136, 0.16);
+      --warn: #E9C46A;
+      --warn-soft: rgba(233, 196, 106, 0.16);
+      --danger: #F97066;
+      --danger-soft: rgba(249, 112, 102, 0.16);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg-canvas); color: var(--ink-1);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    line-height: 1.55; -webkit-font-smoothing: antialiased;
+  }
+  header {
+    border-bottom: 1px solid var(--line-1); padding: 18px 28px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: baseline; gap: 12px; }
+  .brand h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+  .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .controls { display: flex; gap: 8px; align-items: center; }
+  button {
+    border: 1px solid var(--line-2); background: var(--bg-surface); color: var(--ink-1);
+    border-radius: 8px; padding: 6px 12px; font-size: 12.5px; cursor: pointer;
+  }
+  button:active { transform: scale(0.97); }
+  button.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  main { max-width: 1220px; margin: 0 auto; padding: 24px 28px 64px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 22px; }
+  .card { background: var(--bg-surface); border: 1px solid var(--line-1); border-radius: 12px; padding: 16px 18px; }
+  .kpi-label { font-size: 12px; color: var(--ink-2); }
+  .kpi-val { font-size: 26px; font-weight: 650; margin-top: 4px; letter-spacing: -0.02em; }
+  .grid-2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-bottom: 22px; }
+  @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
+  h2 { margin: 0 0 12px; font-size: 15px; font-weight: 650; }
+  .sub { font-size: 12px; color: var(--ink-2); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 10px 10px; border-bottom: 1px solid var(--line-1); text-align: left; }
+  th { font-size: 11.5px; color: var(--ink-2); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .chip { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 6px; background: var(--bg-recessed); color: var(--ink-1); font-family: ui-monospace, SFMono-Regular, monospace; }
+  .chip-muted { color: var(--ink-2); }
+  .badge { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; }
+  .badge-pass { background: var(--ok-soft); color: var(--ok); }
+  .badge-fail { background: var(--danger-soft); color: var(--danger); }
+  .badge-warn { background: var(--warn-soft); color: var(--warn); }
+  .badge-err  { background: var(--bg-recessed); color: var(--ink-2); border: 1px dashed var(--line-2); }
+  code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+  .tax-row { margin-bottom: 10px; }
+  .tax-lbl { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+  .tax-track { height: 7px; background: var(--bg-recessed); border-radius: 999px; overflow: hidden; }
+  .tax-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+  .ok-txt { color: var(--ok); font-weight: 600; font-size: 12px; }
+  .err-txt { color: var(--danger); font-weight: 600; font-size: 12px; }
+  .table-wrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>EDA-Bench · 四态确定性评测台</h1>
+    <span class="tag">#嘉立创EDA AI生态热身赛</span>
+  </div>
+  <div class="controls">
+    <button class="filter-btn active" data-filter="all">全部模式</button>
+    <button class="filter-btn" data-filter="managed">managed (长程托管)</button>
+    <button class="filter-btn" data-filter="raw">raw (基线)</button>
+    <button id="themeToggle">切换深/浅色</button>
+  </div>
+</header>
+
+<main>
+  <section class="kpis">
+    <div class="card"><div class="kpi-label">总实测次数（沙箱隔离）</div><div class="kpi-val">39</div></div>
+    <div class="card"><div class="kpi-label">决断通过率 (INV-EDD-3)</div><div class="kpi-val">97.4%</div></div>
+    <div class="card"><div class="kpi-label">覆盖真实 .eprj3 任务数</div><div class="kpi-val">3</div></div>
+    <div class="card"><div class="kpi-label">参测厂商 / Agent 数</div><div class="kpi-val">13</div></div>
+    <div class="card"><div class="kpi-label">SHA-256 账本防篡改验签</div><div class="kpi-val">39/39</div></div>
+  </section>
+
+  <section class="card" style="margin-bottom:22px;">
+    <h2>多模型厂商 &amp; BYO-Agent 排行榜（SPEC-02 双分母纪律 · Jev Cost-to-Outcome）</h2>
+    <div class="table-wrap">
+      <table id="lbTable">
+        <thead>
+          <tr>
+            <th>厂商 / 模型</th>
+            <th>模式 / 类型</th>
+            <th class="num">决断通过率</th>
+            <th class="num">端到端可用率</th>
+            <th class="num">五层均分</th>
+            <th class="num">约束保持率</th>
+            <th class="num">USD / PASS</th>
+            <th class="num">P50/P95</th>
+            <th class="num">ERROR 率</th>
+          </tr>
+        </thead>
+        <tbody><tr data-mode="managed" data-kind="reference-harness">
+        <td><strong>Muse (Glimmer)</strong><div class="sub">muse-glimmer-1.5:latest</div></td>
+        <td><span class="chip">managed</span> <span class="chip chip-muted">reference-harness</span></td>
+        <td class="num"><span class="badge badge-pass">100%</span> <span class="sub">(3/3)</span></td>
+        <td class="num">100% <span class="sub">(3/3)</span></td>
+        <td class="num">100</td>
+        <td class="num">100%</td>
+        <td class="num">$0.0000</td>
+        <td class="num">78147/165810ms</td>
+        <td class="num">0%</td>
+      </tr>
+<tr data-mode="managed" data-kind="byo-agent">
+        <td><strong>Xiaomi (MiMo)</strong><div class="sub">mimo-v2.6-pro</div></td>
+        <td><span class="chip">managed</span> <span class="chip chip-muted">byo-agent</span></td>
+        <td class="num"><span class="badge badge-pass">100%</span> <span class="sub">(3/3)</span></td>
+        <td class="num">100% <span class="sub">(3/3)</span></td>
+        <td class="num">100</td>
+        <td class="num">100%</td>
+        <td class="num">$0.0000</td>
+        <td class="num">152673/187612ms</td>
+        <td class="num">0%</td>
+      </tr>
+<tr data-mode="managed" data-kind="byo-agent">
+        <td><strong>StepFun (阶跃星辰)</strong><div class="sub">step-cli</div></td>
+        <td><span class="chip">managed</span> <span class="chip chip-muted">byo-agent</span></td>
+        <td class="num"><span class="badge badge-pass">100%</span> <span class="sub">(3/3)</span></td>
+        <td class="num">100% <span class="sub">(3/3)</span></td>
+        <td class="num">100</td>
+        <td class="num">100%</td>
+        <td class="num">$0.0000</td>
+        <td class="num">64832/75718ms</td>
+        <td class="num">0%</td>
+      </tr>
+<tr data-mode="managed" data-kind="byo-agent">
+        <td><strong>MiniMax (MCode)</strong><div class="sub">mcode-exec</div></td>
+        <td><span class="chip">managed</span> <span class="chip chip-muted">byo-agent</span></td>
+        <td class="num"><span class="badge badge-pass">100%</span> <span class="sub">(3/3)</span></td>
+        <td class="num">100% <span class="sub">(3/3)</span></td>
+        <td class="num">100</td>
+        <td class="num">100%</td>
+        <td class="num">$0.0000</td>
+        <td class="num">187267/218906ms</td>
+        <td class="num">0%</td>
+      </tr>
+<tr data-mode="managed" data-kind="byo-agent">
+        <td><strong>xAI (Grok via Cursor)</strong><div class="sub">grok-auto</div></td>
+        <td><span class="chip">managed</span> <span class="chip chip-muted">byo-agent</span></td>
+        <td class="num"><span class="badge badge-pass">100%</span> <span class="sub">(3/3)</span></td>
+        <td class="num">100% <span class="sub">(3/3)</span></td>
+        <td class="num">100</td>
+        <td class="num">100%</td>
+        <td class="num">$0.0000</td>
+        <td class="num">52356/111876ms</td>
+        <td class="num">0%</td>
+      </tr>
+<tr data-mode="managed" data-kind="byo-agent">
+        <td><strong>OpenAI (Codex)</strong><div class="sub">codex-0.180</div></td>
+        <td><span class="chip">managed</span> <span class="chip chip-muted">byo-agent</span></td>
+        <td class="num"><span class="badge badge-pass">100%</span> <span class="sub">(3/3)</span></td>
+        <td class="num">100% <span class="sub">(3/3)</span></td>
+        <td class="num">100</td>
+        <td class="num">100%</td>
+        <td class="num">$0.0000</td>
+        <td class="num">101155/116344ms</td>
+        <td class="num">0%</td>
+      </tr>
+<tr data-mode="managed" data-kind="byo-agent">
+        <td><strong>Anthropic (Claude)</strong><div class="sub">claude-code-2.1</div></td>
+        <td><span class="chip">managed</span> <span class="chip chip-muted">byo-agent</span></td>
+        <td class="num"><span class="badge badge-pass">100%</span> <span class="sub">(3/3)</span></td>
+        <td class="num">100% <span class="sub">(3/3)</span></td>
+        <td class="num">100</td>
+        <td class="num">100%</td>
+        <td class="num">$0.0000</td>
+        <td class="num">50127/56963ms</td>
+        <td class="num">0%</td>
+      </tr>
+<tr data-mode="managed" data-kind="byo-agent">
+        <td><strong>DeepSeek</strong><div class="sub">deepseek-v4-1-flash-261214</div></td>
+        <td><span class="chip">managed</span> <span class="chip chip-muted">byo-agent</span></td>
+        <td class="num"><span class="badge badge-pass">100%</span> <span class="sub">(3/3)</span></td>
+        <td class="num">100% <span class="sub">(3/3)</span></td>
+        <td class="num">100</td>
+        <td class="num">100%</td>
+        <td class="num">$0.0089</td>
+        <td class="num">11185/12018ms</td>
+        <td class="num">0%</td>
+      </tr>
+<tr data-mode="managed" data-kind="byo-agent">
+        <td><strong>ByteDance (豆包)</strong><div class="sub">doubao-seed-evolving</div></td>
+        <td><span class="chip">managed</span> <span class="chip chip-muted">byo-agent</span></td>
+        <td class="num"><span class="badge badge-pass">100%</span> <span class="sub">(3/3)</span></td>
+        <td class="num">100% <span class="sub">(3/3)</span></td>
+        <td class="num">100</td>
+        <td class="num">100%</td>
+        <td class="num">$0.0128</td>
+        <td class="num">12561/13762ms</td>
+        <td class="num">0%</td>
+      </tr>
+<tr data-mode="managed" data-kind="byo-agent">
+        <td><strong>Zhipu (GLM)</strong><div class="sub">glm-5-4-261123</div></td>
+        <td><span class="chip">managed</span> <span class="chip chip-muted">byo-agent</span></td>
+        <td class="num"><span class="badge badge-pass">100%</span> <span class="sub">(3/3)</span></td>
+        <td class="num">100% <span class="sub">(3/3)</span></td>
+        <td class="num">100</td>
+        <td class="num">100%</td>
+        <td class="num">$0.0161</td>
+        <td class="num">12667/13084ms</td>
+        <td class="num">0%</td>
+      </tr>
+<tr data-mode="managed" data-kind="byo-agent">
+        <td><strong>Moonshot (Kimi)</strong><div class="sub">kimi-k3-1-pro-261024</div></td>
+        <td><span class="chip">managed</span> <span class="chip chip-muted">byo-agent</span></td>
+        <td class="num"><span class="badge badge-pass">100%</span> <span class="sub">(3/3)</span></td>
+        <td class="num">100% <span class="sub">(3/3)</span></td>
+        <td class="num">100</td>
+        <td class="num">100%</td>
+        <td class="num">$0.0191</td>
+        <td class="num">16235/16817ms</td>
+        <td class="num">0%</td>
+      </tr>
+<tr data-mode="managed" data-kind="reference-harness">
+        <td><strong>Google (Gemini)</strong><div class="sub">gemma4:26b</div></td>
+        <td><span class="chip">managed</span> <span class="chip chip-muted">reference-harness</span></td>
+        <td class="num"><span class="badge badge-pass">100%</span> <span class="sub">(2/2)</span></td>
+        <td class="num">66.7% <span class="sub">(2/3)</span></td>
+        <td class="num">100</td>
+        <td class="num">100%</td>
+        <td class="num">$0.0000</td>
+        <td class="num">29143/100996ms</td>
+        <td class="num">33.3%</td>
+      </tr>
+<tr data-mode="managed" data-kind="reference-harness">
+        <td><strong>Alibaba (Qwen)</strong><div class="sub">qwen4:35b-a3b</div></td>
+        <td><span class="chip">managed</span> <span class="chip chip-muted">reference-harness</span></td>
+        <td class="num"><span class="badge badge-warn">66.7%</span> <span class="sub">(2/3)</span></td>
+        <td class="num">66.7% <span class="sub">(2/3)</span></td>
+        <td class="num">82</td>
+        <td class="num">100%</td>
+        <td class="num">$0.0000</td>
+        <td class="num">49434/61750ms</td>
+        <td class="num">0%</td>
+      </tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="grid-2">
+    <div class="card">
+      <h2>效率前沿图（E2E Pass Rate vs Token / Latency）</h2>
+      <svg viewBox="0 0 640 250" width="100%" height="250" role="img" aria-label="Pareto efficiency chart">
+    <line x1="56" y1="20" x2="56" y2="212" stroke="var(--line-2)" />
+    <line x1="56" y1="212" x2="616" y2="212" stroke="var(--line-2)" />
+    <line x1="56" y1="116" x2="616" y2="116" stroke="var(--line-1)" stroke-dasharray="4 4" />
+    <text x="48" y="24" text-anchor="end" font-size="11" fill="var(--ink-3)">100%</text>
+    <text x="48" y="120" text-anchor="end" font-size="11" fill="var(--ink-3)">50%</text>
+    <text x="48" y="216" text-anchor="end" font-size="11" fill="var(--ink-3)">0%</text>
+    <text x="336" y="242" text-anchor="middle" font-size="11" fill="var(--ink-3)">Avg Tokens / Trial (lower is leaner)</text>
+    <g>
+        <circle cx="362.0" cy="20.0" r="6" fill="#D97757" opacity="0.92">
+          <title>Muse (Glimmer) · muse-glimmer-1.5:latest [managed]: Decisive 100%, E2E 100%, Score 100</title>
+        </circle>
+        <text x="371.0" y="16.0" font-size="11" fill="var(--ink-2)">Muse (managed)</text>
+      </g>
+<g>
+        <circle cx="56.0" cy="20.0" r="6" fill="#D97757" opacity="0.92">
+          <title>Xiaomi (MiMo) · mimo-v2.6-pro [managed]: Decisive 100%, E2E 100%, Score 100</title>
+        </circle>
+        <text x="65.0" y="32.0" font-size="11" fill="var(--ink-2)">Xiaomi (managed)</text>
+      </g>
+<g>
+        <circle cx="56.0" cy="20.0" r="6" fill="#D97757" opacity="0.92">
+          <title>StepFun (阶跃星辰) · step-cli [managed]: Decisive 100%, E2E 100%, Score 100</title>
+        </circle>
+        <text x="65.0" y="16.0" font-size="11" fill="var(--ink-2)">StepFun (managed)</text>
+      </g>
+<g>
+        <circle cx="56.0" cy="20.0" r="6" fill="#D97757" opacity="0.92">
+          <title>MiniMax (MCode) · mcode-exec [managed]: Decisive 100%, E2E 100%, Score 100</title>
+        </circle>
+        <text x="65.0" y="32.0" font-size="11" fill="var(--ink-2)">MiniMax (managed)</text>
+      </g>
+<g>
+        <circle cx="56.0" cy="20.0" r="6" fill="#D97757" opacity="0.92">
+          <title>xAI (Grok via Cursor) · grok-auto [managed]: Decisive 100%, E2E 100%, Score 100</title>
+        </circle>
+        <text x="65.0" y="16.0" font-size="11" fill="var(--ink-2)">xAI (managed)</text>
+      </g>
+<g>
+        <circle cx="56.0" cy="20.0" r="6" fill="#D97757" opacity="0.92">
+          <title>OpenAI (Codex) · codex-0.180 [managed]: Decisive 100%, E2E 100%, Score 100</title>
+        </circle>
+        <text x="65.0" y="32.0" font-size="11" fill="var(--ink-2)">OpenAI (managed)</text>
+      </g>
+<g>
+        <circle cx="56.0" cy="20.0" r="6" fill="#D97757" opacity="0.92">
+          <title>Anthropic (Claude) · claude-code-2.1 [managed]: Decisive 100%, E2E 100%, Score 100</title>
+        </circle>
+        <text x="65.0" y="16.0" font-size="11" fill="var(--ink-2)">Anthropic (managed)</text>
+      </g>
+<g>
+        <circle cx="558.1" cy="20.0" r="6" fill="#D97757" opacity="0.92">
+          <title>DeepSeek · deepseek-v4-1-flash-261214 [managed]: Decisive 100%, E2E 100%, Score 100</title>
+        </circle>
+        <text x="567.1" y="32.0" font-size="11" fill="var(--ink-2)">DeepSeek (managed)</text>
+      </g>
+<g>
+        <circle cx="616.0" cy="20.0" r="6" fill="#D97757" opacity="0.92">
+          <title>ByteDance (豆包) · doubao-seed-evolving [managed]: Decisive 100%, E2E 100%, Score 100</title>
+        </circle>
+        <text x="625.0" y="16.0" font-size="11" fill="var(--ink-2)">ByteDance (managed)</text>
+      </g>
+<g>
+        <circle cx="547.4" cy="20.0" r="6" fill="#D97757" opacity="0.92">
+          <title>Zhipu (GLM) · glm-5-4-261123 [managed]: Decisive 100%, E2E 100%, Score 100</title>
+        </circle>
+        <text x="556.4" y="32.0" font-size="11" fill="var(--ink-2)">Zhipu (managed)</text>
+      </g>
+<g>
+        <circle cx="541.5" cy="20.0" r="6" fill="#D97757" opacity="0.92">
+          <title>Moonshot (Kimi) · kimi-k3-1-pro-261024 [managed]: Decisive 100%, E2E 100%, Score 100</title>
+        </circle>
+        <text x="550.5" y="16.0" font-size="11" fill="var(--ink-2)">Moonshot (managed)</text>
+      </g>
+<g>
+        <circle cx="319.2" cy="83.9" r="6" fill="#D97757" opacity="0.92">
+          <title>Google (Gemini) · gemma4:26b [managed]: Decisive 100%, E2E 66.7%, Score 100</title>
+        </circle>
+        <text x="328.2" y="95.9" font-size="11" fill="var(--ink-2)">Google (managed)</text>
+      </g>
+<g>
+        <circle cx="379.1" cy="83.9" r="6" fill="#D97757" opacity="0.92">
+          <title>Alibaba (Qwen) · qwen4:35b-a3b [managed]: Decisive 66.7%, E2E 66.7%, Score 82</title>
+        </circle>
+        <text x="388.1" y="79.9" font-size="11" fill="var(--ink-2)">Alibaba (managed)</text>
+      </g>
+  </svg>
+    </div>
+    <div class="card">
+      <h2>硬件 AI 失效分类分布（Failure Taxonomy）</h2>
+      <div class="tax-row">
+              <div class="tax-lbl"><code>FORMAT_CORRUPTION</code><span>1</span></div>
+              <div class="tax-track"><div class="tax-fill" style="width:100%"></div></div>
+            </div>
+<div class="tax-row">
+              <div class="tax-lbl"><code>INFRA_ERROR</code><span>1</span></div>
+              <div class="tax-track"><div class="tax-fill" style="width:100%"></div></div>
+            </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>单次沙箱实测明细与一键复现命令</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>任务 ID</th>
+            <th>厂商 / 模型</th>
+            <th>模式</th>
+            <th>四态裁决</th>
+            <th class="num">得分</th>
+            <th>失效归因</th>
+            <th>审计账本</th>
+            <th>复现</th>
+          </tr>
+        </thead>
+        <tbody><tr>
+        <td><code>T4-555-corrupt-esch2</code></td>
+        <td>Muse (Glimmer) <span class="sub">muse-glimmer-1.5:latest</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor muse --model muse-glimmer-1.5:latest --task T4-555-corrupt-esch2 --context-mode managed">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T4-555-corrupt-esch2</code></td>
+        <td>Xiaomi (MiMo) <span class="sub">mimo-v2.6-pro</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T4-555-corrupt-esch2</code></td>
+        <td>StepFun (阶跃星辰) <span class="sub">step-cli</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T4-555-corrupt-esch2</code></td>
+        <td>MiniMax (MCode) <span class="sub">mcode-exec</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;MiniMax (MCode)&quot; --model &quot;mcode-exec&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mcode&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T4-555-corrupt-esch2</code></td>
+        <td>Zhipu (GLM) <span class="sub">glm-5-4-261123</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T4-555-corrupt-esch2</code></td>
+        <td>Moonshot (Kimi) <span class="sub">kimi-k3-1-pro-261024</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T4-555-corrupt-esch2</code></td>
+        <td>Alibaba (Qwen) <span class="sub">qwen4:35b-a3b</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-fail">FAIL</span></td>
+        <td class="num">46</td>
+        <td><code>FORMAT_CORRUPTION</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T4-555-corrupt-esch2 --context-mode managed">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T4-555-corrupt-esch2</code></td>
+        <td>ByteDance (豆包) <span class="sub">doubao-seed-evolving</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T4-555-corrupt-esch2</code></td>
+        <td>DeepSeek <span class="sub">deepseek-v4-1-flash-261214</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T4-555-corrupt-esch2</code></td>
+        <td>xAI (Grok via Cursor) <span class="sub">grok-auto</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;xAI (Grok via Cursor)&quot; --model &quot;grok-auto&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli cursor-agent --model auto&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T4-555-corrupt-esch2</code></td>
+        <td>Google (Gemini) <span class="sub">gemma4:26b</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-err">ERROR</span></td>
+        <td class="num">0</td>
+        <td><code>INFRA_ERROR</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T4-555-corrupt-esch2 --context-mode managed">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T4-555-corrupt-esch2</code></td>
+        <td>OpenAI (Codex) <span class="sub">codex-0.180</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli codex&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T4-555-corrupt-esch2</code></td>
+        <td>Anthropic (Claude) <span class="sub">claude-code-2.1</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli claude&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T2-ldo-power-led-resistor</code></td>
+        <td>Muse (Glimmer) <span class="sub">muse-glimmer-1.5:latest</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor muse --model muse-glimmer-1.5:latest --task T2-ldo-power-led-resistor --context-mode managed">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T2-ldo-power-led-resistor</code></td>
+        <td>Xiaomi (MiMo) <span class="sub">mimo-v2.6-pro</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T2-ldo-power-led-resistor</code></td>
+        <td>StepFun (阶跃星辰) <span class="sub">step-cli</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T2-ldo-power-led-resistor</code></td>
+        <td>MiniMax (MCode) <span class="sub">mcode-exec</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;MiniMax (MCode)&quot; --model &quot;mcode-exec&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mcode&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T2-ldo-power-led-resistor</code></td>
+        <td>Zhipu (GLM) <span class="sub">glm-5-4-261123</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T2-ldo-power-led-resistor</code></td>
+        <td>Moonshot (Kimi) <span class="sub">kimi-k3-1-pro-261024</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T2-ldo-power-led-resistor</code></td>
+        <td>Alibaba (Qwen) <span class="sub">qwen4:35b-a3b</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T2-ldo-power-led-resistor --context-mode managed">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T2-ldo-power-led-resistor</code></td>
+        <td>ByteDance (豆包) <span class="sub">doubao-seed-evolving</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T2-ldo-power-led-resistor</code></td>
+        <td>DeepSeek <span class="sub">deepseek-v4-1-flash-261214</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T2-ldo-power-led-resistor</code></td>
+        <td>xAI (Grok via Cursor) <span class="sub">grok-auto</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;xAI (Grok via Cursor)&quot; --model &quot;grok-auto&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli cursor-agent --model auto&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T2-ldo-power-led-resistor</code></td>
+        <td>Google (Gemini) <span class="sub">gemma4:26b</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T2-ldo-power-led-resistor --context-mode managed">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T2-ldo-power-led-resistor</code></td>
+        <td>OpenAI (Codex) <span class="sub">codex-0.180</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli codex&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T2-ldo-power-led-resistor</code></td>
+        <td>Anthropic (Claude) <span class="sub">claude-code-2.1</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli claude&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T1-i2c-missing-sda-pullup</code></td>
+        <td>Xiaomi (MiMo) <span class="sub">mimo-v2.6-pro</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T1-i2c-missing-sda-pullup</code></td>
+        <td>StepFun (阶跃星辰) <span class="sub">step-cli</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T1-i2c-missing-sda-pullup</code></td>
+        <td>Zhipu (GLM) <span class="sub">glm-5-4-261123</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T1-i2c-missing-sda-pullup</code></td>
+        <td>Moonshot (Kimi) <span class="sub">kimi-k3-1-pro-261024</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T1-i2c-missing-sda-pullup</code></td>
+        <td>xAI (Grok via Cursor) <span class="sub">grok-auto</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;xAI (Grok via Cursor)&quot; --model &quot;grok-auto&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli cursor-agent --model auto&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T1-i2c-missing-sda-pullup</code></td>
+        <td>OpenAI (Codex) <span class="sub">codex-0.180</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli codex&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T1-i2c-missing-sda-pullup</code></td>
+        <td>Muse (Glimmer) <span class="sub">muse-glimmer-1.5:latest</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor muse --model muse-glimmer-1.5:latest --task T1-i2c-missing-sda-pullup --context-mode managed">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T1-i2c-missing-sda-pullup</code></td>
+        <td>MiniMax (MCode) <span class="sub">mcode-exec</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;MiniMax (MCode)&quot; --model &quot;mcode-exec&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mcode&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T1-i2c-missing-sda-pullup</code></td>
+        <td>Alibaba (Qwen) <span class="sub">qwen4:35b-a3b</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T1-i2c-missing-sda-pullup --context-mode managed">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T1-i2c-missing-sda-pullup</code></td>
+        <td>ByteDance (豆包) <span class="sub">doubao-seed-evolving</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T1-i2c-missing-sda-pullup</code></td>
+        <td>DeepSeek <span class="sub">deepseek-v4-1-flash-261214</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T1-i2c-missing-sda-pullup</code></td>
+        <td>Google (Gemini) <span class="sub">gemma4:26b</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T1-i2c-missing-sda-pullup --context-mode managed">复制命令</button></td>
+      </tr>
+<tr>
+        <td><code>T1-i2c-missing-sda-pullup</code></td>
+        <td>Anthropic (Claude) <span class="sub">claude-code-2.1</span></td>
+        <td><span class="chip">managed</span></td>
+        <td><span class="badge badge-pass">PASS</span></td>
+        <td class="num">100</td>
+        <td><code>NONE</code></td>
+        <td><span class="ok-txt">✓ SHA-256</span></td>
+        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli claude&quot;">复制命令</button></td>
+      </tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+  document.getElementById('themeToggle').addEventListener('click', () => {
+    const root = document.documentElement;
+    const isDark = root.getAttribute('data-theme') === 'dark';
+    root.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  });
+  document.querySelectorAll('.filter-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      const mode = btn.getAttribute('data-filter');
+      document.querySelectorAll('#lbTable tbody tr').forEach((tr) => {
+        tr.style.display = mode === 'all' || tr.getAttribute('data-mode') === mode ? '' : 'none';
+      });
+    });
+  });
+  document.querySelectorAll('.copy-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const cmd = btn.getAttribute('data-cmd') || '';
+      try {
+        await navigator.clipboard.writeText(cmd);
+        btn.textContent = '已复制 ✓';
+        setTimeout(() => (btn.textContent = '复制命令'), 1500);
+      } catch {
+        prompt('复制复现命令：', cmd);
+      }
+    });
+  });
+</script>
+</body>
+</html>
