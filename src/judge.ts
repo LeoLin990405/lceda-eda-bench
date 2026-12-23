@@ -548,8 +548,12 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
         probe = inv.value;
       },
       {
-        onOpen: async (sid) => ledger.record('SESSION_OPENED', { sessionId: sid }),
-        onClose: async (sid, ok) => ledger.record('SESSION_CLOSED', { sessionId: sid, ok }),
+        onOpen: async (sid) => {
+          await ledger.record('SESSION_OPENED', { sessionId: sid });
+        },
+        onClose: async (sid, ok) => {
+          await ledger.record('SESSION_CLOSED', { sessionId: sid, ok });
+        },
       },
     );
   } catch (err) {
