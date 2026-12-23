@@ -267,6 +267,7 @@ export interface TrialEvent {
     | 'RUN_START'
     | 'SANDBOX_CREATED'
     | 'SESSION_OPENED'
+    | 'SESSION_RETRY'
     | 'LAYER_COMPLETE'
     | 'SESSION_CLOSED'
     | 'SANDBOX_CLEANED'

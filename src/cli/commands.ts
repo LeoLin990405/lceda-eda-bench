@@ -348,7 +348,10 @@ async function runVerifyOracle(flags: Record<string, string | boolean>, repoRoot
 
   const driver = new LcedaCliDriver(detection.executable);
   const sessList = await driver.listSessions();
-  const activeSessions = (sessList.value ?? []).filter((s) => s.status !== 'closed');
+  // Only count leaked CLI / headless sessions; ignore the user's own GUI desktop tabs
+  const activeSessions = (sessList.value ?? []).filter(
+    (s) => s.status !== 'closed' && (s.headless === true || s.origin === 'cli'),
+  );
 
   console.log(
     JSON.stringify(

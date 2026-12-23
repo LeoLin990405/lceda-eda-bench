@@ -219,3 +219,44 @@ test('INV-NDD-2: Cross-OS CRLF .esch2 mutation and Windows leading-blank-line --
     await rm(tmp, { recursive: true, force: true });
   }
 });
+
+test('INV-NDD-2: Transient REQUEST_TIMEOUT retries once with SESSION_RETRY ledger audit and still yields ERROR if persistent', async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), 'eda-ndd-retry-'));
+  let calls = 0;
+  const persistentTimeoutDriver: EdaDriverPort = {
+    executable: '/mock/lceda-pro',
+    async formatValidate() {
+      return { ok: true, value: { ok: true, summary: { error: 0, warning: 0, info: 0 }, problems: [] } };
+    },
+    async listSessions() {
+      return { ok: true, value: [] };
+    },
+    async invokeCode() {
+      calls++;
+      return { ok: false, error: { code: 'REQUEST_TIMEOUT', message: 'invoke timed out' } };
+    },
+    async withHeadlessSession(_p, fn, hooks) {
+      await hooks?.onOpen?.(`sid-${calls + 1}`);
+      try {
+        return await fn(`sid-${calls + 1}`);
+      } finally {
+        await hooks?.onClose?.(`sid-${calls + 1}`, true);
+      }
+    },
+  };
+  try {
+    const fixtureEprj3 = path.join(REPO_ROOT, 'fixtures', 'board-555-typec', 'Warmup_555_Breathing_LED.eprj3');
+    const report = await judgeProject({
+      eprj3Path: fixtureEprj3,
+      outDir: tmp,
+      driver: persistentTimeoutDriver,
+    });
+    assert.equal(calls, 2, 'Should retry transient REQUEST_TIMEOUT exactly once');
+    assert.equal(report.verdict, 'ERROR');
+    const ledgerText = await readFile(path.join(tmp, 'events.jsonl'), 'utf8');
+    assert.ok(ledgerText.includes('"SESSION_RETRY"'));
+    assert.equal((await verifyEventLedger(path.join(tmp, 'events.jsonl'))).ok, true);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});

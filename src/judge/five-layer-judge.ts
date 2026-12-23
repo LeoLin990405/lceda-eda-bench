@@ -179,39 +179,51 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
     return await finalizeReport(runId, options, cliVersion, runStart, layers, artifacts, outDir, ledger);
   }
 
-  // --- L2 + L3 + Export inside ONE headless session with watchdog ---
+  // --- L2 + L3 + Export inside ONE headless session with watchdog + 1 transient timeout retry ---
   const sessionStart = Date.now();
   let probe: HeadlessProbeResult | null = null;
   let sessionInfraErr: string | null = null;
+  const maxSessionAttempts = 2;
 
-  try {
-    await driver.withHeadlessSession(
-      files.eprj3Path,
-      async (sessionId) => {
-        const inv = await driver.invokeCode<HeadlessProbeResult>(
-          sessionId,
-          HEADLESS_PROBE_JS,
-          undefined,
-          90_000,
-        );
-        if (!inv.ok || !inv.value) {
-          throw new Error(
-            `${inv.error?.code ?? 'INVOKE_FAILED'}: ${inv.error?.message ?? 'empty invoke result'}`,
+  for (let attempt = 1; attempt <= maxSessionAttempts; attempt++) {
+    sessionInfraErr = null;
+    try {
+      await driver.withHeadlessSession(
+        files.eprj3Path,
+        async (sessionId) => {
+          const inv = await driver.invokeCode<HeadlessProbeResult>(
+            sessionId,
+            HEADLESS_PROBE_JS,
+            undefined,
+            90_000,
           );
-        }
-        probe = inv.value;
-      },
-      {
-        onOpen: async (sid) => {
-          await ledger.record('SESSION_OPENED', { sessionId: sid });
+          if (!inv.ok || !inv.value) {
+            throw new Error(
+              `${inv.error?.code ?? 'INVOKE_FAILED'}: ${inv.error?.message ?? 'empty invoke result'}`,
+            );
+          }
+          probe = inv.value;
         },
-        onClose: async (sid, ok) => {
-          await ledger.record('SESSION_CLOSED', { sessionId: sid, ok });
+        {
+          onOpen: async (sid) => {
+            await ledger.record('SESSION_OPENED', { sessionId: sid, attempt });
+          },
+          onClose: async (sid, ok) => {
+            await ledger.record('SESSION_CLOSED', { sessionId: sid, ok, attempt });
+          },
         },
-      },
-    );
-  } catch (err) {
-    sessionInfraErr = String(err);
+      );
+      break;
+    } catch (err) {
+      sessionInfraErr = String(err);
+      const isTransientTimeout =
+        sessionInfraErr.includes('REQUEST_TIMEOUT') || sessionInfraErr.includes('PROJECT_LOAD_TIMEOUT');
+      if (isTransientTimeout && attempt < maxSessionAttempts) {
+        await ledger.record('SESSION_RETRY', { attempt, reason: sessionInfraErr.slice(0, 240) });
+        continue;
+      }
+      break;
+    }
   }
 
   if (sessionInfraErr || !probe) {
