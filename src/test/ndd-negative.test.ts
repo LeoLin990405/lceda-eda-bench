@@ -10,6 +10,8 @@ import {
   summarizeToolResultForManagedMode,
 } from '../core/context-policy.js';
 import type { ChatMessage, EdaDriverPort, LlmProviderPort } from '../core/types.js';
+import { overrideComponentAttrInEsch2 } from '../drivers/esch2-mutator.js';
+import { parseVersionHeader } from '../drivers/lceda-cli.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
 import { EventLedger, verifyEventLedger } from '../ledger/hash-ledger.js';
 import { ProviderInfraError } from '../providers/presets.js';
@@ -190,4 +192,30 @@ test('INV-NDD-2: Managed context policy bounds oversized tool output and preserv
   assert.equal(compacted.length, 8); // sys + ledger notice + 6 recent
   assert.ok(compacted[1]!.content.includes('[CONSTRAINT_LEDGER'));
   assert.ok(buildConstraintLedgerBlock(task).includes('TLC555'));
+});
+
+test('INV-NDD-2: Cross-OS CRLF .esch2 mutation and Windows leading-blank-line --help header', async () => {
+  // Windows lceda-pro.exe --help emits a leading blank line before the version header
+  const winHelp = '\r\nJLCEDA Pro 4.1.128.eafc08c8\r\n\r\nUsage:\r\n  lceda-pro <command>\r\n';
+  assert.deepEqual(parseVersionHeader(winHelp), { edition: 'mainland', version: '4.1.128.eafc08c8' });
+  const intlHelp = '\nEasyEDA Pro 4.1.128.abcd1234\nUsage:\n';
+  assert.deepEqual(parseVersionHeader(intlHelp), { edition: 'international', version: '4.1.128.abcd1234' });
+
+  // Windows Git CRLF checkout must not break instance-level ATTR JSON parsing in .esch2
+  const tmp = await mkdtemp(path.join(os.tmpdir(), 'eda-ndd-crlf-'));
+  try {
+    const file = path.join(tmp, 'P1.esch2');
+    const crlfEsch2 = [
+      '{"type":"ATTR","id":"a1"}||{"parentId":"p1","key":"Designator","value":"R1"}|',
+      '{"type":"ATTR","id":"a2"}||{"parentId":"p1","key":"Value","value":"1.2k"}|',
+    ].join('\r\n');
+    await writeFile(file, crlfEsch2, 'utf8');
+    const touched = await overrideComponentAttrInEsch2(file, 'R1', { Value: '10k' });
+    assert.equal(touched, 1);
+    const out = await readFile(file, 'utf8');
+    assert.ok(out.includes('"value":"10k"}|'));
+    assert.ok(!out.includes('\r'));
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
 });

@@ -181,7 +181,7 @@ export async function runReferenceHarness(opts: HarnessRunOptions): Promise<Harn
           return { ok: Boolean(v.ok), output: JSON.stringify(v.value ?? v.error) };
         }
         if (name === 'read_esch2_lines') {
-          const all = (await readFile(p1Path, 'utf8')).split('\n');
+          const all = (await readFile(p1Path, 'utf8')).split(/\r?\n/);
           const s = Math.max(1, Number(args.startLine ?? 1));
           const e = Math.min(all.length, Math.max(s, Number(args.endLine ?? s + 20)));
           const slice = all.slice(s - 1, Math.min(e, s + 39)).map((l, idx) => `${s + idx}: ${l}`);

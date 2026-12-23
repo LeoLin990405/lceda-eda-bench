@@ -1,0 +1,9 @@
+# Force deterministic LF line endings for JLCEDA Pro (.eprj3/.esch2/.epcb2) fixtures and source
+*.eprj3 text eol=lf
+*.esch2 text eol=lf
+*.epcb2 text eol=lf
+*.epan2 text eol=lf
+*.ecfg text eol=lf
+*.ts text eol=lf
+*.json text eol=lf
+*.md text eol=lf

@@ -10,7 +10,7 @@ export async function overrideComponentAttrInEsch2(
   designator: string,
   overrides: Record<string, string>,
 ): Promise<number> {
-  const lines = (await readFile(esch2Path, 'utf8')).split('\n');
+  const lines = (await readFile(esch2Path, 'utf8')).split(/\r?\n/);
   let parentId: string | null = null;
   for (const line of lines) {
     if (line.includes('"key":"Designator"') && line.includes(`"value":"${designator}"`)) {
@@ -32,7 +32,7 @@ export async function overrideComponentAttrInEsch2(
     }
     const parts = line.split('||');
     if (parts.length < 2) return line;
-    const rawPayload = parts[1]!;
+    const rawPayload = parts[1]!.trimEnd();
     const hasTrailPipe = rawPayload.endsWith('|');
     const jsonStr = hasTrailPipe ? rawPayload.slice(0, -1) : rawPayload;
     const obj = JSON.parse(jsonStr) as { key?: string; value?: string | null };

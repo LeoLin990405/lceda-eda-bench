@@ -87,24 +87,38 @@ function parseEnvelope<T = unknown>(raw: ExecResult): CliEnvelope<T> {
   }
 }
 
-function parseVersionHeader(helpText: string): {
+export function parseVersionHeader(helpText: string): {
   edition: 'mainland' | 'international' | 'unknown';
   version: string;
 } {
-  const firstLine = helpText.split(/\r?\n/, 1)[0]?.trim() ?? '';
-  const jlcMatch = firstLine.match(/JLCEDA\s+Pro\s+([0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9a-f]+)?)/i);
-  if (jlcMatch?.[1]) return { edition: 'mainland', version: jlcMatch[1] };
-  const easyMatch = firstLine.match(/EasyEDA\s+Pro\s+([0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9a-f]+)?)/i);
-  if (easyMatch?.[1]) return { edition: 'international', version: easyMatch[1] };
+  const nonEmptyLines = helpText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, 5);
+  for (const line of nonEmptyLines) {
+    const jlcMatch = line.match(/JLCEDA\s+Pro\s+([0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9a-f]+)?)/i);
+    if (jlcMatch?.[1]) return { edition: 'mainland', version: jlcMatch[1] };
+    const easyMatch = line.match(/EasyEDA\s+Pro\s+([0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9a-f]+)?)/i);
+    if (easyMatch?.[1]) return { edition: 'international', version: easyMatch[1] };
+  }
   return { edition: 'unknown', version: '' };
 }
 
 function candidateExecutables(): Array<{ path: string; command: 'lceda-pro' | 'easyeda-pro'; onPath: boolean }> {
   const list: Array<{ path: string; command: 'lceda-pro' | 'easyeda-pro'; onPath: boolean }> = [];
+  const seen = new Set<string>();
+  const pushUnique = (p: string, command: 'lceda-pro' | 'easyeda-pro', onPath: boolean) => {
+    const key = process.platform === 'linux' ? p : p.toLowerCase();
+    if (!p || seen.has(key)) return;
+    seen.add(key);
+    list.push({ path: p, command, onPath });
+  };
+
   const envOverride = process.env.EDA_BENCH_CLI?.trim();
   if (envOverride) {
     const cmd = envOverride.toLowerCase().includes('easyeda') ? 'easyeda-pro' : 'lceda-pro';
-    list.push({ path: envOverride, command: cmd, onPath: false });
+    pushUnique(envOverride, cmd, false);
     return list;
   }
 
@@ -122,34 +136,45 @@ function candidateExecutables(): Array<{ path: string; command: 'lceda-pro' | 'e
 
   for (const dir of pathDirs) {
     for (const item of pathNames) {
-      list.push({ path: path.join(dir, item.name), command: item.cmd, onPath: true });
+      pushUnique(path.join(dir, item.name), item.cmd, true);
     }
   }
 
   if (process.platform === 'darwin') {
-    list.push(
-      {
-        path: '/Applications/嘉立创EDA(专业版).app/Contents/MacOS/LCEDA-Pro',
-        command: 'lceda-pro',
-        onPath: false,
-      },
-      {
-        path: '/Applications/EasyEDA Pro.app/Contents/MacOS/EasyEDA-Pro',
-        command: 'easyeda-pro',
-        onPath: false,
-      },
-    );
+    pushUnique('/Applications/嘉立创EDA(专业版).app/Contents/MacOS/LCEDA-Pro', 'lceda-pro', false);
+    pushUnique('/Applications/EasyEDA Pro.app/Contents/MacOS/EasyEDA-Pro', 'easyeda-pro', false);
+    pushUnique(path.join(os.homedir(), '.local', 'bin', 'lceda-pro'), 'lceda-pro', false);
+    pushUnique(path.join(os.homedir(), '.local', 'bin', 'easyeda-pro'), 'easyeda-pro', false);
   } else if (process.platform === 'win32') {
-    const pf = process.env.ProgramFiles ?? 'C:\\Program Files';
-    list.push(
-      { path: path.join(pf, 'lceda-pro', 'lceda-pro.exe'), command: 'lceda-pro', onPath: false },
-      { path: path.join(pf, 'easyeda-pro', 'easyeda-pro.exe'), command: 'easyeda-pro', onPath: false },
-    );
+    const roots = [
+      process.env.ProgramFiles ?? 'C:\\Program Files',
+      process.env['ProgramFiles(x86)'],
+      process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs') : '',
+    ].filter((v): v is string => Boolean(v));
+    for (const root of roots) {
+      pushUnique(path.join(root, 'lceda-pro', 'lceda-pro.exe'), 'lceda-pro', false);
+      pushUnique(path.join(root, 'JLCEDA Pro', 'lceda-pro.exe'), 'lceda-pro', false);
+      pushUnique(path.join(root, 'easyeda-pro', 'easyeda-pro.exe'), 'easyeda-pro', false);
+      pushUnique(path.join(root, 'EasyEDA Pro', 'easyeda-pro.exe'), 'easyeda-pro', false);
+    }
   } else {
-    list.push(
-      { path: '/opt/lceda-pro/lceda-pro', command: 'lceda-pro', onPath: false },
-      { path: '/opt/easyeda-pro/easyeda-pro', command: 'easyeda-pro', onPath: false },
-    );
+    const homeBin = path.join(os.homedir(), '.local', 'bin');
+    for (const [p, cmd] of [
+      ['/opt/apps/lceda-pro/lceda-pro', 'lceda-pro'],
+      ['/opt/lceda-pro/lceda-pro', 'lceda-pro'],
+      ['/usr/lib/lceda-pro/lceda-pro', 'lceda-pro'],
+      ['/usr/local/bin/lceda-pro', 'lceda-pro'],
+      ['/usr/bin/lceda-pro', 'lceda-pro'],
+      [path.join(homeBin, 'lceda-pro'), 'lceda-pro'],
+      ['/opt/apps/easyeda-pro/easyeda-pro', 'easyeda-pro'],
+      ['/opt/easyeda-pro/easyeda-pro', 'easyeda-pro'],
+      ['/usr/lib/easyeda-pro/easyeda-pro', 'easyeda-pro'],
+      ['/usr/local/bin/easyeda-pro', 'easyeda-pro'],
+      ['/usr/bin/easyeda-pro', 'easyeda-pro'],
+      [path.join(homeBin, 'easyeda-pro'), 'easyeda-pro'],
+    ] as const) {
+      pushUnique(p, cmd, false);
+    }
   }
 
   return list;
@@ -161,7 +186,10 @@ export async function detectCli(): Promise<CliDetection> {
     if (!(await isExecutable(cand.path))) continue;
     const help = await runRaw(cand.path, ['--help'], 15_000);
     if (help.exitCode !== 0 || !help.stdout.trim()) {
-      warnings.push(`Found ${cand.path} but --help failed (exit=${help.exitCode})`);
+      const sandboxHint = help.stderr.includes('chrome-sandbox')
+        ? ' (Linux Electron SUID sandbox misconfigured: run sudo chown root:root /opt/apps/lceda-pro/chrome-sandbox && sudo chmod 4755 /opt/apps/lceda-pro/chrome-sandbox)'
+        : '';
+      warnings.push(`Found ${cand.path} but --help failed (exit=${help.exitCode})${sandboxHint}`);
       continue;
     }
     const { edition, version } = parseVersionHeader(help.stdout);
