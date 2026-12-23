@@ -1,6 +1,6 @@
 # EDA-Bench · 嘉立创 EDA 专业版硬件 AI 自动化评测基准与四态确定性裁判台
 
-> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（M2 已落地：3 块真实 `.eprj3` 硬件板 · 12 道分级任务 · 12 家全球模型适配 · BYO-Agent · SHA-256 防篡改账本 · 静态交互式排行榜）
+> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（M3-B 已落地：macOS / Ubuntu Linux / Windows 11 三端 72 轮真机无头 100% 通过 · 3 块真实 `.eprj3` 硬件板 · 12 道分级任务 · 12 家全球模型适配 · BYO-Agent · SHA-256 防篡改账本 · 静态交互式排行榜）
 
 **EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台**——硬件开发领域的「SWE-bench + Harness」。
 
@@ -47,7 +47,7 @@ npm run build
 # 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor
 
-# 2. 运行离线单元测试（7 组测试，无需启动客户端）
+# 2. 运行离线单元测试（16 组 SDD/EDD/NDD/AIDD 与跨平台测试，无需启动客户端）
 npm test
 
 # 3. 查看 12 道基准任务与 12 家模型厂商配置状态
@@ -72,7 +72,11 @@ node dist/cli.js report --runs-dir runs --out-dir reports
 
 ---
 
-## 当前进展与现有限制（M2 → M3）
+## 当前进展与现有限制（M3-B → M3-A）
 
-- **已完成（M1–M2）**：跨平台无头沙箱驱动、五层四态裁判器、SHA-256 哈希链事件账本、3 块真实 `.eprj3` 硬件板 × 12 道 Oracle 验通任务、12 家厂商统一适配与 `raw/managed` 消融引擎、BYO-Agent 运行器、静态交互式 HTML 排行榜。
-- **M3 待补全**：使用同一发布版本完成 ≥10 家真实大模型厂商全量实测榜单、实测接入社区公开 Skill 样例、完成 Windows & Linux 跨平台实测验证并录制完整演示视频。
+- **已完成（M1–M2 + M3-B）**：
+  - 跨平台无头沙箱驱动、五层四态裁判器、SHA-256 哈希链事件账本、SDD/EDD/NDD/AIDD 规范与 16 组自动化架构守护测试；
+  - 3 块真实 `.eprj3` 硬件板 × 12 道分级任务；
+  - **三端真机全量验证通过**（macOS 26.7.1 arm64 / Ubuntu 26.04.1 LTS x86_64 Xvfb / Windows 11 AMD64，三端累计 72 轮真实无头裁判均为 `TP=12 / TN=12 / FP=0 / FN=0 / FPR=0% / FNR=0% / 0 泄漏会话`，详见 [三端跨平台验证报告](docs/CROSS_PLATFORM_REPORT.md)）；
+  - 12 家厂商统一适配与 `raw/managed` 消融引擎、BYO-Agent 运行器、Claude.app Editorial 交互式 HTML 排行榜。
+- **M3-A 待补全**：使用同一发布版本完成 ≥10 家真实大模型厂商 `raw` vs `managed` 全量实测榜单、接入社区公开 Skill 样例实测，并录制完整演示视频。
