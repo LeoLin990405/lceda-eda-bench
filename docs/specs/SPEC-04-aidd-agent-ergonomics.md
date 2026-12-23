@@ -1,0 +1,17 @@
+# SPEC-04: AI-Driven Development (AIDD) Ergonomics & Guardrails
+
+> **Status**: Active · **Scope**: Repository layout, `AGENTS.md`, CLI stdout contracts, modular file discipline
+> **Method**: AI-Driven Development (AIDD) — design the codebase so any autonomous coding agent (Claude Code, Codex, Antigravity, Cursor, DeepSeek Harness) can safely navigate, extend, and verify it without breaking architectural invariants or bloating context.
+
+---
+
+## 1. AIDD Invariants (`INV-AIDD`)
+
+- **INV-AIDD-1 (Machine-Readable CLI Contract)**:
+  - Every data-returning CLI subcommand (`doctor`, `list-tasks`, `list-vendors`, `judge`, `verify-oracle`, `verify-ledger`, `edd-eval`, `run-model`, `run-byo`, `report`) MUST write clean UTF-8 JSON to `stdout` with zero ANSI escape sequences and zero interactive prompts.
+  - Exit codes are strictly standardized: `0 = PASS / OK`, `1 = FAIL / calibration failed`, `2 = ERROR / INCONCLUSIVE / invalid args`.
+- **INV-AIDD-2 (Bounded Modular Cognitive Load)**:
+  - No single domain module under `src/core/`, `src/eval/`, `src/ledger/`, `src/drivers/`, or `src/judge/` may exceed **420 LOC** (enforced mechanically by `src/test/sdd-architecture.test.ts` to prevent god-file drift).
+  - Repository root MUST ship `AGENTS.md` documenting exact layer rules, JLCEDA Pro `.eprj3` gotchas, and verification commands.
+- **INV-AIDD-3 (Zero-Latency Offline Verification Gate)**:
+  - `npm test` MUST execute the full SDD + TDD + EDD + NDD + AIDD offline test suite in under 2 seconds with zero network access and zero desktop EDA dependency.

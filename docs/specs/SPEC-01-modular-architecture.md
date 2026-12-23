@@ -1,0 +1,60 @@
+# SPEC-01: Modular Layered Architecture (SDD)
+
+> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.3.0`)
+> **Method**: Spec-Driven Development (SDD) — every layer boundary, port interface, and public export in this spec is enforced mechanically by `src/test/sdd-architecture.test.ts`.
+
+---
+
+## 1. Layer Topology & Allowed Dependency DAG
+
+```text
+  cli/ ──► runners/ ──► judge/ ──► drivers/      (Nondeterministic EDA Edge)
+    │         │           │   └──► providers/    (Nondeterministic LLM Edge)
+    │         │           │   └──► ledger/       (SHA-256 Audit Persistence)
+    │         │           │
+    ▼         ▼           ▼
+  report/   tasks/      eval/ ──► core/          (Pure Deterministic Domain)
+```
+
+### Architectural Invariants (`INV-SDD`)
+
+- **INV-SDD-1 (Pure Core Isolation)**: Modules under `src/core/` and `src/eval/` MUST be 100% pure deterministic TypeScript. They MUST NOT import:
+  - `node:child_process`, `node:fs`, `node:fs/promises`, `node:os`, `node:http`, `node:https`
+  - any module from `src/drivers/`, `src/providers/`, `src/runners/`, `src/judge/`, `src/cli/`, or `src/ledger/`
+- **INV-SDD-2 (Port-Driven Edges)**: All nondeterministic external interactions (JLCEDA Pro desktop CLI, HTTP LLM providers) MUST sit behind explicit typed ports (`EdaDriverPort`, `LlmProviderPort`) defined in `src/core/types.ts`, enabling deterministic replay and negative fault tests without live processes or API calls.
+- **INV-SDD-3 (1:1 Export Contract)**: Every canonical module and exported symbol listed in Section 2 MUST match compiled `dist/` exports 1:1 (verified automatically in CI by `sdd-architecture.test.ts`).
+
+---
+
+## 2. Canonical Module & Export Registry
+
+| Module | Required Exports | Responsibility |
+|---|---|---|
+| `src/core/verdict.ts` | `aggregateVerdict`, `computeDeterministicScore` | 4-state verdict precedence (`ERROR > FAIL > INCONCLUSIVE > PASS`) and weighted layer scoring |
+| `src/core/netlist-parser.ts` | `parseJlcNetlist`, `resolvePinMatches`, `parseBomCsv` | Pure parsing of JLCEDA v2.0.0 `.enet` JSON and BOM CSV |
+| `src/core/l4-assertions.ts` | `evaluateL4TopologyBom` | Pure graph connectivity, no-short, immutable designator, and BOM spec assertions |
+| `src/core/taxonomy.ts` | `classifyFailure` | Deterministic primary/secondary hardware failure classification |
+| `src/core/context-policy.ts` | `buildConstraintLedgerBlock`, `summarizeToolResultForManagedMode`, `compactManagedMessages` | Pure FreeHand `raw` vs `managed` context decoupling & pinned `[CONSTRAINT_LEDGER]` |
+| `src/eval/edd-metrics.ts` | `computeEddConfusionMetrics`, `computeLatencyPercentiles`, `buildVendorLeaderboard` | INV-EDD-1..3 confusion metrics (FPR/FNR/Precision/Recall/Abstention/ErrorRate), dual pass rates, P50/P95, Jev Cost-to-Outcome |
+| `src/eval/scorecard.ts` | `renderEddScorecardMarkdown` | Calibration readiness scorecard renderer |
+| `src/ledger/hash-ledger.ts` | `EventLedger`, `verifyEventLedger` | Append-only SHA-256 hash-linked audit trail (`GENESIS -> headHash`) |
+| `src/drivers/lceda-cli.ts` | `detectCli`, `LcedaCliDriver` | Cross-platform `lceda-pro`/`easyeda-pro` detection and headless session watchdog |
+| `src/drivers/eprj3-fs.ts` | `discoverEprj3Files`, `createSandboxCopy` | `.eprj3` manifest discovery and isolated sandbox snapshot lifecycle |
+| `src/drivers/esch2-mutator.ts` | `overrideComponentAttrInEsch2`, `replaceTokenInEsch2`, `replaceLastTokensInEsch2` | Surgical instance-level `ATTR` & net-label mutation on `.esch2` |
+| `src/judge/five-layer-judge.ts` | `judgeProject` | Orchestrates L1–L5 deterministic judge with L1 corruption short-circuit |
+| `src/providers/presets.ts` | `VENDOR_PRESETS`, `resolveProviderConfig` | 12 global vendor configurations and Jev token pricing |
+| `src/providers/http-client.ts` | `HttpLlmProvider`, `ProviderInfraError` | OpenAI-compatible / Anthropic Messages / Gemini Generate protocol adapter |
+| `src/runners/reference-harness.ts` | `runReferenceHarness` | Multi-turn tool harness with pluggable `LlmProviderPort` and `raw`/`managed` ablation |
+| `src/runners/byo-agent.ts` | `runByoAgent` | External CLI / community Skill sandbox runner |
+| `src/tasks/registry.ts` | `TASK_REGISTRY`, `findTask` | Unified 12-task registry aggregated from modular per-board specs |
+| `src/report/html-editorial.ts` | `renderMarkdownLeaderboard`, `renderHtmlLeaderboard`, `generateReports` | Claude.app Editorial zero-dependency HTML/MD leaderboard & Pareto SVG |
+
+---
+
+## 3. SDD / EDD / NDD Verification Matrix
+
+| Pillar | Automated Gate | Passing Condition |
+|---|---|---|
+| **SDD** | `src/test/sdd-architecture.test.ts` | Zero forbidden imports in `src/core/` & `src/eval/`; 100% of Section 2 exports present |
+| **EDD** | `src/test/edd-metrics.test.ts` + `eda-bench edd-eval` | `INV-EDD-1..3` hold; Oracle scorecard reports `FPR = 0%`, `FNR = 0%`, `infraErrorRate = 0%` |
+| **NDD** | `src/test/ndd-negative.test.ts` | All negative/adversarial faults (CLI crash, HTTP 429, tampered SHA-256 chain, corrupt `.esch2`, power short, context overflow) produce exact expected `ERROR`/`FAIL` isolation |
