@@ -20,6 +20,7 @@ import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
 import { auditProject } from '../runners/project-auditor.js';
 import { runReferenceHarness } from '../runners/reference-harness.js';
+import { runGuardedRepairLoop } from '../runners/repair-orchestrator.js';
 import { buildFuzzedTaskForBoard, resolveTaskRegistry } from '../tasks/external-loader.js';
 import { TASK_REGISTRY } from '../tasks/registry.js';
 import type { ParsedCliArgs } from './args.js';
@@ -40,6 +41,7 @@ Usage:
   eda-bench verify-ledger <path/to/events.jsonl>
   eda-bench edd-eval --runs-dir <oracle-runs-dir> [--out <scorecard.md>]
   eda-bench run-model --vendor <id> --task <task-id> [--tasks-dir <dir>] [--model <name>] [--context-mode raw|managed] [--base-url <url>] [--api-key-env <ENV>] [--no-fault] [--out <dir>]
+  eda-bench repair-loop --vendor <id> --task <task-id> [--max-attempts 3] [--decisions <decisions.jsonl>] [--tasks-dir <dir>] [--model <name>] [--out <dir>]
   eda-bench run-byo --agent-name <name> --task <task-id> --cmd "<command>" [--tasks-dir <dir>] [--model <label>] [--no-fault] [--out <dir>]
   eda-bench report --runs-dir <dir> [--out-dir <dir>]
   eda-bench mcp
@@ -377,6 +379,54 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         injectFault: flags['no-fault'] !== true,
       });
       console.log(JSON.stringify(res.summary, null, 2));
+      if (res.summary.verdict === 'PASS') return 0;
+      if (res.summary.verdict === 'FAIL') return 1;
+      return 2;
+    }
+    case 'repair-loop': {
+      const vendor = typeof flags.vendor === 'string' ? flags.vendor : '';
+      const taskId = typeof flags.task === 'string' ? flags.task : '';
+      if (!vendor || !taskId) {
+        console.error('Missing required flags: --vendor <id> --task <task-id>');
+        return 2;
+      }
+      const tasksDir = typeof flags['tasks-dir'] === 'string' ? flags['tasks-dir'] : undefined;
+      const allTasks = await resolveTaskRegistry(tasksDir);
+      const task = allTasks.find((t) => t.id === taskId);
+      if (!task) {
+        console.error(`Unknown task id: ${taskId}`);
+        return 2;
+      }
+      const maxAttempts =
+        typeof flags['max-attempts'] === 'string' ? Number.parseInt(flags['max-attempts'], 10) || 3 : 3;
+      const outDir =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(repoRoot, 'runs', `repair-${vendor}-${taskId}-${Date.now()}`);
+      const res = await runGuardedRepairLoop({
+        task,
+        fixtureDir: path.join(repoRoot, 'fixtures', task.fixtureName),
+        outDir,
+        vendor,
+        model: typeof flags.model === 'string' ? flags.model : undefined,
+        baseUrl: typeof flags['base-url'] === 'string' ? flags['base-url'] : undefined,
+        apiKeyEnv: typeof flags['api-key-env'] === 'string' ? flags['api-key-env'] : undefined,
+        protocol: typeof flags.protocol === 'string' ? (flags.protocol as ProviderProtocol) : undefined,
+        injectFault: flags['no-fault'] !== true,
+        maxAttempts,
+        decisionsPath: typeof flags.decisions === 'string' ? path.resolve(flags.decisions) : undefined,
+      });
+      console.log(
+        JSON.stringify(
+          {
+            summary: res.summary,
+            convergence: res.convergence,
+            trajectoryPath: res.trajectoryPath,
+          },
+          null,
+          2,
+        ),
+      );
       if (res.summary.verdict === 'PASS') return 0;
       if (res.summary.verdict === 'FAIL') return 1;
       return 2;

@@ -37,6 +37,7 @@
 | `src/core/hardware-diff.ts` | `computeHardwareDiff` | Pure dual-version PR semantic diff (L1–L5 regressions, BOM/netlist delta, PCB/Fab delta, immutable drift gate) |
 | `src/core/netlist-parser.ts` | `parseJlcNetlist`, `resolvePinMatches`, `parseBomCsv` | Pure parsing of JLCEDA v2.0.0 `.enet` JSON and BOM CSV |
 | `src/core/pcb-evaluator.ts` | `isBenignUpstreamEpcb2Error`, `evaluatePcbDrc`, `evaluatePcbSyncAndFab` | Pure PCB DRC, unrouted ratline, Schematic↔PCB footprint sync, and Gerber/Pick&Place gate |
+| `src/core/repair-loop.ts` | `decideRepairLoopStep`, `computeRepairConvergenceMetrics` | Pure `Conductor`-inspired closed-loop convergence, regression rollback decision & `pass@1` telemetry |
 | `src/core/zip-reader.ts` | `readZipEntries` | Pure zero-dependency ZIP archive reader (STORED + DEFLATE via `node:zlib`) |
 | `src/core/gerber-parser.ts` | `parseGerberOutlineMm`, `parseExcellonDrill`, `parseGerberArchive` | Pure RS-274X Gerber layer inventory, board outline geometry (mm), and Excellon drill parser |
 | `src/core/dfm-parser.ts` | `decodePickAndPlaceText`, `parsePickAndPlaceBuffer`, `evaluateDfmManufacturability` | Pure UTF-16LE/UTF-8 Pick&Place spatial parser & JLCPCB DFM manufacturability gate |
@@ -56,7 +57,8 @@
 | `src/mcp/stdio-server.ts` | `handleMcpRequest`, `createMcpStdioServer` | JSON-RPC 2.0 stdio MCP server supporting NDJSON and `Content-Length` framing |
 | `src/providers/presets.ts` | `VENDOR_PRESETS`, `resolveProviderConfig` | 12 global vendor configurations and Jev token pricing |
 | `src/providers/http-client.ts` | `HttpLlmProvider`, `ProviderInfraError` | OpenAI-compatible / Anthropic Messages / Gemini Generate protocol adapter |
-| `src/runners/reference-harness.ts` | `runReferenceHarness` | Multi-turn tool harness with pluggable `LlmProviderPort` and `raw`/`managed` ablation |
+| `src/runners/reference-harness.ts` | `runReferenceHarness` | Multi-turn tool harness with pluggable `LlmProviderPort`, Pre-Write Decision Gate & `raw`/`managed` ablation |
+| `src/runners/repair-orchestrator.ts` | `runGuardedRepairLoop` | `Conductor`-inspired Verify → Diff-Gate Rollback → Targeted Repair closed-loop orchestrator |
 | `src/runners/byo-agent.ts` | `runByoAgent` | External CLI / community Skill sandbox runner |
 | `src/runners/decision-runner.ts` | `checkProjectAgainstDecisions` | Verifies any `.eprj3` project against a SHA-256 decision ledger via isolated sandbox audit |
 | `src/runners/project-auditor.ts` | `auditProject` | One-command task-agnostic `.eprj3` auditor with isolated sandbox & portable HTML certificate |

@@ -51,7 +51,7 @@ npm run build
 # 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor
 
-# 2. 运行离线单元测试（32 组 SDD/EDD/NDD/AIDD、审计、PCB、深度 DFM、决策闸门、MCP、PR Diff 与工作台测试，无需启动客户端）
+# 2. 运行离线单元测试（34 组 SDD/EDD/NDD/AIDD、审计、PCB、深度 DFM、决策闸门、闭环自愈、MCP 与工作台测试，无需启动客户端）
 npm test
 
 # 2b. 对任意本地 .eprj3 工程一键体检，输出 L1-L5 报告 + 单文件 HTML 审计证书（加 --include-pcb 开启 PCB DRC + 飞线 + Gerber/PnP 门禁）
@@ -79,8 +79,9 @@ npm run verify-oracle
 # 5. 验证任意运行记录的 SHA-256 哈希链防篡改账本
 node dist/cli.js verify-ledger runs/<run-id>/events.jsonl
 
-# 6. 驱动任意模型跑单题（支持 raw vs managed 长程上下文消融）
+# 6. 驱动任意模型跑单题（支持 raw vs managed 长程上下文消融）或 Conductor 闭环验证-回滚-自愈模式
 DEEPSEEK_API_KEY=... node dist/cli.js run-model --vendor deepseek --task T1-555-broken-cc1 --context-mode managed
+DEEPSEEK_API_KEY=... node dist/cli.js repair-loop --vendor deepseek --task T1-555-broken-cc1 --max-attempts 3
 
 # 7. 接入任意第三方 Skill / CLI Agent（BYO-Agent 协议）
 node dist/cli.js run-byo --agent-name "MySkill" --task T1-i2c-missing-sda-pullup --cmd "<your-agent-command>"
