@@ -32,6 +32,7 @@
 |---|---|---|
 | `src/core/verdict.ts` | `aggregateVerdict`, `computeDeterministicScore` | 4-state verdict precedence (`ERROR > FAIL > INCONCLUSIVE > PASS`) and weighted layer scoring |
 | `src/core/audit-health.ts` | `evaluateTaskAgnosticHealth` | Pure task-agnostic structural & BOM health analyzer (power rails, dangling nets, missing LCSC/passive values) |
+| `src/core/hardware-diff.ts` | `computeHardwareDiff` | Pure dual-version PR semantic diff (L1–L5 regressions, BOM/netlist delta, PCB/Fab delta, immutable drift gate) |
 | `src/core/netlist-parser.ts` | `parseJlcNetlist`, `resolvePinMatches`, `parseBomCsv` | Pure parsing of JLCEDA v2.0.0 `.enet` JSON and BOM CSV |
 | `src/core/pcb-evaluator.ts` | `isBenignUpstreamEpcb2Error`, `evaluatePcbDrc`, `evaluatePcbSyncAndFab` | Pure PCB DRC, unrouted ratline, Schematic↔PCB footprint sync, and Gerber/Pick&Place gate |
 | `src/core/l4-assertions.ts` | `evaluateL4TopologyBom` | Pure graph connectivity, no-short, immutable designator, and BOM spec assertions |
@@ -51,8 +52,10 @@
 | `src/runners/reference-harness.ts` | `runReferenceHarness` | Multi-turn tool harness with pluggable `LlmProviderPort` and `raw`/`managed` ablation |
 | `src/runners/byo-agent.ts` | `runByoAgent` | External CLI / community Skill sandbox runner |
 | `src/runners/project-auditor.ts` | `auditProject` | One-command task-agnostic `.eprj3` auditor with isolated sandbox & portable HTML certificate |
-| `src/tasks/registry.ts` | `TASK_REGISTRY`, `findTask` | Unified 12-task registry aggregated from modular per-board specs |
+| `src/runners/diff-judge.ts` | `runDiffJudge` | Dual-version hardware PR regression diff judge with isolated base/head sandboxes and dual SHA-256 ledgers |
+| `src/tasks/registry.ts` | `TASK_REGISTRY`, `findTask` | Unified 16-task registry aggregated from modular per-board specs |
 | `src/report/audit-certificate.ts` | `renderAuditCertificateHtml` | Self-contained Claude.app Editorial HTML audit certificate with embedded PNG & SHA-256 fingerprint |
+| `src/report/diff-report.ts` | `renderHardwareDiffMarkdown`, `renderHardwareDiffHtml` | PR-comment Markdown & side-by-side HTML hardware regression review report |
 | `src/report/html-editorial.ts` | `renderMarkdownLeaderboard`, `renderHtmlLeaderboard`, `generateReports` | Claude.app Editorial zero-dependency HTML/MD leaderboard & Pareto SVG |
 
 ---

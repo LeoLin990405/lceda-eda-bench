@@ -13,6 +13,7 @@ import { VENDOR_PRESETS } from '../providers/presets.js';
 import { collectOracleLabeledTrials } from '../report/collector.js';
 import { generateReports } from '../report/html-editorial.js';
 import { runByoAgent } from '../runners/byo-agent.js';
+import { runDiffJudge } from '../runners/diff-judge.js';
 import { auditProject } from '../runners/project-auditor.js';
 import { runReferenceHarness } from '../runners/reference-harness.js';
 import { findTask, TASK_REGISTRY } from '../tasks/registry.js';
@@ -27,6 +28,7 @@ Usage:
   eda-bench list-vendors
   eda-bench judge --project <path/to/Project.eprj3> [--task <task-id>] [--include-pcb] [--out <dir>]
   eda-bench audit [--project] <path/to/any.eprj3|project-dir> [--include-pcb] [--out <dir>]
+  eda-bench diff-judge --base <v1.eprj3|dir> --head <v2.eprj3|dir> [--include-pcb] [--immutable U1,J1] [--out <dir>]
   eda-bench verify-oracle [--task <task-id>] [--out <dir>]
   eda-bench verify-ledger <path/to/events.jsonl>
   eda-bench edd-eval --runs-dir <oracle-runs-dir> [--out <scorecard.md>]
@@ -139,6 +141,68 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
       console.log(JSON.stringify(res.summary, null, 2));
       if (res.summary.verdict === 'PASS') return 0;
       if (res.summary.verdict === 'FAIL') return 1;
+      return 2;
+    }
+    case 'diff-judge': {
+      const base = typeof flags.base === 'string' ? flags.base : '';
+      const head = typeof flags.head === 'string' ? flags.head : '';
+      if (!base || !head) {
+        console.error(
+          'Usage: eda-bench diff-judge --base <v1.eprj3|dir> --head <v2.eprj3|dir> [--include-pcb] [--immutable U1,J1] [--out <dir>]',
+        );
+        return 2;
+      }
+      const immutableDesignators =
+        typeof flags.immutable === 'string' && flags.immutable.trim()
+          ? flags.immutable.split(',').map((s) => s.trim()).filter(Boolean)
+          : undefined;
+      const outDir =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(repoRoot, 'runs', `diff-judge-${Date.now()}`);
+      const res = await runDiffJudge({
+        baseProjectPath: base,
+        headProjectPath: head,
+        outDir,
+        includePcb: flags['include-pcb'] === true,
+        immutableDesignators,
+      });
+      console.log(
+        JSON.stringify(
+          {
+            gateVerdict: res.diff.gateVerdict,
+            gateReasons: res.diff.gateReasons,
+            baseVerdict: res.diff.baseVerdict,
+            headVerdict: res.diff.headVerdict,
+            baseScore: res.diff.baseScore,
+            headScore: res.diff.headScore,
+            scoreDelta: res.diff.scoreDelta,
+            newFindingsCount: res.diff.newFindings.length,
+            resolvedFindingsCount: res.diff.resolvedFindings.length,
+            immutableViolationsCount: res.diff.immutableViolations.length,
+            componentDiff: {
+              added: res.diff.addedComponents.length,
+              removed: res.diff.removedComponents.length,
+              modified: res.diff.modifiedComponents.length,
+            },
+            netDiff: {
+              added: res.diff.addedNets.length,
+              removed: res.diff.removedNets.length,
+              modified: res.diff.modifiedNets.length,
+            },
+            pcbDelta: res.diff.pcbDelta,
+            baseLedgerVerified: res.base.ledger.ok,
+            headLedgerVerified: res.head.ledger.ok,
+            diffJsonPath: res.diffJsonPath,
+            diffMdPath: res.diffMdPath,
+            diffHtmlPath: res.diffHtmlPath,
+          },
+          null,
+          2,
+        ),
+      );
+      if (res.diff.gateVerdict === 'IMPROVED' || res.diff.gateVerdict === 'PASS_UNCHANGED') return 0;
+      if (res.diff.gateVerdict === 'REGRESSION') return 1;
       return 2;
     }
     case 'verify-oracle': {

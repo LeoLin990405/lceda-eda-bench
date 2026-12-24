@@ -7,6 +7,7 @@ import { computeEddConfusionMetrics } from '../eval/edd-metrics.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
 import { verifyEventLedger } from '../ledger/hash-ledger.js';
 import { collectOracleLabeledTrials } from '../report/collector.js';
+import { runDiffJudge } from '../runners/diff-judge.js';
 import { auditProject } from '../runners/project-auditor.js';
 import { findTask, TASK_REGISTRY } from '../tasks/registry.js';
 
@@ -145,6 +146,39 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         },
       },
       required: ['runsDir'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'eda_diff_judge',
+    description:
+      'Compare base (v1) and head (v2) .eprj3 projects as a Hardware PR Regression Gate. Audits both versions in isolated sandboxes, diffs L1-L5 findings, BOM, netlist pin topology, optional PCB/Fab metrics, and immutable designator guardrails, and writes JSON/MD/HTML review reports.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        basePath: {
+          type: 'string',
+          description: 'Path to baseline (v1) .eprj3 file or project directory.',
+        },
+        headPath: {
+          type: 'string',
+          description: 'Path to candidate (v2) .eprj3 file or project directory.',
+        },
+        includePcb: {
+          type: 'boolean',
+          description: 'When true, includes PCB DRC, ratlines, footprint sync, and Gerber/Pick&Place delta checks.',
+        },
+        immutableDesignators: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional list of protected designators (e.g. ["U1", "J1"]) that must not be removed or modified in head.',
+        },
+        outDir: {
+          type: 'string',
+          description: 'Optional output directory for diff-report.{json,md,html} and base/head audit artifacts.',
+        },
+      },
+      required: ['basePath', 'headPath'],
       additionalProperties: false,
     },
   },
@@ -295,6 +329,39 @@ export async function executeMcpTool(
       const trials = await collectOracleLabeledTrials(absDir);
       const metrics = computeEddConfusionMetrics(trials);
       return okJson({ runsDir: absDir, ...metrics });
+    }
+
+    case 'eda_diff_judge': {
+      const basePath = typeof args.basePath === 'string' ? args.basePath.trim() : '';
+      const headPath = typeof args.headPath === 'string' ? args.headPath.trim() : '';
+      if (!basePath || !headPath) {
+        return okJson({ error: 'Missing required arguments: basePath and headPath' }, true);
+      }
+      const immutableDesignators = Array.isArray(args.immutableDesignators)
+        ? args.immutableDesignators.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+        : undefined;
+      const outDir =
+        typeof args.outDir === 'string' && args.outDir.trim()
+          ? path.resolve(args.outDir.trim())
+          : defaultOutDir('diff-judge', deps.repoRoot);
+      const res = await runDiffJudge({
+        baseProjectPath: basePath,
+        headProjectPath: headPath,
+        outDir,
+        includePcb: args.includePcb === true,
+        immutableDesignators,
+        driver: deps.driver,
+        cliVersionOverride: deps.cliVersionOverride,
+      });
+      return okJson({
+        diff: res.diff,
+        baseLedgerVerified: res.base.ledger.ok,
+        headLedgerVerified: res.head.ledger.ok,
+        diffJsonPath: res.diffJsonPath,
+        diffMdPath: res.diffMdPath,
+        diffHtmlPath: res.diffHtmlPath,
+        reproCommand: res.reproCommand,
+      });
     }
 
     default:

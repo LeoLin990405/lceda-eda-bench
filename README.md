@@ -50,12 +50,15 @@ npm run build
 # 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor
 
-# 2. 运行离线单元测试（22 组 SDD/EDD/NDD/AIDD、审计、PCB、MCP 与跨平台测试，无需启动客户端）
+# 2. 运行离线单元测试（24 组 SDD/EDD/NDD/AIDD、审计、PCB、MCP、PR 回归 Diff 与跨平台测试，无需启动客户端）
 npm test
 
 # 2b. 对任意本地 .eprj3 工程一键体检，输出 L1-L5 报告 + 单文件 HTML 审计证书（加 --include-pcb 开启 PCB DRC + 飞线 + Gerber/PnP 门禁）
 node dist/cli.js audit fixtures/board-555-typec --out runs/audit-555
 node dist/cli.js audit fixtures/board-i2c-routed-pcb --include-pcb --out runs/audit-i2c-pcb
+
+# 2c. 硬件 PR 双版本回归裁判（对比 v1/v2 原理图、BOM、网表、PCB DRC/飞线与禁改区漂移，输出 MD/HTML 评审报告）
+node dist/cli.js diff-judge --base <v1.eprj3|dir> --head <v2.eprj3|dir> --include-pcb --immutable U1,J1 --out runs/diff-pr
 
 # 3. 查看 16 道基准任务（含 T6 PCB 全链路）与 12 家模型厂商配置状态
 node dist/cli.js list-tasks
@@ -82,7 +85,7 @@ node dist/cli.js mcp
 
 ### MCP 客户端一键挂载配置（Claude Code / Cursor / Antigravity / Codex）
 
-内置 6 个原生 MCP 工具：`eda_doctor`、`eda_list_tasks`、`eda_audit_project`、`eda_judge_task`、`eda_verify_ledger`、`eda_edd_scorecard`（零运行时依赖，自动兼容 NDJSON 与 `Content-Length` 两种 stdio 帧格式）：
+内置 7 个原生 MCP 工具：`eda_doctor`、`eda_list_tasks`、`eda_audit_project`、`eda_judge_task`、`eda_diff_judge`、`eda_verify_ledger`、`eda_edd_scorecard`（零运行时依赖，自动兼容 NDJSON 与 `Content-Length` 两种 stdio 帧格式）：
 
 ```json
 {

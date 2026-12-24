@@ -179,7 +179,7 @@ test('F3 MCP stdio server (NDJSON): initialize, tools/list, tools/call audit + v
     assert.deepEqual(byId.get(2)!.result, {});
 
     const toolList = byId.get(3)!.result as { tools: typeof MCP_TOOLS };
-    assert.equal(toolList.tools.length, 6);
+    assert.equal(toolList.tools.length, 7);
 
     const doctorPayload = JSON.parse((byId.get(4)!.result as { content: Array<{ text: string }> }).content[0]!.text);
     assert.equal(doctorPayload.ok, true);
