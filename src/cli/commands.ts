@@ -19,6 +19,7 @@ import { runByoAgent } from '../runners/byo-agent.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
 import { auditProject } from '../runners/project-auditor.js';
+import { runQuickstartTour } from '../runners/quickstart.js';
 import { runReferenceHarness } from '../runners/reference-harness.js';
 import { runGuardedRepairLoop } from '../runners/repair-orchestrator.js';
 import { buildFuzzedTaskForBoard, resolveTaskRegistry } from '../tasks/external-loader.js';
@@ -29,6 +30,7 @@ export function printHelp(): void {
   console.log(`EDA-Bench CLI v0.3.0 (#嘉立创EDA AI生态热身赛 · SDD/EDD/NDD/AIDD)
 
 Usage:
+  eda-bench quickstart [--out <dir>]
   eda-bench doctor
   eda-bench list-tasks [--tasks-dir <dir>]
   eda-bench list-vendors
@@ -56,6 +58,15 @@ Exit codes:
 export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): Promise<number> {
   const { cmd, positional, flags } = parsed;
   switch (cmd) {
+    case 'quickstart': {
+      const outDir =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(repoRoot, 'runs', `quickstart-${Date.now()}`);
+      const res = await runQuickstartTour({ repoRoot, outDir });
+      console.log(JSON.stringify(res, null, 2));
+      return res.decisionGateBlockedDemo && (!res.cliDetected || res.liveAuditVerdict === 'PASS') ? 0 : 1;
+    }
     case 'doctor': {
       const info = await detectCli();
       console.log(JSON.stringify(info, null, 2));

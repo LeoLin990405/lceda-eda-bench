@@ -1,0 +1,65 @@
+# Drop-in Hardware PR Regression Gate for any JLCEDA Pro (.eprj3) repository
+# Runs on a self-hosted runner (macOS / Linux Xvfb / Windows) with JLCEDA Pro v4.1.118+ installed.
+name: Hardware PR Gate (EDA-Bench)
+
+on:
+  pull_request:
+    paths:
+      - '**.eprj3'
+      - '**.esch2'
+      - '**.epcb2'
+      - '.eda-bench/decisions.jsonl'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  hardware-diff-gate:
+    runs-on: self-hosted
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v4
+        with:
+          path: head
+
+      - name: Checkout PR base
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.base_ref }}
+          path: base
+
+      - name: Run EDA-Bench Hardware PR Regression Diff Gate
+        id: eda_gate
+        continue-on-error: true
+        uses: LeoLin990405/lceda-eda-bench@main
+        with:
+          mode: diff-judge
+          base: base/hardware
+          head: head/hardware
+          include-pcb: 'true'
+          immutable: 'U1,J1'
+          out-dir: eda-bench-pr-report
+
+      - name: Upload HTML Diff Report & SHA-256 Ledgers
+        uses: actions/upload-artifact@v4
+        with:
+          name: eda-bench-pr-report
+          path: eda-bench-pr-report
+
+      - name: Comment Semantic Diff Report on PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('node:fs');
+            const md = fs.readFileSync('eda-bench-pr-report/diff-report.md', 'utf8');
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: md,
+            });
+
+      - name: Enforce Hardware PR Gate Exit Status
+        if: steps.eda_gate.outcome == 'failure'
+        run: exit 1

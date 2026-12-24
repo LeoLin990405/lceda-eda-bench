@@ -39,3 +39,4 @@ jobs:
           node dist/cli.js --help
           node dist/cli.js list-tasks
           node dist/cli.js list-vendors
+          node dist/cli.js quickstart --out runs/ci-quickstart

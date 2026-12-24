@@ -90,6 +90,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../runners/byo-agent.js', ['runByoAgent']],
     ['../runners/decision-runner.js', ['checkProjectAgainstDecisions']],
     ['../runners/project-auditor.js', ['auditProject']],
+    ['../runners/quickstart.js', ['runQuickstartTour']],
     ['../runners/diff-judge.js', ['runDiffJudge']],
     ['../tasks/external-loader.js', ['applyDeclarativeFaultRecipe', 'loadExternalTasksFromDir', 'resolveTaskRegistry', 'buildFuzzedTaskForBoard']],
     ['../tasks/registry.js', ['TASK_REGISTRY', 'findTask']],

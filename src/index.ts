@@ -36,6 +36,7 @@ export * from './runners/byo-agent.js';
 export * from './runners/decision-runner.js';
 export * from './runners/diff-judge.js';
 export * from './runners/project-auditor.js';
+export * from './runners/quickstart.js';
 export * from './runners/reference-harness.js';
 export * from './runners/repair-orchestrator.js';
 export * from './tasks/external-loader.js';

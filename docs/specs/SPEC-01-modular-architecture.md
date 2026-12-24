@@ -63,6 +63,7 @@
 | `src/runners/byo-agent.ts` | `runByoAgent` | External CLI / community Skill sandbox runner |
 | `src/runners/decision-runner.ts` | `checkProjectAgainstDecisions` | Verifies any `.eprj3` project against a SHA-256 decision ledger via isolated sandbox audit |
 | `src/runners/project-auditor.ts` | `auditProject` | One-command task-agnostic `.eprj3` auditor with isolated sandbox & portable HTML certificate |
+| `src/runners/quickstart.ts` | `runQuickstartTour` | Zero-friction 5-step onboarding & Mass Review verification tour (`eda-bench quickstart`) |
 | `src/runners/diff-judge.ts` | `runDiffJudge` | Dual-version hardware PR regression diff judge with isolated base/head sandboxes and dual SHA-256 ledgers |
 | `src/tasks/external-loader.ts` | `applyDeclarativeFaultRecipe`, `loadExternalTasksFromDir`, `resolveTaskRegistry`, `buildFuzzedTaskForBoard` | Declarative JSON task-pack hot-loader (`--tasks-dir`) & seeded fuzz task materializer |
 | `src/tasks/registry.ts` | `TASK_REGISTRY`, `findTask` | Unified 21-task registry aggregated from modular per-board specs (T1–T8) |

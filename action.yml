@@ -1,0 +1,107 @@
+name: 'EDA-Bench Hardware Verification Gate'
+description: 'Run deterministic 5-layer JLCEDA Pro (.eprj3) audit, Hardware PR diff-judge, decision ledger check, or offline SDD/EDD verification.'
+author: 'LeoLin990405'
+
+inputs:
+  mode:
+    description: 'Execution mode: audit | diff-judge | decision-check | verify-ledger | quickstart'
+    required: true
+    default: 'audit'
+  project:
+    description: 'Path to .eprj3 file or directory (used by audit and decision-check)'
+    required: false
+    default: ''
+  base:
+    description: 'Baseline .eprj3 file or directory (used by diff-judge)'
+    required: false
+    default: ''
+  head:
+    description: 'Candidate .eprj3 file or directory (used by diff-judge)'
+    required: false
+    default: ''
+  include-pcb:
+    description: 'Enable full-chain PCB DRC, ratlines, sync, and RS-274X Gerber/Excellon/Pick&Place DFM gate'
+    required: false
+    default: 'false'
+  immutable:
+    description: 'Comma-separated immutable designators for diff-judge (e.g. U1,J1,R1)'
+    required: false
+    default: ''
+  decisions-store:
+    description: 'Path to SHA-256 decisions.jsonl (used by decision-check)'
+    required: false
+    default: '.eda-bench/decisions.jsonl'
+  ledger-path:
+    description: 'Path to events.jsonl (used by verify-ledger)'
+    required: false
+    default: ''
+  out-dir:
+    description: 'Output directory for reports, HTML certificates, and SHA-256 ledgers'
+    required: false
+    default: 'eda-bench-out'
+
+outputs:
+  out-dir:
+    description: 'Directory containing generated JSON, Markdown, HTML, and SHA-256 audit artifacts'
+    value: ${{ inputs.out-dir }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Setup Node.js 22
+      uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+
+    - name: Build EDA-Bench (zero runtime dependencies)
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        if [ ! -f dist/cli.js ]; then
+          npm install --no-audit --no-fund
+          npm run build
+        fi
+
+    - name: Run EDA-Bench Gate
+      shell: bash
+      env:
+        ACTION_CLI: ${{ github.action_path }}/dist/cli.js
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_PROJECT: ${{ inputs.project }}
+        INPUT_BASE: ${{ inputs.base }}
+        INPUT_HEAD: ${{ inputs.head }}
+        INPUT_INCLUDE_PCB: ${{ inputs.include-pcb }}
+        INPUT_IMMUTABLE: ${{ inputs.immutable }}
+        INPUT_STORE: ${{ inputs.decisions-store }}
+        INPUT_LEDGER: ${{ inputs.ledger-path }}
+        INPUT_OUT: ${{ inputs.out-dir }}
+      run: |
+        PCB_FLAG=""
+        if [ "$INPUT_INCLUDE_PCB" = "true" ]; then
+          PCB_FLAG="--include-pcb"
+        fi
+        case "$INPUT_MODE" in
+          audit)
+            node "$ACTION_CLI" audit "$INPUT_PROJECT" $PCB_FLAG --out "$INPUT_OUT"
+            ;;
+          diff-judge)
+            IMM_FLAG=""
+            if [ -n "$INPUT_IMMUTABLE" ]; then
+              IMM_FLAG="--immutable $INPUT_IMMUTABLE"
+            fi
+            node "$ACTION_CLI" diff-judge --base "$INPUT_BASE" --head "$INPUT_HEAD" $PCB_FLAG $IMM_FLAG --out "$INPUT_OUT"
+            ;;
+          decision-check)
+            node "$ACTION_CLI" decision check --store "$INPUT_STORE" --project "$INPUT_PROJECT" $PCB_FLAG --out "$INPUT_OUT"
+            ;;
+          verify-ledger)
+            node "$ACTION_CLI" verify-ledger "$INPUT_LEDGER"
+            ;;
+          quickstart)
+            node "$ACTION_CLI" quickstart --out "$INPUT_OUT"
+            ;;
+          *)
+            echo "Unsupported mode: $INPUT_MODE" >&2
+            exit 2
+            ;;
+        esac

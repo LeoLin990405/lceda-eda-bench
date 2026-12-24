@@ -48,10 +48,13 @@ npm run build
 ## 常用命令与预期结果
 
 ```bash
+# 0. 大众评审 / 新手一键 5 步快速体验（自动检测客户端 + 全链路 PCB/DFM 体检 + 决策闸门演示 + 输出 MCP 配置）
+node dist/cli.js quickstart --out runs/quickstart
+
 # 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor
 
-# 2. 运行离线单元测试（36 组 SDD/EDD/NDD/AIDD、审计、PCB、深度 DFM、物理仿真、决策闸门、闭环自愈、MCP 与工作台测试，无需启动客户端）
+# 2. 运行离线单元测试（38 组 SDD/EDD/NDD/AIDD、审计、PCB、深度 DFM、物理仿真、决策闸门、闭环自愈、MCP 与工作台测试，无需启动客户端）
 npm test
 
 # 2b. 对任意本地 .eprj3 工程一键体检，输出 L1-L5 报告 + 单文件 HTML 审计证书（加 --include-pcb 开启 PCB DRC + 飞线 + Gerber/PnP 门禁）
@@ -107,6 +110,11 @@ node dist/cli.js mcp
   }
 }
 ```
+
+### 社区 Agent 伴生 Skill 与可复用硬件 PR CI Action
+
+- **伴生验证 Skill（Claude Code / Cursor / Codex / Antigravity 通用）**：直接安装 [skills/eda-bench-verify/SKILL.md](skills/eda-bench-verify/SKILL.md)，让任意画板/改板 Agent 获得五层裁判、DFM、PR Diff 与决策防误改闸门。
+- **可复用 GitHub Action（`action.yml` + 硬件 PR 门禁模板）**：任何 `.eprj3` 硬件仓均可直接引用本仓库 `uses: LeoLin990405/lceda-eda-bench@main`（详见 [examples/workflows/hardware-pr-gate.yml](examples/workflows/hardware-pr-gate.yml)），在每次 PR 自动跑 `diff-judge` 并把语义差分表评论到 PR。
 
 ---
 
