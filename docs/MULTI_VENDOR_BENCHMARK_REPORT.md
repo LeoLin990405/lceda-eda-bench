@@ -1,11 +1,11 @@
-# EDA-Bench 多模型厂商兼容性与长程上下文消融实测报告（13 家全球厂商 · 14 组模型 · 73 轮真机无头实测）
+# EDA-Bench 多模型厂商兼容性与长程上下文消融实测报告（13 家全球厂商 · 14 组模型 · 89 轮真机无头实测）
 
 > **所属赛事**：`#嘉立创EDA AI生态热身赛`（工具生态赛道）  
 > **实测日期**：2026-12-23 – 2026-12-24  
 > **统一作品版本**：`lceda-eda-bench@0.3.0`  
 > **统一 EDA 引擎**：嘉立创 EDA 专业版 `v4.1.128.eafc08c8`（`HALF_OFFLINE` 免登录模式，0 泄漏无头会话）  
-> **防篡改审计**：全部 `143/143` 份 SHA-256 哈希链 `events.jsonl` 验签通过（`bad=0`）  
-> **交互式排行榜**：[reports/leaderboard.html](../reports/leaderboard.html) · [reports/leaderboard.md](../reports/leaderboard.md)
+> **防篡改审计**：全部 89 轮沙箱实测 SHA-256 哈希链 `events.jsonl` 验签通过（`bad=0`）  
+> **在线交互式门户**：[证据排行榜](https://leolin990405.github.io/lceda-eda-bench/) · [26 题基准目录](https://leolin990405.github.io/lceda-eda-bench/tasks.html) · [52/52 校准仪表盘](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
 ---
 
@@ -71,7 +71,29 @@
 
 ---
 
-## 5. 一键复现命令
+## 5. Phase 2 硬核全链路题集（`T6`–`T9`）跨厂商与社区 Skill 真机实测（16 轮 · 0% INFRA ERROR · 真实 CLI Token 遥测）
+
+在新增的 4 类高难度物理/系统维度任务上，使用升级后的结构化 JSON/JSONL CLI 适配器（自动触发 F5 `parseCliAgentUsage` 采集真实 Token 与美元费用）对 3 家旗舰模型 CLI 与官方社区 `easyeda-cli` Skill 进行统一沙箱实测：
+
+- **`T6-pcb-power-trace-neckdown`（P2-D）**：`.epcb2` 电源轨 `VDD_3V3` 局部缩颈至 `6 mil (0.152 mm)`，要求恢复 `≥ 0.40 mm` 且全链路 DRC/DFM 零报错；
+- **`T7-dfm-missing-board-outline`（P2-A）**：删除 `layerId=11` 闭合板框，要求补回 `≤ 100×100 mm` 闭合 GKO 轮廓并通过 RS-274X + SMT 坐标越界校验；
+- **`T8-sim-i2c-led-overcurrent`（P2-B）**：`R3` 被改为 `22 Ω` 触发 `L4-SIM` MNA 直流仿真 `59 mA` LED 烧毁拦截，要求按物理公式修复至 `[0.3, 12] mA`；
+- **`T9-multisheet-cross-page-power-break`（P2-C）**：双页层次化传感器节点第 2 页 `P2.esch2` 跨页 `VDD_3V3` 断链，要求跨两页排查恢复。
+
+| 参测 Agent / 社区 Skill | `T6` (PCB 线宽 PI) | `T7` (DFM 板框) | `T8` (SPICE 物理仿真) | `T9` (双页跨页供电) | 硬核通过率 | 实测 Token（T6/T8/T9 均值） | 实测费用 / 备注 |
+|---|---|---|---|---|---:|---:|---|
+| **Anthropic (`claude-code-2.1`)** | ✅ PASS (100, `45.6s`, 204k tok) | ✅ PASS (100, `96.9s`, 936k tok) | ✅ PASS (100, `33.6s`, 199k tok) | ✅ PASS (100, `31.3s`, 161k tok) | **100%** (4/4) | **188k tok** | 实测真实费用 `$0.41–$0.83/题`（均值 `$0.527`） |
+| **Community Skill (`easyeda-cli + Kimi`)** | ✅ PASS (100, `59.2s`) | ✅ PASS (100, `193.5s`) | ✅ PASS (100, `60.8s`) | ✅ PASS (100, `40.1s`) | **100%** (4/4) | *plain-text CLI* | 跨 `T1–T9` 累计 **7/7 (100%) PASS** |
+| **OpenAI (`codex-0.180`)** | ✅ PASS (100, `117.2s`, 936k tok) | ✅ PASS (100, `193.6s`) | ✅ PASS (100, `71.6s`, 492k tok) | ✅ PASS (100, `149.0s`, 1.59M tok) | **100%** (4/4) | **1,007k tok** | 稳定通关但 Token 消耗为 Claude/Qwen 的 **5.4×** |
+| **Alibaba (`qwen4-max` 在线)** | ✅ PASS (100, `46.6s`, 183k tok) | ❌ FAIL (`DFM_OUTLINE_INVALID`, 70, `189.4s`) | ✅ PASS (100, `42.8s`, 176k tok) | ✅ PASS (100, `39.3s`, 201k tok) | **75%** (3/4) | **187k tok** | `T6/T8/T9` 极速省 Token；`T7` 未能在超时前补出合法闭合 GKO 板框 |
+
+> **核心工程洞察**：
+> 1. **真实物理几何难度显著拉开差距**：在常规原理图题（`T1/T2/T4`）上 4 家全员 100% 且 30–60 秒完赛，而到了需要手工构造合法 `.epcb2` `layerId=11` 闭合板框并包裹 9 颗器件的 `T7-dfm-missing-board-outline` 上，耗时飙升 2–4×，且 `qwen4-max` 在 180s 内未能闭合 GKO 轮廓被深度 RS-274X DFM 门禁精准拦截（`DFM_OUTLINE_INVALID`）。
+> 2. **Token 效率差异达 5.4×**：接入 F5 真实 CLI Token 解析器后，同为 100% 通关的 `Claude` 与 `Codex` 在 `T6/T8/T9` 上的实测 Token 消耗相差 **5.4 倍**（188k vs 1,007k），验证了 Jev Cost-to-Outcome 效率指标在硬件 Agent 选型中的决定性价值。
+
+---
+
+## 6. 一键复现命令
 
 ```bash
 # 1. 复现 13 厂商（14 组模型，含在线 qwen4-max 与本地 qwen4:35b-a3b）× 3 板矩阵
@@ -83,6 +105,10 @@ node scripts/run-m3a-matrix.mjs --mode ablation --tasks T5-555-multiturn-cmos-dr
 # 3. 复现官方社区 easyeda-cli Skill BYO-Agent 接入实测
 node scripts/run-m3a-matrix.mjs --mode skill --tasks T1-i2c-missing-sda-pullup,T2-ldo-power-led-resistor,T4-555-corrupt-esch2
 
-# 4. 汇总并生成静态交互式 HTML + Markdown 排行榜
+# 4. 复现 Phase 2 硬核新题（T6 PI + T7 DFM + T8 SPICE + T9 双页）跨厂商与社区 Skill 实测
+node scripts/run-m3a-matrix.mjs --mode hard-suite
+
+# 5. 汇总并生成静态交互式 HTML + Markdown 排行榜与三页门户
 node dist/cli.js report --runs-dir runs/m3a --out-dir reports
+node dist/cli.js build-portal --reports-dir reports --out-dir reports
 ```

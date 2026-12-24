@@ -29,7 +29,7 @@ const allTurns = [taskMeta.prompt, ...(taskMeta.followUpTurns || [])];
 
 const managedNote =
   contextMode === 'managed'
-    ? `\n[MANAGED_CONSTRAINT_GUARD]\n- Never alter any immutable component or unrelated nets.\n- Always run \`"${edaCli}" format validate --file <esch2>\` after editing to confirm 0 ERROR.\n- For component Value/Part changes in JLCEDA Pro v4.1.128+, update instance-level ATTR records (with parentId matching the Designator ATTR) in the .esch2 file, NOT only DEVICE templates.\n`
+    ? `\n[MANAGED_CONSTRAINT_GUARD]\n- Never alter any immutable component or unrelated nets.\n- Always run \`"${edaCli}" format validate --file <modified_file>\` after editing .esch2 or .epcb2 to confirm 0 real ERRORs.\n- For component Value/Part changes in JLCEDA Pro v4.1.128+, update instance-level ATTR records (with parentId matching the Designator ATTR) in the .esch2 file, NOT only DEVICE templates.\n- For PCB tasks (T6/T7), inspect pcb/*.epcb2 directly (1 internal unit = 1 mil = 0.0254 mm; board outline POLY uses layerId=11; copper LINE tracks carry width in mil and netName).\n- For multi-sheet tasks (T9), inspect ALL schematic pages under sch/**/*.esch2 (e.g. P1.esch2 and P2.esch2).\n`
     : '';
 
 const fullPrompt = `You are operating inside an isolated JLCEDA Pro (.eprj3) project directory: ${taskMeta.sandboxDir}
@@ -40,15 +40,15 @@ ${skillDir ? `Official EasyEDA CLI Skill directory available at: ${skillDir}\n` 
 User task requirements:
 ${allTurns.map((t, i) => `Turn ${i + 1}: ${t}`).join('\n')}
 
-Inspect the schematic file under sch/*.esch2 directly (do NOT search user memory or call unrelated MCP servers), apply the minimal surgical fix directly to the file in this workspace, verify with \`"${edaCli}" format validate --file <esch2>\`, and exit immediately once verified. Do not create extra temporary files in the project directory.`;
+Inspect the relevant schematic (sch/**/*.esch2) and/or PCB (pcb/*.epcb2) files directly in this workspace (do NOT search user memory or call unrelated MCP servers), apply the minimal surgical fix directly to the file(s) in this workspace, verify with \`"${edaCli}" format validate --file <modified_file>\`, and exit immediately once verified. Do not create extra temporary files in the project directory.`;
 
 let cmd = cli;
 let args = [];
 if (cli === 'claude') {
-  args = ['-p', fullPrompt, '--permission-mode', 'bypassPermissions', '--output-format', 'text'];
+  args = ['-p', fullPrompt, '--permission-mode', 'bypassPermissions', '--output-format', 'json'];
   if (model) args.push('--model', model);
 } else if (cli === 'codex') {
-  args = ['exec', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox', fullPrompt];
+  args = ['exec', '--json', '--skip-git-repo-check', '--dangerously-bypass-approvals-and-sandbox', fullPrompt];
   if (model) args.splice(1, 0, '-m', model);
 } else if (cli === 'kimi') {
   args = ['-p', fullPrompt];
@@ -70,7 +70,7 @@ if (cli === 'claude') {
   args = ['-p', '--trust', '--force', fullPrompt];
   if (model) args.push('--model', model);
 } else if (cli === 'qwen') {
-  args = ['--safe-mode', '--approval-mode', 'yolo'];
+  args = ['--safe-mode', '--approval-mode', 'yolo', '-o', 'json'];
   if (model) args.push('-m', model);
   args.push('-p', fullPrompt);
 } else {

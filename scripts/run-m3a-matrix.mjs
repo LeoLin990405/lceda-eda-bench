@@ -20,14 +20,30 @@ function getArg(flag, fallback = '') {
   return idx >= 0 && process.argv[idx + 1] ? process.argv[idx + 1] : fallback;
 }
 
-const mode = getArg('--mode', 'matrix'); // matrix | ablation | skill
-const tasksArg = getArg('--tasks', 'T1-i2c-missing-sda-pullup,T2-ldo-power-led-resistor,T4-555-corrupt-esch2');
+const mode = getArg('--mode', 'matrix'); // matrix | ablation | skill | hard-suite
+const defaultTasks =
+  mode === 'hard-suite'
+    ? 'T6-pcb-power-trace-neckdown,T7-dfm-missing-board-outline,T8-sim-i2c-led-overcurrent,T9-multisheet-cross-page-power-break'
+    : 'T1-i2c-missing-sda-pullup,T2-ldo-power-led-resistor,T4-555-corrupt-esch2';
+const tasksArg = getArg('--tasks', defaultTasks);
 const tasks = tasksArg.split(',').map((s) => s.trim()).filter(Boolean);
 const onlyVendors = getArg('--vendors', '')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
-const outRoot = path.resolve(REPO, getArg('--out-root', mode === 'ablation' ? 'runs/m3a-ablation' : mode === 'skill' ? 'runs/m3a-skill' : 'runs/m3a-matrix'));
+const outRoot = path.resolve(
+  REPO,
+  getArg(
+    '--out-root',
+    mode === 'ablation'
+      ? 'runs/m3a-ablation'
+      : mode === 'skill'
+        ? 'runs/m3a-skill'
+        : mode === 'hard-suite'
+          ? 'runs/m3a/hard-suite'
+          : 'runs/m3a-matrix',
+  ),
+);
 
 const MATRIX_VENDORS = [
   {
@@ -220,14 +236,23 @@ async function runOne(spec, taskId, contextMode) {
   return null;
 }
 
+const HARD_SUITE_VENDORS = [
+  ...MATRIX_VENDORS.filter((v) => ['anthropic', 'openai', 'alibaba-online'].includes(v.id)),
+  ...SKILL_VENDORS,
+];
+
 const pool =
   mode === 'ablation'
     ? ABLATION_VENDORS
     : mode === 'skill'
       ? SKILL_VENDORS
-      : onlyVendors.length > 0
-        ? MATRIX_VENDORS.filter((v) => onlyVendors.includes(v.id))
-        : MATRIX_VENDORS;
+      : mode === 'hard-suite'
+        ? onlyVendors.length > 0
+          ? HARD_SUITE_VENDORS.filter((v) => onlyVendors.includes(v.id))
+          : HARD_SUITE_VENDORS
+        : onlyVendors.length > 0
+          ? MATRIX_VENDORS.filter((v) => onlyVendors.includes(v.id))
+          : MATRIX_VENDORS;
 
 const modes = mode === 'ablation' ? ['raw', 'managed'] : ['managed'];
 

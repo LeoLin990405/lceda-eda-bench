@@ -141,7 +141,8 @@ export async function runByoAgent(opts: ByoRunOptions): Promise<ByoRunResult> {
       // optional sidecar — fall back to auto-parsing CLI agent JSON/JSONL stdout/stderr
     }
     const parsedUsage = parseCliAgentUsage(stdout, stderr);
-    const inputTokens = usageStats.inputTokens ?? parsedUsage.inputTokens;
+    const inputTokens =
+      usageStats.inputTokens ?? parsedUsage.inputTokens + parsedUsage.cachedInputTokens;
     const outputTokens = usageStats.outputTokens ?? parsedUsage.outputTokens;
     const estimatedUsd = usageStats.estimatedUsd ?? parsedUsage.estimatedUsd;
     const turns = usageStats.turns ?? parsedUsage.turns;

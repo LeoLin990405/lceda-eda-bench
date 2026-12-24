@@ -7,6 +7,7 @@ import {
   evaluatePcbLayoutQuality,
   parseEpcb2Geometry,
 } from '../core/pcb-layout-quality.js';
+import { classifyFailure } from '../core/taxonomy.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -101,4 +102,19 @@ test('P2-D evaluatePcbLayoutQuality passes nominal PCB and catches power neckdow
   assert.equal(tightSi.passed, false);
   assert.ok(tightSi.findings.some((f) => f.code === 'PCB_SI_LENGTH_SKEW'));
   assert.ok(tightSi.findings.some((f) => f.code === 'PCB_SI_EXCESS_VIAS'));
+
+  const tax = classifyFailure({
+    schemaVersion: 'eda-bench.judge-report/v1',
+    runId: 'pi-tax',
+    timestamp: new Date().toISOString(),
+    taskId: 'T6-pcb-power-trace-neckdown',
+    projectPath: '/tmp/p.eprj3',
+    cliVersion: '4.1.128',
+    verdict: 'FAIL',
+    score: 70,
+    totalDurationMs: 100,
+    layers: [{ layer: 'L4_TOPOLOGY_BOM', verdict: 'FAIL', summary: 'pi', durationMs: 1, metrics: {}, findings: neckRes.findings }],
+    artifacts: {},
+  });
+  assert.equal(tax.primary, 'PCB_PI_SI_VIOLATION');
 });
