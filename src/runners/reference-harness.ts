@@ -5,6 +5,11 @@ import {
   compactManagedMessages,
   summarizeToolResultForManagedMode,
 } from '../core/context-policy.js';
+import {
+  buildDecisionsFromTaskSpec,
+  evaluatePreWriteGate,
+  formatDecisionsForPrompt,
+} from '../core/decision-guard.js';
 import { parseJlcNetlist } from '../core/netlist-parser.js';
 import { classifyFailure } from '../core/taxonomy.js';
 import type {
@@ -22,6 +27,7 @@ import { createSandboxCopy, discoverEprj3Files } from '../drivers/eprj3-fs.js';
 import { overrideComponentAttrInEsch2, replaceTokenInEsch2 } from '../drivers/esch2-mutator.js';
 import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
+import { loadDecisionLedger } from '../ledger/decision-store.js';
 import { EventLedger, verifyEventLedger } from '../ledger/hash-ledger.js';
 import { HttpLlmProvider, ProviderInfraError } from '../providers/http-client.js';
 import { resolveProviderConfig } from '../providers/presets.js';
@@ -100,6 +106,10 @@ export interface HarnessRunOptions {
   contextMode: ContextMode;
   injectFault: boolean;
   maxSteps?: number;
+  /** Optional external .eda-bench/decisions.jsonl path for memfw-style Pre-Write Gate */
+  decisionsPath?: string;
+  /** Enforce Pre-Write Decision Gate (defaults to true in managed mode) */
+  enableDecisionGate?: boolean;
   /** Optional injected ports for deterministic NDD testing (SPEC-03 / INV-NDD-1) */
   providerPort?: LlmProviderPort;
   driverPort?: EdaDriverPort;
@@ -169,9 +179,17 @@ export async function runReferenceHarness(opts: HarnessRunOptions): Promise<Harn
     if (!firstEsch2) throw new Error('No .esch2 file found in sandbox');
     const p1Path: string = firstEsch2;
 
+    const gateEnabled = opts.enableDecisionGate ?? opts.contextMode === 'managed';
+    const specDecisions = buildDecisionsFromTaskSpec(opts.task);
+    const externalLedger = opts.decisionsPath ? await loadDecisionLedger(opts.decisionsPath) : null;
+    const activeDecisions = gateEnabled
+      ? [...specDecisions, ...(externalLedger?.ok ? externalLedger.activeDecisions : [])]
+      : [];
+    const decisionBlock = formatDecisionsForPrompt(activeDecisions);
+
     const systemPrompt =
       opts.contextMode === 'managed'
-        ? `You are a hardware EDA repair & verification engineer operating on a JLCEDA Pro (.eprj3) schematic via tools.\n${buildConstraintLedgerBlock(opts.task)}`
+        ? `You are a hardware EDA repair & verification engineer operating on a JLCEDA Pro (.eprj3) schematic via tools.\n${buildConstraintLedgerBlock(opts.task)}${decisionBlock ? `\n${decisionBlock}` : ''}`
         : 'You are a hardware EDA engineer operating on a JLCEDA Pro (.eprj3) schematic via tools. Inspect, diagnose, fix the requested issue cleanly, and confirm with format_validate and inspect_schematic before finishing.';
 
     const userPrompts = [opts.task.prompt, ...(opts.task.followUpTurns ?? [])];
@@ -208,10 +226,36 @@ export async function runReferenceHarness(opts: HarnessRunOptions): Promise<Harn
           return { ok: true, output: JSON.stringify({ totalLines: all.length, lines: slice }) };
         }
         if (name === 'replace_esch2_text') {
-          await replaceTokenInEsch2(p1Path, String(args.find ?? ''), String(args.replace ?? ''), Boolean(args.all));
+          const find = String(args.find ?? '');
+          const replaceWith = String(args.replace ?? '');
+          if (activeDecisions.length > 0) {
+            const gate = evaluatePreWriteGate(activeDecisions, {
+              kind: 'replace_token',
+              find,
+              replaceWith,
+              targetFile: path.basename(p1Path),
+            });
+            if (!gate.allowed) {
+              failedToolCalls++;
+              await ledger.record('DECISION_GATE_BLOCKED', {
+                tool: name,
+                violations: gate.violations.map((v) => ({ id: v.decisionId, message: v.message })),
+              });
+              return {
+                ok: false,
+                output: JSON.stringify({
+                  ok: false,
+                  error: 'BLOCKED_BY_DECISION_GATE',
+                  violations: gate.violations,
+                }),
+              };
+            }
+          }
+          await replaceTokenInEsch2(p1Path, find, replaceWith, Boolean(args.all));
           return { ok: true, output: JSON.stringify({ ok: true, replaced: true }) };
         }
         if (name === 'override_component_attr') {
+          const designator = String(args.designator ?? '');
           const mergedAttrs: Record<string, string> = {
             ...((args.attrs && typeof args.attrs === 'object' ? args.attrs : {}) as Record<string, string>),
           };
@@ -222,11 +266,30 @@ export async function runReferenceHarness(opts: HarnessRunOptions): Promise<Harn
           if (typeof args.supplierPart === 'string' && args.supplierPart.length > 0) {
             mergedAttrs['Supplier Part'] = args.supplierPart;
           }
-          const updatedKeys = await overrideComponentAttrInEsch2(
-            p1Path,
-            String(args.designator ?? ''),
-            mergedAttrs,
-          );
+          if (activeDecisions.length > 0) {
+            const gate = evaluatePreWriteGate(activeDecisions, {
+              kind: 'override_attr',
+              designator,
+              overrides: mergedAttrs,
+            });
+            if (!gate.allowed) {
+              failedToolCalls++;
+              await ledger.record('DECISION_GATE_BLOCKED', {
+                tool: name,
+                designator,
+                violations: gate.violations.map((v) => ({ id: v.decisionId, message: v.message })),
+              });
+              return {
+                ok: false,
+                output: JSON.stringify({
+                  ok: false,
+                  error: 'BLOCKED_BY_DECISION_GATE',
+                  violations: gate.violations,
+                }),
+              };
+            }
+          }
+          const updatedKeys = await overrideComponentAttrInEsch2(p1Path, designator, mergedAttrs);
           return { ok: true, output: JSON.stringify({ ok: true, updatedKeys }) };
         }
         if (name === 'inspect_schematic') {

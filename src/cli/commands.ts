@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { DecisionRule, DecisionTargetType } from '../core/decision-guard.js';
 import type { FuzzFaultFamily } from '../core/fuzz-generator.js';
 import { classifyFailure } from '../core/taxonomy.js';
 import type { ContextMode, ProviderProtocol, TaskSpec, TrialSummaryRecord } from '../core/types.js';
@@ -8,12 +9,14 @@ import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
 import { computeEddConfusionMetrics } from '../eval/edd-metrics.js';
 import { renderEddScorecardMarkdown } from '../eval/scorecard.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
+import { appendDecision, loadDecisionLedger } from '../ledger/decision-store.js';
 import { verifyEventLedger } from '../ledger/hash-ledger.js';
 import { createMcpStdioServer } from '../mcp/stdio-server.js';
 import { VENDOR_PRESETS } from '../providers/presets.js';
 import { collectOracleLabeledTrials } from '../report/collector.js';
 import { generateReports } from '../report/html-editorial.js';
 import { runByoAgent } from '../runners/byo-agent.js';
+import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
 import { auditProject } from '../runners/project-auditor.js';
 import { runReferenceHarness } from '../runners/reference-harness.js';
@@ -31,6 +34,7 @@ Usage:
   eda-bench judge --project <path/to/Project.eprj3> [--task <task-id>] [--tasks-dir <dir>] [--include-pcb] [--out <dir>]
   eda-bench audit [--project] <path/to/any.eprj3|project-dir> [--include-pcb] [--out <dir>]
   eda-bench diff-judge --base <v1.eprj3|dir> --head <v2.eprj3|dir> [--include-pcb] [--immutable U1,J1] [--out <dir>]
+  eda-bench decision add|list|check --store <decisions.jsonl> [--project <path.eprj3|dir>] [...]
   eda-bench fuzz-task --seed <N> [--board <fixture>] [--family auto|value|format|pcb] [--verify] [--out <dir>]
   eda-bench verify-oracle [--task <task-id>] [--tasks-dir <dir>] [--out <dir>]
   eda-bench verify-ledger <path/to/events.jsonl>
@@ -210,6 +214,80 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
       );
       if (res.diff.gateVerdict === 'IMPROVED' || res.diff.gateVerdict === 'PASS_UNCHANGED') return 0;
       if (res.diff.gateVerdict === 'REGRESSION') return 1;
+      return 2;
+    }
+    case 'decision': {
+      const sub = positional[0] ?? 'list';
+      const storePath =
+        typeof flags.store === 'string' && flags.store.trim()
+          ? path.resolve(flags.store)
+          : path.join(repoRoot, '.eda-bench', 'decisions.jsonl');
+
+      if (sub === 'list') {
+        const snap = await loadDecisionLedger(storePath);
+        console.log(JSON.stringify(snap, null, 2));
+        return snap.ok ? 0 : 1;
+      }
+      if (sub === 'add') {
+        const id = typeof flags.id === 'string' && flags.id.trim() ? flags.id.trim() : `DEC-${Date.now()}`;
+        const targetType = (typeof flags['target-type'] === 'string' ? flags['target-type'] : 'component') as DecisionTargetType;
+        const targetId = typeof flags.target === 'string' ? flags.target.trim() : '';
+        const ruleKind = typeof flags['rule-kind'] === 'string' ? flags['rule-kind'].trim() : 'lock_component';
+        const rationale = typeof flags.rationale === 'string' ? flags.rationale.trim() : '';
+        const sourceQuote = typeof flags.quote === 'string' ? flags.quote.trim() : '';
+        if (!targetId || !rationale || !sourceQuote) {
+          console.error('Usage: eda-bench decision add --store <path> --target <C1> --rationale "..." --quote "..." [--rule-kind lock_component|require_attr_pattern|lock_net_members] [--key Value --pattern "4\\\\.7k"] [--pins J1.3,R1.1]');
+          return 2;
+        }
+        let rule: DecisionRule;
+        if (ruleKind === 'require_attr_pattern') {
+          const key = (typeof flags.key === 'string' ? flags.key : 'Value') as 'Value' | 'Supplier Part' | 'Manufacturer Part' | 'Footprint';
+          const pattern = typeof flags.pattern === 'string' ? flags.pattern : '';
+          if (!pattern) {
+            console.error('Missing --pattern for require_attr_pattern');
+            return 2;
+          }
+          rule = { kind: 'require_attr_pattern', key, pattern };
+        } else if (ruleKind === 'lock_net_members') {
+          const pins = typeof flags.pins === 'string' ? flags.pins.split(',').map((s) => s.trim()).filter(Boolean) : [];
+          rule = { kind: 'lock_net_members', requiredPins: pins };
+        } else {
+          rule = { kind: 'lock_component', allowValueChange: false, allowMove: false, allowDelete: false };
+        }
+        const entry = await appendDecision(storePath, {
+          id,
+          createdAt: new Date().toISOString(),
+          status: 'active',
+          targetType,
+          targetId,
+          rule,
+          rationale,
+          sourceQuote,
+          author: 'human',
+        });
+        console.log(JSON.stringify(entry, null, 2));
+        return 0;
+      }
+      if (sub === 'check') {
+        const project = typeof flags.project === 'string' ? flags.project : (positional[1] ?? '');
+        if (!project) {
+          console.error('Usage: eda-bench decision check --store <decisions.jsonl> --project <path.eprj3|dir> [--out <dir>]');
+          return 2;
+        }
+        const outDir =
+          typeof flags.out === 'string'
+            ? path.resolve(flags.out)
+            : path.join(repoRoot, 'runs', `decision-check-${Date.now()}`);
+        const res = await checkProjectAgainstDecisions({
+          storePath,
+          projectPath: project,
+          outDir,
+          includePcb: flags['include-pcb'] === true,
+        });
+        console.log(JSON.stringify(res, null, 2));
+        return res.gate.allowed ? 0 : 1;
+      }
+      console.error(`Unknown decision subcommand: ${sub}. Expected add | list | check.`);
       return 2;
     }
     case 'fuzz-task': {

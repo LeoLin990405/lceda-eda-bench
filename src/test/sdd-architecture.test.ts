@@ -58,9 +58,20 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
       '../core/context-policy.js',
       ['buildConstraintLedgerBlock', 'summarizeToolResultForManagedMode', 'compactManagedMessages'],
     ],
+    [
+      '../core/decision-guard.js',
+      [
+        'resolveActiveDecisions',
+        'buildDecisionsFromTaskSpec',
+        'evaluatePreWriteGate',
+        'evaluateDecisionsAgainstNetlist',
+        'formatDecisionsForPrompt',
+      ],
+    ],
     ['../eval/edd-metrics.js', ['computeEddConfusionMetrics', 'computeLatencyPercentiles', 'buildVendorLeaderboard']],
     ['../eval/scorecard.js', ['renderEddScorecardMarkdown']],
     ['../ledger/hash-ledger.js', ['EventLedger', 'verifyEventLedger']],
+    ['../ledger/decision-store.js', ['loadDecisionLedger', 'appendDecision', 'supersedeDecision']],
     ['../drivers/lceda-cli.js', ['detectCli', 'LcedaCliDriver']],
     ['../drivers/eprj3-fs.js', ['discoverEprj3Files', 'createSandboxCopy']],
     [
@@ -74,6 +85,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../providers/http-client.js', ['HttpLlmProvider', 'ProviderInfraError']],
     ['../runners/reference-harness.js', ['runReferenceHarness']],
     ['../runners/byo-agent.js', ['runByoAgent']],
+    ['../runners/decision-runner.js', ['checkProjectAgainstDecisions']],
     ['../runners/project-auditor.js', ['auditProject']],
     ['../runners/diff-judge.js', ['runDiffJudge']],
     ['../tasks/external-loader.js', ['applyDeclarativeFaultRecipe', 'loadExternalTasksFromDir', 'resolveTaskRegistry', 'buildFuzzedTaskForBoard']],

@@ -317,6 +317,7 @@ export interface TrialEvent {
     | 'SANDBOX_CREATED'
     | 'SESSION_OPENED'
     | 'SESSION_RETRY'
+    | 'DECISION_GATE_BLOCKED'
     | 'LAYER_COMPLETE'
     | 'SESSION_CLOSED'
     | 'SANDBOX_CLEANED'

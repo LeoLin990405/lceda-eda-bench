@@ -1,12 +1,18 @@
 import os from 'node:os';
 import path from 'node:path';
+import {
+  evaluatePreWriteGate,
+  type ProposedHardwareMutation,
+} from '../core/decision-guard.js';
 import { classifyFailure } from '../core/taxonomy.js';
 import type { EdaDriverPort } from '../core/types.js';
 import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
 import { computeEddConfusionMetrics } from '../eval/edd-metrics.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
+import { loadDecisionLedger } from '../ledger/decision-store.js';
 import { verifyEventLedger } from '../ledger/hash-ledger.js';
 import { collectOracleLabeledTrials } from '../report/collector.js';
+import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
 import { auditProject } from '../runners/project-auditor.js';
 import { findTask, TASK_REGISTRY } from '../tasks/registry.js';
@@ -179,6 +185,34 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         },
       },
       required: ['basePath', 'headPath'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'eda_check_decisions',
+    description:
+      'memfw-inspired Hardware Design Decision Ledger & Pre-Write Intercept Gate. Verifies SHA-256 chain integrity of decisions.jsonl, checks a proposedMutation BEFORE writing (instant), and/or audits a full .eprj3 project against all active decisions.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        storePath: {
+          type: 'string',
+          description: 'Path to SHA-256 hash-chained decisions.jsonl ledger.',
+        },
+        proposedMutation: {
+          type: 'object',
+          description: 'Optional pre-write mutation to check before editing (e.g. { kind: "override_attr", designator: "C1", overrides: { Value: "1uF" } }).',
+        },
+        projectPath: {
+          type: 'string',
+          description: 'Optional .eprj3 file or directory to audit against all active decisions.',
+        },
+        outDir: {
+          type: 'string',
+          description: 'Optional output directory when projectPath is provided.',
+        },
+      },
+      required: ['storePath'],
       additionalProperties: false,
     },
   },
@@ -362,6 +396,39 @@ export async function executeMcpTool(
         diffHtmlPath: res.diffHtmlPath,
         reproCommand: res.reproCommand,
       });
+    }
+
+    case 'eda_check_decisions': {
+      const storePath = typeof args.storePath === 'string' ? args.storePath.trim() : '';
+      if (!storePath) {
+        return okJson({ error: 'Missing required argument: storePath' }, true);
+      }
+      const ledger = await loadDecisionLedger(storePath);
+      if (!ledger.ok) {
+        return okJson({ ledger, allowed: false, error: ledger.reason }, true);
+      }
+      if (args.proposedMutation && typeof args.proposedMutation === 'object' && !Array.isArray(args.proposedMutation)) {
+        const gate = evaluatePreWriteGate(
+          ledger.activeDecisions,
+          args.proposedMutation as ProposedHardwareMutation,
+        );
+        return okJson({ mode: 'pre-write-gate', ledger, gate }, !gate.allowed);
+      }
+      if (typeof args.projectPath === 'string' && args.projectPath.trim()) {
+        const outDir =
+          typeof args.outDir === 'string' && args.outDir.trim()
+            ? path.resolve(args.outDir.trim())
+            : defaultOutDir('decision-check', deps.repoRoot);
+        const res = await checkProjectAgainstDecisions({
+          storePath,
+          projectPath: args.projectPath.trim(),
+          outDir,
+          driver: deps.driver,
+          cliVersionOverride: deps.cliVersionOverride,
+        });
+        return okJson({ mode: 'project-audit', ...res }, !res.gate.allowed);
+      }
+      return okJson({ mode: 'list', ledger });
     }
 
     default:

@@ -51,7 +51,7 @@ npm run build
 # 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor
 
-# 2. 运行离线单元测试（30 组 SDD/EDD/NDD/AIDD、审计、PCB、深度 DFM、MCP、PR Diff、动态出题与证据工作台测试，无需启动客户端）
+# 2. 运行离线单元测试（32 组 SDD/EDD/NDD/AIDD、审计、PCB、深度 DFM、决策闸门、MCP、PR Diff 与工作台测试，无需启动客户端）
 npm test
 
 # 2b. 对任意本地 .eprj3 工程一键体检，输出 L1-L5 报告 + 单文件 HTML 审计证书（加 --include-pcb 开启 PCB DRC + 飞线 + Gerber/PnP 门禁）
@@ -64,6 +64,10 @@ node dist/cli.js diff-judge --base <v1.eprj3|dir> --head <v2.eprj3|dir> --includ
 # 2d. 抗刷榜确定性种子动态出题（可选 --verify 直接在真机 Oracle 验证）+ 外部 JSON 任务包热加载
 node dist/cli.js fuzz-task --seed 20270212 --board board-i2c-routed-pcb --verify --out runs/fuzz-demo
 node dist/cli.js list-tasks --tasks-dir examples/external-tasks
+
+# 2e. 对象级硬件设计决策账本与防误改门禁（memfw 融合：原话溯源 + SHA-256 防篡改 + 改前拦截）
+node dist/cli.js decision add --store .eda-bench/decisions.jsonl --id DEC-R1 --target R1 --rule-kind require_attr_pattern --key Value --pattern "4\\.7k" --rationale "400kHz I2C 上拉规格" --quote "Human: R1 保持 4.7kΩ"
+node dist/cli.js decision check --store .eda-bench/decisions.jsonl --project fixtures/board-i2c-sensor-bus
 
 # 3. 查看 16 道基准任务（含 T6 PCB 全链路）与 12 家模型厂商配置状态
 node dist/cli.js list-tasks
@@ -90,7 +94,7 @@ node dist/cli.js mcp
 
 ### MCP 客户端一键挂载配置（Claude Code / Cursor / Antigravity / Codex）
 
-内置 7 个原生 MCP 工具：`eda_doctor`、`eda_list_tasks`、`eda_audit_project`、`eda_judge_task`、`eda_diff_judge`、`eda_verify_ledger`、`eda_edd_scorecard`（零运行时依赖，自动兼容 NDJSON 与 `Content-Length` 两种 stdio 帧格式）：
+内置 8 个原生 MCP 工具：`eda_doctor`、`eda_list_tasks`、`eda_audit_project`、`eda_judge_task`、`eda_diff_judge`、`eda_check_decisions`、`eda_verify_ledger`、`eda_edd_scorecard`（零运行时依赖，自动兼容 NDJSON 与 `Content-Length` 两种 stdio 帧格式）：
 
 ```json
 {

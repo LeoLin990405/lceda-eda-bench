@@ -43,9 +43,11 @@
 | `src/core/l4-assertions.ts` | `evaluateL4TopologyBom` | Pure graph connectivity, no-short, immutable designator, and BOM spec assertions |
 | `src/core/taxonomy.ts` | `classifyFailure` | Deterministic primary/secondary hardware failure classification |
 | `src/core/context-policy.ts` | `buildConstraintLedgerBlock`, `summarizeToolResultForManagedMode`, `compactManagedMessages` | Pure FreeHand `raw` vs `managed` context decoupling & pinned `[CONSTRAINT_LEDGER]` |
+| `src/core/decision-guard.ts` | `resolveActiveDecisions`, `buildDecisionsFromTaskSpec`, `evaluatePreWriteGate`, `evaluateDecisionsAgainstNetlist`, `formatDecisionsForPrompt` | Pure `memfw`-inspired `.eprj3` object-level decision provenance & Pre-Write Intercept Gate |
 | `src/eval/edd-metrics.ts` | `computeEddConfusionMetrics`, `computeLatencyPercentiles`, `buildVendorLeaderboard` | INV-EDD-1..3 confusion metrics (FPR/FNR/Precision/Recall/Abstention/ErrorRate), dual pass rates, P50/P95, Jev Cost-to-Outcome |
 | `src/eval/scorecard.ts` | `renderEddScorecardMarkdown` | Calibration readiness scorecard renderer |
 | `src/ledger/hash-ledger.ts` | `EventLedger`, `verifyEventLedger` | Append-only SHA-256 hash-linked audit trail (`GENESIS -> headHash`) |
+| `src/ledger/decision-store.ts` | `loadDecisionLedger`, `appendDecision`, `supersedeDecision` | SHA-256 hash-chained append-only hardware design decision ledger (`.eda-bench/decisions.jsonl`) |
 | `src/drivers/lceda-cli.ts` | `detectCli`, `LcedaCliDriver` | Cross-platform `lceda-pro`/`easyeda-pro` detection and headless session watchdog |
 | `src/drivers/eprj3-fs.ts` | `discoverEprj3Files`, `createSandboxCopy` | `.eprj3` manifest discovery and isolated sandbox snapshot lifecycle |
 | `src/drivers/esch2-mutator.ts` | `overrideComponentAttrInEsch2`, `replaceTokenInEsch2`, `replaceLastTokensInEsch2` | Surgical instance-level `ATTR` & net-label mutation on `.esch2` |
@@ -56,6 +58,7 @@
 | `src/providers/http-client.ts` | `HttpLlmProvider`, `ProviderInfraError` | OpenAI-compatible / Anthropic Messages / Gemini Generate protocol adapter |
 | `src/runners/reference-harness.ts` | `runReferenceHarness` | Multi-turn tool harness with pluggable `LlmProviderPort` and `raw`/`managed` ablation |
 | `src/runners/byo-agent.ts` | `runByoAgent` | External CLI / community Skill sandbox runner |
+| `src/runners/decision-runner.ts` | `checkProjectAgainstDecisions` | Verifies any `.eprj3` project against a SHA-256 decision ledger via isolated sandbox audit |
 | `src/runners/project-auditor.ts` | `auditProject` | One-command task-agnostic `.eprj3` auditor with isolated sandbox & portable HTML certificate |
 | `src/runners/diff-judge.ts` | `runDiffJudge` | Dual-version hardware PR regression diff judge with isolated base/head sandboxes and dual SHA-256 ledgers |
 | `src/tasks/external-loader.ts` | `applyDeclarativeFaultRecipe`, `loadExternalTasksFromDir`, `resolveTaskRegistry`, `buildFuzzedTaskForBoard` | Declarative JSON task-pack hot-loader (`--tasks-dir`) & seeded fuzz task materializer |
