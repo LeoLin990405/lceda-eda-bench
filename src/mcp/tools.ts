@@ -1,0 +1,303 @@
+import os from 'node:os';
+import path from 'node:path';
+import { classifyFailure } from '../core/taxonomy.js';
+import type { EdaDriverPort } from '../core/types.js';
+import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
+import { computeEddConfusionMetrics } from '../eval/edd-metrics.js';
+import { judgeProject } from '../judge/five-layer-judge.js';
+import { verifyEventLedger } from '../ledger/hash-ledger.js';
+import { collectOracleLabeledTrials } from '../report/collector.js';
+import { auditProject } from '../runners/project-auditor.js';
+import { findTask, TASK_REGISTRY } from '../tasks/registry.js';
+
+export interface McpToolDefinition {
+  name: string;
+  description: string;
+  inputSchema: {
+    type: 'object';
+    properties: Record<string, Record<string, unknown>>;
+    required?: string[];
+    additionalProperties?: boolean;
+  };
+}
+
+export interface McpToolCallResult {
+  content: Array<{ type: 'text'; text: string }>;
+  isError?: boolean;
+}
+
+export interface McpServerDeps {
+  repoRoot?: string;
+  driver?: EdaDriverPort;
+  cliVersionOverride?: string;
+  detectCliFn?: typeof detectCli;
+}
+
+export const MCP_TOOLS: McpToolDefinition[] = [
+  {
+    name: 'eda_doctor',
+    description:
+      'Detect local JLCEDA Pro / EasyEDA Pro CLI (lceda-pro / easyeda-pro), version, bridge mode (HALF_OFFLINE/ONLINE), and leaked headless CLI sessions.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'eda_list_tasks',
+    description:
+      'List EDA-Bench hardware benchmark tasks across real .eprj3 boards (T1 fault repair, T2 ECO, T3 format, T4 recovery, T5 multi-turn constraints, T6 PCB layout & Gerber/PnP).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        category: {
+          type: 'string',
+          description:
+            'Optional category filter: T1_FAULT_REPAIR | T2_CONTROLLED_ECO | T3_FORMAT_INTEGRITY | T4_ERROR_RECOVERY | T5_MULTITURN_CONSTRAINT | T6_PCB_LAYOUT_FAB',
+        },
+        difficulty: {
+          type: 'string',
+          description: 'Optional difficulty filter: easy | medium | hard',
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'eda_audit_project',
+    description:
+      'Run the task-agnostic 5-layer 4-state hardware auditor on any local .eprj3 file or project directory without mutating source files. Produces L1-L5 verdict, structural/BOM health, optional PCB DRC + Gerber/Pick&Place check, SHA-256 ledger, and single-file HTML certificate.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectPath: {
+          type: 'string',
+          description: 'Absolute or relative path to a .eprj3 file or directory containing one .eprj3 file.',
+        },
+        includePcb: {
+          type: 'boolean',
+          description: 'When true, also runs .epcb2 format check, PCB DRC, unrouted ratlines, Schematic<->PCB footprint sync, and Gerber/Pick&Place export gate.',
+        },
+        outDir: {
+          type: 'string',
+          description: 'Optional output directory for report.json, events.jsonl, artifacts/, and audit-certificate.html.',
+        },
+      },
+      required: ['projectPath'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'eda_judge_task',
+    description:
+      'Evaluate a .eprj3 project against a specific EDA-Bench benchmark task specification using the 5-layer 4-state deterministic judge (PASS | FAIL | INCONCLUSIVE | ERROR).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectPath: {
+          type: 'string',
+          description: 'Path to the .eprj3 project file to judge.',
+        },
+        taskId: {
+          type: 'string',
+          description: 'Benchmark task ID from eda_list_tasks (e.g., T1-i2c-missing-sda-pullup or T6-pcb-unrouted-track-break).',
+        },
+        includePcb: {
+          type: 'boolean',
+          description: 'Optional override to force PCB checks even on schematic-only tasks.',
+        },
+        outDir: {
+          type: 'string',
+          description: 'Optional output directory for report.json, report.md, events.jsonl, and artifacts/.',
+        },
+      },
+      required: ['projectPath', 'taskId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'eda_verify_ledger',
+    description:
+      'Verify the tamper-evident SHA-256 hash chain of an EDA-Bench events.jsonl audit ledger (GENESIS -> headHash).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ledgerPath: {
+          type: 'string',
+          description: 'Path to the events.jsonl file to verify.',
+        },
+      },
+      required: ['ledgerPath'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'eda_edd_scorecard',
+    description:
+      'Compute the EDD judge calibration confusion matrix (TP/FP/TN/FN, FPR/FNR, Precision/Recall, calibrationReady) from an oracle runs directory.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        runsDir: {
+          type: 'string',
+          description: 'Directory containing oracle golden/fault trial-summary.json outputs.',
+        },
+      },
+      required: ['runsDir'],
+      additionalProperties: false,
+    },
+  },
+];
+
+function okJson(payload: unknown, isError = false): McpToolCallResult {
+  return {
+    content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
+    ...(isError ? { isError: true } : {}),
+  };
+}
+
+function defaultOutDir(prefix: string, repoRoot?: string): string {
+  const base = repoRoot ? path.join(repoRoot, 'runs', 'mcp') : path.join(os.tmpdir(), 'eda-bench-mcp');
+  return path.join(base, `${prefix}-${Date.now()}`);
+}
+
+export async function executeMcpTool(
+  name: string,
+  args: Record<string, unknown>,
+  deps: McpServerDeps = {},
+): Promise<McpToolCallResult> {
+  switch (name) {
+    case 'eda_doctor': {
+      const detect = deps.detectCliFn ?? detectCli;
+      const info = await detect();
+      let activeHeadlessSessions: number | null = null;
+      if (info.ok) {
+        const driver = deps.driver ?? new LcedaCliDriver(info.executable);
+        const sess = await driver.listSessions();
+        if (sess.ok && Array.isArray(sess.value)) {
+          activeHeadlessSessions = sess.value.filter(
+            (s) => s.status !== 'closed' && (s.headless === true || s.origin === 'cli'),
+          ).length;
+        }
+      }
+      return okJson({ ...info, activeHeadlessSessions }, !info.ok);
+    }
+
+    case 'eda_list_tasks': {
+      const category = typeof args.category === 'string' ? args.category.trim() : '';
+      const difficulty = typeof args.difficulty === 'string' ? args.difficulty.trim() : '';
+      const tasks = TASK_REGISTRY.filter((t) => {
+        if (category && t.category !== category) return false;
+        if (difficulty && t.difficulty !== difficulty) return false;
+        return true;
+      }).map((t) => ({
+        id: t.id,
+        category: t.category,
+        difficulty: t.difficulty,
+        fixture: t.fixtureName,
+        turns: 1 + (t.followUpTurns?.length ?? 0),
+        hasPcbGate: Boolean(t.assertions.pcb),
+        hasFaultInjector: Boolean(t.faultInjection),
+        title: t.title,
+      }));
+      return okJson({ count: tasks.length, tasks });
+    }
+
+    case 'eda_audit_project': {
+      const projectPath = typeof args.projectPath === 'string' ? args.projectPath.trim() : '';
+      if (!projectPath) {
+        return okJson({ error: 'Missing required argument: projectPath' }, true);
+      }
+      const outDir =
+        typeof args.outDir === 'string' && args.outDir.trim()
+          ? path.resolve(args.outDir.trim())
+          : defaultOutDir('audit', deps.repoRoot);
+      const res = await auditProject({
+        projectPath,
+        outDir,
+        includePcb: args.includePcb === true,
+        driver: deps.driver,
+        cliVersionOverride: deps.cliVersionOverride,
+      });
+      return okJson({
+        summary: res.summary,
+        layers: res.report.layers.map((l) => ({
+          layer: l.layer,
+          verdict: l.verdict,
+          summary: l.summary,
+          findings: l.findings,
+        })),
+        health: res.health,
+        artifacts: res.report.artifacts,
+      });
+    }
+
+    case 'eda_judge_task': {
+      const projectPath = typeof args.projectPath === 'string' ? args.projectPath.trim() : '';
+      const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
+      if (!projectPath || !taskId) {
+        return okJson({ error: 'Missing required arguments: projectPath and taskId' }, true);
+      }
+      const task = findTask(taskId);
+      if (!task) {
+        return okJson({ error: `Unknown taskId: ${taskId}` }, true);
+      }
+      const outDir =
+        typeof args.outDir === 'string' && args.outDir.trim()
+          ? path.resolve(args.outDir.trim())
+          : defaultOutDir(`judge-${taskId}`, deps.repoRoot);
+      const report = await judgeProject({
+        eprj3Path: projectPath,
+        outDir,
+        task,
+        includePcb: args.includePcb === true,
+        driver: deps.driver,
+        cliVersionOverride: deps.cliVersionOverride,
+      });
+      const ledger = await verifyEventLedger(path.join(outDir, 'events.jsonl'));
+      const taxonomy = classifyFailure(report);
+      return okJson({
+        runId: report.runId,
+        taskId: report.taskId,
+        verdict: report.verdict,
+        score: report.score,
+        failureMode: taxonomy.primary,
+        secondaryFailures: taxonomy.secondary,
+        totalDurationMs: report.totalDurationMs,
+        ledgerVerified: ledger.ok,
+        ledgerHeadHash: ledger.headHash,
+        layers: report.layers.map((l) => ({
+          layer: l.layer,
+          verdict: l.verdict,
+          summary: l.summary,
+          findings: l.findings,
+        })),
+        artifacts: report.artifacts,
+      });
+    }
+
+    case 'eda_verify_ledger': {
+      const ledgerPath = typeof args.ledgerPath === 'string' ? args.ledgerPath.trim() : '';
+      if (!ledgerPath) {
+        return okJson({ error: 'Missing required argument: ledgerPath' }, true);
+      }
+      const verification = await verifyEventLedger(path.resolve(ledgerPath));
+      return okJson(verification, !verification.ok);
+    }
+
+    case 'eda_edd_scorecard': {
+      const runsDir = typeof args.runsDir === 'string' ? args.runsDir.trim() : '';
+      if (!runsDir) {
+        return okJson({ error: 'Missing required argument: runsDir' }, true);
+      }
+      const absDir = path.resolve(runsDir);
+      const trials = await collectOracleLabeledTrials(absDir);
+      const metrics = computeEddConfusionMetrics(trials);
+      return okJson({ runsDir: absDir, ...metrics });
+    }
+
+    default:
+      throw new Error(`UNKNOWN_TOOL:${name}`);
+  }
+}

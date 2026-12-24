@@ -62,6 +62,8 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
       ['overrideComponentAttrInEsch2', 'replaceTokenInEsch2', 'replaceLastTokensInEsch2'],
     ],
     ['../judge/five-layer-judge.js', ['judgeProject']],
+    ['../mcp/tools.js', ['MCP_TOOLS', 'executeMcpTool']],
+    ['../mcp/stdio-server.js', ['handleMcpRequest', 'createMcpStdioServer']],
     ['../providers/presets.js', ['VENDOR_PRESETS', 'resolveProviderConfig', 'ProviderInfraError']],
     ['../providers/http-client.js', ['HttpLlmProvider', 'ProviderInfraError']],
     ['../runners/reference-harness.js', ['runReferenceHarness']],

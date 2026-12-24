@@ -14,6 +14,8 @@ export * from './eval/edd-metrics.js';
 export * from './eval/scorecard.js';
 export * from './judge/five-layer-judge.js';
 export * from './ledger/hash-ledger.js';
+export * from './mcp/stdio-server.js';
+export * from './mcp/tools.js';
 export * from './providers/http-client.js';
 export * from './providers/presets.js';
 export * from './report/audit-certificate.js';

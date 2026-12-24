@@ -8,6 +8,7 @@ import { computeEddConfusionMetrics } from '../eval/edd-metrics.js';
 import { renderEddScorecardMarkdown } from '../eval/scorecard.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
 import { verifyEventLedger } from '../ledger/hash-ledger.js';
+import { createMcpStdioServer } from '../mcp/stdio-server.js';
 import { VENDOR_PRESETS } from '../providers/presets.js';
 import { collectOracleLabeledTrials } from '../report/collector.js';
 import { generateReports } from '../report/html-editorial.js';
@@ -32,6 +33,7 @@ Usage:
   eda-bench run-model --vendor <id> --task <task-id> [--model <name>] [--context-mode raw|managed] [--base-url <url>] [--api-key-env <ENV>] [--no-fault] [--out <dir>]
   eda-bench run-byo --agent-name <name> --task <task-id> --cmd "<command>" [--model <label>] [--no-fault] [--out <dir>]
   eda-bench report --runs-dir <dir> [--out-dir <dir>]
+  eda-bench mcp
 
 Exit codes:
   0  PASS / command succeeded
@@ -243,6 +245,11 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         typeof flags['out-dir'] === 'string' ? path.resolve(flags['out-dir']) : path.join(repoRoot, 'reports');
       const res = await generateReports(runsDir, outDir);
       console.log(JSON.stringify(res, null, 2));
+      return 0;
+    }
+    case 'mcp': {
+      const server = createMcpStdioServer({ deps: { repoRoot } });
+      await server.start();
       return 0;
     }
     case 'help':

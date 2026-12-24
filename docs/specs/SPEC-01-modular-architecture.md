@@ -44,6 +44,8 @@
 | `src/drivers/eprj3-fs.ts` | `discoverEprj3Files`, `createSandboxCopy` | `.eprj3` manifest discovery and isolated sandbox snapshot lifecycle |
 | `src/drivers/esch2-mutator.ts` | `overrideComponentAttrInEsch2`, `replaceTokenInEsch2`, `replaceLastTokensInEsch2` | Surgical instance-level `ATTR` & net-label mutation on `.esch2` |
 | `src/judge/five-layer-judge.ts` | `judgeProject` | Orchestrates L1–L5 deterministic judge with L1 corruption short-circuit |
+| `src/mcp/tools.ts` | `MCP_TOOLS`, `executeMcpTool` | Zero-dependency MCP tool schemas & handlers (`eda_doctor`, `eda_list_tasks`, `eda_audit_project`, `eda_judge_task`, `eda_verify_ledger`, `eda_edd_scorecard`) |
+| `src/mcp/stdio-server.ts` | `handleMcpRequest`, `createMcpStdioServer` | JSON-RPC 2.0 stdio MCP server supporting NDJSON and `Content-Length` framing |
 | `src/providers/presets.ts` | `VENDOR_PRESETS`, `resolveProviderConfig` | 12 global vendor configurations and Jev token pricing |
 | `src/providers/http-client.ts` | `HttpLlmProvider`, `ProviderInfraError` | OpenAI-compatible / Anthropic Messages / Gemini Generate protocol adapter |
 | `src/runners/reference-harness.ts` | `runReferenceHarness` | Multi-turn tool harness with pluggable `LlmProviderPort` and `raw`/`managed` ablation |

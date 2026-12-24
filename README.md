@@ -50,7 +50,7 @@ npm run build
 # 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor
 
-# 2. 运行离线单元测试（20 组 SDD/EDD/NDD/AIDD、审计、PCB 与跨平台测试，无需启动客户端）
+# 2. 运行离线单元测试（22 组 SDD/EDD/NDD/AIDD、审计、PCB、MCP 与跨平台测试，无需启动客户端）
 npm test
 
 # 2b. 对任意本地 .eprj3 工程一键体检，输出 L1-L5 报告 + 单文件 HTML 审计证书（加 --include-pcb 开启 PCB DRC + 飞线 + Gerber/PnP 门禁）
@@ -75,6 +75,24 @@ node dist/cli.js run-byo --agent-name "MySkill" --task T1-i2c-missing-sda-pullup
 
 # 8. 汇总 runs/ 生成 Markdown + 交互式 HTML 排行榜
 node dist/cli.js report --runs-dir runs --out-dir reports
+
+# 9. 作为零依赖 stdio MCP Server 挂载到 Claude Code / Cursor / Codex / Antigravity
+node dist/cli.js mcp
+```
+
+### MCP 客户端一键挂载配置（Claude Code / Cursor / Antigravity / Codex）
+
+内置 6 个原生 MCP 工具：`eda_doctor`、`eda_list_tasks`、`eda_audit_project`、`eda_judge_task`、`eda_verify_ledger`、`eda_edd_scorecard`（零运行时依赖，自动兼容 NDJSON 与 `Content-Length` 两种 stdio 帧格式）：
+
+```json
+{
+  "mcpServers": {
+    "eda-bench": {
+      "command": "node",
+      "args": ["/abs/path/to/lceda-eda-bench/dist/cli.js", "mcp"]
+    }
+  }
+}
 ```
 
 ---
