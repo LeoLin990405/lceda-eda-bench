@@ -3,6 +3,7 @@ export * from './core/audit-health.js';
 export * from './core/context-policy.js';
 export * from './core/l4-assertions.js';
 export * from './core/netlist-parser.js';
+export * from './core/pcb-evaluator.js';
 export * from './core/taxonomy.js';
 export * from './core/types.js';
 export * from './core/verdict.js';

@@ -1,3 +1,5 @@
+import type { PcbProbeSnapshot } from '../core/types.js';
+
 export interface HeadlessProbeResult {
   projectUuid: string;
   persisted: { ok: boolean; value?: unknown; error?: unknown };
@@ -17,14 +19,83 @@ export interface HeadlessProbeResult {
   bomCsvText: string | null;
   pngBase64: string | null;
   exportErrors: Record<string, string>;
+  /** Populated when full-chain PCB verification is enabled (F2) */
+  pcb?: PcbProbeSnapshot | null;
 }
 
-/**
- * Executed inside an isolated JLCEDA Pro headless session via `invoke --code-file`.
- * Polls for project mount (1-3s after open --path), awaits both persistence & canvas barriers,
- * runs overlap check + strict verbose SCH_Drc, and exports Netlist, BOM CSV, and PNG.
- */
-export const HEADLESS_PROBE_JS = `
+const PCB_PROBE_SNIPPET = `
+let pcb = null;
+try {
+  const pcbs = await eda.dmt_Pcb.getAllPcbsInfo();
+  if (Array.isArray(pcbs) && pcbs.length > 0) {
+    const firstPcb = pcbs[0];
+    const pcbTab = await eda.dmt_EditorControl.openDocument(firstPcb.uuid);
+    if (pcbTab) {
+      await eda.dmt_EditorControl.waitForDocumentReady(pcbTab, 60000);
+    }
+    const pcbComps = await eda.pcb_PrimitiveComponent.getAll().catch(() => []);
+    const componentDesignators = Array.isArray(pcbComps)
+      ? pcbComps.map(c => String(c.getState_Designator ? c.getState_Designator() : '')).filter(Boolean)
+      : [];
+    const rat = await eda.pcb_Document.getRatlines().catch(() => ({ items: [] }));
+    const ratlineCount = Array.isArray(rat && rat.items) ? rat.items.length : (Array.isArray(rat) ? rat.length : 0);
+    const drcPassed = Boolean(await eda.pcb_Drc.check(true, false, false).catch(() => false));
+    const drcTree = await eda.pcb_Drc.check(true, false, true).catch(() => []);
+    const drcCategories = Array.isArray(drcTree)
+      ? drcTree.map(cat => {
+          const samples = [];
+          const sub = Array.isArray(cat.list) ? cat.list : [];
+          for (const g of sub) {
+            const inner = Array.isArray(g.list) ? g.list : [g];
+            for (const item of inner) {
+              if (samples.length >= 5) break;
+              const s = (item && item.obj1 && item.obj1.suffix) || (item && item.net) || (g && g.name) || '';
+              if (s) samples.push(String(s));
+            }
+          }
+          return { name: String(cat.name || 'UNKNOWN'), count: Number(cat.count || sub.length || 0), samples };
+        })
+      : [];
+    const pcbExportErrors = {};
+    let gerberBase64 = null;
+    let gerberBytes = 0;
+    let pickAndPlaceCsv = null;
+    let pickAndPlaceBytes = 0;
+    try {
+      const gb = await eda.pcb_ManufactureData.getGerberFile('eda_bench_gerber');
+      if (gb) {
+        gerberBytes = Number(gb.size || 0);
+        gerberBase64 = await blobToBase64(gb);
+      }
+    } catch (e) { pcbExportErrors.gerber = String(e); }
+    try {
+      const pnp = await eda.pcb_ManufactureData.getPickAndPlaceFile('eda_bench_pnp');
+      if (pnp) {
+        pickAndPlaceBytes = Number(pnp.size || 0);
+        pickAndPlaceCsv = await blobToText(pnp);
+      }
+    } catch (e) { pcbExportErrors.pickAndPlace = String(e); }
+    pcb = {
+      pcbUuid: firstPcb.uuid,
+      pcbName: firstPcb.name || 'PCB1',
+      componentDesignators,
+      ratlineCount,
+      drcPassed,
+      drcCategories,
+      gerberBase64,
+      gerberBytes,
+      pickAndPlaceCsv,
+      pickAndPlaceBytes,
+      exportErrors: pcbExportErrors,
+    };
+  }
+} catch (e) {
+  exportErrors.pcb = String(e);
+}
+`;
+
+export function buildHeadlessProbeJs(includePcb: boolean): string {
+  return `
 let curProj = null;
 for (let i = 0; i < 24; i++) {
   curProj = await eda.dmt_Project.getCurrentProjectInfo().catch(() => null);
@@ -87,6 +158,8 @@ try {
   if (png) pngBase64 = await blobToBase64(png);
 } catch (e) { exportErrors.png = String(e); }
 
+${includePcb ? PCB_PROBE_SNIPPET : 'const pcb = null;'}
+
 return {
   projectUuid: curProj.uuid,
   persisted,
@@ -97,5 +170,9 @@ return {
   bomCsvText,
   pngBase64,
   exportErrors,
+  pcb,
 };
 `;
+}
+
+export const HEADLESS_PROBE_JS = buildHeadlessProbeJs(false);

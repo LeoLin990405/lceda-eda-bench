@@ -26,10 +26,17 @@ export function classifyFailure(report: JudgeReport): TaxonomyResult {
 
     if (layer.layer === 'L1_FORMAT') add('FORMAT_CORRUPTION');
     else if (layer.layer === 'L2_CONSISTENCY_LAYOUT') add('LAYOUT_OVERLAP');
-    else if (layer.layer === 'L3_DRC') add('ELECTRICAL_DRC');
-    else if (layer.layer === 'L4_TOPOLOGY_BOM') {
+    else if (layer.layer === 'L3_DRC') {
+      const hasPcbDrc = layer.findings.some(
+        (f) => f.code.startsWith('PCB_DRC') || f.code === 'PCB_UNROUTED_RATLINES' || f.code === 'PCB_DOCUMENT_MISSING',
+      );
+      const hasSchDrc = layer.findings.some((f) => f.code.startsWith('DRC_'));
+      if (hasPcbDrc) add('PCB_DRC');
+      if (hasSchDrc || !hasPcbDrc) add('ELECTRICAL_DRC');
+    } else if (layer.layer === 'L4_TOPOLOGY_BOM') {
       for (const f of layer.findings) {
-        if (f.code === 'SHORT_CIRCUIT') add('POWER_SHORT');
+        if (f.code.startsWith('PCB_SYNC_') || f.code.startsWith('PCB_FAB_')) add('PCB_SYNC_MISMATCH');
+        else if (f.code === 'SHORT_CIRCUIT') add('POWER_SHORT');
         else if (f.code === 'BOM_VALUE_MISMATCH' || f.code === 'BOM_SUPPLIER_MISMATCH') {
           add('CONSTRAINT_DRIFT');
         } else if (f.code === 'MISSING_COMPONENT' || f.code === 'BOM_COMPONENT_MISSING') {

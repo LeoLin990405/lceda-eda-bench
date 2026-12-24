@@ -21,13 +21,16 @@ export type TaskCategory =
   | 'T2_SCOPED_ECO'
   | 'T3_FORMAT_COMPLIANCE'
   | 'T4_ADVERSARIAL_RECOVERY'
-  | 'T5_MULTITURN_CONSTRAINTS';
+  | 'T5_MULTITURN_CONSTRAINTS'
+  | 'T6_PCB_LAYOUT_FAB';
 
 export type FailureMode =
   | 'NONE'
   | 'FORMAT_CORRUPTION'
   | 'LAYOUT_OVERLAP'
   | 'ELECTRICAL_DRC'
+  | 'PCB_DRC'
+  | 'PCB_SYNC_MISMATCH'
   | 'TOPOLOGY_DISCONNECT'
   | 'POWER_SHORT'
   | 'CONSTRAINT_DRIFT'
@@ -209,6 +212,35 @@ export interface BomValueConstraint {
   supplierPartPattern?: string;
 }
 
+export interface PcbAssertions {
+  requireEpcb2FormatClean?: boolean;
+  maxPcbDrcErrors?: number;
+  maxRatlines?: number;
+  requireSchPcbSync?: boolean;
+  requireGerber?: boolean;
+  requirePickAndPlace?: boolean;
+}
+
+export interface PcbDrcCategorySummary {
+  name: string;
+  count: number;
+  samples: string[];
+}
+
+export interface PcbProbeSnapshot {
+  pcbUuid: string;
+  pcbName: string;
+  componentDesignators: string[];
+  ratlineCount: number;
+  drcPassed: boolean;
+  drcCategories: PcbDrcCategorySummary[];
+  gerberBase64: string | null;
+  gerberBytes: number;
+  pickAndPlaceCsv: string | null;
+  pickAndPlaceBytes: number;
+  exportErrors: Record<string, string>;
+}
+
 export interface TaskAssertions {
   requiredDesignators: string[];
   immutableDesignators?: string[];
@@ -218,6 +250,8 @@ export interface TaskAssertions {
   allowedDrcWarnRules?: string[];
   maxComponentOverlaps?: number;
   requireFormatZeroErrors?: boolean;
+  /** Optional full-chain PCB DRC, schematic-to-PCB sync, and manufacturing assertions (F2) */
+  pcb?: PcbAssertions;
 }
 
 export interface FaultInjectionSpec {
@@ -255,6 +289,8 @@ export interface JudgeReport {
     netlistPath?: string;
     bomPath?: string;
     schematicPngPath?: string;
+    gerberPath?: string;
+    pickAndPlacePath?: string;
     reportJsonPath?: string;
     reportMdPath?: string;
   };

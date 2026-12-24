@@ -1,4 +1,5 @@
-import type { LayerResult, TaskSpec, Verdict } from '../core/types.js';
+import { evaluatePcbDrc, evaluatePcbSyncAndFab } from '../core/pcb-evaluator.js';
+import type { LayerResult, PcbAssertions, TaskSpec, Verdict } from '../core/types.js';
 import type { HeadlessProbeResult } from './headless-probe.js';
 
 export function evaluateL2Layout(
@@ -60,6 +61,7 @@ export function evaluateL2Layout(
 export function evaluateL3Drc(
   probe: HeadlessProbeResult,
   task: TaskSpec | undefined,
+  pcbSpec?: PcbAssertions,
 ): LayerResult {
   const allowedWarns = new Set(
     (task?.assertions.allowedDrcWarnRules ?? ['ATTRMATCHCODE']).map((r) => r.toUpperCase()),
@@ -99,21 +101,83 @@ export function evaluateL3Drc(
     }
   }
 
-  const verdict: Verdict = drcFatalOrError > 0 || drcDisallowedWarn > 0 ? 'FAIL' : 'PASS';
+  let pcbFailed = false;
+  let pcbDrcErrorCount = 0;
+  let pcbRatlineCount = 0;
+  if (pcbSpec) {
+    if (!probe.pcb) {
+      pcbFailed = true;
+      findings.push({
+        severity: 'error',
+        code: 'PCB_DOCUMENT_MISSING',
+        message: 'PCB verification requested but no PCB document could be probed.',
+      });
+    } else {
+      const pcbRes = evaluatePcbDrc(probe.pcb, pcbSpec);
+      pcbDrcErrorCount = pcbRes.pcbDrcErrorCount;
+      pcbRatlineCount = pcbRes.ratlineCount;
+      findings.push(...pcbRes.findings);
+      if (!pcbRes.passed) pcbFailed = true;
+    }
+  }
+
+  const verdict: Verdict = drcFatalOrError > 0 || drcDisallowedWarn > 0 || pcbFailed ? 'FAIL' : 'PASS';
   return {
     layer: 'L3_DRC',
     verdict,
     summary:
       verdict === 'PASS'
-        ? `0 electrical DRC errors, 0 disallowed warnings (${drcAllowedWarn} allowed notice).`
-        : `DRC failed: ${drcFatalOrError} error(s), ${drcDisallowedWarn} disallowed warning(s).`,
+        ? pcbSpec
+          ? `0 SCH DRC errors, 0 PCB DRC errors, 0 unrouted ratlines (${drcAllowedWarn} allowed notice).`
+          : `0 electrical DRC errors, 0 disallowed warnings (${drcAllowedWarn} allowed notice).`
+        : pcbFailed
+          ? `DRC failed: SCH=${drcFatalOrError}, PCB=${pcbDrcErrorCount} error(s), ratlines=${pcbRatlineCount}.`
+          : `DRC failed: ${drcFatalOrError} error(s), ${drcDisallowedWarn} disallowed warning(s).`,
     durationMs: 0,
     metrics: {
       drcFatalOrError,
       drcDisallowedWarn,
       drcAllowedWarn,
       drcTotal: probe.drcViolations.length,
+      ...(pcbSpec ? { pcbDrcErrorCount, pcbRatlineCount } : {}),
     },
     findings,
+  };
+}
+
+export function mergePcbSyncAndFabIntoL4(
+  l4: LayerResult,
+  probe: HeadlessProbeResult,
+  schematicDesignators: string[],
+  pcbSpec: PcbAssertions,
+): LayerResult {
+  if (!probe.pcb) {
+    return {
+      ...l4,
+      verdict: 'FAIL',
+      summary: `${l4.summary} | PCB sync/fab failed: PCB document missing.`,
+      findings: [
+        ...l4.findings,
+        { severity: 'error', code: 'PCB_SYNC_DOCUMENT_MISSING', message: 'No PCB document available for sync/fab check.' },
+      ],
+    };
+  }
+  const syncRes = evaluatePcbSyncAndFab(probe.pcb, schematicDesignators, pcbSpec);
+  const verdict: Verdict = l4.verdict === 'PASS' && syncRes.passed ? 'PASS' : 'FAIL';
+  return {
+    ...l4,
+    verdict,
+    summary: syncRes.passed
+      ? `${l4.summary} | PCB sync OK (${probe.pcb.componentDesignators.length} footprints, Gerber=${probe.pcb.gerberBytes}B, PnP=${probe.pcb.pickAndPlaceBytes}B).`
+      : `${l4.summary} | PCB sync/fab failed (missing=${syncRes.missingOnPcb.length}, extra=${syncRes.extraOnPcb.length}, gerberOk=${syncRes.gerberOk}, pnpOk=${syncRes.pickAndPlaceOk}).`,
+    metrics: {
+      ...l4.metrics,
+      pcbFootprintCount: probe.pcb.componentDesignators.length,
+      pcbMissingFootprints: syncRes.missingOnPcb.length,
+      pcbExtraFootprints: syncRes.extraOnPcb.length,
+      pcbGerberBytes: probe.pcb.gerberBytes,
+      pcbPickAndPlaceBytes: probe.pcb.pickAndPlaceBytes,
+    },
+    findings: [...l4.findings, ...syncRes.findings],
   };
 }

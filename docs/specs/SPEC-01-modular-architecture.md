@@ -33,6 +33,7 @@
 | `src/core/verdict.ts` | `aggregateVerdict`, `computeDeterministicScore` | 4-state verdict precedence (`ERROR > FAIL > INCONCLUSIVE > PASS`) and weighted layer scoring |
 | `src/core/audit-health.ts` | `evaluateTaskAgnosticHealth` | Pure task-agnostic structural & BOM health analyzer (power rails, dangling nets, missing LCSC/passive values) |
 | `src/core/netlist-parser.ts` | `parseJlcNetlist`, `resolvePinMatches`, `parseBomCsv` | Pure parsing of JLCEDA v2.0.0 `.enet` JSON and BOM CSV |
+| `src/core/pcb-evaluator.ts` | `isBenignUpstreamEpcb2Error`, `evaluatePcbDrc`, `evaluatePcbSyncAndFab` | Pure PCB DRC, unrouted ratline, Schematic↔PCB footprint sync, and Gerber/Pick&Place gate |
 | `src/core/l4-assertions.ts` | `evaluateL4TopologyBom` | Pure graph connectivity, no-short, immutable designator, and BOM spec assertions |
 | `src/core/taxonomy.ts` | `classifyFailure` | Deterministic primary/secondary hardware failure classification |
 | `src/core/context-policy.ts` | `buildConstraintLedgerBlock`, `summarizeToolResultForManagedMode`, `compactManagedMessages` | Pure FreeHand `raw` vs `managed` context decoupling & pinned `[CONSTRAINT_LEDGER]` |

@@ -14,6 +14,8 @@ export interface AuditProjectOptions {
   projectPath: string;
   outDir: string;
   runId?: string;
+  /** Enable full-chain PCB DRC, sync, and Gerber/Pick&Place checks */
+  includePcb?: boolean;
   /** Optional injected port for deterministic NDD testing (SPEC-03 / INV-NDD-1) */
   driver?: EdaDriverPort;
   cliVersionOverride?: string;
@@ -91,6 +93,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
       eprj3Path: sandbox.eprj3Path,
       outDir,
       runId,
+      includePcb: opts.includePcb,
       driver: opts.driver,
       cliVersionOverride: opts.cliVersionOverride,
     });
@@ -126,7 +129,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     }
   }
 
-  const reproCommand = `node dist/cli.js audit --project "${target.eprj3Path}" --out "${outDir}"`;
+  const reproCommand = `node dist/cli.js audit --project "${target.eprj3Path}"${opts.includePcb ? ' --include-pcb' : ''} --out "${outDir}"`;
   const certificateHtmlPath = path.join(outDir, 'audit-certificate.html');
   const certHtml = renderAuditCertificateHtml({
     projectName,

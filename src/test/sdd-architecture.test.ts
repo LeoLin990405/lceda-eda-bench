@@ -45,6 +45,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../core/verdict.js', ['aggregateVerdict', 'computeDeterministicScore']],
     ['../core/audit-health.js', ['evaluateTaskAgnosticHealth']],
     ['../core/netlist-parser.js', ['parseJlcNetlist', 'resolvePinMatches', 'parseBomCsv']],
+    ['../core/pcb-evaluator.js', ['isBenignUpstreamEpcb2Error', 'evaluatePcbDrc', 'evaluatePcbSyncAndFab']],
     ['../core/l4-assertions.js', ['evaluateL4TopologyBom']],
     ['../core/taxonomy.js', ['classifyFailure']],
     [

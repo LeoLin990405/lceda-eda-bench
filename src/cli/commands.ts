@@ -24,8 +24,8 @@ Usage:
   eda-bench doctor
   eda-bench list-tasks
   eda-bench list-vendors
-  eda-bench judge --project <path/to/Project.eprj3> [--task <task-id>] [--out <dir>]
-  eda-bench audit [--project] <path/to/any.eprj3|project-dir> [--out <dir>]
+  eda-bench judge --project <path/to/Project.eprj3> [--task <task-id>] [--include-pcb] [--out <dir>]
+  eda-bench audit [--project] <path/to/any.eprj3|project-dir> [--include-pcb] [--out <dir>]
   eda-bench verify-oracle [--task <task-id>] [--out <dir>]
   eda-bench verify-ledger <path/to/events.jsonl>
   eda-bench edd-eval --runs-dir <oracle-runs-dir> [--out <scorecard.md>]
@@ -90,7 +90,12 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
           ? path.resolve(flags.out)
           : path.join(repoRoot, 'runs', `judge-${Date.now()}`);
 
-      const report = await judgeProject({ eprj3Path: project, outDir, task });
+      const report = await judgeProject({
+        eprj3Path: project,
+        outDir,
+        task,
+        includePcb: flags['include-pcb'] === true,
+      });
       const tax = classifyFailure(report);
       console.log(
         JSON.stringify(
@@ -124,7 +129,11 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         typeof flags.out === 'string'
           ? path.resolve(flags.out)
           : path.join(repoRoot, 'runs', `audit-${Date.now()}`);
-      const res = await auditProject({ projectPath: project, outDir });
+      const res = await auditProject({
+        projectPath: project,
+        outDir,
+        includePcb: flags['include-pcb'] === true,
+      });
       console.log(JSON.stringify(res.summary, null, 2));
       if (res.summary.verdict === 'PASS') return 0;
       if (res.summary.verdict === 'FAIL') return 1;

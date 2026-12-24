@@ -2,10 +2,12 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { evaluateL4TopologyBom } from '../core/l4-assertions.js';
 import { parseJlcNetlist } from '../core/netlist-parser.js';
+import { isBenignUpstreamEpcb2Error } from '../core/pcb-evaluator.js';
 import type {
   EdaDriverPort,
   JudgeReport,
   LayerResult,
+  PcbAssertions,
   TaskSpec,
   Verdict,
 } from '../core/types.js';
@@ -13,8 +15,8 @@ import { aggregateVerdict, computeDeterministicScore } from '../core/verdict.js'
 import { discoverEprj3Files } from '../drivers/eprj3-fs.js';
 import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
 import { EventLedger } from '../ledger/hash-ledger.js';
-import { HEADLESS_PROBE_JS, type HeadlessProbeResult } from './headless-probe.js';
-import { evaluateL2Layout, evaluateL3Drc } from './layer-evaluators.js';
+import { buildHeadlessProbeJs, type HeadlessProbeResult } from './headless-probe.js';
+import { evaluateL2Layout, evaluateL3Drc, mergePcbSyncAndFabIntoL4 } from './layer-evaluators.js';
 import { renderJudgeReportMarkdown } from './report-markdown.js';
 
 export interface JudgeOptions {
@@ -22,6 +24,8 @@ export interface JudgeOptions {
   outDir: string;
   task?: TaskSpec;
   runId?: string;
+  /** Enable full-chain PCB DRC, sync, and Gerber/Pick&Place checks even without a TaskSpec */
+  includePcb?: boolean;
   /** Optional injected port for deterministic NDD testing (SPEC-03 / INV-NDD-1) */
   driver?: EdaDriverPort;
   cliVersionOverride?: string;
@@ -108,6 +112,19 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
   let totalFormatWarnings = 0;
   let l1InfraError = false;
 
+  const pcbSpec: PcbAssertions | undefined =
+    options.task?.assertions.pcb ??
+    (options.includePcb
+      ? {
+          requireEpcb2FormatClean: true,
+          maxPcbDrcErrors: 0,
+          maxRatlines: 0,
+          requireSchPcbSync: true,
+          requireGerber: true,
+          requirePickAndPlace: true,
+        }
+      : undefined);
+
   if (files.esch2Files.length === 0) {
     totalFormatErrors++;
     l1Findings.push({
@@ -144,19 +161,49 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
     }
   }
 
+  if (pcbSpec && pcbSpec.requireEpcb2FormatClean !== false) {
+    for (const epcb2 of files.epcb2Files) {
+      const val = await driver.formatValidate(epcb2);
+      if (!val.ok || !val.value) {
+        l1InfraError = true;
+        l1Findings.push({
+          severity: 'error',
+          code: val.error?.code ?? 'FORMAT_VALIDATE_CLI_ERROR',
+          message: val.error?.message ?? 'format validate failed on .epcb2',
+          location: epcb2,
+        });
+        continue;
+      }
+      for (const prob of val.value.problems ?? []) {
+        if (prob.severity === 'error' && !isBenignUpstreamEpcb2Error(prob)) {
+          totalFormatErrors++;
+          l1Findings.push({
+            severity: 'error',
+            code: prob.code,
+            message: `${prob.message}${prob.hint ? ` (${prob.hint})` : ''}`,
+            location: `${path.basename(epcb2)}${prob.fileLine ? `:L${prob.fileLine}` : ''}`,
+          });
+        }
+      }
+    }
+  }
+
   const l1Verdict: Verdict = l1InfraError ? 'ERROR' : totalFormatErrors > 0 ? 'FAIL' : 'PASS';
+  const epcb2Validated = pcbSpec && pcbSpec.requireEpcb2FormatClean !== false ? files.epcb2Files.length : 0;
+  const srcLabel = epcb2Validated > 0 ? '.esch2/.epcb2' : '.esch2';
   layers.push({
     layer: 'L1_FORMAT',
     verdict: l1Verdict,
     summary:
       l1Verdict === 'PASS'
-        ? `Validated ${files.esch2Files.length} .esch2 file(s) with 0 ERROR (${totalFormatWarnings} benign warning).`
+        ? `Validated ${files.esch2Files.length} .esch2${epcb2Validated > 0 ? ` + ${epcb2Validated} .epcb2` : ''} file(s) with 0 ERROR (${totalFormatWarnings} benign warning).`
         : l1Verdict === 'ERROR'
           ? 'format validate CLI invocation failed.'
-          : `format validate detected ${totalFormatErrors} ERROR(s) in .esch2 source.`,
+          : `format validate detected ${totalFormatErrors} ERROR(s) in ${srcLabel} source.`,
     durationMs: Date.now() - l1Start,
     metrics: {
       esch2Count: files.esch2Files.length,
+      epcb2Count: epcb2Validated,
       formatErrors: totalFormatErrors,
       formatWarnings: totalFormatWarnings,
     },
@@ -193,7 +240,7 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
         async (sessionId) => {
           const inv = await driver.invokeCode<HeadlessProbeResult>(
             sessionId,
-            HEADLESS_PROBE_JS,
+            buildHeadlessProbeJs(Boolean(pcbSpec)),
             undefined,
             90_000,
           );
@@ -245,8 +292,8 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
   layers.push(l2);
   await ledger.record('LAYER_COMPLETE', { layer: 'L2_CONSISTENCY_LAYOUT', verdict: l2.verdict });
 
-  // --- L3: Electrical DRC Gate ---
-  const l3 = evaluateL3Drc(p, options.task);
+  // --- L3: Electrical DRC Gate (+ PCB DRC & Ratlines when enabled) ---
+  const l3 = evaluateL3Drc(p, options.task, pcbSpec);
   layers.push(l3);
   await ledger.record('LAYER_COMPLETE', { layer: 'L3_DRC', verdict: l3.verdict });
 
@@ -265,8 +312,16 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
     artifacts.schematicPngPath = path.join(artDir, 'schematic.png');
     await writeFile(artifacts.schematicPngPath, Buffer.from(p.pngBase64, 'base64'));
   }
+  if (p.pcb?.gerberBase64) {
+    artifacts.gerberPath = path.join(artDir, 'gerber.zip');
+    await writeFile(artifacts.gerberPath, Buffer.from(p.pcb.gerberBase64, 'base64'));
+  }
+  if (p.pcb?.pickAndPlaceCsv) {
+    artifacts.pickAndPlacePath = path.join(artDir, 'pick-and-place.csv');
+    await writeFile(artifacts.pickAndPlacePath, p.pcb.pickAndPlaceCsv, 'utf8');
+  }
 
-  // --- L4: Topology + BOM + Immutable-Zone Assertions ---
+  // --- L4: Topology + BOM + Immutable-Zone (+ PCB Sync & Fab when enabled) ---
   if (!p.netlistText) {
     layers.push({
       layer: 'L4_TOPOLOGY_BOM',
@@ -285,7 +340,10 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
   } else {
     try {
       const parsedNetlist = parseJlcNetlist(p.netlistText);
-      const l4 = evaluateL4TopologyBom(parsedNetlist, options.task?.assertions, p.bomCsvText ?? undefined);
+      const baseL4 = evaluateL4TopologyBom(parsedNetlist, options.task?.assertions, p.bomCsvText ?? undefined);
+      const l4 = pcbSpec
+        ? mergePcbSyncAndFabIntoL4(baseL4, p, [...parsedNetlist.componentsByDesignator.keys()], pcbSpec)
+        : baseL4;
       layers.push(l4);
       await ledger.record('LAYER_COMPLETE', { layer: 'L4_TOPOLOGY_BOM', verdict: l4.verdict });
     } catch (err) {
