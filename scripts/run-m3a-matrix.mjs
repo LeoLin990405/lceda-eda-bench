@@ -73,6 +73,13 @@ const MATRIX_VENDORS = [
     cmd: `node ${REPO}/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4`,
   },
   {
+    id: 'alibaba-online',
+    kind: 'byo',
+    agentName: 'Alibaba (Qwen4-Max Online)',
+    model: 'qwen4-max',
+    cmd: `node ${REPO}/scripts/cli-agent-wrapper.mjs --cli qwen --model qwen4-max`,
+  },
+  {
     id: 'alibaba',
     kind: 'http',
     vendor: 'qwen',

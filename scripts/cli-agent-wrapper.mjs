@@ -69,6 +69,10 @@ if (cli === 'claude') {
 } else if (cli === 'cursor-agent') {
   args = ['-p', '--trust', '--force', fullPrompt];
   if (model) args.push('--model', model);
+} else if (cli === 'qwen') {
+  args = ['--safe-mode', '--approval-mode', 'yolo'];
+  if (model) args.push('-m', model);
+  args.push('-p', fullPrompt);
 } else {
   console.error(`Unsupported CLI: ${cli}`);
   process.exit(2);

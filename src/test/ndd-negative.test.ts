@@ -192,6 +192,40 @@ test('INV-NDD-2: Managed context policy bounds oversized tool output and preserv
   assert.equal(compacted.length, 8); // sys + ledger notice + 6 recent
   assert.ok(compacted[1]!.content.includes('[CONSTRAINT_LEDGER'));
   assert.ok(buildConstraintLedgerBlock(task).includes('TLC555'));
+
+  // format_validate compressor must preserve tail ERROR even after >2000 bytes of benign warnings
+  const bigFmt = JSON.stringify({
+    ok: false,
+    summary: { error: 1, warning: 40, info: 0 },
+    problems: [
+      ...Array.from({ length: 40 }, (_, i) => ({
+        severity: 'warning',
+        code: 'BENIGN_WARN',
+        message: 'x'.repeat(80),
+        fileLine: i + 1,
+      })),
+      { severity: 'error', code: 'JSON_SYNTAX', message: 'Corrupt tail line', fileLine: 3056 },
+    ],
+  });
+  const fmtSummary = summarizeToolResultForManagedMode('format_validate', bigFmt);
+  assert.ok(fmtSummary.includes('3056'), 'Tail error line 3056 must never be truncated');
+  assert.ok(fmtSummary.length < 1000, 'Benign warnings should be compressed away');
+
+  // read_esch2_lines compressor must preserve tail lines while truncating individual huge lines
+  const linesSummary = summarizeToolResultForManagedMode(
+    'read_esch2_lines',
+    JSON.stringify({ totalLines: 3056, lines: [`3055: ${'A'.repeat(1500)}`, '3056: CORRUPT_TAIL'] }),
+  );
+  assert.ok(linesSummary.includes('3056: CORRUPT_TAIL'));
+
+  // compactManagedMessages must NEVER leave an orphaned role:"tool" message at the start of recent slice
+  const toolHistory: ChatMessage[] = [{ role: 'system', content: 'sys' }];
+  for (let i = 0; i < 6; i++) {
+    toolHistory.push({ role: 'assistant', content: '', toolCalls: [{ id: `c${i}`, name: 't', arguments: {} }] });
+    toolHistory.push({ role: 'tool', toolCallId: `c${i}`, toolName: 't', content: 'ok' });
+  }
+  const safeCompacted = compactManagedMessages(toolHistory, task, 10, 5);
+  assert.notEqual(safeCompacted[2]!.role, 'tool', 'Compacted slice must never start with orphaned tool result');
 });
 
 test('INV-NDD-2: Cross-OS CRLF .esch2 mutation and Windows leading-blank-line --help header', async () => {

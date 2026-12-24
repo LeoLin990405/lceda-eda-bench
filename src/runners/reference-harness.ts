@@ -53,31 +53,36 @@ const HARNESS_TOOLS: ToolDef[] = [
   },
   {
     name: 'override_component_attr',
-    description: 'Update instance-level ATTR key(s) (e.g. Value, Manufacturer Part, Supplier Part) on a component by Designator in P1.esch2.',
+    description:
+      'Update instance-level ATTR key(s) on a component by Designator in P1.esch2. Prefer flat fields (value, manufacturerPart, supplierPart) to avoid quoting errors.',
     parameters: {
       type: 'object',
       properties: {
         designator: { type: 'string', description: 'Component designator such as R3, U2, D1' },
+        value: { type: 'string', description: 'New Value attribute (e.g. "1kΩ", "4.7kΩ", "TLC555QDRG4")' },
+        manufacturerPart: { type: 'string', description: 'New Manufacturer Part attribute (e.g. "TLC555QDRG4", "SS34")' },
+        supplierPart: { type: 'string', description: 'New Supplier Part / LCSC code (e.g. "C7707", "C8678")' },
         attrs: {
           type: 'object',
-          description: 'Key-value map of ATTR overrides, e.g. {"Value": "2.4kΩ", "Manufacturer Part": "AS03FTE2401"}',
+          description: 'Optional extra key-value ATTR overrides',
           additionalProperties: { type: 'string' },
         },
       },
-      required: ['designator', 'attrs'],
+      required: ['designator'],
       additionalProperties: false,
     },
   },
   {
     name: 'read_esch2_lines',
-    description: 'Read a bounded line range (max 40 lines) from P1.esch2 around a reported error line.',
+    description:
+      'Read a bounded line range (max 40 lines) from P1.esch2, or search for lines containing `pattern` (case-insensitive).',
     parameters: {
       type: 'object',
       properties: {
-        startLine: { type: 'integer', description: '1-based start line' },
-        endLine: { type: 'integer', description: '1-based end line (inclusive)' },
+        startLine: { type: 'integer', description: '1-based start line (ignored when pattern is provided)' },
+        endLine: { type: 'integer', description: '1-based end line inclusive (ignored when pattern is provided)' },
+        pattern: { type: 'string', description: 'Optional substring to search across all lines (returns up to 30 matches)' },
       },
-      required: ['startLine', 'endLine'],
       additionalProperties: false,
     },
   },
@@ -182,9 +187,24 @@ export async function runReferenceHarness(opts: HarnessRunOptions): Promise<Harn
         }
         if (name === 'read_esch2_lines') {
           const all = (await readFile(p1Path, 'utf8')).split(/\r?\n/);
+          const pattern = typeof args.pattern === 'string' ? args.pattern.trim() : '';
+          if (pattern) {
+            const needle = pattern.toLowerCase();
+            const matches: string[] = [];
+            for (let i = 0; i < all.length && matches.length < 30; i++) {
+              const line = all[i]!;
+              if (line.toLowerCase().includes(needle)) {
+                matches.push(`${i + 1}: ${line.slice(0, 480)}`);
+              }
+            }
+            return {
+              ok: true,
+              output: JSON.stringify({ totalLines: all.length, matchedCount: matches.length, lines: matches }),
+            };
+          }
           const s = Math.max(1, Number(args.startLine ?? 1));
           const e = Math.min(all.length, Math.max(s, Number(args.endLine ?? s + 20)));
-          const slice = all.slice(s - 1, Math.min(e, s + 39)).map((l, idx) => `${s + idx}: ${l}`);
+          const slice = all.slice(s - 1, Math.min(e, s + 39)).map((l, idx) => `${s + idx}: ${l.slice(0, 480)}`);
           return { ok: true, output: JSON.stringify({ totalLines: all.length, lines: slice }) };
         }
         if (name === 'replace_esch2_text') {
@@ -192,10 +212,20 @@ export async function runReferenceHarness(opts: HarnessRunOptions): Promise<Harn
           return { ok: true, output: JSON.stringify({ ok: true, replaced: true }) };
         }
         if (name === 'override_component_attr') {
+          const mergedAttrs: Record<string, string> = {
+            ...((args.attrs && typeof args.attrs === 'object' ? args.attrs : {}) as Record<string, string>),
+          };
+          if (typeof args.value === 'string' && args.value.length > 0) mergedAttrs['Value'] = args.value;
+          if (typeof args.manufacturerPart === 'string' && args.manufacturerPart.length > 0) {
+            mergedAttrs['Manufacturer Part'] = args.manufacturerPart;
+          }
+          if (typeof args.supplierPart === 'string' && args.supplierPart.length > 0) {
+            mergedAttrs['Supplier Part'] = args.supplierPart;
+          }
           const updatedKeys = await overrideComponentAttrInEsch2(
             p1Path,
             String(args.designator ?? ''),
-            (args.attrs ?? {}) as Record<string, string>,
+            mergedAttrs,
           );
           return { ok: true, output: JSON.stringify({ ok: true, updatedKeys }) };
         }

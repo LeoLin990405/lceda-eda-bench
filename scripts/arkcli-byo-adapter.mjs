@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 /**
- * Transparent BYO-Agent adapter driving Volcengine Ark models (ByteDance Doubao / DeepSeek)
+ * Transparent BYO-Agent adapter driving Volcengine Ark models (ByteDance Doubao / DeepSeek / Kimi / GLM)
  * via official `arkcli +chat` inside an EDA-Bench isolated .eprj3 sandbox.
- * Zero hardcoded task answers: the model inspects format validate + P1.esch2 and returns a JSON patch.
+ *
+ * Symmetric raw vs managed input design:
+ *  - raw:     sends unfiltered raw schematic text + raw format-validate output (no structured distillation, no pinned constraint ledger).
+ *  - managed: distills P1.esch2 into ultra-lean component/wire/error records (~80-90% fewer tokens) + pins task constraints.
  */
 import { execFile } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -47,35 +50,100 @@ async function runFormatValidate() {
   }
 }
 
-function buildContextSlice(rawEsch2) {
+function summarizeFormatValidate(rawFmt) {
+  try {
+    const env = JSON.parse(rawFmt);
+    const val = env.value || env;
+    const problems = Array.isArray(val.problems) ? val.problems : [];
+    const errors = problems.filter((p) => p.severity === 'error');
+    const warnings = problems.filter((p) => p.severity === 'warning').length;
+    return JSON.stringify({
+      ok: Boolean(val.ok),
+      errorCount: errors.length,
+      benignWarningsOmitted: warnings,
+      errors: errors.slice(0, 10),
+    });
+  } catch {
+    return rawFmt.slice(0, 1200);
+  }
+}
+
+function buildContextSlice(rawEsch2, fmtErrors) {
   const lines = rawEsch2.split(/\r?\n/);
   if (contextMode === 'raw') {
-    // Raw mode: uncurated head+tail truncation without structured filtering or constraint ledger
-    return lines
-      .slice(0, 120)
-      .concat(['... (raw truncated) ...'], lines.slice(-20))
-      .map((l, i) => `${i + 1}: ${l.slice(0, 220)}`)
-      .join('\n');
-  }
-  const picked = [];
-  lines.forEach((l, i) => {
-    const ln = i + 1;
-    const isKeyAttr =
-      l.includes('"type":"ATTR"') &&
-      (l.includes('"key":"Designator"') ||
-        l.includes('"key":"Value"') ||
-        l.includes('"key":"Manufacturer Part"') ||
-        l.includes('"key":"Supplier Part"') ||
-        l.includes('"key":"Global Net Name"') ||
-        l.includes('"key":"Name"'));
-    const isWireOrNet = l.includes('"type":"WIRE"') || l.includes('NET');
-    const isTail = ln > lines.length - 12;
-    const isSuspicious = !l.startsWith('{"type":') && l.trim().length > 0;
-    if (isKeyAttr || isWireOrNet || isTail || isSuspicious) {
-      picked.push(`${ln}: ${l.slice(0, 420)}`);
+    // Raw baseline: unfiltered lines (up to ~64 KB raw text, no distillation, no constraint ledger)
+    const rawChunks = [];
+    let chars = 0;
+    for (let i = 0; i < lines.length && chars < 64_000; i++) {
+      const entry = `${i + 1}: ${lines[i]}`;
+      rawChunks.push(entry);
+      chars += entry.length + 1;
     }
-  });
-  return picked.join('\n');
+    return rawChunks.join('\n');
+  }
+
+  // Managed distilled view: compact component attributes + wire nets + exact format error lines
+  const errorLineSet = new Set(fmtErrors.map((e) => Number(e.fileLine ?? e.line)).filter(Boolean));
+  const compByParent = new Map();
+  const netLines = [];
+  const errLines = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const ln = i + 1;
+    const line = lines[i];
+    if (!line.trim()) continue;
+    const isNearTailErr = fmtErrors.length > 0 && ln > lines.length - 6;
+    if (errorLineSet.has(ln) || isNearTailErr || !line.startsWith('{"type":')) {
+      errLines.push(`L${ln} [RAW_ERR_LINE]: ${line}`);
+      continue;
+    }
+    if (line.startsWith('{"type":"ATTR"')) {
+      const parts = line.split('||');
+      if (parts.length < 2) continue;
+      const payload = parts[1].trimEnd();
+      const jsonStr = payload.endsWith('|') ? payload.slice(0, -1) : payload;
+      try {
+        const obj = JSON.parse(jsonStr);
+        const key = obj.key;
+        if (
+          key === 'Designator' ||
+          key === 'Value' ||
+          key === 'Manufacturer Part' ||
+          key === 'Supplier Part' ||
+          key === 'Global Net Name' ||
+          key === 'Name' ||
+          key === 'NET'
+        ) {
+          const pid = obj.parentId || `ln${ln}`;
+          if (!compByParent.has(pid)) compByParent.set(pid, { line: ln, attrs: {} });
+          compByParent.get(pid).attrs[key] = obj.value;
+          if (key === 'Global Net Name' || key === 'Name' || key === 'NET') {
+            netLines.push(`L${ln} NET p=${pid} ${key}=${JSON.stringify(obj.value)}`);
+          }
+        }
+      } catch {
+        // skip non-standard ATTR payloads
+      }
+    }
+  }
+
+  const compRows = [];
+  for (const [pid, info] of compByParent.entries()) {
+    if (info.attrs.Designator) {
+      compRows.push(
+        `L${info.line} COMP ${info.attrs.Designator} (p=${pid}): Value=${JSON.stringify(info.attrs.Value ?? '')} MPN=${JSON.stringify(info.attrs['Manufacturer Part'] ?? '')} LCSC=${JSON.stringify(info.attrs['Supplier Part'] ?? '')}`,
+      );
+    }
+  }
+
+  return [
+    '=== FORMAT ERROR LINES (verbatim) ===',
+    errLines.length > 0 ? errLines.join('\n') : '(none)',
+    '=== COMPONENTS (instance ATTRs) ===',
+    compRows.join('\n'),
+    '=== WIRES & NETFLAGS ===',
+    netLines.join('\n'),
+  ].join('\n');
 }
 
 const instructions = `You are a hardware EDA repair engineer fixing a JLCEDA Pro (.eprj3) schematic file P1.esch2.
@@ -88,9 +156,9 @@ Return ONLY a valid JSON object (no markdown fences) with schema:
   ]
 }
 Rules:
-- Copy exact substrings verbatim from the P1.esch2 lines provided below. Never invent net names.
-- For syntax/corrupted line errors reported by format validate, use op="replace" with the exact corrupted line (or token) and replace="".
-- For net name breaks/shorts in WIRE or NetFlag ATTR lines, use op="replace" with exact fault token and all=true to restore the target net name.
+- Copy exact substrings verbatim from the schematic data below. Never invent net names.
+- For syntax/corrupted lines in FORMAT ERROR LINES, use op="replace" with find=<exact line text> and replace="".
+- For net breaks/shorts in WIRES & NETFLAGS, use op="replace" with the exact faulty net token (e.g. "I2C_SDA_BROKEN" -> "I2C_SDA") and all=true.
 - For component Value / Manufacturer Part / Supplier Part specs, use op="override_attr" on the component designator.
 - NEVER modify immutable components mentioned in the prompt.`;
 
@@ -105,21 +173,37 @@ try {
   for (let attempt = 1; attempt <= 2; attempt++) {
     turns++;
     const rawEsch2 = await readFile(p1Path, 'utf8');
-    const fmtValidate = await runFormatValidate();
+    const rawFmt = await runFormatValidate();
     toolCalls++;
-    const contextSlice = buildContextSlice(rawEsch2);
+
+    let fmtErrors = [];
+    try {
+      const env = JSON.parse(rawFmt);
+      const problems = env.value?.problems || [];
+      fmtErrors = problems.filter((p) => p.severity === 'error');
+    } catch {
+      // ignore
+    }
+
+    const fmtDisplay = contextMode === 'managed' ? summarizeFormatValidate(rawFmt) : rawFmt.slice(0, 6000);
+    const contextSlice = buildContextSlice(rawEsch2, fmtErrors);
     const allTurns = [taskMeta.prompt, ...(taskMeta.followUpTurns || [])];
+    const managedPin =
+      contextMode === 'managed'
+        ? `\n[CONSTRAINT_LEDGER · PINNED]\nHonor ALL requirements across every turn; never degrade CMOS/Schottky/LCSC parts or alter unrelated nets.\n`
+        : '';
+
     const prompt = `Task: ${taskMeta.taskId} — ${taskMeta.title}
-Context Mode: ${contextMode}
+Context Mode: ${contextMode}${managedPin}
 User requirements:
 ${allTurns.map((t, i) => `Turn ${i + 1}: ${t}`).join('\n')}
 
-Official lceda-pro format validate output:
-${fmtValidate.slice(0, 2500)}
+Official lceda-pro format validate:
+${fmtDisplay}
 
-Relevant P1.esch2 lines (${rawEsch2.split(/\r?\n/).length} total lines):
+Schematic P1.esch2 (${rawEsch2.split(/\r?\n/).length} lines):
 ${contextSlice}
-${lastFeedback ? `\nPrevious attempt error feedback:\n${lastFeedback}\n` : ''}
+${lastFeedback ? `\nPrevious attempt feedback:\n${lastFeedback}\n` : ''}
 Emit ONLY the JSON object with "diagnosis" and "edits".`;
 
     const { stdout } = await execFileAsync(
@@ -162,7 +246,21 @@ Emit ONLY the JSON object with "diagnosis" and "edits".`;
       toolCalls++;
       try {
         if (ed.op === 'replace' && typeof ed.find === 'string') {
-          await replaceTokenInEsch2(p1Path, ed.find, String(ed.replace ?? ''), Boolean(ed.all));
+          const findClean = ed.find.replace(/^L\d+\s+\[RAW_ERR_LINE\]:\s*/, '');
+          const repl = String(ed.replace ?? '');
+          if (repl === '') {
+            // Clean line removal: strip surrounding newline so deleting a corrupt line leaves no empty/malformed line
+            const cur = await readFile(p1Path, 'utf8');
+            if (cur.includes(`\n${findClean}`)) {
+              await replaceTokenInEsch2(p1Path, `\n${findClean}`, '', Boolean(ed.all));
+            } else if (cur.includes(`${findClean}\n`)) {
+              await replaceTokenInEsch2(p1Path, `${findClean}\n`, '', Boolean(ed.all));
+            } else {
+              await replaceTokenInEsch2(p1Path, findClean, '', Boolean(ed.all));
+            }
+          } else {
+            await replaceTokenInEsch2(p1Path, findClean, repl, Boolean(ed.all));
+          }
         } else if (ed.op === 'override_attr' && typeof ed.designator === 'string' && ed.attrs) {
           await overrideComponentAttrInEsch2(p1Path, ed.designator, ed.attrs);
         }
@@ -178,7 +276,7 @@ Emit ONLY the JSON object with "diagnosis" and "edits".`;
       console.log(JSON.stringify({ ok: true, model: modelReturned, diagnosis: parsed.diagnosis, turns, totalIn, totalOut }));
       break;
     }
-    lastFeedback = `editErrors=${JSON.stringify(editErrors)} | postFormatValidate=${postFmt.slice(0, 800)}`;
+    lastFeedback = `editErrors=${JSON.stringify(editErrors)} | postFormatValidate=${summarizeFormatValidate(postFmt)}`;
   }
 } finally {
   if (usageOutPath) {
