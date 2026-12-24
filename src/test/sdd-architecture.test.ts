@@ -44,6 +44,8 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
   const expectedExports: Array<[string, string[]]> = [
     ['../core/verdict.js', ['aggregateVerdict', 'computeDeterministicScore']],
     ['../core/audit-health.js', ['evaluateTaskAgnosticHealth']],
+    ['../core/cli-token-parser.js', ['parseCliAgentUsage']],
+    ['../core/fuzz-generator.js', ['createSeededRng', 'synthesizeFuzzedTask']],
     ['../core/hardware-diff.js', ['computeHardwareDiff']],
     ['../core/netlist-parser.js', ['parseJlcNetlist', 'resolvePinMatches', 'parseBomCsv']],
     ['../core/pcb-evaluator.js', ['isBenignUpstreamEpcb2Error', 'evaluatePcbDrc', 'evaluatePcbSyncAndFab']],
@@ -71,6 +73,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../runners/byo-agent.js', ['runByoAgent']],
     ['../runners/project-auditor.js', ['auditProject']],
     ['../runners/diff-judge.js', ['runDiffJudge']],
+    ['../tasks/external-loader.js', ['applyDeclarativeFaultRecipe', 'loadExternalTasksFromDir', 'resolveTaskRegistry', 'buildFuzzedTaskForBoard']],
     ['../tasks/registry.js', ['TASK_REGISTRY', 'findTask']],
     ['../report/audit-certificate.js', ['renderAuditCertificateHtml']],
     ['../report/diff-report.js', ['renderHardwareDiffMarkdown', 'renderHardwareDiffHtml']],

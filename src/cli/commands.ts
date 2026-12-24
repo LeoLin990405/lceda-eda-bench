@@ -1,7 +1,8 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { FuzzFaultFamily } from '../core/fuzz-generator.js';
 import { classifyFailure } from '../core/taxonomy.js';
-import type { ContextMode, ProviderProtocol, TrialSummaryRecord } from '../core/types.js';
+import type { ContextMode, ProviderProtocol, TaskSpec, TrialSummaryRecord } from '../core/types.js';
 import { createSandboxCopy } from '../drivers/eprj3-fs.js';
 import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
 import { computeEddConfusionMetrics } from '../eval/edd-metrics.js';
@@ -16,7 +17,8 @@ import { runByoAgent } from '../runners/byo-agent.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
 import { auditProject } from '../runners/project-auditor.js';
 import { runReferenceHarness } from '../runners/reference-harness.js';
-import { findTask, TASK_REGISTRY } from '../tasks/registry.js';
+import { buildFuzzedTaskForBoard, resolveTaskRegistry } from '../tasks/external-loader.js';
+import { TASK_REGISTRY } from '../tasks/registry.js';
 import type { ParsedCliArgs } from './args.js';
 
 export function printHelp(): void {
@@ -24,16 +26,17 @@ export function printHelp(): void {
 
 Usage:
   eda-bench doctor
-  eda-bench list-tasks
+  eda-bench list-tasks [--tasks-dir <dir>]
   eda-bench list-vendors
-  eda-bench judge --project <path/to/Project.eprj3> [--task <task-id>] [--include-pcb] [--out <dir>]
+  eda-bench judge --project <path/to/Project.eprj3> [--task <task-id>] [--tasks-dir <dir>] [--include-pcb] [--out <dir>]
   eda-bench audit [--project] <path/to/any.eprj3|project-dir> [--include-pcb] [--out <dir>]
   eda-bench diff-judge --base <v1.eprj3|dir> --head <v2.eprj3|dir> [--include-pcb] [--immutable U1,J1] [--out <dir>]
-  eda-bench verify-oracle [--task <task-id>] [--out <dir>]
+  eda-bench fuzz-task --seed <N> [--board <fixture>] [--family auto|value|format|pcb] [--verify] [--out <dir>]
+  eda-bench verify-oracle [--task <task-id>] [--tasks-dir <dir>] [--out <dir>]
   eda-bench verify-ledger <path/to/events.jsonl>
   eda-bench edd-eval --runs-dir <oracle-runs-dir> [--out <scorecard.md>]
-  eda-bench run-model --vendor <id> --task <task-id> [--model <name>] [--context-mode raw|managed] [--base-url <url>] [--api-key-env <ENV>] [--no-fault] [--out <dir>]
-  eda-bench run-byo --agent-name <name> --task <task-id> --cmd "<command>" [--model <label>] [--no-fault] [--out <dir>]
+  eda-bench run-model --vendor <id> --task <task-id> [--tasks-dir <dir>] [--model <name>] [--context-mode raw|managed] [--base-url <url>] [--api-key-env <ENV>] [--no-fault] [--out <dir>]
+  eda-bench run-byo --agent-name <name> --task <task-id> --cmd "<command>" [--tasks-dir <dir>] [--model <label>] [--no-fault] [--out <dir>]
   eda-bench report --runs-dir <dir> [--out-dir <dir>]
   eda-bench mcp
 
@@ -53,7 +56,9 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
       return info.ok ? 0 : 2;
     }
     case 'list-tasks': {
-      const rows = TASK_REGISTRY.map((t) => ({
+      const tasksDir = typeof flags['tasks-dir'] === 'string' ? flags['tasks-dir'] : undefined;
+      const allTasks = await resolveTaskRegistry(tasksDir);
+      const rows = allTasks.map((t) => ({
         id: t.id,
         category: t.category,
         difficulty: t.difficulty,
@@ -84,7 +89,9 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         return 2;
       }
       const taskId = typeof flags.task === 'string' ? flags.task : undefined;
-      const task = taskId ? findTask(taskId) : undefined;
+      const tasksDir = typeof flags['tasks-dir'] === 'string' ? flags['tasks-dir'] : undefined;
+      const allTasks = taskId ? await resolveTaskRegistry(tasksDir) : TASK_REGISTRY;
+      const task = taskId ? allTasks.find((t) => t.id === taskId) : undefined;
       if (taskId && !task) {
         console.error(`Unknown task id: ${taskId}`);
         return 2;
@@ -205,6 +212,31 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
       if (res.diff.gateVerdict === 'REGRESSION') return 1;
       return 2;
     }
+    case 'fuzz-task': {
+      const rawSeed = typeof flags.seed === 'string' ? Number.parseInt(flags.seed, 10) : NaN;
+      const seed = Number.isFinite(rawSeed) ? rawSeed : 20270212;
+      const board =
+        typeof flags.board === 'string' && flags.board.trim()
+          ? flags.board.trim()
+          : 'board-i2c-routed-pcb';
+      const family = (typeof flags.family === 'string' ? flags.family : 'auto') as FuzzFaultFamily;
+      const { jsonItem, task } = await buildFuzzedTaskForBoard({ repoRoot, board, seed, family });
+
+      let savedTaskPath: string | null = null;
+      if (typeof flags.out === 'string' && flags.out.trim()) {
+        const outDir = path.resolve(flags.out);
+        await mkdir(outDir, { recursive: true });
+        savedTaskPath = path.join(outDir, `${jsonItem.id}.json`);
+        await writeFile(savedTaskPath, `${JSON.stringify(jsonItem, null, 2)}\n`, 'utf8');
+      }
+
+      if (flags.verify === true) {
+        return await runVerifyOracle(flags, repoRoot, [task]);
+      }
+
+      console.log(JSON.stringify({ seed, board, savedTaskPath, task: jsonItem }, null, 2));
+      return 0;
+    }
     case 'verify-oracle': {
       return await runVerifyOracle(flags, repoRoot);
     }
@@ -241,7 +273,9 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         console.error('Missing required flags: --vendor <id> --task <task-id>');
         return 2;
       }
-      const task = findTask(taskId);
+      const tasksDir = typeof flags['tasks-dir'] === 'string' ? flags['tasks-dir'] : undefined;
+      const allTasks = await resolveTaskRegistry(tasksDir);
+      const task = allTasks.find((t) => t.id === taskId);
       if (!task) {
         console.error(`Unknown task id: ${taskId}`);
         return 2;
@@ -277,7 +311,9 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         console.error('Missing required flags: --agent-name <name> --task <task-id> --cmd "<command>"');
         return 2;
       }
-      const task = findTask(taskId);
+      const tasksDir = typeof flags['tasks-dir'] === 'string' ? flags['tasks-dir'] : undefined;
+      const allTasks = await resolveTaskRegistry(tasksDir);
+      const task = allTasks.find((t) => t.id === taskId);
       if (!task) {
         console.error(`Unknown task id: ${taskId}`);
         return 2;
@@ -328,11 +364,19 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
   }
 }
 
-async function runVerifyOracle(flags: Record<string, string | boolean>, repoRoot: string): Promise<number> {
+async function runVerifyOracle(
+  flags: Record<string, string | boolean>,
+  repoRoot: string,
+  explicitTasks?: TaskSpec[],
+): Promise<number> {
+  const tasksDir = typeof flags['tasks-dir'] === 'string' ? flags['tasks-dir'] : undefined;
+  const registry = explicitTasks ? explicitTasks : await resolveTaskRegistry(tasksDir);
   const taskId = typeof flags.task === 'string' ? flags.task : undefined;
-  const tasks = taskId
-    ? [findTask(taskId)].filter((x): x is NonNullable<typeof x> => Boolean(x))
-    : TASK_REGISTRY;
+  const tasks = explicitTasks
+    ? explicitTasks
+    : taskId
+      ? registry.filter((t) => t.id === taskId)
+      : registry;
   if (tasks.length === 0) {
     console.error(`Unknown task id: ${taskId}`);
     return 2;

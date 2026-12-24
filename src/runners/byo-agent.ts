@@ -2,6 +2,7 @@ import { exec } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { parseCliAgentUsage } from '../core/cli-token-parser.js';
 import { classifyFailure } from '../core/taxonomy.js';
 import type { ContextMode, JudgeReport, TaskSpec, TrialSummaryRecord } from '../core/types.js';
 import { createSandboxCopy } from '../drivers/eprj3-fs.js';
@@ -137,8 +138,13 @@ export async function runByoAgent(opts: ByoRunOptions): Promise<ByoRunResult> {
     try {
       usageStats = JSON.parse(await readFile(usagePath, 'utf8'));
     } catch {
-      // optional sidecar
+      // optional sidecar — fall back to auto-parsing CLI agent JSON/JSONL stdout/stderr
     }
+    const parsedUsage = parseCliAgentUsage(stdout, stderr);
+    const inputTokens = usageStats.inputTokens ?? parsedUsage.inputTokens;
+    const outputTokens = usageStats.outputTokens ?? parsedUsage.outputTokens;
+    const estimatedUsd = usageStats.estimatedUsd ?? parsedUsage.estimatedUsd;
+    const turns = usageStats.turns ?? parsedUsage.turns;
 
     const summary: TrialSummaryRecord = {
       runId,
@@ -153,11 +159,11 @@ export async function runByoAgent(opts: ByoRunOptions): Promise<ByoRunResult> {
       score: report.score,
       failureMode: tax.primary,
       totalDurationMs: Date.now() - startMs,
-      inputTokens: usageStats.inputTokens ?? 0,
-      outputTokens: usageStats.outputTokens ?? 0,
-      estimatedUsd: usageStats.estimatedUsd ?? 0,
-      turns: usageStats.turns ?? 1,
-      toolCalls: usageStats.toolCalls ?? 1,
+      inputTokens,
+      outputTokens,
+      estimatedUsd,
+      turns,
+      toolCalls: usageStats.toolCalls ?? turns,
       failedToolCalls: agentExitCode === 0 ? 0 : 1,
       constraintRetentionPct,
       ledgerVerified: ledgerCheck.ok,

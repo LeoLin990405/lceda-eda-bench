@@ -1,6 +1,8 @@
 // Public SDK barrel for programmatic EDA-Bench integration (SPEC-01 / SPEC-04)
 export * from './core/audit-health.js';
+export * from './core/cli-token-parser.js';
 export * from './core/context-policy.js';
+export * from './core/fuzz-generator.js';
 export * from './core/hardware-diff.js';
 export * from './core/l4-assertions.js';
 export * from './core/netlist-parser.js';
@@ -27,4 +29,5 @@ export * from './runners/byo-agent.js';
 export * from './runners/diff-judge.js';
 export * from './runners/project-auditor.js';
 export * from './runners/reference-harness.js';
+export * from './tasks/external-loader.js';
 export * from './tasks/registry.js';

@@ -55,7 +55,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         category: {
           type: 'string',
           description:
-            'Optional category filter: T1_FAULT_REPAIR | T2_CONTROLLED_ECO | T3_FORMAT_INTEGRITY | T4_ERROR_RECOVERY | T5_MULTITURN_CONSTRAINT | T6_PCB_LAYOUT_FAB',
+            'Optional category filter: T1_FAULT_REPAIR | T2_SCOPED_ECO | T3_FORMAT_COMPLIANCE | T4_ADVERSARIAL_RECOVERY | T5_MULTITURN_CONSTRAINTS | T6_PCB_LAYOUT_FAB',
         },
         difficulty: {
           type: 'string',

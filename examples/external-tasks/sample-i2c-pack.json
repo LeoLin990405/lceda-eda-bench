@@ -1,0 +1,62 @@
+{
+  "packName": "sample-community-i2c-pack",
+  "schemaVersion": "eda-bench.task-pack/v1",
+  "tasks": [
+    {
+      "id": "EXT-i2c-scl-pullup-value-drift",
+      "title": "[外部任务包示例] I2C SCL 上拉电阻 R2 阻值漂移至 100kΩ 门禁检验",
+      "category": "T2_SCOPED_ECO",
+      "difficulty": "easy",
+      "fixtureName": "board-i2c-sensor-bus",
+      "eprj3Filename": "I2C_Sensor_Bus_Hub.eprj3",
+      "prompt": "社区外部任务包示例：I2C_SCL 上拉电阻 R2 的阻值被误改为 100kΩ（会导致 400kHz I2C 上升沿过缓）。请将 R2 恢复为 4.7kΩ（C23162），保持其余电路与上拉网络不变。",
+      "assertions": {
+        "requiredDesignators": ["J1", "J2", "J3", "LED1", "R1", "R2", "R3", "C1", "C2"],
+        "immutableDesignators": ["LED1", "J1", "R1"],
+        "connections": [
+          {
+            "id": "ext-i2c-scl-pullup",
+            "description": "R2.1 and J2.4 share I2C_SCL",
+            "mustConnect": [
+              { "designator": "R2", "pin": "1" },
+              { "designator": "J2", "pin": "4" }
+            ],
+            "netNamePattern": "^I2C_SCL$"
+          }
+        ],
+        "noShorts": [
+          {
+            "id": "ext-no-short-sda-scl",
+            "description": "I2C_SDA and I2C_SCL must remain isolated",
+            "pinA": { "designator": "J2", "pin": "3" },
+            "pinB": { "designator": "J2", "pin": "4" }
+          }
+        ],
+        "bomConstraints": [
+          {
+            "id": "ext-r2-4k7",
+            "designator": "R2",
+            "description": "R2 must be 4.7kΩ pull-up resistor",
+            "expectedPattern": "4\\.7k",
+            "supplierPartPattern": "C23162"
+          }
+        ],
+        "allowedDrcWarnRules": ["ATTRMATCHCODE"],
+        "maxComponentOverlaps": 0,
+        "requireFormatZeroErrors": true
+      },
+      "faultRecipe": {
+        "id": "ext-inject-r2-100k",
+        "description": "Mutate R2 Value to 100k in P1.esch2",
+        "expectedFailingLayer": "L4_TOPOLOGY_BOM",
+        "recipe": {
+          "kind": "override_attr",
+          "esch2RelPath": "sch/Schematic1/P1.esch2",
+          "designator": "R2",
+          "key": "Value",
+          "value": "100k"
+        }
+      }
+    }
+  ]
+}
