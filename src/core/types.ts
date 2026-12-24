@@ -23,7 +23,8 @@ export type TaskCategory =
   | 'T4_ADVERSARIAL_RECOVERY'
   | 'T5_MULTITURN_CONSTRAINTS'
   | 'T6_PCB_LAYOUT_FAB'
-  | 'T7_DFM_MANUFACTURING';
+  | 'T7_DFM_MANUFACTURING'
+  | 'T8_PHYSICS_SIMULATION';
 
 export type FailureMode =
   | 'NONE'
@@ -33,6 +34,7 @@ export type FailureMode =
   | 'PCB_DRC'
   | 'PCB_SYNC_MISMATCH'
   | 'DFM_MANUFACTURABILITY'
+  | 'PHYSICS_SIM_VIOLATION'
   | 'TOPOLOGY_DISCONNECT'
   | 'POWER_SHORT'
   | 'CONSTRAINT_DRIFT'
@@ -254,6 +256,38 @@ export interface PcbProbeSnapshot {
   exportErrors: Record<string, string>;
 }
 
+export interface PhysicsSimSpec {
+  groundNet?: string;
+  supplies?: Array<{ net: string; voltageV: number }>;
+  diodeModels?: Array<{ designator: string; vfV: number; rOnOhm?: number }>;
+  dcNodeVoltages?: Array<{ id: string; description: string; net: string; minV: number; maxV: number }>;
+  dcBranchCurrents?: Array<{
+    id: string;
+    description: string;
+    designator: string;
+    minMa: number;
+    maxMa: number;
+    maxPowerMw?: number;
+  }>;
+  i2cRiseTimes?: Array<{
+    id: string;
+    description: string;
+    resistorDesignator: string;
+    busCapPf: number;
+    maxRiseTimeNs: number;
+    minResistanceOhm?: number;
+  }>;
+  rcOscillators?: Array<{
+    id: string;
+    description: string;
+    topology: 'cmos555_50pct' | 'rc_cutoff';
+    resistorDesignator: string;
+    capacitorDesignator: string;
+    minHz: number;
+    maxHz: number;
+  }>;
+}
+
 export interface TaskAssertions {
   requiredDesignators: string[];
   immutableDesignators?: string[];
@@ -263,8 +297,10 @@ export interface TaskAssertions {
   allowedDrcWarnRules?: string[];
   maxComponentOverlaps?: number;
   requireFormatZeroErrors?: boolean;
-  /** Optional full-chain PCB DRC, schematic-to-PCB sync, and manufacturing assertions (F2) */
+  /** Optional full-chain PCB DRC, schematic-to-PCB sync, and manufacturing assertions (F2/P2-A) */
   pcb?: PcbAssertions;
+  /** Optional L4-SIM real SPICE/MNA circuit physics simulation assertions (P2-B) */
+  physicsSim?: PhysicsSimSpec;
 }
 
 export interface FaultInjectionSpec {
@@ -304,6 +340,7 @@ export interface JudgeReport {
     schematicPngPath?: string;
     gerberPath?: string;
     pickAndPlacePath?: string;
+    spiceCirPath?: string;
     reportJsonPath?: string;
     reportMdPath?: string;
   };

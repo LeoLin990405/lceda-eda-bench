@@ -1,6 +1,10 @@
-import { evaluateDfmManufacturability } from '../core/dfm-parser.js';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { decodePickAndPlaceText, evaluateDfmManufacturability } from '../core/dfm-parser.js';
+import type { ParsedNetlist } from '../core/netlist-parser.js';
 import { evaluatePcbDrc, evaluatePcbSyncAndFab } from '../core/pcb-evaluator.js';
-import type { LayerResult, PcbAssertions, TaskSpec, Verdict } from '../core/types.js';
+import { evaluatePhysicsSimulation } from '../core/spice-sim.js';
+import type { JudgeReport, LayerResult, PcbAssertions, PhysicsSimSpec, TaskSpec, Verdict } from '../core/types.js';
 import type { HeadlessProbeResult } from './headless-probe.js';
 
 export function evaluateL2Layout(
@@ -210,4 +214,64 @@ export function mergePcbSyncAndFabIntoL4(
     },
     findings: [...l4.findings, ...syncRes.findings, ...(dfmRes?.findings ?? [])],
   };
+}
+
+export function mergePhysicsSimIntoL4(
+  l4: LayerResult,
+  netlist: ParsedNetlist,
+  simSpec: PhysicsSimSpec,
+): { layer: LayerResult; spiceCirText: string } {
+  const sim = evaluatePhysicsSimulation(netlist, simSpec);
+  const verdict: Verdict = l4.verdict === 'PASS' && sim.passed ? 'PASS' : 'FAIL';
+  const summaryNote = sim.measurements.map((m) => m.detail).join('; ');
+  const simMetrics: Record<string, number | string | boolean | null> = {
+    simPassed: sim.passed,
+    simChecks: sim.measurements.length,
+  };
+  for (const m of sim.measurements) {
+    simMetrics[`sim_${m.id}`] = m.actual;
+  }
+  return {
+    spiceCirText: sim.spiceCirText,
+    layer: {
+      ...l4,
+      verdict,
+      summary: sim.passed
+        ? `${l4.summary} | L4-SIM Physics OK (${summaryNote || 'converged'}).`
+        : `${l4.summary} | L4-SIM Physics FAILED (${sim.findings.length} violation(s): ${summaryNote}).`,
+      metrics: { ...l4.metrics, ...simMetrics },
+      findings: [...l4.findings, ...sim.findings],
+    },
+  };
+}
+
+export async function archiveProbeArtifacts(
+  probe: HeadlessProbeResult,
+  artDir: string,
+  artifacts: JudgeReport['artifacts'],
+): Promise<void> {
+  await mkdir(artDir, { recursive: true });
+  if (probe.netlistText) {
+    artifacts.netlistPath = path.join(artDir, 'netlist.enet');
+    await writeFile(artifacts.netlistPath, probe.netlistText, 'utf8');
+  }
+  if (probe.bomCsvText) {
+    artifacts.bomPath = path.join(artDir, 'bom.csv');
+    await writeFile(artifacts.bomPath, probe.bomCsvText, 'utf8');
+  }
+  if (probe.pngBase64) {
+    artifacts.schematicPngPath = path.join(artDir, 'schematic.png');
+    await writeFile(artifacts.schematicPngPath, Buffer.from(probe.pngBase64, 'base64'));
+  }
+  if (probe.pcb?.gerberBase64) {
+    artifacts.gerberPath = path.join(artDir, 'gerber.zip');
+    await writeFile(artifacts.gerberPath, Buffer.from(probe.pcb.gerberBase64, 'base64'));
+  }
+  if (probe.pcb?.pickAndPlaceBase64 || probe.pcb?.pickAndPlaceCsv) {
+    artifacts.pickAndPlacePath = path.join(artDir, 'pick-and-place.csv');
+    const pnpOut = probe.pcb.pickAndPlaceBase64
+      ? decodePickAndPlaceText(Buffer.from(probe.pcb.pickAndPlaceBase64, 'base64')).text
+      : (probe.pcb.pickAndPlaceCsv ?? '');
+    await writeFile(artifacts.pickAndPlacePath, pnpOut, 'utf8');
+  }
 }

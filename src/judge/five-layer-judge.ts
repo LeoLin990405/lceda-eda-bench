@@ -1,6 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { decodePickAndPlaceText } from '../core/dfm-parser.js';
 import { evaluateL4TopologyBom } from '../core/l4-assertions.js';
 import { parseJlcNetlist } from '../core/netlist-parser.js';
 import { isBenignUpstreamEpcb2Error } from '../core/pcb-evaluator.js';
@@ -17,7 +16,13 @@ import { discoverEprj3Files } from '../drivers/eprj3-fs.js';
 import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
 import { EventLedger } from '../ledger/hash-ledger.js';
 import { buildHeadlessProbeJs, type HeadlessProbeResult } from './headless-probe.js';
-import { evaluateL2Layout, evaluateL3Drc, mergePcbSyncAndFabIntoL4 } from './layer-evaluators.js';
+import {
+  archiveProbeArtifacts,
+  evaluateL2Layout,
+  evaluateL3Drc,
+  mergePcbSyncAndFabIntoL4,
+  mergePhysicsSimIntoL4,
+} from './layer-evaluators.js';
 import { renderJudgeReportMarkdown } from './report-markdown.js';
 
 export interface JudgeOptions {
@@ -298,32 +303,8 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
   layers.push(l3);
   await ledger.record('LAYER_COMPLETE', { layer: 'L3_DRC', verdict: l3.verdict });
 
-  // Archive artifacts
   const artDir = path.join(outDir, 'artifacts');
-  await mkdir(artDir, { recursive: true });
-  if (p.netlistText) {
-    artifacts.netlistPath = path.join(artDir, 'netlist.enet');
-    await writeFile(artifacts.netlistPath, p.netlistText, 'utf8');
-  }
-  if (p.bomCsvText) {
-    artifacts.bomPath = path.join(artDir, 'bom.csv');
-    await writeFile(artifacts.bomPath, p.bomCsvText, 'utf8');
-  }
-  if (p.pngBase64) {
-    artifacts.schematicPngPath = path.join(artDir, 'schematic.png');
-    await writeFile(artifacts.schematicPngPath, Buffer.from(p.pngBase64, 'base64'));
-  }
-  if (p.pcb?.gerberBase64) {
-    artifacts.gerberPath = path.join(artDir, 'gerber.zip');
-    await writeFile(artifacts.gerberPath, Buffer.from(p.pcb.gerberBase64, 'base64'));
-  }
-  if (p.pcb?.pickAndPlaceBase64 || p.pcb?.pickAndPlaceCsv) {
-    artifacts.pickAndPlacePath = path.join(artDir, 'pick-and-place.csv');
-    const pnpOut = p.pcb.pickAndPlaceBase64
-      ? decodePickAndPlaceText(Buffer.from(p.pcb.pickAndPlaceBase64, 'base64')).text
-      : (p.pcb.pickAndPlaceCsv ?? '');
-    await writeFile(artifacts.pickAndPlacePath, pnpOut, 'utf8');
-  }
+  await archiveProbeArtifacts(p, artDir, artifacts);
 
   // --- L4: Topology + BOM + Immutable-Zone (+ PCB Sync & Fab when enabled) ---
   if (!p.netlistText) {
@@ -345,9 +326,15 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
     try {
       const parsedNetlist = parseJlcNetlist(p.netlistText);
       const baseL4 = evaluateL4TopologyBom(parsedNetlist, options.task?.assertions, p.bomCsvText ?? undefined);
-      const l4 = pcbSpec
+      let l4 = pcbSpec
         ? mergePcbSyncAndFabIntoL4(baseL4, p, [...parsedNetlist.componentsByDesignator.keys()], pcbSpec)
         : baseL4;
+      if (options.task?.assertions.physicsSim) {
+        const simOut = mergePhysicsSimIntoL4(l4, parsedNetlist, options.task.assertions.physicsSim);
+        l4 = simOut.layer;
+        artifacts.spiceCirPath = path.join(artDir, 'circuit.cir');
+        await writeFile(artifacts.spiceCirPath, simOut.spiceCirText, 'utf8');
+      }
       layers.push(l4);
       await ledger.record('LAYER_COMPLETE', { layer: 'L4_TOPOLOGY_BOM', verdict: l4.verdict });
     } catch (err) {
