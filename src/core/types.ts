@@ -22,7 +22,8 @@ export type TaskCategory =
   | 'T3_FORMAT_COMPLIANCE'
   | 'T4_ADVERSARIAL_RECOVERY'
   | 'T5_MULTITURN_CONSTRAINTS'
-  | 'T6_PCB_LAYOUT_FAB';
+  | 'T6_PCB_LAYOUT_FAB'
+  | 'T7_DFM_MANUFACTURING';
 
 export type FailureMode =
   | 'NONE'
@@ -31,6 +32,7 @@ export type FailureMode =
   | 'ELECTRICAL_DRC'
   | 'PCB_DRC'
   | 'PCB_SYNC_MISMATCH'
+  | 'DFM_MANUFACTURABILITY'
   | 'TOPOLOGY_DISCONNECT'
   | 'POWER_SHORT'
   | 'CONSTRAINT_DRIFT'
@@ -219,6 +221,16 @@ export interface PcbAssertions {
   requireSchPcbSync?: boolean;
   requireGerber?: boolean;
   requirePickAndPlace?: boolean;
+  /** Deep RS-274X Gerber / Excellon / Pick&Place JLCPCB DFM gate options (P2-A) */
+  dfm?: {
+    enabled?: boolean;
+    minDrillMm?: number;
+    maxBoardWidthMm?: number;
+    maxBoardHeightMm?: number;
+    pnpMarginMm?: number;
+    requireBoardOutline?: boolean;
+    checkPnpInBounds?: boolean;
+  };
 }
 
 export interface PcbDrcCategorySummary {
@@ -237,6 +249,7 @@ export interface PcbProbeSnapshot {
   gerberBase64: string | null;
   gerberBytes: number;
   pickAndPlaceCsv: string | null;
+  pickAndPlaceBase64?: string | null;
   pickAndPlaceBytes: number;
   exportErrors: Record<string, string>;
 }

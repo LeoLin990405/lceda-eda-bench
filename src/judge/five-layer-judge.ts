@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { decodePickAndPlaceText } from '../core/dfm-parser.js';
 import { evaluateL4TopologyBom } from '../core/l4-assertions.js';
 import { parseJlcNetlist } from '../core/netlist-parser.js';
 import { isBenignUpstreamEpcb2Error } from '../core/pcb-evaluator.js';
@@ -316,9 +317,12 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
     artifacts.gerberPath = path.join(artDir, 'gerber.zip');
     await writeFile(artifacts.gerberPath, Buffer.from(p.pcb.gerberBase64, 'base64'));
   }
-  if (p.pcb?.pickAndPlaceCsv) {
+  if (p.pcb?.pickAndPlaceBase64 || p.pcb?.pickAndPlaceCsv) {
     artifacts.pickAndPlacePath = path.join(artDir, 'pick-and-place.csv');
-    await writeFile(artifacts.pickAndPlacePath, p.pcb.pickAndPlaceCsv, 'utf8');
+    const pnpOut = p.pcb.pickAndPlaceBase64
+      ? decodePickAndPlaceText(Buffer.from(p.pcb.pickAndPlaceBase64, 'base64')).text
+      : (p.pcb.pickAndPlaceCsv ?? '');
+    await writeFile(artifacts.pickAndPlacePath, pnpOut, 'utf8');
   }
 
   // --- L4: Topology + BOM + Immutable-Zone (+ PCB Sync & Fab when enabled) ---

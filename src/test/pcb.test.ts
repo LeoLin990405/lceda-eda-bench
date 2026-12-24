@@ -75,9 +75,11 @@ test('F2 pure PCB evaluator catches unrouted ratlines, PCB DRC errors, missing f
   assert.equal(missingFootprint.gerberOk, false);
 });
 
-test('F2 registry includes 4 T6 PCB tasks (16 total) and L1 .epcb2 corruption short-circuits cleanly', async () => {
-  assert.equal(TASK_REGISTRY.length, 16);
+test('F2/P2-A registry includes 4 T6 PCB + 2 T7 DFM tasks (18 total) and L1 .epcb2 corruption short-circuits cleanly', async () => {
+  assert.equal(TASK_REGISTRY.length, 18);
   const pcbTasks = TASK_REGISTRY.filter((t) => t.category === 'T6_PCB_LAYOUT_FAB');
+  const dfmTasks = TASK_REGISTRY.filter((t) => t.category === 'T7_DFM_MANUFACTURING');
+  assert.equal(dfmTasks.length, 2);
   assert.equal(pcbTasks.length, 4);
 
   const tmp = await mkdtemp(path.join(os.tmpdir(), 'eda-f2-pcb-l1-'));

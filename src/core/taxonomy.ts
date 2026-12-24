@@ -35,7 +35,8 @@ export function classifyFailure(report: JudgeReport): TaxonomyResult {
       if (hasSchDrc || !hasPcbDrc) add('ELECTRICAL_DRC');
     } else if (layer.layer === 'L4_TOPOLOGY_BOM') {
       for (const f of layer.findings) {
-        if (f.code.startsWith('PCB_SYNC_') || f.code.startsWith('PCB_FAB_')) add('PCB_SYNC_MISMATCH');
+        if (f.code.startsWith('DFM_')) add('DFM_MANUFACTURABILITY');
+        else if (f.code.startsWith('PCB_SYNC_') || f.code.startsWith('PCB_FAB_')) add('PCB_SYNC_MISMATCH');
         else if (f.code === 'SHORT_CIRCUIT') add('POWER_SHORT');
         else if (f.code === 'BOM_VALUE_MISMATCH' || f.code === 'BOM_SUPPLIER_MISMATCH') {
           add('CONSTRAINT_DRIFT');

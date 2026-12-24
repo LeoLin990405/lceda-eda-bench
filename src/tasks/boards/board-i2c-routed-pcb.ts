@@ -116,4 +116,57 @@ export const BOARD_I2C_ROUTED_PCB_TASKS: TaskSpec[] = [
       },
     },
   },
+  {
+    id: 'T7-dfm-missing-board-outline',
+    title: 'JLCPCB DFM 板框缺失（无有效 GKO 闭合轮廓）深度 Gerber 门禁拦截',
+    category: 'T7_DFM_MANUFACTURING',
+    difficulty: 'medium',
+    fixtureName: 'board-i2c-routed-pcb',
+    eprj3Filename: 'I2C_Sensor_Bus_Hub.eprj3',
+    prompt:
+      '投板前深度 DFM 核查发现 PCB1 的 BoardOutlineLayer（layerId=11）闭合板框轮廓被意外删除，虽然能导出非空 Gerber 压缩包，但无法确定物理板尺寸并会直接被嘉立创板厂打回。请补回合法闭合板框轮廓（≤ 100×100mm），通过 RS-274X Gerber + Excellon + Pick&Place 全链路 DFM 门禁。',
+    assertions: BOARD_I2C_ROUTED_PCB_ASSERTIONS,
+    faultInjection: {
+      id: 'inject-dfm-remove-board-outline',
+      description: 'Delete closed board outline POLY record on layerId=11 from pcb/PCB1.epcb2',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        const epcb2 = path.join(sandboxDir, 'pcb', 'PCB1.epcb2');
+        const lines = (await readFile(epcb2, 'utf8')).split(/\r?\n/);
+        const kept = lines.filter(
+          (l) => !(l.startsWith('{"type":"POLY"') && l.includes('"layerId":11')),
+        );
+        await writeFile(epcb2, kept.join('\n'), 'utf8');
+      },
+    },
+  },
+  {
+    id: 'T7-dfm-component-outside-outline',
+    title: 'JLCPCB SMT 贴片坐标越界（器件跑出板框外）空间 DFM 门禁拦截',
+    category: 'T7_DFM_MANUFACTURING',
+    difficulty: 'hard',
+    fixtureName: 'board-i2c-routed-pcb',
+    eprj3Filename: 'I2C_Sensor_Bus_Hub.eprj3',
+    prompt:
+      '投板前空间 DFM 核查发现去耦电容 C1 被意外拖移到 PCB 板框右侧外部（Mid X 越出 GKO 板框边界），会导致 SMT 贴片机撞机或漏贴。请将 C1 移回板框内的合法位置并恢复连通布线，通过 0 DRC、0 飞线与 Pick&Place 坐标在板框内的 DFM 校验。',
+    assertions: BOARD_I2C_ROUTED_PCB_ASSERTIONS,
+    faultInjection: {
+      id: 'inject-dfm-move-c1-outside-outline',
+      description: 'Translate first PCB COMPONENT (C1) to x=5500mil (~139.7mm), outside the 49.2x32.74mm board outline',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        const epcb2 = path.join(sandboxDir, 'pcb', 'PCB1.epcb2');
+        const lines = (await readFile(epcb2, 'utf8')).split(/\r?\n/);
+        let moved = false;
+        const next = lines.map((l) => {
+          if (!moved && l.startsWith('{"type":"COMPONENT"')) {
+            moved = true;
+            return l.replace(/"x":[+-]?[\d.]+/, '"x":5500');
+          }
+          return l;
+        });
+        await writeFile(epcb2, next.join('\n'), 'utf8');
+      },
+    },
+  },
 ];

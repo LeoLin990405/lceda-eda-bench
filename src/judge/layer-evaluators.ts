@@ -1,3 +1,4 @@
+import { evaluateDfmManufacturability } from '../core/dfm-parser.js';
 import { evaluatePcbDrc, evaluatePcbSyncAndFab } from '../core/pcb-evaluator.js';
 import type { LayerResult, PcbAssertions, TaskSpec, Verdict } from '../core/types.js';
 import type { HeadlessProbeResult } from './headless-probe.js';
@@ -163,13 +164,31 @@ export function mergePcbSyncAndFabIntoL4(
     };
   }
   const syncRes = evaluatePcbSyncAndFab(probe.pcb, schematicDesignators, pcbSpec);
-  const verdict: Verdict = l4.verdict === 'PASS' && syncRes.passed ? 'PASS' : 'FAIL';
+  const runDeepDfm = pcbSpec.dfm?.enabled !== false && Boolean(probe.pcb.gerberBase64 || probe.pcb.pickAndPlaceBase64 || probe.pcb.pickAndPlaceCsv);
+  const dfmRes = runDeepDfm
+    ? evaluateDfmManufacturability(
+        probe.pcb.gerberBase64 ? Buffer.from(probe.pcb.gerberBase64, 'base64') : null,
+        probe.pcb.pickAndPlaceBase64
+          ? Buffer.from(probe.pcb.pickAndPlaceBase64, 'base64')
+          : probe.pcb.pickAndPlaceCsv
+            ? Buffer.from(probe.pcb.pickAndPlaceCsv, 'utf8')
+            : null,
+        pcbSpec.dfm,
+      )
+    : null;
+
+  const dfmPassed = dfmRes ? dfmRes.passed : true;
+  const allPassed = syncRes.passed && dfmPassed;
+  const verdict: Verdict = l4.verdict === 'PASS' && allPassed ? 'PASS' : 'FAIL';
+  const dfmTag = dfmRes?.gerber?.outline
+    ? `, DFM=${dfmRes.gerber.outline.widthMm}x${dfmRes.gerber.outline.heightMm}mm, drills=${dfmRes.gerber.totalHoles} (min=${dfmRes.gerber.minDrillMm ?? 0}mm), PnP=${dfmRes.pickAndPlace?.rows.length ?? 0}`
+    : '';
   return {
     ...l4,
     verdict,
-    summary: syncRes.passed
-      ? `${l4.summary} | PCB sync OK (${probe.pcb.componentDesignators.length} footprints, Gerber=${probe.pcb.gerberBytes}B, PnP=${probe.pcb.pickAndPlaceBytes}B).`
-      : `${l4.summary} | PCB sync/fab failed (missing=${syncRes.missingOnPcb.length}, extra=${syncRes.extraOnPcb.length}, gerberOk=${syncRes.gerberOk}, pnpOk=${syncRes.pickAndPlaceOk}).`,
+    summary: allPassed
+      ? `${l4.summary} | PCB sync & DFM OK (${probe.pcb.componentDesignators.length} footprints, Gerber=${probe.pcb.gerberBytes}B, PnP=${probe.pcb.pickAndPlaceBytes}B${dfmTag}).`
+      : `${l4.summary} | PCB sync/DFM failed (missing=${syncRes.missingOnPcb.length}, extra=${syncRes.extraOnPcb.length}, gerberOk=${syncRes.gerberOk}, pnpOk=${syncRes.pickAndPlaceOk}, dfmOk=${dfmPassed}).`,
     metrics: {
       ...l4.metrics,
       pcbFootprintCount: probe.pcb.componentDesignators.length,
@@ -177,7 +196,18 @@ export function mergePcbSyncAndFabIntoL4(
       pcbExtraFootprints: syncRes.extraOnPcb.length,
       pcbGerberBytes: probe.pcb.gerberBytes,
       pcbPickAndPlaceBytes: probe.pcb.pickAndPlaceBytes,
+      ...(dfmRes
+        ? {
+            dfmPassed: dfmRes.passed,
+            dfmBoardWidthMm: dfmRes.gerber?.outline?.widthMm ?? 0,
+            dfmBoardHeightMm: dfmRes.gerber?.outline?.heightMm ?? 0,
+            dfmMinDrillMm: dfmRes.gerber?.minDrillMm ?? 0,
+            dfmTotalHoles: dfmRes.gerber?.totalHoles ?? 0,
+            dfmPnpCount: dfmRes.pickAndPlace?.rows.length ?? 0,
+            dfmPromo100x100: dfmRes.qualifiesJlcPromo100x100,
+          }
+        : {}),
     },
-    findings: [...l4.findings, ...syncRes.findings],
+    findings: [...l4.findings, ...syncRes.findings, ...(dfmRes?.findings ?? [])],
   };
 }

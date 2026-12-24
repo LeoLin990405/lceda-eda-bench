@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import type { EdaDriverPort } from '../core/types.js';
 import { createMcpStdioServer, type JsonRpcResponse } from '../mcp/stdio-server.js';
 import { MCP_TOOLS } from '../mcp/tools.js';
+import { buildStoredZip } from './test-helpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -63,10 +64,17 @@ function createMockDriver(): EdaDriverPort {
             ratlineCount: 0,
             drcPassed: true,
             drcCategories: [],
-            gerberBase64: Buffer.from('PK-mock-gerber').toString('base64'),
-            gerberBytes: 14,
-            pickAndPlaceCsv: 'Designator,Mid X,Mid Y\nU1,10,10\nC1,15,10\n',
-            pickAndPlaceBytes: 38,
+            gerberBase64: buildStoredZip({
+              'Gerber_TopLayer.GTL': 'G04 top*M02*',
+              'Gerber_BottomLayer.GBL': 'G04 bot*M02*',
+              'Gerber_TopSolderMaskLayer.GTS': 'G04 mask*M02*',
+              'Gerber_BottomSolderMaskLayer.GBS': 'G04 mask*M02*',
+              'Gerber_BoardOutlineLayer.GKO': '%FSLAX45Y45*%%MOMM*%G01X0Y0D02*G01X3000000Y0D01*G01X3000000Y2000000D01*G01X0Y2000000D01*G01X0Y0D01*M02*',
+              'Drill_PTH_Through.DRL': 'M48\nMETRIC\nT01C0.305\n%\nT01\nX10.0Y10.0\nM30',
+            }).toString('base64'),
+            gerberBytes: 640,
+            pickAndPlaceCsv: 'Designator,Mid X,Mid Y,Layer,Rotation\nU1,10,10,T,0\nC1,15,10,T,0\n',
+            pickAndPlaceBytes: 68,
             exportErrors: {},
           },
         } as never,

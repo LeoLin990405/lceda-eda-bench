@@ -49,6 +49,9 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../core/hardware-diff.js', ['computeHardwareDiff']],
     ['../core/netlist-parser.js', ['parseJlcNetlist', 'resolvePinMatches', 'parseBomCsv']],
     ['../core/pcb-evaluator.js', ['isBenignUpstreamEpcb2Error', 'evaluatePcbDrc', 'evaluatePcbSyncAndFab']],
+    ['../core/zip-reader.js', ['readZipEntries']],
+    ['../core/gerber-parser.js', ['parseGerberOutlineMm', 'parseExcellonDrill', 'parseGerberArchive']],
+    ['../core/dfm-parser.js', ['decodePickAndPlaceText', 'parsePickAndPlaceBuffer', 'evaluateDfmManufacturability']],
     ['../core/l4-assertions.js', ['evaluateL4TopologyBom']],
     ['../core/taxonomy.js', ['classifyFailure']],
     [

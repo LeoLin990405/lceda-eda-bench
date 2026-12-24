@@ -60,6 +60,7 @@ try {
     let gerberBase64 = null;
     let gerberBytes = 0;
     let pickAndPlaceCsv = null;
+    let pickAndPlaceBase64 = null;
     let pickAndPlaceBytes = 0;
     try {
       const gb = await eda.pcb_ManufactureData.getGerberFile('eda_bench_gerber');
@@ -69,10 +70,10 @@ try {
       }
     } catch (e) { pcbExportErrors.gerber = String(e); }
     try {
-      const pnp = await eda.pcb_ManufactureData.getPickAndPlaceFile('eda_bench_pnp');
+      const pnp = await eda.pcb_ManufactureData.getPickAndPlaceFile('eda_bench_pnp', 'csv', 'mm');
       if (pnp) {
         pickAndPlaceBytes = Number(pnp.size || 0);
-        pickAndPlaceCsv = await blobToText(pnp);
+        pickAndPlaceBase64 = await blobToBase64(pnp);
       }
     } catch (e) { pcbExportErrors.pickAndPlace = String(e); }
     pcb = {
@@ -85,6 +86,7 @@ try {
       gerberBase64,
       gerberBytes,
       pickAndPlaceCsv,
+      pickAndPlaceBase64,
       pickAndPlaceBytes,
       exportErrors: pcbExportErrors,
     };

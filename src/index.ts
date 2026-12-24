@@ -2,7 +2,9 @@
 export * from './core/audit-health.js';
 export * from './core/cli-token-parser.js';
 export * from './core/context-policy.js';
+export * from './core/dfm-parser.js';
 export * from './core/fuzz-generator.js';
+export * from './core/gerber-parser.js';
 export * from './core/hardware-diff.js';
 export * from './core/l4-assertions.js';
 export * from './core/netlist-parser.js';
@@ -10,6 +12,7 @@ export * from './core/pcb-evaluator.js';
 export * from './core/taxonomy.js';
 export * from './core/types.js';
 export * from './core/verdict.js';
+export * from './core/zip-reader.js';
 export * from './drivers/eprj3-fs.js';
 export * from './drivers/esch2-mutator.js';
 export * from './drivers/lceda-cli.js';
