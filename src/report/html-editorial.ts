@@ -2,7 +2,12 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { TrialSummaryRecord } from '../core/types.js';
 import { buildVendorLeaderboard, type VendorLeaderboardRow } from '../eval/edd-metrics.js';
-import { collectTrialSummaries } from './collector.js';
+import {
+  collectTrialEvidenceBundle,
+  collectTrialSummaries,
+  type EvidenceBundle,
+} from './collector.js';
+import { WORKBENCH_CLIENT_JS, WORKBENCH_DRAWER_CSS } from './workbench-script.js';
 
 function esc(str: string): string {
   return str
@@ -10,6 +15,10 @@ function esc(str: string): string {
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
+}
+
+function safeJsonForScript(obj: unknown): string {
+  return JSON.stringify(obj).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e');
 }
 
 export function renderMarkdownLeaderboard(
@@ -115,12 +124,14 @@ function buildParetoSvg(rows: VendorLeaderboardRow[]): string {
 export function renderHtmlLeaderboard(
   rows: VendorLeaderboardRow[],
   records: TrialSummaryRecord[],
+  evidence?: EvidenceBundle,
 ): string {
   const totalPass = records.filter((r) => r.verdict === 'PASS').length;
   const totalDecisive = records.filter((r) => r.verdict === 'PASS' || r.verdict === 'FAIL').length;
   const totalVerifiedLedger = records.filter((r) => r.ledgerVerified).length;
   const distinctTasks = new Set(records.map((r) => r.taskId)).size;
   const distinctVendors = new Set(records.map((r) => r.vendor)).size;
+  const categories = [...new Set(records.map((r) => r.taskCategory).filter((c): c is string => Boolean(c)))].sort();
 
   const failureTotals: Record<string, number> = {};
   for (const r of records) {
@@ -139,13 +150,13 @@ export function renderHtmlLeaderboard(
       return `<tr data-mode="${esc(r.contextMode)}" data-kind="${esc(r.agentKind)}">
         <td><strong>${esc(r.vendor)}</strong><div class="sub">${esc(r.model)}</div></td>
         <td><span class="chip">${esc(r.contextMode)}</span> <span class="chip chip-muted">${esc(r.agentKind)}</span></td>
-        <td class="num"><span class="badge ${badgeCls}">${r.decisivePassRate}%</span> <span class="sub">(${r.passCount}/${r.decisiveCount})</span></td>
-        <td class="num">${r.endToEndPassRate}% <span class="sub">(${r.passCount}/${r.trialsTotal})</span></td>
-        <td class="num">${r.avgScore}</td>
-        <td class="num">${retStr}</td>
-        <td class="num">${costStr}</td>
-        <td class="num">${r.latencyP50Ms}/${r.latencyP95Ms}ms</td>
-        <td class="num">${r.infraErrorRatePct}%</td>
+        <td class="num" data-val="${r.decisivePassRate}"><span class="badge ${badgeCls}">${r.decisivePassRate}%</span> <span class="sub">(${r.passCount}/${r.decisiveCount})</span></td>
+        <td class="num" data-val="${r.endToEndPassRate}">${r.endToEndPassRate}% <span class="sub">(${r.passCount}/${r.trialsTotal})</span></td>
+        <td class="num" data-val="${r.avgScore}">${r.avgScore}</td>
+        <td class="num" data-val="${r.avgConstraintRetentionPct ?? -1}">${retStr}</td>
+        <td class="num" data-val="${r.usdPerVerifiedPass ?? 999}">${costStr}</td>
+        <td class="num" data-val="${r.latencyP50Ms}">${r.latencyP50Ms}/${r.latencyP95Ms}ms</td>
+        <td class="num" data-val="${r.infraErrorRatePct}">${r.infraErrorRatePct}%</td>
       </tr>`;
     })
     .join('\n');
@@ -164,8 +175,13 @@ export function renderHtmlLeaderboard(
           })
           .join('\n');
 
-  const trialRowsHtml = records
-    .slice(0, 60)
+  const displayedRecords = records.slice(0, 120);
+  const trialsPayload: Record<string, TrialSummaryRecord> = {};
+  for (const r of displayedRecords) {
+    trialsPayload[r.runId] = r;
+  }
+
+  const trialRowsHtml = displayedRecords
     .map((r) => {
       const vCls =
         r.verdict === 'PASS'
@@ -175,7 +191,8 @@ export function renderHtmlLeaderboard(
             : r.verdict === 'ERROR'
               ? 'badge-err'
               : 'badge-warn';
-      return `<tr>
+      const searchStr = `${r.taskId} ${r.vendor} ${r.model} ${r.failureMode} ${r.contextMode}`.toLowerCase();
+      return `<tr class="trial-row" data-run-id="${esc(r.runId)}" data-mode="${esc(r.contextMode)}" data-verdict="${esc(r.verdict)}" data-cat="${esc(r.taskCategory ?? '')}" data-search="${esc(searchStr)}">
         <td><code>${esc(r.taskId)}</code></td>
         <td>${esc(r.vendor)} <span class="sub">${esc(r.model)}</span></td>
         <td><span class="chip">${esc(r.contextMode)}</span></td>
@@ -188,12 +205,19 @@ export function renderHtmlLeaderboard(
     })
     .join('\n');
 
+  const catOptionsHtml = categories.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  const wbJson = safeJsonForScript({
+    trials: trialsPayload,
+    evidence: evidence?.byRunId ?? {},
+    pngPool: evidence?.pngPool ?? {},
+  });
+
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>EDA-Bench · 嘉立创EDA硬件AI四态确定性评测台</title>
+<title>EDA-Bench v2 · 嘉立创EDA硬件AI四态确定性评测证据工作台</title>
 <style>
   :root {
     --bg-canvas: #FAF9F5;
@@ -264,10 +288,10 @@ export function renderHtmlLeaderboard(
     border-bottom: 1px solid var(--line-1); padding: 18px 28px;
     display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   }
-  .brand { display: flex; align-items: baseline; gap: 12px; }
+  .brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
   .brand h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
   .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-  .controls { display: flex; gap: 8px; align-items: center; }
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   button {
     border: 1px solid var(--line-2); background: var(--bg-surface); color: var(--ink-1);
     border-radius: 8px; padding: 6px 12px; font-size: 12.5px; cursor: pointer;
@@ -302,13 +326,17 @@ export function renderHtmlLeaderboard(
   .ok-txt { color: var(--ok); font-weight: 600; font-size: 12px; }
   .err-txt { color: var(--danger); font-weight: 600; font-size: 12px; }
   .table-wrap { overflow-x: auto; }
+  ${WORKBENCH_DRAWER_CSS}
 </style>
 </head>
 <body>
 <header>
   <div class="brand">
-    <h1>EDA-Bench · 四态确定性评测台</h1>
+    <h1>EDA-Bench · 四态确定性评测证据工作台</h1>
     <span class="tag">#嘉立创EDA AI生态热身赛</span>
+    <div class="nav-pills">
+      <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench" target="_blank" rel="noopener">GitHub Repo</a>
+    </div>
   </div>
   <div class="controls">
     <button class="filter-btn active" data-filter="all">全部模式</button>
@@ -328,20 +356,20 @@ export function renderHtmlLeaderboard(
   </section>
 
   <section class="card" style="margin-bottom:22px;">
-    <h2>多模型厂商 &amp; BYO-Agent 排行榜（SPEC-02 双分母纪律 · Jev Cost-to-Outcome）</h2>
+    <h2>多模型厂商 &amp; BYO-Agent 排行榜（点击表头排序 · SPEC-02 双分母 · Jev Cost-to-Outcome）</h2>
     <div class="table-wrap">
       <table id="lbTable">
         <thead>
           <tr>
             <th>厂商 / 模型</th>
             <th>模式 / 类型</th>
-            <th class="num">决断通过率</th>
-            <th class="num">端到端可用率</th>
-            <th class="num">五层均分</th>
-            <th class="num">约束保持率</th>
-            <th class="num">USD / PASS</th>
-            <th class="num">P50/P95</th>
-            <th class="num">ERROR 率</th>
+            <th class="num sortable" data-col="2">决断通过率 ↕</th>
+            <th class="num sortable" data-col="3">端到端可用率 ↕</th>
+            <th class="num sortable" data-col="4">五层均分 ↕</th>
+            <th class="num sortable" data-col="5">约束保持率 ↕</th>
+            <th class="num sortable" data-col="6">USD / PASS ↕</th>
+            <th class="num sortable" data-col="7">P50/P95 ↕</th>
+            <th class="num sortable" data-col="8">ERROR 率 ↕</th>
           </tr>
         </thead>
         <tbody>${tableRowsHtml}</tbody>
@@ -361,9 +389,24 @@ export function renderHtmlLeaderboard(
   </section>
 
   <section class="card">
-    <h2>单次沙箱实测明细与一键复现命令</h2>
+    <h2>单次沙箱实测证据明细（点击任意行展开 L1–L5 / 原理图 PNG / SHA-256 抽屉检察器）</h2>
+    <div class="toolbar">
+      <input id="trialSearch" class="search-input" type="search" placeholder="搜索厂商、模型、任务 ID、失效类型…" />
+      <select id="verdictFilter" class="select-input">
+        <option value="all">全部裁决</option>
+        <option value="PASS">PASS</option>
+        <option value="FAIL">FAIL</option>
+        <option value="ERROR">ERROR</option>
+        <option value="INCONCLUSIVE">INCONCLUSIVE</option>
+      </select>
+      <select id="catFilter" class="select-input">
+        <option value="all">全部任务类别</option>
+        ${catOptionsHtml}
+      </select>
+      <span class="sub">显示 <strong id="trialVisibleCount">${displayedRecords.length}</strong> / ${displayedRecords.length} 条</span>
+    </div>
     <div class="table-wrap">
-      <table>
+      <table id="trialTable">
         <thead>
           <tr>
             <th>任务 ID</th>
@@ -382,34 +425,21 @@ export function renderHtmlLeaderboard(
   </section>
 </main>
 
+<div id="drawerBackdrop" class="drawer-backdrop"></div>
+<aside id="evidenceDrawer" class="drawer" role="dialog" aria-label="Trial Evidence Inspector">
+  <div class="drawer-head">
+    <div>
+      <h3 id="drawerTitle">Evidence Inspector</h3>
+      <div id="drawerSub" class="sub"></div>
+    </div>
+    <button id="closeDrawerBtn">关闭 ✕</button>
+  </div>
+  <div id="drawerBody" class="drawer-body"></div>
+</aside>
+
+<script id="workbenchData" type="application/json">${wbJson}</script>
 <script>
-  document.getElementById('themeToggle').addEventListener('click', () => {
-    const root = document.documentElement;
-    const isDark = root.getAttribute('data-theme') === 'dark';
-    root.setAttribute('data-theme', isDark ? 'light' : 'dark');
-  });
-  document.querySelectorAll('.filter-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      document.querySelectorAll('.filter-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      const mode = btn.getAttribute('data-filter');
-      document.querySelectorAll('#lbTable tbody tr').forEach((tr) => {
-        tr.style.display = mode === 'all' || tr.getAttribute('data-mode') === mode ? '' : 'none';
-      });
-    });
-  });
-  document.querySelectorAll('.copy-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const cmd = btn.getAttribute('data-cmd') || '';
-      try {
-        await navigator.clipboard.writeText(cmd);
-        btn.textContent = '已复制 ✓';
-        setTimeout(() => (btn.textContent = '复制命令'), 1500);
-      } catch {
-        prompt('复制复现命令：', cmd);
-      }
-    });
-  });
+${WORKBENCH_CLIENT_JS}
 </script>
 </body>
 </html>
@@ -419,13 +449,28 @@ export function renderHtmlLeaderboard(
 export async function generateReports(
   runsDir: string,
   outDir: string,
-): Promise<{ mdPath: string; htmlPath: string; recordCount: number; rowCount: number }> {
+): Promise<{
+  mdPath: string;
+  htmlPath: string;
+  recordCount: number;
+  rowCount: number;
+  evidenceCount: number;
+  uniquePngCount: number;
+}> {
   const records = await collectTrialSummaries(runsDir);
+  const evidence = await collectTrialEvidenceBundle(runsDir);
   const rows = buildVendorLeaderboard(records);
   await mkdir(outDir, { recursive: true });
   const mdPath = path.join(outDir, 'leaderboard.md');
   const htmlPath = path.join(outDir, 'leaderboard.html');
   await writeFile(mdPath, renderMarkdownLeaderboard(rows, records), 'utf8');
-  await writeFile(htmlPath, renderHtmlLeaderboard(rows, records), 'utf8');
-  return { mdPath, htmlPath, recordCount: records.length, rowCount: rows.length };
+  await writeFile(htmlPath, renderHtmlLeaderboard(rows, records, evidence), 'utf8');
+  return {
+    mdPath,
+    htmlPath,
+    recordCount: records.length,
+    rowCount: rows.length,
+    evidenceCount: Object.keys(evidence.byRunId).length,
+    uniquePngCount: Object.keys(evidence.pngPool).length,
+  };
 }

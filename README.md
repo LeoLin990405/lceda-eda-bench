@@ -1,6 +1,7 @@
 # EDA-Bench · 嘉立创 EDA 专业版硬件 AI 自动化评测基准与四态确定性裁判台
 
 [![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
+[![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-GitHub_Pages-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
 
 > **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**全链路 Schematic → PCB → Gerber/Pick&Place 制造门禁已打通** · **4 块真实 `.eprj3` 板 × 16 道分级任务（含 `T6` PCB 布线/间距/同步/出图）** · **13 家全球独立模型厂商 / 14 组模型 73 轮真机实测** · **macOS / Ubuntu / Windows 11 三端 72 轮 + F2 PCB 8 轮 100% 校准** · **7 厂商 `raw vs managed` 对称消融全员降本 44%–81%** · SHA-256 防篡改账本 · 单文件 HTML 审计证书与交互式排行榜）
 
@@ -50,7 +51,7 @@ npm run build
 # 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor
 
-# 2. 运行离线单元测试（27 组 SDD/EDD/NDD/AIDD、审计、PCB、MCP、PR Diff、种子动态故障与外置任务包测试，无需启动客户端）
+# 2. 运行离线单元测试（28 组 SDD/EDD/NDD/AIDD、审计、PCB、MCP、PR Diff、动态出题与证据工作台测试，无需启动客户端）
 npm test
 
 # 2b. 对任意本地 .eprj3 工程一键体检，输出 L1-L5 报告 + 单文件 HTML 审计证书（加 --include-pcb 开启 PCB DRC + 飞线 + Gerber/PnP 门禁）
@@ -107,7 +108,8 @@ node dist/cli.js mcp
 ## 实测证据与报告索引
 
 - **13 家全球厂商（14 组模型，含在线千问 4 `qwen4-max`）实测与对称消融报告**：[docs/MULTI_VENDOR_BENCHMARK_REPORT.md](docs/MULTI_VENDOR_BENCHMARK_REPORT.md)（73 轮真机实测、143/143 SHA-256 账本验签、0 泄漏会话、矩阵 0% INFRA ERROR）
-- **交互式排行榜（可直接浏览器打开）**：[reports/leaderboard.html](reports/leaderboard.html) · [reports/leaderboard.md](reports/leaderboard.md)（含 [矩阵分榜](reports/matrix/leaderboard.md) 与 [消融分榜](reports/ablation/leaderboard.md)）
+- **在线实时交互式证据工作台（GitHub Pages）**：https://leolin990405.github.io/lceda-eda-bench/（支持多维筛选、列排序、点击单条试次展开 L1–L5 裁判明细 / 原理图 PNG / SHA-256 账本抽屉检察器）
+- **交互式排行榜本地副本（零外部依赖，可直接浏览器打开）**：[reports/leaderboard.html](reports/leaderboard.html) · [reports/leaderboard.md](reports/leaderboard.md)（含 [矩阵分榜](reports/matrix/leaderboard.md) 与 [消融分榜](reports/ablation/leaderboard.md)）
 - **三端跨平台实机验证报告**：[docs/CROSS_PLATFORM_REPORT.md](docs/CROSS_PLATFORM_REPORT.md)（macOS / Ubuntu 26.04 Xvfb / Windows 11 三端累计 72 轮无头实测 `FPR=0% / FNR=0%`）
 - **目标验收表（对齐官方 AI 评审模板）**：[docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)
 
