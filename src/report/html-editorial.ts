@@ -7,6 +7,7 @@ import {
   collectTrialSummaries,
   type EvidenceBundle,
 } from './collector.js';
+import { buildPortalNavPills } from './portal-styles.js';
 import { WORKBENCH_CLIENT_JS, WORKBENCH_DRAWER_CSS } from './workbench-script.js';
 
 function esc(str: string): string {
@@ -334,9 +335,7 @@ export function renderHtmlLeaderboard(
   <div class="brand">
     <h1>EDA-Bench · 四态确定性评测证据工作台</h1>
     <span class="tag">#嘉立创EDA AI生态热身赛</span>
-    <div class="nav-pills">
-      <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench" target="_blank" rel="noopener">GitHub Repo</a>
-    </div>
+    ${buildPortalNavPills('leaderboard')}
   </div>
   <div class="controls">
     <button class="filter-btn active" data-filter="all">全部模式</button>

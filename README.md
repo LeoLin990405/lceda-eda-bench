@@ -2,6 +2,8 @@
 
 [![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-GitHub_Pages-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
+[![24-Task Catalog](https://img.shields.io/badge/24--Task_Catalog-Interactive-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
+[![Calibration & CLI Builder](https://img.shields.io/badge/Calibration_%26_CLI-48%2F48_Oracle-5E5D59)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
 > **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**全链路 Schematic（支持多页层次化） → PCB → 深度 JLCPCB DFM → `L4-SIM` 真实 MNA 物理/SPICE 仿真门禁** · **5 块真实 `.eprj3` 板 × 24 道分级任务（覆盖 `T1`–`T9` 九大类）** · **13 家全球独立模型厂商 / 14 组模型真机实测** · **macOS / Ubuntu / Windows 11 三端校准** · **`memfw` 对象级决策防误改闸门 + `Conductor` 闭环回滚自愈编排器** · 8 工具零依赖 stdio MCP Server · GitHub Pages 在线证据工作台）
 

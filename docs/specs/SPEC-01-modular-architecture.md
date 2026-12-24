@@ -48,6 +48,7 @@
 | `src/core/decision-guard.ts` | `resolveActiveDecisions`, `buildDecisionsFromTaskSpec`, `evaluatePreWriteGate`, `evaluateDecisionsAgainstNetlist`, `formatDecisionsForPrompt` | Pure `memfw`-inspired `.eprj3` object-level decision provenance & Pre-Write Intercept Gate |
 | `src/eval/edd-metrics.ts` | `computeEddConfusionMetrics`, `computeLatencyPercentiles`, `buildVendorLeaderboard` | INV-EDD-1..3 confusion metrics (FPR/FNR/Precision/Recall/Abstention/ErrorRate), dual pass rates, P50/P95, Jev Cost-to-Outcome |
 | `src/eval/scorecard.ts` | `renderEddScorecardMarkdown` | Calibration readiness scorecard renderer |
+| `src/eval/scorecard-parser.ts` | `parseEddScorecardMarkdown`, `aggregateCalibrationSuites` | Pure EDD scorecard Markdown parser and multi-suite calibration aggregator |
 | `src/ledger/hash-ledger.ts` | `EventLedger`, `verifyEventLedger` | Append-only SHA-256 hash-linked audit trail (`GENESIS -> headHash`) |
 | `src/ledger/decision-store.ts` | `loadDecisionLedger`, `appendDecision`, `supersedeDecision` | SHA-256 hash-chained append-only hardware design decision ledger (`.eda-bench/decisions.jsonl`) |
 | `src/drivers/lceda-cli.ts` | `detectCli`, `LcedaCliDriver` | Cross-platform `lceda-pro`/`easyeda-pro` detection and headless session watchdog |
@@ -71,6 +72,8 @@
 | `src/report/diff-report.ts` | `renderHardwareDiffMarkdown`, `renderHardwareDiffHtml` | PR-comment Markdown & side-by-side HTML hardware regression review report |
 | `src/report/collector.ts` | `collectTrialSummaries`, `collectTrialEvidenceBundle`, `collectOracleLabeledTrials` | Trial summary, L1–L5 findings, SHA-256 ledger head, and content-deduplicated PNG collector |
 | `src/report/html-editorial.ts` | `renderMarkdownLeaderboard`, `renderHtmlLeaderboard`, `generateReports` | Claude.app Editorial zero-dependency HTML v2 Evidence Workbench (drawer + filters) & Pareto SVG |
+| `src/report/portal-pages.ts` | `renderTaskCatalogHtml`, `renderCalibrationPortalHtml` | GitHub Pages v3 interactive 24-task catalog browser & EDD calibration + CLI/MCP/Action builder |
+| `src/report/portal-builder.ts` | `buildPortalSite` | Multi-page static portal generator reading live EDD scorecards, task registry, and vendor presets |
 
 ---
 

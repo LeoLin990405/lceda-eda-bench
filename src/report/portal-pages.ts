@@ -1,0 +1,470 @@
+import type { TaskSpec } from '../core/types.js';
+import {
+  aggregateCalibrationSuites,
+  type ParsedEddScorecard,
+} from '../eval/scorecard-parser.js';
+import type { VendorPreset } from '../providers/presets.js';
+import {
+  buildPortalNavPills,
+  PORTAL_BASE_CSS,
+  PORTAL_THEME_SYNC_JS,
+} from './portal-styles.js';
+import { WORKBENCH_DRAWER_CSS } from './workbench-script.js';
+
+function esc(str: string): string {
+  return str
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+function safeJson(obj: unknown): string {
+  return JSON.stringify(obj).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e');
+}
+
+interface SerializedTaskCard {
+  id: string;
+  title: string;
+  category: string;
+  difficulty: string;
+  fixtureName: string;
+  eprj3Filename: string;
+  prompt: string;
+  followUpTurns: string[];
+  faultDescription: string | null;
+  expectedFailingLayer: string | null;
+  counts: {
+    requiredDesignators: number;
+    immutableDesignators: number;
+    connections: number;
+    noShorts: number;
+    bomConstraints: number;
+    hasPcb: boolean;
+    hasDfm: boolean;
+    hasPhysicsSim: boolean;
+  };
+  assertionsPreview: string[];
+}
+
+function serializeTask(t: TaskSpec): SerializedTaskCard {
+  const assertionsPreview: string[] = [
+    ...t.assertions.connections.map((c) => `NET [${c.id}]: ${c.description}`),
+    ...t.assertions.noShorts.map((n) => `NO-SHORT [${n.id}]: ${n.description}`),
+    ...t.assertions.bomConstraints.map(
+      (b) => `BOM [${b.designator}]: /${b.expectedPattern}/ — ${b.description}`,
+    ),
+  ];
+  if (t.assertions.pcb) {
+    assertionsPreview.push(
+      `PCB: DRC≤${t.assertions.pcb.maxPcbDrcErrors ?? 0}, ratlines≤${t.assertions.pcb.maxRatlines ?? 0}, sync=${Boolean(t.assertions.pcb.requireSchPcbSync)}, gerber=${Boolean(t.assertions.pcb.requireGerber)}`,
+    );
+    if (t.assertions.pcb.dfm?.enabled) {
+      assertionsPreview.push(
+        `DFM (JLCPCB): minDrill=${t.assertions.pcb.dfm.minDrillMm ?? 0.3}mm, outline=${Boolean(t.assertions.pcb.dfm.requireBoardOutline)}, pnpInBounds=${Boolean(t.assertions.pcb.dfm.checkPnpInBounds)}`,
+      );
+    }
+  }
+  if (t.assertions.physicsSim) {
+    for (const c of t.assertions.physicsSim.dcBranchCurrents ?? []) {
+      assertionsPreview.push(`L4-SIM DC [${c.designator}]: ${c.minMa}..${c.maxMa}mA — ${c.description}`);
+    }
+    for (const r of t.assertions.physicsSim.i2cRiseTimes ?? []) {
+      assertionsPreview.push(`L4-SIM I2C [${r.resistorDesignator}]: Tr≤${r.maxRiseTimeNs}ns — ${r.description}`);
+    }
+    for (const o of t.assertions.physicsSim.rcOscillators ?? []) {
+      assertionsPreview.push(`L4-SIM RC [${o.resistorDesignator}/${o.capacitorDesignator}]: ${o.minHz}..${o.maxHz}Hz — ${o.description}`);
+    }
+  }
+
+  return {
+    id: t.id,
+    title: t.title,
+    category: t.category,
+    difficulty: t.difficulty,
+    fixtureName: t.fixtureName,
+    eprj3Filename: t.eprj3Filename,
+    prompt: t.prompt,
+    followUpTurns: t.followUpTurns ?? [],
+    faultDescription: t.faultInjection?.description ?? null,
+    expectedFailingLayer: t.faultInjection?.expectedFailingLayer ?? null,
+    counts: {
+      requiredDesignators: t.assertions.requiredDesignators.length,
+      immutableDesignators: t.assertions.immutableDesignators?.length ?? 0,
+      connections: t.assertions.connections.length,
+      noShorts: t.assertions.noShorts.length,
+      bomConstraints: t.assertions.bomConstraints.length,
+      hasPcb: Boolean(t.assertions.pcb),
+      hasDfm: Boolean(t.assertions.pcb?.dfm?.enabled),
+      hasPhysicsSim: Boolean(t.assertions.physicsSim),
+    },
+    assertionsPreview,
+  };
+}
+
+export function renderTaskCatalogHtml(tasks: TaskSpec[]): string {
+  const serialized = tasks.map(serializeTask);
+  const categories = [...new Set(serialized.map((t) => t.category))].sort();
+  const boards = [...new Set(serialized.map((t) => t.fixtureName))].sort();
+  const pcbCount = serialized.filter((t) => t.counts.hasPcb).length;
+  const simCount = serialized.filter((t) => t.counts.hasPhysicsSim).length;
+  const multiTurnCount = serialized.filter((t) => t.followUpTurns.length > 0).length;
+
+  const cardsHtml = serialized
+    .map((t) => {
+      const diffCls =
+        t.difficulty === 'easy' ? 'badge-pass' : t.difficulty === 'medium' ? 'badge-warn' : 'badge-fail';
+      const searchStr = `${t.id} ${t.title} ${t.category} ${t.fixtureName} ${t.prompt} ${t.faultDescription ?? ''}`.toLowerCase();
+      const flags = [
+        t.counts.hasPcb ? '<span class="chip">PCB+Fab</span>' : '',
+        t.counts.hasDfm ? '<span class="chip">JLCPCB DFM</span>' : '',
+        t.counts.hasPhysicsSim ? '<span class="chip">L4-SIM SPICE</span>' : '',
+        t.followUpTurns.length > 0 ? `<span class="chip">${1 + t.followUpTurns.length}-Turn</span>` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      return `<article class="item-card task-card" data-id="${esc(t.id)}" data-cat="${esc(t.category)}" data-board="${esc(t.fixtureName)}" data-diff="${esc(t.difficulty)}" data-search="${esc(searchStr)}" style="cursor:pointer;">
+        <div class="row-between">
+          <code>${esc(t.id)}</code>
+          <span class="badge ${diffCls}">${esc(t.difficulty)}</span>
+        </div>
+        <h3>${esc(t.title)}</h3>
+        <div class="sub">板卡：<code>${esc(t.fixtureName)}</code> · 类别：<code>${esc(t.category)}</code></div>
+        <div class="sub">预期拦截层：<code>${esc(t.expectedFailingLayer ?? 'NONE')}</code> · 断言：${t.counts.connections} 连通 / ${t.counts.noShorts} 防短路 / ${t.counts.bomConstraints} BOM</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;">${flags}</div>
+      </article>`;
+    })
+    .join('\n');
+
+  const taskMap: Record<string, SerializedTaskCard> = {};
+  for (const t of serialized) taskMap[t.id] = t;
+
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EDA-Bench · ${tasks.length} 题真实 .eprj3 基准题库目录</title>
+<style>${PORTAL_BASE_CSS}${WORKBENCH_DRAWER_CSS}</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>EDA-Bench · ${tasks.length} 题真实 .eprj3 基准题库目录</h1>
+    <span class="tag">#嘉立创EDA AI生态热身赛</span>
+    ${buildPortalNavPills('tasks')}
+  </div>
+  <div class="controls"><button id="themeToggle">切换深/浅色</button></div>
+</header>
+
+<main>
+  <section class="kpis">
+    <div class="card"><div class="kpi-label">基准任务总数</div><div class="kpi-val">${tasks.length}</div></div>
+    <div class="card"><div class="kpi-label">真实 .eprj3 硬件板卡</div><div class="kpi-val">${boards.length}</div></div>
+    <div class="card"><div class="kpi-label">评测能力维度 (T1–T9)</div><div class="kpi-val">${categories.length}</div></div>
+    <div class="card"><div class="kpi-label">含 PCB / DFM 制造门禁</div><div class="kpi-val">${pcbCount}</div></div>
+    <div class="card"><div class="kpi-label">含 L4-SIM SPICE 仿真</div><div class="kpi-val">${simCount}</div></div>
+    <div class="card"><div class="kpi-label">多轮长程约束保持任务</div><div class="kpi-val">${multiTurnCount}</div></div>
+  </section>
+
+  <section class="card">
+    <h2>交互式题库筛选（点击任意任务卡展开完整 Prompt、故障注入与一键复现命令）</h2>
+    <div class="toolbar">
+      <input id="taskSearch" class="search-input" type="search" placeholder="搜索任务 ID、器件、故障描述、物理仿真…" />
+      <select id="taskCat" class="select-input">
+        <option value="all">全部类别 (${categories.length})</option>
+        ${categories.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
+      </select>
+      <select id="taskBoard" class="select-input">
+        <option value="all">全部板卡 (${boards.length})</option>
+        ${boards.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join('')}
+      </select>
+      <select id="taskDiff" class="select-input">
+        <option value="all">全部难度</option>
+        <option value="easy">easy</option>
+        <option value="medium">medium</option>
+        <option value="hard">hard</option>
+      </select>
+      <span class="sub">显示 <strong id="taskVisibleCount">${tasks.length}</strong> / ${tasks.length} 题</span>
+    </div>
+    <div id="taskGrid" class="grid-cards">${cardsHtml}</div>
+  </section>
+</main>
+
+<div id="drawerBackdrop" class="drawer-backdrop"></div>
+<aside id="taskDrawer" class="drawer" role="dialog" aria-label="Task Specification Inspector">
+  <div class="drawer-head">
+    <div><h3 id="tdTitle">Task Spec</h3><div id="tdSub" class="sub"></div></div>
+    <button id="closeDrawerBtn">关闭 ✕</button>
+  </div>
+  <div id="tdBody" class="drawer-body"></div>
+</aside>
+
+<script id="taskCatalogData" type="application/json">${safeJson(taskMap)}</script>
+<script>
+${PORTAL_THEME_SYNC_JS}
+const TASKS = JSON.parse(document.getElementById('taskCatalogData').textContent || '{}');
+const qEl = document.getElementById('taskSearch');
+const cEl = document.getElementById('taskCat');
+const bEl = document.getElementById('taskBoard');
+const dEl = document.getElementById('taskDiff');
+const cntEl = document.getElementById('taskVisibleCount');
+
+function filterTasks() {
+  const q = (qEl.value || '').trim().toLowerCase();
+  const c = cEl.value, b = bEl.value, d = dEl.value;
+  let shown = 0;
+  document.querySelectorAll('.task-card').forEach((el) => {
+    const ok = (c === 'all' || el.dataset.cat === c)
+      && (b === 'all' || el.dataset.board === b)
+      && (d === 'all' || el.dataset.diff === d)
+      && (!q || (el.dataset.search || '').includes(q));
+    el.style.display = ok ? '' : 'none';
+    if (ok) shown++;
+  });
+  cntEl.textContent = String(shown);
+}
+[qEl, cEl, bEl, dEl].forEach((el) => el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', filterTasks));
+
+const drawer = document.getElementById('taskDrawer');
+const backdrop = document.getElementById('drawerBackdrop');
+function escH(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function closeDrawer() { drawer.classList.remove('open'); backdrop.classList.remove('open'); }
+document.getElementById('closeDrawerBtn').addEventListener('click', closeDrawer);
+backdrop.addEventListener('click', closeDrawer);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+
+document.querySelectorAll('.task-card').forEach((card) => {
+  card.addEventListener('click', () => {
+    const t = TASKS[card.dataset.id];
+    if (!t) return;
+    document.getElementById('tdTitle').textContent = t.id;
+    document.getElementById('tdSub').textContent = t.title + ' · ' + t.fixtureName + ' (' + t.category + ')';
+    const oracleCmd = 'node dist/cli.js verify-oracle --task ' + t.id;
+    const modelCmd = 'node dist/cli.js run-model --vendor deepseek --task ' + t.id + ' --context-mode managed';
+    const loopCmd = 'node dist/cli.js repair-loop --vendor deepseek --task ' + t.id + ' --max-attempts 3';
+    const turnsHtml = t.followUpTurns.length
+      ? '<div class="layer-card"><strong>多轮追问（Follow-up Turns）</strong><ul class="finding-ul">' + t.followUpTurns.map((x) => '<li>' + escH(x) + '</li>').join('') + '</ul></div>'
+      : '';
+    document.getElementById('tdBody').innerHTML =
+      '<div class="layer-card"><strong>工程任务 Prompt</strong><pre class="drawer-pre">' + escH(t.prompt) + '</pre></div>'
+      + turnsHtml
+      + '<div class="layer-card"><strong>确定性故障注入（Oracle Fault Injection）</strong><div class="sub" style="margin-top:4px;">预期捕获层：<code>' + escH(t.expectedFailingLayer || 'NONE') + '</code></div><p style="margin:6px 0 0;font-size:13px;">' + escH(t.faultDescription || '无（洁净基线任务）') + '</p></div>'
+      + '<div class="layer-card"><strong>确定性断言规约（' + t.assertionsPreview.length + ' 项）</strong><ul class="finding-ul">' + t.assertionsPreview.map((a) => '<li>' + escH(a) + '</li>').join('') + '</ul></div>'
+      + '<div class="layer-card"><div class="row-between"><strong>1. 验证官方 Oracle 校准</strong><button class="cp" data-c="' + escH(oracleCmd) + '">复制</button></div><pre class="drawer-pre">' + escH(oracleCmd) + '</pre></div>'
+      + '<div class="layer-card"><div class="row-between"><strong>2. 用大模型跑该任务</strong><button class="cp" data-c="' + escH(modelCmd) + '">复制</button></div><pre class="drawer-pre">' + escH(modelCmd) + '</pre></div>'
+      + '<div class="layer-card"><div class="row-between"><strong>3. 启动 Conductor 防回退闭环</strong><button class="cp" data-c="' + escH(loopCmd) + '">复制</button></div><pre class="drawer-pre">' + escH(loopCmd) + '</pre></div>';
+    document.querySelectorAll('#tdBody .cp').forEach((b) => {
+      b.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(b.dataset.c || ''); b.textContent = '已复制 ✓'; setTimeout(() => { b.textContent = '复制'; }, 1400); } catch {}
+      });
+    });
+    drawer.classList.add('open');
+    backdrop.classList.add('open');
+  });
+});
+</script>
+</body>
+</html>
+`;
+}
+
+export function renderCalibrationPortalHtml(
+  suites: ParsedEddScorecard[],
+  tasks: TaskSpec[],
+  vendors: VendorPreset[],
+): string {
+  const agg = aggregateCalibrationSuites(suites);
+  const boards = [...new Set(tasks.map((t) => t.fixtureName))].sort();
+  const builderPayload = {
+    tasks: tasks.map((t) => ({ id: t.id, title: t.title, board: t.fixtureName, category: t.category })),
+    boards,
+    vendors: vendors.map((v) => ({ id: v.id, name: v.displayName, model: v.defaultModel })),
+  };
+
+  const suiteCardsHtml = suites
+    .map((s) => {
+      const gateCls = s.calibrationReady ? 'badge-pass' : 'badge-fail';
+      return `<article class="item-card">
+        <div class="row-between">
+          <h3>${esc(s.suiteName)}</h3>
+          <span class="badge ${gateCls}">${s.calibrationReady ? '✅ CALIBRATION READY' : '❌ NOT READY'}</span>
+        </div>
+        <div class="sub">样本：<strong>${s.total}</strong> 轮（TP ${s.truePositive} / TN ${s.trueNegative} / FP ${s.falsePositive} / FN ${s.falseNegative}）</div>
+        <div class="sub">FPR: <strong>${s.fprPct}%</strong> · FNR: <strong>${s.fnrPct}%</strong> · Precision/Recall: <strong>${s.precisionPct}% / ${s.recallPct}%</strong></div>
+        <div class="row-between">
+          <span class="sub">延迟 P50/P95：${s.latencyP50Ms}ms / ${s.latencyP95Ms}ms</span>
+          <a class="nav-pill" href="${esc(s.filename)}" target="_blank" rel="noopener">原始 Scorecard ↗</a>
+        </div>
+      </article>`;
+    })
+    .join('\n');
+
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EDA-Bench · EDD 校准仪表盘与交互式命令生成器</title>
+<style>${PORTAL_BASE_CSS}</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>EDA-Bench · EDD 校准仪表盘 &amp; 大众评审命令台</h1>
+    <span class="tag">#嘉立创EDA AI生态热身赛</span>
+    ${buildPortalNavPills('calibration')}
+  </div>
+  <div class="controls"><button id="themeToggle">切换深/浅色</button></div>
+</header>
+
+<main>
+  <section class="kpis">
+    <div class="card"><div class="kpi-label">INV-EDD-4 校准门禁</div><div class="kpi-val" style="color:${agg.allCalibrationReady ? 'var(--ok)' : 'var(--danger)'};">${agg.allCalibrationReady ? 'ALL READY' : 'CHECK'}</div></div>
+    <div class="card"><div class="kpi-label">校准套数 / Oracle 总轮次</div><div class="kpi-val">${agg.suiteCount} 套 / ${agg.totalTrials} 轮</div></div>
+    <div class="card"><div class="kpi-label">TP / TN（零误报零漏报）</div><div class="kpi-val">${agg.truePositive} / ${agg.trueNegative}</div></div>
+    <div class="card"><div class="kpi-label">全局 FPR / FNR</div><div class="kpi-val">${agg.globalFprPct}% / ${agg.globalFnrPct}%</div></div>
+    <div class="card"><div class="kpi-label">基础设施 ERROR 隔离率</div><div class="kpi-val">${agg.totalError} / ${agg.totalTrials}</div></div>
+    <div class="card"><div class="kpi-label">全套最高 P95 延迟</div><div class="kpi-val">${agg.maxP95Ms} ms</div></div>
+  </section>
+
+  <section class="card">
+    <h2>交互式 CLI / MCP / GitHub Action 命令生成器（大众评审 1 分钟复现）</h2>
+    <div class="builder-tabs" id="wfTabs">
+      <button class="active" data-wf="quickstart">15 秒极速体验</button>
+      <button data-wf="audit">单工程一键体检</button>
+      <button data-wf="diff">双版本 PR 回归评审</button>
+      <button data-wf="oracle">Oracle 校准验签</button>
+      <button data-wf="fuzz">反刷题变异题合成</button>
+      <button data-wf="decision">设计决策防误改账本</button>
+      <button data-wf="repair">Conductor 自动回滚修复</button>
+      <button data-wf="mcp">MCP 接入配置</button>
+      <button data-wf="action">GitHub Action CI 门禁</button>
+    </div>
+    <div class="builder-grid">
+      <div class="field"><label for="bBoard">目标硬件板卡（5 块真板）</label><select id="bBoard" class="select-input"></select></div>
+      <div class="field"><label for="bTask">基准任务（${tasks.length} 题 · T1–T9）</label><select id="bTask" class="select-input"></select></div>
+      <div class="field"><label for="bVendor">模型厂商（${vendors.length} 家预设）</label><select id="bVendor" class="select-input"></select></div>
+      <div class="field"><label for="bSeed">随机种子 / 选项</label><input id="bSeed" class="search-input" value="20270212" /></div>
+    </div>
+    <div class="row-between">
+      <span id="builderHint" class="sub">无需配置 API Key，15 秒内即可完成全链路验证并生成便携 HTML 体检证书。</span>
+      <button id="copyBuilderBtn" class="primary">复制命令 / 配置</button>
+    </div>
+    <pre id="builderOut" class="pre-box"></pre>
+  </section>
+
+  <section class="card">
+    <h2>分里程碑 EDD Oracle 校准成绩单（全量由真实 <code>lceda-pro</code> 无头沙箱生成）</h2>
+    <div class="grid-cards">${suiteCardsHtml}</div>
+  </section>
+
+  <section class="card">
+    <h2>macOS / Ubuntu Linux / Windows 11 三端实机互认矩阵</h2>
+    <div class="os-grid">
+      <div class="item-card">
+        <div class="row-between"><strong>macOS arm64 (M5)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
+        <div class="sub"><code>lceda-pro v4.1.128</code> · 24/24 全量校准（含 PCB/DFM/SPICE/双页）</div>
+      </div>
+      <div class="item-card">
+        <div class="row-between"><strong>Ubuntu Linux x86_64 (leo-03)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
+        <div class="sub"><code>lceda-pro v4.1.128</code> · <code>xvfb-run</code> 无头实机 12/12 Oracle 0% FPR/FNR</div>
+      </div>
+      <div class="item-card">
+        <div class="row-between"><strong>Windows 11 x64 (n305)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
+        <div class="sub"><code>lceda-pro.exe v4.1.128</code> · CRLF 兼容 + 12/12 Oracle 0% FPR/FNR</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script id="builderData" type="application/json">${safeJson(builderPayload)}</script>
+<script>
+${PORTAL_THEME_SYNC_JS}
+const DATA = JSON.parse(document.getElementById('builderData').textContent || '{}');
+const boardSel = document.getElementById('bBoard');
+const taskSel = document.getElementById('bTask');
+const vendorSel = document.getElementById('bVendor');
+const seedIn = document.getElementById('bSeed');
+const outEl = document.getElementById('builderOut');
+const hintEl = document.getElementById('builderHint');
+let wf = 'quickstart';
+
+DATA.boards.forEach((b) => { const o = document.createElement('option'); o.value = b; o.textContent = b; boardSel.appendChild(o); });
+DATA.tasks.forEach((t) => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.id + ' (' + t.category + ')'; taskSel.appendChild(o); });
+DATA.vendors.forEach((v) => { const o = document.createElement('option'); o.value = v.id; o.textContent = v.name + ' · ' + v.model; vendorSel.appendChild(o); });
+
+function updateCmd() {
+  const board = boardSel.value || 'board-i2c-routed-pcb';
+  const task = taskSel.value || 'T6-pcb-unrouted-ratline';
+  const vendor = vendorSel.value || 'deepseek';
+  const seed = (seedIn.value || '20270212').trim();
+  const map = {
+    quickstart: {
+      hint: '零配置 15 秒全链路导览：离线也可验证 memfw 决策防篡改拦截，装有 lceda-pro 时自动跑完真板 PCB+DFM 体检。',
+      cmd: 'npm ci && npm run build\nnode dist/cli.js quickstart'
+    },
+    audit: {
+      hint: '对任意 .eprj3 工程或目录做免写任务规约的 5 层体检，并生成带原理图与 SHA-256 哈希链的便携 HTML 证书。',
+      cmd: 'node dist/cli.js audit fixtures/' + board + ' --include-pcb --out runs/my-audit'
+    },
+    diff: {
+      hint: '把改版前后两份 .eprj3 交给双版本裁判器，自动检测新增 DRC/网表回退/不可变器件漂移并输出 PR 审查报告。',
+      cmd: 'node dist/cli.js diff-judge --base fixtures/' + board + ' --head <modified_dir> --include-pcb --immutable U1,J1 --out runs/pr-diff'
+    },
+    oracle: {
+      hint: '验证裁判器本身对该任务的洁净版（PASS）与故障版（FAIL）100% 精准区分，并校验 SHA-256 账本。',
+      cmd: 'node dist/cli.js verify-oracle --task ' + task + ' --out runs/oracle-check\nnode dist/cli.js edd-eval --runs-dir runs/oracle-check'
+    },
+    fuzz: {
+      hint: '使用确定性 mulberry32 伪随机种子即时合成防刷题变异任务，并自动用真实 lceda-pro 校准该新题。',
+      cmd: 'node dist/cli.js fuzz-task --seed ' + seed + ' --board ' + board + ' --family auto --verify --out runs/fuzzed-pack'
+    },
+    decision: {
+      hint: '把人类关键硬件决策写入 SHA-256 哈希链账本，后续任何 Agent 试图越权改参都会被带原话溯源拦截。',
+      cmd: 'node dist/cli.js decision add --store .eda-bench/decisions.jsonl --target R1 --rule-kind require_attr_pattern --key Value --pattern "4\\\\.7k" --rationale "400kHz I2C rise-time" --quote "R1 必须锁定 4.7k 上拉"\nnode dist/cli.js decision check --store .eda-bench/decisions.jsonl --project fixtures/' + board
+    },
+    repair: {
+      hint: 'Conductor 闭环修复：每轮 Agent 修改后自动经 Diff-Gate 校验，若发生回退则从快照原子回滚并定向反馈重试。',
+      cmd: 'node dist/cli.js repair-loop --vendor ' + vendor + ' --task ' + task + ' --max-attempts 3 --out runs/repair-loop'
+    },
+    mcp: {
+      hint: '零依赖 stdio MCP Server（8 个原生工具），直接接入 Claude Code / Cursor / Codex / Antigravity。',
+      cmd: JSON.stringify({ mcpServers: { 'eda-bench': { command: 'node', args: ['/ABS/PATH/TO/lceda-eda-bench/dist/cli.js', 'mcp'] } } }, null, 2)
+    },
+    action: {
+      hint: '复制到你的硬件仓库 .github/workflows/hardware-pr-gate.yml，每次 PR 自动跑 EDA-Bench 体检与回归门禁。',
+      cmd: 'name: Hardware PR Gate\non: [pull_request]\njobs:\n  eda-gate:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: LeoLin990405/lceda-eda-bench@main\n        with:\n          mode: audit\n          project: fixtures/' + board + '\n          include-pcb: "true"'
+    }
+  };
+  const chosen = map[wf] || map.quickstart;
+  hintEl.textContent = chosen.hint;
+  outEl.textContent = chosen.cmd;
+}
+
+document.querySelectorAll('#wfTabs button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#wfTabs button').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    wf = btn.dataset.wf || 'quickstart';
+    updateCmd();
+  });
+});
+[boardSel, taskSel, vendorSel].forEach((el) => el.addEventListener('change', updateCmd));
+seedIn.addEventListener('input', updateCmd);
+document.getElementById('copyBuilderBtn').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(outEl.textContent || '');
+    const btn = document.getElementById('copyBuilderBtn');
+    btn.textContent = '已复制 ✓';
+    setTimeout(() => { btn.textContent = '复制命令 / 配置'; }, 1500);
+  } catch {}
+});
+updateCmd();
+</script>
+</body>
+</html>
+`;
+}

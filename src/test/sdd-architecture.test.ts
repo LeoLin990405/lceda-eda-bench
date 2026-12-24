@@ -72,6 +72,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ],
     ['../eval/edd-metrics.js', ['computeEddConfusionMetrics', 'computeLatencyPercentiles', 'buildVendorLeaderboard']],
     ['../eval/scorecard.js', ['renderEddScorecardMarkdown']],
+    ['../eval/scorecard-parser.js', ['parseEddScorecardMarkdown', 'aggregateCalibrationSuites']],
     ['../ledger/hash-ledger.js', ['EventLedger', 'verifyEventLedger']],
     ['../ledger/decision-store.js', ['loadDecisionLedger', 'appendDecision', 'supersedeDecision']],
     ['../drivers/lceda-cli.js', ['detectCli', 'LcedaCliDriver']],
@@ -98,6 +99,8 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../report/diff-report.js', ['renderHardwareDiffMarkdown', 'renderHardwareDiffHtml']],
     ['../report/collector.js', ['collectTrialSummaries', 'collectTrialEvidenceBundle', 'collectOracleLabeledTrials']],
     ['../report/html-editorial.js', ['renderMarkdownLeaderboard', 'renderHtmlLeaderboard', 'generateReports']],
+    ['../report/portal-pages.js', ['renderTaskCatalogHtml', 'renderCalibrationPortalHtml']],
+    ['../report/portal-builder.js', ['buildPortalSite']],
   ];
 
   for (const [modPath, symbols] of expectedExports) {

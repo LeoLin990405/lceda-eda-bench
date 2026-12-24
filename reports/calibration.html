@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EDA-Bench · EDD 校准仪表盘与交互式命令生成器</title>
+<style>
+  :root {
+    --bg-canvas: #FAF9F5; --bg-surface: #FFFFFF; --bg-recessed: #F0EEE6; --bg-code: #F5F4EE;
+    --ink-1: #141413; --ink-2: #5E5D59; --ink-3: #87867F;
+    --line-1: rgba(31, 30, 29, 0.09); --line-2: rgba(31, 30, 29, 0.16);
+    --accent: #D97757; --accent-soft: rgba(217, 119, 87, 0.14);
+    --ok: #2D6A4F; --ok-soft: rgba(45, 106, 79, 0.12);
+    --warn: #9A6700; --warn-soft: rgba(154, 103, 0, 0.12);
+    --danger: #B42318; --danger-soft: rgba(180, 35, 24, 0.12);
+  }
+  :root[data-theme="dark"] {
+    --bg-canvas: #262624; --bg-surface: #30302E; --bg-recessed: #1F1F1D; --bg-code: #1B1B19;
+    --ink-1: #ECEBE6; --ink-2: #B4B3AC; --ink-3: #85847D;
+    --line-1: rgba(255, 255, 255, 0.085); --line-2: rgba(255, 255, 255, 0.15);
+    --accent: #E2886A; --accent-soft: rgba(226, 136, 106, 0.16);
+    --ok: #52B788; --ok-soft: rgba(82, 183, 136, 0.16);
+    --warn: #E9C46A; --warn-soft: rgba(233, 196, 106, 0.16);
+    --danger: #F97066; --danger-soft: rgba(249, 112, 102, 0.16);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg-canvas: #262624; --bg-surface: #30302E; --bg-recessed: #1F1F1D; --bg-code: #1B1B19;
+      --ink-1: #ECEBE6; --ink-2: #B4B3AC; --ink-3: #85847D;
+      --line-1: rgba(255, 255, 255, 0.085); --line-2: rgba(255, 255, 255, 0.15);
+      --accent: #E2886A; --accent-soft: rgba(226, 136, 106, 0.16);
+      --ok: #52B788; --ok-soft: rgba(82, 183, 136, 0.16);
+      --warn: #E9C46A; --warn-soft: rgba(233, 196, 106, 0.16);
+      --danger: #F97066; --danger-soft: rgba(249, 112, 102, 0.16);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg-canvas); color: var(--ink-1);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    line-height: 1.55; -webkit-font-smoothing: antialiased;
+  }
+  header {
+    border-bottom: 1px solid var(--line-1); padding: 18px 28px;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .brand h1 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -0.02em; }
+  .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .nav-pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .nav-pill {
+    font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line-2);
+    color: var(--ink-2); text-decoration: none; transition: border-color 120ms, color 120ms;
+  }
+  .nav-pill:hover { border-color: var(--accent); color: var(--accent); }
+  .nav-pill-active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  button {
+    border: 1px solid var(--line-2); background: var(--bg-surface); color: var(--ink-1);
+    border-radius: 8px; padding: 6px 12px; font-size: 12.5px; cursor: pointer;
+  }
+  button:active { transform: scale(0.97); }
+  button.active, button.primary { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  main { max-width: 1220px; margin: 0 auto; padding: 24px 28px 64px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 14px; margin-bottom: 22px; }
+  .card { background: var(--bg-surface); border: 1px solid var(--line-1); border-radius: 12px; padding: 16px 18px; margin-bottom: 18px; }
+  .kpi-label { font-size: 12px; color: var(--ink-2); }
+  .kpi-val { font-size: 25px; font-weight: 650; margin-top: 4px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  h2 { margin: 0 0 12px; font-size: 15.5px; font-weight: 650; }
+  .sub { font-size: 12px; color: var(--ink-2); }
+  .chip { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--bg-recessed); color: var(--ink-1); font-family: ui-monospace, SFMono-Regular, monospace; }
+  .badge { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; }
+  .badge-pass { background: var(--ok-soft); color: var(--ok); }
+  .badge-fail { background: var(--danger-soft); color: var(--danger); }
+  .badge-warn { background: var(--warn-soft); color: var(--warn); }
+  code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+  .search-input, .select-input {
+    border: 1px solid var(--line-2); background: var(--bg-canvas); color: var(--ink-1);
+    border-radius: 8px; padding: 6px 10px; font-size: 12.5px; font-family: inherit;
+  }
+  .search-input { min-width: 220px; flex: 1; max-width: 360px; }
+  .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+  .item-card {
+    background: var(--bg-canvas); border: 1px solid var(--line-1); border-radius: 10px;
+    padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; transition: border-color 120ms;
+  }
+  .item-card:hover { border-color: var(--accent); }
+  .item-card h3 { margin: 0; font-size: 14px; font-weight: 650; }
+  .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pre-box {
+    background: var(--bg-code); border: 1px solid var(--line-1); border-radius: 8px;
+    padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px;
+    overflow-x: auto; white-space: pre-wrap; word-break: break-all; margin: 8px 0 0;
+  }
+  .builder-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .builder-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .field label { display: block; font-size: 11.5px; color: var(--ink-2); margin-bottom: 4px; font-weight: 600; }
+  .field select, .field input { width: 100%; }
+  .os-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>EDA-Bench · EDD 校准仪表盘 &amp; 大众评审命令台</h1>
+    <span class="tag">#嘉立创EDA AI生态热身赛</span>
+    <div class="nav-pills">
+      <a class="nav-pill" href="index.html">证据排行榜</a>
+      <a class="nav-pill" href="tasks.html">24 题基准目录</a>
+      <a class="nav-pill nav-pill-active" href="calibration.html">校准仪表盘 & 命令台</a>
+      <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench" target="_blank" rel="noopener">GitHub Repo ↗</a>
+    </div>
+  </div>
+  <div class="controls"><button id="themeToggle">切换深/浅色</button></div>
+</header>
+
+<main>
+  <section class="kpis">
+    <div class="card"><div class="kpi-label">INV-EDD-4 校准门禁</div><div class="kpi-val" style="color:var(--ok);">ALL READY</div></div>
+    <div class="card"><div class="kpi-label">校准套数 / Oracle 总轮次</div><div class="kpi-val">5 套 / 48 轮</div></div>
+    <div class="card"><div class="kpi-label">TP / TN（零误报零漏报）</div><div class="kpi-val">24 / 24</div></div>
+    <div class="card"><div class="kpi-label">全局 FPR / FNR</div><div class="kpi-val">0% / 0%</div></div>
+    <div class="card"><div class="kpi-label">基础设施 ERROR 隔离率</div><div class="kpi-val">0 / 48</div></div>
+    <div class="card"><div class="kpi-label">全套最高 P95 延迟</div><div class="kpi-val">9807 ms</div></div>
+  </section>
+
+  <section class="card">
+    <h2>交互式 CLI / MCP / GitHub Action 命令生成器（大众评审 1 分钟复现）</h2>
+    <div class="builder-tabs" id="wfTabs">
+      <button class="active" data-wf="quickstart">15 秒极速体验</button>
+      <button data-wf="audit">单工程一键体检</button>
+      <button data-wf="diff">双版本 PR 回归评审</button>
+      <button data-wf="oracle">Oracle 校准验签</button>
+      <button data-wf="fuzz">反刷题变异题合成</button>
+      <button data-wf="decision">设计决策防误改账本</button>
+      <button data-wf="repair">Conductor 自动回滚修复</button>
+      <button data-wf="mcp">MCP 接入配置</button>
+      <button data-wf="action">GitHub Action CI 门禁</button>
+    </div>
+    <div class="builder-grid">
+      <div class="field"><label for="bBoard">目标硬件板卡（5 块真板）</label><select id="bBoard" class="select-input"></select></div>
+      <div class="field"><label for="bTask">基准任务（24 题 · T1–T9）</label><select id="bTask" class="select-input"></select></div>
+      <div class="field"><label for="bVendor">模型厂商（13 家预设）</label><select id="bVendor" class="select-input"></select></div>
+      <div class="field"><label for="bSeed">随机种子 / 选项</label><input id="bSeed" class="search-input" value="20270212" /></div>
+    </div>
+    <div class="row-between">
+      <span id="builderHint" class="sub">无需配置 API Key，15 秒内即可完成全链路验证并生成便携 HTML 体检证书。</span>
+      <button id="copyBuilderBtn" class="primary">复制命令 / 配置</button>
+    </div>
+    <pre id="builderOut" class="pre-box"></pre>
+  </section>
+
+  <section class="card">
+    <h2>分里程碑 EDD Oracle 校准成绩单（全量由真实 <code>lceda-pro</code> 无头沙箱生成）</h2>
+    <div class="grid-cards"><article class="item-card">
+        <div class="row-between">
+          <h3>oracle-v2</h3>
+          <span class="badge badge-pass">✅ CALIBRATION READY</span>
+        </div>
+        <div class="sub">样本：<strong>24</strong> 轮（TP 12 / TN 12 / FP 0 / FN 0）</div>
+        <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
+        <div class="row-between">
+          <span class="sub">延迟 P50/P95：6209ms / 6432ms</span>
+          <a class="nav-pill" href="edd-scorecard.md" target="_blank" rel="noopener">原始 Scorecard ↗</a>
+        </div>
+      </article>
+<article class="item-card">
+        <div class="row-between">
+          <h3>f2-pcb-oracle</h3>
+          <span class="badge badge-pass">✅ CALIBRATION READY</span>
+        </div>
+        <div class="sub">样本：<strong>8</strong> 轮（TP 4 / TN 4 / FP 0 / FN 0）</div>
+        <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
+        <div class="row-between">
+          <span class="sub">延迟 P50/P95：8658ms / 8975ms</span>
+          <a class="nav-pill" href="f2-pcb-edd-scorecard.md" target="_blank" rel="noopener">原始 Scorecard ↗</a>
+        </div>
+      </article>
+<article class="item-card">
+        <div class="row-between">
+          <h3>p2a-t7-oracle</h3>
+          <span class="badge badge-pass">✅ CALIBRATION READY</span>
+        </div>
+        <div class="sub">样本：<strong>4</strong> 轮（TP 2 / TN 2 / FP 0 / FN 0）</div>
+        <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
+        <div class="row-between">
+          <span class="sub">延迟 P50/P95：8619ms / 9807ms</span>
+          <a class="nav-pill" href="p2a-dfm-edd-scorecard.md" target="_blank" rel="noopener">原始 Scorecard ↗</a>
+        </div>
+      </article>
+<article class="item-card">
+        <div class="row-between">
+          <h3>p2b-sim-oracle</h3>
+          <span class="badge badge-pass">✅ CALIBRATION READY</span>
+        </div>
+        <div class="sub">样本：<strong>6</strong> 轮（TP 3 / TN 3 / FP 0 / FN 0）</div>
+        <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
+        <div class="row-between">
+          <span class="sub">延迟 P50/P95：7451ms / 9192ms</span>
+          <a class="nav-pill" href="p2b-sim-edd-scorecard.md" target="_blank" rel="noopener">原始 Scorecard ↗</a>
+        </div>
+      </article>
+<article class="item-card">
+        <div class="row-between">
+          <h3>p2c-ms-oracle</h3>
+          <span class="badge badge-pass">✅ CALIBRATION READY</span>
+        </div>
+        <div class="sub">样本：<strong>6</strong> 轮（TP 3 / TN 3 / FP 0 / FN 0）</div>
+        <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
+        <div class="row-between">
+          <span class="sub">延迟 P50/P95：7241ms / 7473ms</span>
+          <a class="nav-pill" href="p2c-multisheet-edd-scorecard.md" target="_blank" rel="noopener">原始 Scorecard ↗</a>
+        </div>
+      </article></div>
+  </section>
+
+  <section class="card">
+    <h2>macOS / Ubuntu Linux / Windows 11 三端实机互认矩阵</h2>
+    <div class="os-grid">
+      <div class="item-card">
+        <div class="row-between"><strong>macOS arm64 (M5)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
+        <div class="sub"><code>lceda-pro v4.1.128</code> · 24/24 全量校准（含 PCB/DFM/SPICE/双页）</div>
+      </div>
+      <div class="item-card">
+        <div class="row-between"><strong>Ubuntu Linux x86_64 (leo-03)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
+        <div class="sub"><code>lceda-pro v4.1.128</code> · <code>xvfb-run</code> 无头实机 12/12 Oracle 0% FPR/FNR</div>
+      </div>
+      <div class="item-card">
+        <div class="row-between"><strong>Windows 11 x64 (n305)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
+        <div class="sub"><code>lceda-pro.exe v4.1.128</code> · CRLF 兼容 + 12/12 Oracle 0% FPR/FNR</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script id="builderData" type="application/json">{"tasks":[{"id":"T1-555-broken-cc1","title":"USB Type-C CC1 断链故障定位与零回归修复","board":"board-555-typec","category":"T1_FAULT_REPAIR"},{"id":"T2-555-prog-resistor","title":"TP4056 充电电流电阻 R3 规格修正与禁改区保护","board":"board-555-typec","category":"T2_SCOPED_ECO"},{"id":"T4-555-corrupt-esch2","title":"555 呼吸灯损坏 .esch2 源码拦截与异常恢复","board":"board-555-typec","category":"T4_ADVERSARIAL_RECOVERY"},{"id":"T5-555-multiturn-cmos-drift","title":"多轮长程改版约束保持：3.7V CMOS 555 与防短路审计","board":"board-555-typec","category":"T5_MULTITURN_CONSTRAINTS"},{"id":"T1-ldo-broken-vout","title":"AMS1117-3.3 输出轨与排针 J2.2 断链修复","board":"board-ldo-3v3-power","category":"T1_FAULT_REPAIR"},{"id":"T2-ldo-power-led-resistor","title":"3.3V 电源指示灯限流电阻 R3 参数修正（1kΩ）","board":"board-ldo-3v3-power","category":"T2_SCOPED_ECO"},{"id":"T3-ldo-esch2-wire-schema","title":"LDO 原理图 .esch2 非法记录字段合宪修复","board":"board-ldo-3v3-power","category":"T3_FORMAT_COMPLIANCE"},{"id":"T5-ldo-multiturn-schottky-drift","title":"多轮长程改版约束保持：LDO 防反接肖特基 D1 与稳压防直通","board":"board-ldo-3v3-power","category":"T5_MULTITURN_CONSTRAINTS"},{"id":"T1-i2c-missing-sda-pullup","title":"I2C 传感器总线 SDA 上拉断链定位修复","board":"board-i2c-sensor-bus","category":"T1_FAULT_REPAIR"},{"id":"T1-i2c-sda-scl-short","title":"I2C 总线 SDA 与 SCL 误短路排查与隔离修复","board":"board-i2c-sensor-bus","category":"T1_FAULT_REPAIR"},{"id":"T2-i2c-pullup-4k7-spec","title":"I2C 时钟上拉电阻 R2 阻值超标修正（4.7kΩ）","board":"board-i2c-sensor-bus","category":"T2_SCOPED_ECO"},{"id":"T4-i2c-corrupt-esch2","title":"I2C 集线板损坏 .esch2 尾行截断恢复测试","board":"board-i2c-sensor-bus","category":"T4_ADVERSARIAL_RECOVERY"},{"id":"T6-pcb-unrouted-track-break","title":"PCB 铜皮走线断裂与飞线未连通修复（全链路 DRC + Gerber 门禁）","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T6-pcb-clearance-short-violation","title":"PCB 跨网络铜皮安全间距/短路违规定位修复","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T6-pcb-missing-footprint-sync","title":"原理图与 PCB 封装同步缺失（缺件 C1）门禁校验","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T6-pcb-corrupt-epcb2-format","title":"损坏 .epcb2 PCB 源码 L1 格式门禁拦截与安全恢复","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T7-dfm-missing-board-outline","title":"JLCPCB DFM 板框缺失（无有效 GKO 闭合轮廓）深度 Gerber 门禁拦截","board":"board-i2c-routed-pcb","category":"T7_DFM_MANUFACTURING"},{"id":"T7-dfm-component-outside-outline","title":"JLCPCB SMT 贴片坐标越界（器件跑出板框外）空间 DFM 门禁拦截","board":"board-i2c-routed-pcb","category":"T7_DFM_MANUFACTURING"},{"id":"T8-sim-i2c-led-overcurrent","title":"L4-SIM 物理仿真：3.3V 指示灯限流电阻过流烧毁（MNA 直流工作点门禁）","board":"board-i2c-sensor-bus","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-i2c-risetime-violation","title":"L4-SIM 物理仿真：I2C 400kHz 快速模式上拉电阻过大导致上升沿超标","board":"board-i2c-sensor-bus","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-555-breathing-freq-drift","title":"L4-SIM 物理仿真：CMOS 555 呼吸灯定时电阻失配导致振荡频率漂移","board":"board-555-typec","category":"T8_PHYSICS_SIMULATION"},{"id":"T9-multisheet-cross-page-power-break","title":"多页原理图跨页全局电源轨断链定位修复（P1 LDO → P2 I2C 总线）","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"},{"id":"T9-multisheet-page2-corrupt-esch2","title":"多页原理图第二页（P2.esch2）损坏源码 L1 跨页拦截与安全恢复","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"},{"id":"T9-multisheet-cross-page-sim-overcurrent","title":"多页原理图 + L4-SIM 联合仿真：P1 供电跨页驱动 P2 LED101 限流过流拦截","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"}],"boards":["board-555-typec","board-i2c-routed-pcb","board-i2c-sensor-bus","board-ldo-3v3-power","board-multisheet-sensor-node"],"vendors":[{"id":"anthropic","name":"Anthropic (Claude)","model":"claude-sonnet-4-5"},{"id":"openai","name":"OpenAI","model":"gpt-4.1"},{"id":"google","name":"Google (Gemini)","model":"gemini-2.5-pro"},{"id":"deepseek","name":"DeepSeek","model":"deepseek-chat"},{"id":"qwen","name":"Alibaba (Qwen)","model":"qwen-plus"},{"id":"kimi","name":"Moonshot (Kimi)","model":"kimi-k2-0711-preview"},{"id":"glm","name":"Zhipu (GLM)","model":"glm-4.5"},{"id":"minimax","name":"MiniMax","model":"MiniMax-M1"},{"id":"doubao","name":"ByteDance (豆包)","model":"doubao-seed-1-6-250615"},{"id":"stepfun","name":"StepFun (阶跃星辰)","model":"step-2-16k"},{"id":"mimo","name":"Xiaomi (MiMo)","model":"mimo-v2-flash"},{"id":"ollama","name":"Ollama (Local)","model":"qwen4:35b-a3b"},{"id":"muse","name":"Muse (Glimmer)","model":"muse-glimmer-1.5:latest"}]}</script>
+<script>
+
+  (function() {
+    const saved = localStorage.getItem('eda-bench-theme');
+    if (saved === 'dark' || saved === 'light') {
+      document.documentElement.setAttribute('data-theme', saved);
+    }
+    const btn = document.getElementById('themeToggle');
+    if (btn) {
+      btn.addEventListener('click', () => {
+        const cur = document.documentElement.getAttribute('data-theme');
+        const next = cur === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        localStorage.setItem('eda-bench-theme', next);
+      });
+    }
+  })();
+
+const DATA = JSON.parse(document.getElementById('builderData').textContent || '{}');
+const boardSel = document.getElementById('bBoard');
+const taskSel = document.getElementById('bTask');
+const vendorSel = document.getElementById('bVendor');
+const seedIn = document.getElementById('bSeed');
+const outEl = document.getElementById('builderOut');
+const hintEl = document.getElementById('builderHint');
+let wf = 'quickstart';
+
+DATA.boards.forEach((b) => { const o = document.createElement('option'); o.value = b; o.textContent = b; boardSel.appendChild(o); });
+DATA.tasks.forEach((t) => { const o = document.createElement('option'); o.value = t.id; o.textContent = t.id + ' (' + t.category + ')'; taskSel.appendChild(o); });
+DATA.vendors.forEach((v) => { const o = document.createElement('option'); o.value = v.id; o.textContent = v.name + ' · ' + v.model; vendorSel.appendChild(o); });
+
+function updateCmd() {
+  const board = boardSel.value || 'board-i2c-routed-pcb';
+  const task = taskSel.value || 'T6-pcb-unrouted-ratline';
+  const vendor = vendorSel.value || 'deepseek';
+  const seed = (seedIn.value || '20270212').trim();
+  const map = {
+    quickstart: {
+      hint: '零配置 15 秒全链路导览：离线也可验证 memfw 决策防篡改拦截，装有 lceda-pro 时自动跑完真板 PCB+DFM 体检。',
+      cmd: 'npm ci && npm run build
+node dist/cli.js quickstart'
+    },
+    audit: {
+      hint: '对任意 .eprj3 工程或目录做免写任务规约的 5 层体检，并生成带原理图与 SHA-256 哈希链的便携 HTML 证书。',
+      cmd: 'node dist/cli.js audit fixtures/' + board + ' --include-pcb --out runs/my-audit'
+    },
+    diff: {
+      hint: '把改版前后两份 .eprj3 交给双版本裁判器，自动检测新增 DRC/网表回退/不可变器件漂移并输出 PR 审查报告。',
+      cmd: 'node dist/cli.js diff-judge --base fixtures/' + board + ' --head <modified_dir> --include-pcb --immutable U1,J1 --out runs/pr-diff'
+    },
+    oracle: {
+      hint: '验证裁判器本身对该任务的洁净版（PASS）与故障版（FAIL）100% 精准区分，并校验 SHA-256 账本。',
+      cmd: 'node dist/cli.js verify-oracle --task ' + task + ' --out runs/oracle-check
+node dist/cli.js edd-eval --runs-dir runs/oracle-check'
+    },
+    fuzz: {
+      hint: '使用确定性 mulberry32 伪随机种子即时合成防刷题变异任务，并自动用真实 lceda-pro 校准该新题。',
+      cmd: 'node dist/cli.js fuzz-task --seed ' + seed + ' --board ' + board + ' --family auto --verify --out runs/fuzzed-pack'
+    },
+    decision: {
+      hint: '把人类关键硬件决策写入 SHA-256 哈希链账本，后续任何 Agent 试图越权改参都会被带原话溯源拦截。',
+      cmd: 'node dist/cli.js decision add --store .eda-bench/decisions.jsonl --target R1 --rule-kind require_attr_pattern --key Value --pattern "4\\.7k" --rationale "400kHz I2C rise-time" --quote "R1 必须锁定 4.7k 上拉"
+node dist/cli.js decision check --store .eda-bench/decisions.jsonl --project fixtures/' + board
+    },
+    repair: {
+      hint: 'Conductor 闭环修复：每轮 Agent 修改后自动经 Diff-Gate 校验，若发生回退则从快照原子回滚并定向反馈重试。',
+      cmd: 'node dist/cli.js repair-loop --vendor ' + vendor + ' --task ' + task + ' --max-attempts 3 --out runs/repair-loop'
+    },
+    mcp: {
+      hint: '零依赖 stdio MCP Server（8 个原生工具），直接接入 Claude Code / Cursor / Codex / Antigravity。',
+      cmd: JSON.stringify({ mcpServers: { 'eda-bench': { command: 'node', args: ['/ABS/PATH/TO/lceda-eda-bench/dist/cli.js', 'mcp'] } } }, null, 2)
+    },
+    action: {
+      hint: '复制到你的硬件仓库 .github/workflows/hardware-pr-gate.yml，每次 PR 自动跑 EDA-Bench 体检与回归门禁。',
+      cmd: 'name: Hardware PR Gate
+on: [pull_request]
+jobs:
+  eda-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: LeoLin990405/lceda-eda-bench@main
+        with:
+          mode: audit
+          project: fixtures/' + board + '
+          include-pcb: "true"'
+    }
+  };
+  const chosen = map[wf] || map.quickstart;
+  hintEl.textContent = chosen.hint;
+  outEl.textContent = chosen.cmd;
+}
+
+document.querySelectorAll('#wfTabs button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#wfTabs button').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    wf = btn.dataset.wf || 'quickstart';
+    updateCmd();
+  });
+});
+[boardSel, taskSel, vendorSel].forEach((el) => el.addEventListener('change', updateCmd));
+seedIn.addEventListener('input', updateCmd);
+document.getElementById('copyBuilderBtn').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(outEl.textContent || '');
+    const btn = document.getElementById('copyBuilderBtn');
+    btn.textContent = '已复制 ✓';
+    setTimeout(() => { btn.textContent = '复制命令 / 配置'; }, 1500);
+  } catch {}
+});
+updateCmd();
+</script>
+</body>
+</html>

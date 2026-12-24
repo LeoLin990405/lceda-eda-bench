@@ -15,6 +15,7 @@ export const WORKBENCH_DRAWER_CSS = `
     color: var(--ink-2); text-decoration: none;
   }
   .nav-pill:hover { border-color: var(--accent); color: var(--accent); }
+  .nav-pill-active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
   .drawer-backdrop {
     position: fixed; inset: 0; background: rgba(20, 20, 19, 0.45); z-index: 40;
     opacity: 0; pointer-events: none; transition: opacity 180ms ease;
@@ -53,10 +54,15 @@ export const WORKBENCH_DRAWER_CSS = `
 `;
 
 export const WORKBENCH_CLIENT_JS = `
+  const savedTheme = localStorage.getItem('eda-bench-theme');
+  if (savedTheme === 'dark' || savedTheme === 'light') {
+    document.documentElement.setAttribute('data-theme', savedTheme);
+  }
   document.getElementById('themeToggle').addEventListener('click', () => {
     const root = document.documentElement;
-    const isDark = root.getAttribute('data-theme') === 'dark';
-    root.setAttribute('data-theme', isDark ? 'light' : 'dark');
+    const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    localStorage.setItem('eda-bench-theme', next);
   });
 
   // Leaderboard mode filter + column sorting

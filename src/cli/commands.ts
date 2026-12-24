@@ -15,6 +15,7 @@ import { createMcpStdioServer } from '../mcp/stdio-server.js';
 import { VENDOR_PRESETS } from '../providers/presets.js';
 import { collectOracleLabeledTrials } from '../report/collector.js';
 import { generateReports } from '../report/html-editorial.js';
+import { buildPortalSite } from '../report/portal-builder.js';
 import { runByoAgent } from '../runners/byo-agent.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
@@ -46,6 +47,7 @@ Usage:
   eda-bench repair-loop --vendor <id> --task <task-id> [--max-attempts 3] [--decisions <decisions.jsonl>] [--tasks-dir <dir>] [--model <name>] [--out <dir>]
   eda-bench run-byo --agent-name <name> --task <task-id> --cmd "<command>" [--tasks-dir <dir>] [--model <label>] [--no-fault] [--out <dir>]
   eda-bench report --runs-dir <dir> [--out-dir <dir>]
+  eda-bench build-portal [--reports-dir <dir>] [--out-dir <dir>]
   eda-bench mcp
 
 Exit codes:
@@ -483,6 +485,17 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
       const outDir =
         typeof flags['out-dir'] === 'string' ? path.resolve(flags['out-dir']) : path.join(repoRoot, 'reports');
       const res = await generateReports(runsDir, outDir);
+      console.log(JSON.stringify(res, null, 2));
+      return 0;
+    }
+    case 'build-portal': {
+      const reportsDir =
+        typeof flags['reports-dir'] === 'string'
+          ? path.resolve(flags['reports-dir'])
+          : path.join(repoRoot, 'reports');
+      const outDir =
+        typeof flags['out-dir'] === 'string' ? path.resolve(flags['out-dir']) : reportsDir;
+      const res = await buildPortalSite({ reportsDir, outDir });
       console.log(JSON.stringify(res, null, 2));
       return 0;
     }
