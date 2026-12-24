@@ -8,7 +8,7 @@ export function buildPortalNavPills(active: PortalActivePage): string {
   };
   return `<div class="nav-pills">
       ${pill('index.html', '证据排行榜', 'leaderboard')}
-      ${pill('tasks.html', '24 题基准目录', 'tasks')}
+      ${pill('tasks.html', '基准题库目录', 'tasks')}
       ${pill('calibration.html', '校准仪表盘 & 命令台', 'calibration')}
       ${pill('https://github.com/LeoLin990405/lceda-eda-bench', 'GitHub Repo ↗', undefined, true)}
     </div>`;

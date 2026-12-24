@@ -194,7 +194,7 @@ test('F3 MCP stdio server (NDJSON): initialize, tools/list, tools/call audit + v
     assert.equal(doctorPayload.activeHeadlessSessions, 0);
 
     const taskPayload = JSON.parse((byId.get(5)!.result as { content: Array<{ text: string }> }).content[0]!.text);
-    assert.equal(taskPayload.count, 4);
+    assert.equal(taskPayload.count, 6);
 
     const auditPayload = JSON.parse((byId.get(6)!.result as { content: Array<{ text: string }> }).content[0]!.text);
     assert.equal(auditPayload.summary.verdict, 'PASS');

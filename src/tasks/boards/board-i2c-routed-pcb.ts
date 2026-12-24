@@ -169,4 +169,109 @@ export const BOARD_I2C_ROUTED_PCB_TASKS: TaskSpec[] = [
       },
     },
   },
+  {
+    id: 'T6-pcb-power-trace-neckdown',
+    title: 'PCB 电源轨走线瓶颈过细（VDD_3V3 局部缩颈至 0.15mm）电源完整性门禁',
+    category: 'T6_PCB_LAYOUT_FAB',
+    difficulty: 'hard',
+    fixtureName: 'board-i2c-routed-pcb',
+    eprj3Filename: 'I2C_Sensor_Bus_Hub.eprj3',
+    prompt:
+      '虽然整板可通过常规 0 DRC 与 0 飞线检查，但电源完整性（PI）审查要求 VDD_3V3 电源干线全部铜皮段线宽不得低于 0.40mm（约 16mil），以防大电流下压降与温升超标。当前 PCB1 上有一段 VDD_3V3 走线被误缩窄至 6mil（0.152mm）。请恢复其线宽至 ≥ 0.40mm 并保持全链路 DRC 与 DFM 通过。',
+    assertions: {
+      ...BOARD_I2C_ROUTED_PCB_ASSERTIONS,
+      pcb: {
+        ...BOARD_I2C_ROUTED_PCB_ASSERTIONS.pcb,
+        layoutQuality: {
+          minTrackWidthRules: [
+            {
+              id: 'pi-vdd-3v3-min-width',
+              description: 'VDD_3V3 power rail must maintain >= 0.40mm copper trace width across all segments',
+              netPattern: '^VDD_3V3$',
+              minWidthMm: 0.4,
+            },
+          ],
+          maxLengthSkewRules: [
+            {
+              id: 'si-i2c-bus-skew',
+              description: 'I2C_SDA and I2C_SCL total copper length skew must stay <= 25mm',
+              netA: 'I2C_SDA',
+              netB: 'I2C_SCL',
+              maxSkewMm: 25,
+            },
+          ],
+        },
+      },
+    },
+    faultInjection: {
+      id: 'inject-pcb-vdd-3v3-neckdown-6mil',
+      description: 'Shrink first VDD_3V3 copper LINE track width from 20mil (0.508mm) to 6mil (0.152mm) in pcb/PCB1.epcb2',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        const epcb2 = path.join(sandboxDir, 'pcb', 'PCB1.epcb2');
+        const lines = (await readFile(epcb2, 'utf8')).split(/\r?\n/);
+        let shrunk = false;
+        const next = lines.map((l) => {
+          if (!shrunk && l.startsWith('{"type":"LINE"') && l.includes('"netName":"VDD_3V3"')) {
+            shrunk = true;
+            return l.replace(/"width":[+-]?[\d.]+/, '"width":6');
+          }
+          return l;
+        });
+        await writeFile(epcb2, next.join('\n'), 'utf8');
+      },
+    },
+  },
+  {
+    id: 'T6-pcb-decoupling-cap-too-far',
+    title: 'PCB 入口储能电容 C1 远离电源入口 J1（PI 去耦布局距离违规）',
+    category: 'T6_PCB_LAYOUT_FAB',
+    difficulty: 'hard',
+    fixtureName: 'board-i2c-routed-pcb',
+    eprj3Filename: 'I2C_Sensor_Bus_Hub.eprj3',
+    prompt:
+      '电源入口储能电容 C1（10uF）必须紧邻 3.3V 电源输入排针 J1 摆放（中心距 ≤ 10mm），以降低高频环路电感。当前 PCB1 中 C1 与下游 C2 位置被对调，导致 C1 远离 J1 达 15.2mm，虽可通过常规 DRC 与 DFM，但不满足电源完整性布局规范。请将 C1 放回 J1 附近（≤ 10mm）并维持 0 DRC 与全布通。',
+    assertions: {
+      ...BOARD_I2C_ROUTED_PCB_ASSERTIONS,
+      pcb: {
+        ...BOARD_I2C_ROUTED_PCB_ASSERTIONS.pcb,
+        layoutQuality: {
+          maxComponentDistanceRules: [
+            {
+              id: 'pi-c1-near-j1',
+              description: 'Bulk decoupling capacitor C1 must sit within 10mm of 3.3V power header J1',
+              designatorA: 'C1',
+              designatorB: 'J1',
+              maxDistanceMm: 10,
+            },
+          ],
+          maxViasPerNetRules: [
+            {
+              id: 'si-i2c-via-budget',
+              description: 'I2C signal nets must each use <= 4 vias',
+              netPattern: '^I2C_(SDA|SCL)$',
+              maxVias: 4,
+            },
+          ],
+        },
+      },
+    },
+    faultInjection: {
+      id: 'inject-pcb-swap-c1-c2-placement',
+      description: 'Swap C1 and C2 Designator assignments on pcb/PCB1.epcb2 so bulk cap C1 sits 15.22mm away from J1 while keeping 0 DRC and 0 ratlines',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        const epcb2 = path.join(sandboxDir, 'pcb', 'PCB1.epcb2');
+        const lines = (await readFile(epcb2, 'utf8')).split(/\r?\n/);
+        const next = lines.map((l) => {
+          if (l.startsWith('{"type":"ATTR"') && l.includes('"key":"Designator"')) {
+            if (l.includes('"value":"C1"')) return l.replace('"value":"C1"', '"value":"C2"');
+            if (l.includes('"value":"C2"')) return l.replace('"value":"C2"', '"value":"C1"');
+          }
+          return l;
+        });
+        await writeFile(epcb2, next.join('\n'), 'utf8');
+      },
+    },
+  },
 ];

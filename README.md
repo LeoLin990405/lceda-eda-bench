@@ -2,10 +2,10 @@
 
 [![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-GitHub_Pages-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
-[![24-Task Catalog](https://img.shields.io/badge/24--Task_Catalog-Interactive-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
-[![Calibration & CLI Builder](https://img.shields.io/badge/Calibration_%26_CLI-48%2F48_Oracle-5E5D59)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
+[![26-Task Catalog](https://img.shields.io/badge/26--Task_Catalog-Interactive-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
+[![Calibration & CLI Builder](https://img.shields.io/badge/Calibration_%26_CLI-52%2F52_Oracle-5E5D59)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
-> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**全链路 Schematic（支持多页层次化） → PCB → 深度 JLCPCB DFM → `L4-SIM` 真实 MNA 物理/SPICE 仿真门禁** · **5 块真实 `.eprj3` 板 × 24 道分级任务（覆盖 `T1`–`T9` 九大类）** · **13 家全球独立模型厂商 / 14 组模型真机实测** · **macOS / Ubuntu / Windows 11 三端校准** · **`memfw` 对象级决策防误改闸门 + `Conductor` 闭环回滚自愈编排器** · 8 工具零依赖 stdio MCP Server · GitHub Pages 在线证据工作台）
+> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**全链路 Schematic（支持多页层次化） → PCB → 深度 JLCPCB DFM → `.epcb2` SI/PI 物理布局质量门禁 → `L4-SIM` 真实 MNA 物理/SPICE 仿真门禁** · **5 块真实 `.eprj3` 板 × 26 道分级任务（覆盖 `T1`–`T9` 九大类）** · **13 家全球独立模型厂商 / 14 组模型真机实测** · **macOS / Ubuntu / Windows 11 三端校准** · **`memfw` 对象级决策防误改闸门 + `Conductor` 闭环回滚自愈编排器** · 8 工具零依赖 stdio MCP Server · GitHub Pages 三页交互式门户 v3）
 
 **EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台**——首个面向嘉立创 EDA 专业版原生引擎（对比现有 KiCad-only 学术基准如 PCBWorld-Bench / Open-Schematics-Eval / HWE-Bench）打通 **原理图 → PCB DRC → 飞线 → 封装同步 → Gerber & SMT 坐标制造门禁** 的全链路评测与审计基础设施。
 
@@ -18,9 +18,9 @@
    - **L1 格式合宪层**：`lceda-pro format validate` 校验 `.esch2`（及全链路 `.epcb2`）零 ERROR，发现损坏源码立即定位行号并安全短路。
    - **L2 落盘与布局一致层**：强制等待 `waitForPersistReady` + `waitForAllDocsConsistent` 屏障，执行 `checkComponentOverlaps` 零重叠检查。
    - **L3 电气 + PCB 物理 DRC 门禁层**：调用 `eda.sch_Drc.check`、以及 `--include-pcb` / `T6` 下的 `eda.pcb_Drc.check` 与 `eda.pcb_Document.getRatlines()`，分级统计原理图错误、PCB 物理间距/短路/断连违规与未布通飞线。
-   - **L4 网表拓扑 + 原理图↔PCB 封装同步 + 深度 JLCPCB DFM 制造门禁层**：解析 JLCEDA v2.0.0 JSON 网表（`.enet`）与 BOM，核对原理图↔PCB 器件封装一致性；并**零依赖解压真实 `gerber.zip`**，深度解析 RS-274X 必需层（`GTL/GBL/GTS/GBS/GKO/DRL`）、板框物理尺寸（mm 及 100×100mm 打样判定）、Excellon 最小孔径/钻孔越界，以及 JLCEDA 真实 **UTF-16LE BOM TSV** 贴片坐标文件的空间越界校验。
+   - **L4 网表拓扑 + 原理图↔PCB 封装同步 + 深度 JLCPCB DFM + SI/PI 物理布局质量门禁层**：解析 JLCEDA v2.0.0 JSON 网表（`.enet`）与 BOM，核对原理图↔PCB 器件封装一致性；零依赖解压真实 `gerber.zip` 校验 RS-274X 板框/钻孔与 UTF-16LE SMT 坐标越界；并直接解析 `.epcb2` 铜皮走线与器件毫米坐标，实施**电源轨最小线宽、去耦电容紧邻距离、高速/I2C 等长偏斜与过孔预算**等 SI/PI 物理工程质量门禁。
    - **L5 视觉与防篡改审计层**：自动归档原理图 PNG、Netlist、BOM、Gerber、UTF-8 解码后的 Pick&Place、`report.json`、`report.md` 以及 **SHA-256 哈希链审计账本（`events.jsonl`）**，支持 `eda-bench verify-ledger` 一键验签防伪造。
-2. **5 块真实在售立创器件 `.eprj3` 工程 × 24 道分级基准任务（覆盖 9 大类）**：
+2. **5 块真实在售立创器件 `.eprj3` 工程 × 26 道分级基准任务（覆盖 9 大类）**：
    - `fixtures/board-555-typec`：21 器件 1S 锂电 Type-C + TP4056 + CMOS TLC555 呼吸灯板
    - `fixtures/board-ldo-3v3-power`：11 器件 USB-C + SS34 防反接肖特基 + AMS1117-3.3 1A 电源模块
    - `fixtures/board-i2c-sensor-bus`：9 器件 3.3V I2C 传感器双 Qwiic 集线板（含 4.7kΩ SDA/SCL 上拉）

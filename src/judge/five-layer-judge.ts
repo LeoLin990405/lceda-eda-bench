@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { evaluateL4TopologyBom } from '../core/l4-assertions.js';
 import { parseJlcNetlist } from '../core/netlist-parser.js';
@@ -326,8 +326,9 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
     try {
       const parsedNetlist = parseJlcNetlist(p.netlistText);
       const baseL4 = evaluateL4TopologyBom(parsedNetlist, options.task?.assertions, p.bomCsvText ?? undefined);
+      const epcb2Text = pcbSpec && files.epcb2Files[0] ? await readFile(files.epcb2Files[0], 'utf8').catch(() => undefined) : undefined;
       let l4 = pcbSpec
-        ? mergePcbSyncAndFabIntoL4(baseL4, p, [...parsedNetlist.componentsByDesignator.keys()], pcbSpec)
+        ? mergePcbSyncAndFabIntoL4(baseL4, p, [...parsedNetlist.componentsByDesignator.keys()], pcbSpec, epcb2Text)
         : baseL4;
       if (options.task?.assertions.physicsSim) {
         const simOut = mergePhysicsSimIntoL4(l4, parsedNetlist, options.task.assertions.physicsSim);

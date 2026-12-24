@@ -3,6 +3,7 @@ import path from 'node:path';
 import { decodePickAndPlaceText, evaluateDfmManufacturability } from '../core/dfm-parser.js';
 import type { ParsedNetlist } from '../core/netlist-parser.js';
 import { evaluatePcbDrc, evaluatePcbSyncAndFab } from '../core/pcb-evaluator.js';
+import { evaluatePcbLayoutQuality, parseEpcb2Geometry } from '../core/pcb-layout-quality.js';
 import { evaluatePhysicsSimulation } from '../core/spice-sim.js';
 import type { JudgeReport, LayerResult, PcbAssertions, PhysicsSimSpec, TaskSpec, Verdict } from '../core/types.js';
 import type { HeadlessProbeResult } from './headless-probe.js';
@@ -157,6 +158,7 @@ export function mergePcbSyncAndFabIntoL4(
   probe: HeadlessProbeResult,
   schematicDesignators: string[],
   pcbSpec: PcbAssertions,
+  epcb2Text?: string,
 ): LayerResult {
   if (!probe.pcb) {
     return {
@@ -182,19 +184,24 @@ export function mergePcbSyncAndFabIntoL4(
         pcbSpec.dfm,
       )
     : null;
+  const piRes = epcb2Text
+    ? evaluatePcbLayoutQuality(parseEpcb2Geometry(epcb2Text), pcbSpec.layoutQuality)
+    : null;
 
   const dfmPassed = dfmRes ? dfmRes.passed : true;
-  const allPassed = syncRes.passed && dfmPassed;
+  const piPassed = piRes ? piRes.passed : true;
+  const allPassed = syncRes.passed && dfmPassed && piPassed;
   const verdict: Verdict = l4.verdict === 'PASS' && allPassed ? 'PASS' : 'FAIL';
   const dfmTag = dfmRes?.gerber?.outline
     ? `, DFM=${dfmRes.gerber.outline.widthMm}x${dfmRes.gerber.outline.heightMm}mm, drills=${dfmRes.gerber.totalHoles} (min=${dfmRes.gerber.minDrillMm ?? 0}mm), PnP=${dfmRes.pickAndPlace?.rows.length ?? 0}`
     : '';
+  const piTag = piRes ? ` | ${piRes.summary}` : '';
   return {
     ...l4,
     verdict,
     summary: allPassed
-      ? `${l4.summary} | PCB sync & DFM OK (${probe.pcb.componentDesignators.length} footprints, Gerber=${probe.pcb.gerberBytes}B, PnP=${probe.pcb.pickAndPlaceBytes}B${dfmTag}).`
-      : `${l4.summary} | PCB sync/DFM failed (missing=${syncRes.missingOnPcb.length}, extra=${syncRes.extraOnPcb.length}, gerberOk=${syncRes.gerberOk}, pnpOk=${syncRes.pickAndPlaceOk}, dfmOk=${dfmPassed}).`,
+      ? `${l4.summary} | PCB sync & DFM OK (${probe.pcb.componentDesignators.length} footprints, Gerber=${probe.pcb.gerberBytes}B, PnP=${probe.pcb.pickAndPlaceBytes}B${dfmTag}).${piTag}`
+      : `${l4.summary} | PCB sync/DFM/PI failed (missing=${syncRes.missingOnPcb.length}, extra=${syncRes.extraOnPcb.length}, gerberOk=${syncRes.gerberOk}, pnpOk=${syncRes.pickAndPlaceOk}, dfmOk=${dfmPassed}, piOk=${piPassed}).${piTag}`,
     metrics: {
       ...l4.metrics,
       pcbFootprintCount: probe.pcb.componentDesignators.length,
@@ -213,8 +220,9 @@ export function mergePcbSyncAndFabIntoL4(
             dfmPromo100x100: dfmRes.qualifiesJlcPromo100x100,
           }
         : {}),
+      ...(piRes ? piRes.metrics : {}),
     },
-    findings: [...l4.findings, ...syncRes.findings, ...(dfmRes?.findings ?? [])],
+    findings: [...l4.findings, ...syncRes.findings, ...(dfmRes?.findings ?? []), ...(piRes?.findings ?? [])],
   };
 }
 

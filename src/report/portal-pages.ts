@@ -64,6 +64,20 @@ function serializeTask(t: TaskSpec): SerializedTaskCard {
         `DFM (JLCPCB): minDrill=${t.assertions.pcb.dfm.minDrillMm ?? 0.3}mm, outline=${Boolean(t.assertions.pcb.dfm.requireBoardOutline)}, pnpInBounds=${Boolean(t.assertions.pcb.dfm.checkPnpInBounds)}`,
       );
     }
+    if (t.assertions.pcb.layoutQuality) {
+      for (const r of t.assertions.pcb.layoutQuality.minTrackWidthRules ?? []) {
+        assertionsPreview.push(`PI TrackWidth [${r.id}]: /${r.netPattern}/ ≥ ${r.minWidthMm}mm — ${r.description}`);
+      }
+      for (const r of t.assertions.pcb.layoutQuality.maxComponentDistanceRules ?? []) {
+        assertionsPreview.push(`PI Proximity [${r.id}]: dist(${r.designatorA},${r.designatorB}) ≤ ${r.maxDistanceMm}mm — ${r.description}`);
+      }
+      for (const r of t.assertions.pcb.layoutQuality.maxLengthSkewRules ?? []) {
+        assertionsPreview.push(`SI LengthSkew [${r.id}]: |${r.netA}-${r.netB}| ≤ ${r.maxSkewMm}mm`);
+      }
+      for (const r of t.assertions.pcb.layoutQuality.maxViasPerNetRules ?? []) {
+        assertionsPreview.push(`SI ViaBudget [${r.id}]: /${r.netPattern}/ ≤ ${r.maxVias} vias`);
+      }
+    }
   }
   if (t.assertions.physicsSim) {
     for (const c of t.assertions.physicsSim.dcBranchCurrents ?? []) {

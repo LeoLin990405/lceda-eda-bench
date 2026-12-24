@@ -5,6 +5,14 @@
  * - INCONCLUSIVE: non-blocking ambiguity or upstream L1 short-circuit
  * - ERROR: harness/infrastructure failure (never coerced into PASS or FAIL)
  */
+import type { PcbAssertions } from './pcb-types.js';
+export type {
+  PcbAssertions,
+  PcbDrcCategorySummary,
+  PcbLayoutQualitySpec,
+  PcbProbeSnapshot,
+} from './pcb-types.js';
+
 export type Verdict = 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'ERROR';
 
 export type LayerId =
@@ -215,46 +223,6 @@ export interface BomValueConstraint {
   description: string;
   expectedPattern: string;
   supplierPartPattern?: string;
-}
-
-export interface PcbAssertions {
-  requireEpcb2FormatClean?: boolean;
-  maxPcbDrcErrors?: number;
-  maxRatlines?: number;
-  requireSchPcbSync?: boolean;
-  requireGerber?: boolean;
-  requirePickAndPlace?: boolean;
-  /** Deep RS-274X Gerber / Excellon / Pick&Place JLCPCB DFM gate options (P2-A) */
-  dfm?: {
-    enabled?: boolean;
-    minDrillMm?: number;
-    maxBoardWidthMm?: number;
-    maxBoardHeightMm?: number;
-    pnpMarginMm?: number;
-    requireBoardOutline?: boolean;
-    checkPnpInBounds?: boolean;
-  };
-}
-
-export interface PcbDrcCategorySummary {
-  name: string;
-  count: number;
-  samples: string[];
-}
-
-export interface PcbProbeSnapshot {
-  pcbUuid: string;
-  pcbName: string;
-  componentDesignators: string[];
-  ratlineCount: number;
-  drcPassed: boolean;
-  drcCategories: PcbDrcCategorySummary[];
-  gerberBase64: string | null;
-  gerberBytes: number;
-  pickAndPlaceCsv: string | null;
-  pickAndPlaceBase64?: string | null;
-  pickAndPlaceBytes: number;
-  exportErrors: Record<string, string>;
 }
 
 export interface PhysicsSimSpec {
