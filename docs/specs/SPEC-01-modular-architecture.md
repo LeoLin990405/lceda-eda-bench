@@ -31,6 +31,7 @@
 | Module | Required Exports | Responsibility |
 |---|---|---|
 | `src/core/verdict.ts` | `aggregateVerdict`, `computeDeterministicScore` | 4-state verdict precedence (`ERROR > FAIL > INCONCLUSIVE > PASS`) and weighted layer scoring |
+| `src/core/audit-health.ts` | `evaluateTaskAgnosticHealth` | Pure task-agnostic structural & BOM health analyzer (power rails, dangling nets, missing LCSC/passive values) |
 | `src/core/netlist-parser.ts` | `parseJlcNetlist`, `resolvePinMatches`, `parseBomCsv` | Pure parsing of JLCEDA v2.0.0 `.enet` JSON and BOM CSV |
 | `src/core/l4-assertions.ts` | `evaluateL4TopologyBom` | Pure graph connectivity, no-short, immutable designator, and BOM spec assertions |
 | `src/core/taxonomy.ts` | `classifyFailure` | Deterministic primary/secondary hardware failure classification |
@@ -46,7 +47,9 @@
 | `src/providers/http-client.ts` | `HttpLlmProvider`, `ProviderInfraError` | OpenAI-compatible / Anthropic Messages / Gemini Generate protocol adapter |
 | `src/runners/reference-harness.ts` | `runReferenceHarness` | Multi-turn tool harness with pluggable `LlmProviderPort` and `raw`/`managed` ablation |
 | `src/runners/byo-agent.ts` | `runByoAgent` | External CLI / community Skill sandbox runner |
+| `src/runners/project-auditor.ts` | `auditProject` | One-command task-agnostic `.eprj3` auditor with isolated sandbox & portable HTML certificate |
 | `src/tasks/registry.ts` | `TASK_REGISTRY`, `findTask` | Unified 12-task registry aggregated from modular per-board specs |
+| `src/report/audit-certificate.ts` | `renderAuditCertificateHtml` | Self-contained Claude.app Editorial HTML audit certificate with embedded PNG & SHA-256 fingerprint |
 | `src/report/html-editorial.ts` | `renderMarkdownLeaderboard`, `renderHtmlLeaderboard`, `generateReports` | Claude.app Editorial zero-dependency HTML/MD leaderboard & Pareto SVG |
 
 ---

@@ -1,0 +1,173 @@
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { evaluateTaskAgnosticHealth, type AuditHealthSummary } from '../core/audit-health.js';
+import { parseBomCsv, parseJlcNetlist } from '../core/netlist-parser.js';
+import { classifyFailure } from '../core/taxonomy.js';
+import type { EdaDriverPort, FailureMode, JudgeReport, Verdict } from '../core/types.js';
+import { createSandboxCopy } from '../drivers/eprj3-fs.js';
+import { judgeProject } from '../judge/five-layer-judge.js';
+import { verifyEventLedger, type LedgerVerification } from '../ledger/hash-ledger.js';
+import { renderAuditCertificateHtml } from '../report/audit-certificate.js';
+
+export interface AuditProjectOptions {
+  /** Path to any .eprj3 file OR a project directory containing a single .eprj3 file */
+  projectPath: string;
+  outDir: string;
+  runId?: string;
+  /** Optional injected port for deterministic NDD testing (SPEC-03 / INV-NDD-1) */
+  driver?: EdaDriverPort;
+  cliVersionOverride?: string;
+}
+
+export interface AuditSummaryRecord {
+  schemaVersion: 'eda-bench.audit-summary/v1';
+  runId: string;
+  timestamp: string;
+  projectName: string;
+  sourceProjectPath: string;
+  cliVersion: string;
+  verdict: Verdict;
+  score: number;
+  failureMode: FailureMode;
+  totalDurationMs: number;
+  componentCount: number;
+  netCount: number;
+  danglingNetCount: number;
+  missingLcscCount: number;
+  drcErrors: number;
+  overlaps: number;
+  ledgerVerified: boolean;
+  ledgerEventCount: number;
+  ledgerRootHash: string;
+  certificateHtmlPath: string;
+  reportJsonPath: string;
+  reproCommand: string;
+}
+
+export interface AuditProjectResult {
+  summary: AuditSummaryRecord;
+  report: JudgeReport;
+  health: AuditHealthSummary | null;
+  ledger: LedgerVerification;
+}
+
+async function resolveEprj3Target(inputPath: string): Promise<{ projectDir: string; eprj3Filename: string; eprj3Path: string }> {
+  const abs = path.resolve(inputPath);
+  const st = await stat(abs);
+  if (st.isDirectory()) {
+    const entries = await readdir(abs);
+    const matches = entries.filter((f) => f.endsWith('.eprj3'));
+    if (matches.length !== 1) {
+      throw new Error(
+        `Expected exactly 1 .eprj3 file in directory ${abs}, found ${matches.length}. Pass the explicit .eprj3 file path.`,
+      );
+    }
+    return { projectDir: abs, eprj3Filename: matches[0]!, eprj3Path: path.join(abs, matches[0]!) };
+  }
+  if (!abs.endsWith('.eprj3')) {
+    throw new Error(`Expected a .eprj3 project file or directory, got: ${abs}`);
+  }
+  return { projectDir: path.dirname(abs), eprj3Filename: path.basename(abs), eprj3Path: abs };
+}
+
+/**
+ * One-command task-agnostic hardware project auditor (`eda-bench audit`).
+ * Safely copies any .eprj3 project into an isolated JLCEDA Pro sandbox (never mutating the source),
+ * runs the 5-layer 4-state judge, computes structural/BOM health, verifies SHA-256 ledger,
+ * and emits a portable single-file HTML Audit Certificate.
+ */
+export async function auditProject(opts: AuditProjectOptions): Promise<AuditProjectResult> {
+  const target = await resolveEprj3Target(opts.projectPath);
+  const projectName = path.basename(target.eprj3Filename, '.eprj3');
+  const safeName = projectName.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const runId = opts.runId ?? `audit-${safeName}-${Date.now()}`;
+  const outDir = path.resolve(opts.outDir);
+  await mkdir(outDir, { recursive: true });
+
+  const sandbox = await createSandboxCopy(target.projectDir, target.eprj3Filename, runId);
+  let report: JudgeReport;
+  try {
+    report = await judgeProject({
+      eprj3Path: sandbox.eprj3Path,
+      outDir,
+      runId,
+      driver: opts.driver,
+      cliVersionOverride: opts.cliVersionOverride,
+    });
+  } finally {
+    await sandbox.cleanup();
+  }
+
+  const ledgerPath = path.join(outDir, 'events.jsonl');
+  const ledger = await verifyEventLedger(ledgerPath);
+
+  let health: AuditHealthSummary | null = null;
+  if (report.artifacts.netlistPath) {
+    try {
+      const nlText = await readFile(report.artifacts.netlistPath, 'utf8');
+      const bomText = report.artifacts.bomPath
+        ? await readFile(report.artifacts.bomPath, 'utf8').catch(() => undefined)
+        : undefined;
+      health = evaluateTaskAgnosticHealth(
+        parseJlcNetlist(nlText),
+        bomText ? parseBomCsv(bomText) : undefined,
+      );
+    } catch {
+      health = null;
+    }
+  }
+
+  let schematicPngBase64: string | undefined;
+  if (report.artifacts.schematicPngPath) {
+    try {
+      schematicPngBase64 = (await readFile(report.artifacts.schematicPngPath)).toString('base64');
+    } catch {
+      schematicPngBase64 = undefined;
+    }
+  }
+
+  const reproCommand = `node dist/cli.js audit --project "${target.eprj3Path}" --out "${outDir}"`;
+  const certificateHtmlPath = path.join(outDir, 'audit-certificate.html');
+  const certHtml = renderAuditCertificateHtml({
+    projectName,
+    sourceProjectPath: target.eprj3Path,
+    report,
+    health,
+    ledger,
+    schematicPngBase64,
+    reproCommand,
+  });
+  await writeFile(certificateHtmlPath, certHtml, 'utf8');
+
+  const l2 = report.layers.find((l) => l.layer === 'L2_CONSISTENCY_LAYOUT');
+  const l3 = report.layers.find((l) => l.layer === 'L3_DRC');
+  const tax = classifyFailure(report);
+
+  const summary: AuditSummaryRecord = {
+    schemaVersion: 'eda-bench.audit-summary/v1',
+    runId,
+    timestamp: report.timestamp,
+    projectName,
+    sourceProjectPath: target.eprj3Path,
+    cliVersion: report.cliVersion,
+    verdict: report.verdict,
+    score: report.score,
+    failureMode: tax.primary,
+    totalDurationMs: report.totalDurationMs,
+    componentCount: health?.componentCount ?? 0,
+    netCount: health?.netCount ?? 0,
+    danglingNetCount: health?.danglingNets.length ?? 0,
+    missingLcscCount: health?.missingLcscDesignators.length ?? 0,
+    drcErrors: Number(l3?.metrics.drcFatalOrError ?? 0),
+    overlaps: Number(l2?.metrics.overlapCount ?? 0),
+    ledgerVerified: ledger.ok,
+    ledgerEventCount: ledger.eventCount,
+    ledgerRootHash: ledger.headHash,
+    certificateHtmlPath,
+    reportJsonPath: report.artifacts.reportJsonPath ?? path.join(outDir, 'report.json'),
+    reproCommand,
+  };
+
+  await writeFile(path.join(outDir, 'audit-summary.json'), `${JSON.stringify(summary, null, 2)}\n`, 'utf8');
+  return { summary, report, health, ledger };
+}

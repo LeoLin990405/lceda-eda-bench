@@ -43,6 +43,7 @@ test('INV-SDD-1: pure src/core/ and src/eval/ modules NEVER import I/O, child_pr
 test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async () => {
   const expectedExports: Array<[string, string[]]> = [
     ['../core/verdict.js', ['aggregateVerdict', 'computeDeterministicScore']],
+    ['../core/audit-health.js', ['evaluateTaskAgnosticHealth']],
     ['../core/netlist-parser.js', ['parseJlcNetlist', 'resolvePinMatches', 'parseBomCsv']],
     ['../core/l4-assertions.js', ['evaluateL4TopologyBom']],
     ['../core/taxonomy.js', ['classifyFailure']],
@@ -64,7 +65,9 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../providers/http-client.js', ['HttpLlmProvider', 'ProviderInfraError']],
     ['../runners/reference-harness.js', ['runReferenceHarness']],
     ['../runners/byo-agent.js', ['runByoAgent']],
+    ['../runners/project-auditor.js', ['auditProject']],
     ['../tasks/registry.js', ['TASK_REGISTRY', 'findTask']],
+    ['../report/audit-certificate.js', ['renderAuditCertificateHtml']],
     ['../report/html-editorial.js', ['renderMarkdownLeaderboard', 'renderHtmlLeaderboard', 'generateReports']],
   ];
 

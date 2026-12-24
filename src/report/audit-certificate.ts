@@ -1,0 +1,212 @@
+import type { AuditHealthSummary } from '../core/audit-health.js';
+import type { JudgeReport } from '../core/types.js';
+import type { LedgerVerification } from '../ledger/hash-ledger.js';
+
+function esc(str: string): string {
+  return str
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+export interface AuditCertificateInput {
+  projectName: string;
+  sourceProjectPath: string;
+  report: JudgeReport;
+  health: AuditHealthSummary | null;
+  ledger: LedgerVerification;
+  schematicPngBase64?: string;
+  reproCommand: string;
+}
+
+/**
+ * Renders a self-contained Claude.app Editorial HTML hardware audit certificate
+ * (zero external assets, offline shareable, light/dark toggle, embedded schematic PNG & SHA-256 fingerprint).
+ */
+export function renderAuditCertificateHtml(input: AuditCertificateInput): string {
+  const { projectName, sourceProjectPath, report, health, ledger, schematicPngBase64, reproCommand } = input;
+  const verdictCls =
+    report.verdict === 'PASS'
+      ? 'badge-pass'
+      : report.verdict === 'FAIL'
+        ? 'badge-fail'
+        : 'badge-warn';
+
+  const layerCards = report.layers
+    .map((l) => {
+      const cls =
+        l.verdict === 'PASS' ? 'badge-pass' : l.verdict === 'FAIL' ? 'badge-fail' : 'badge-warn';
+      const findingsHtml =
+        l.findings.length === 0
+          ? '<div class="sub">0 findings.</div>'
+          : `<ul class="finding-list">${l.findings
+              .slice(0, 15)
+              .map(
+                (f) =>
+                  `<li><span class="chip">${esc(f.severity.toUpperCase())}</span> <code>${esc(f.code)}</code> — ${esc(f.message)}${f.location ? ` <span class="sub">(${esc(f.location)})</span>` : ''}</li>`,
+              )
+              .join('')}</ul>`;
+      return `<div class="card">
+        <div class="card-head">
+          <strong>${esc(l.layer)}</strong>
+          <span class="badge ${cls}">${esc(l.verdict)}</span>
+        </div>
+        <p>${esc(l.summary)}</p>
+        ${findingsHtml}
+      </div>`;
+    })
+    .join('\n');
+
+  const bomRowsHtml = health
+    ? health.components
+        .map(
+          (c) => `<tr>
+            <td><strong>${esc(c.designator)}</strong></td>
+            <td>${esc(c.value)}</td>
+            <td><code>${esc(c.manufacturerPart)}</code></td>
+            <td><code>${esc(c.supplierPart)}</code></td>
+            <td class="sub">${esc(c.footprint)}</td>
+            <td class="sub">${esc(c.nets.join(', ') || '—')}</td>
+          </tr>`,
+        )
+        .join('\n')
+    : '<tr><td colspan="6" class="sub">Netlist unavailable (L1 or session failure).</td></tr>';
+
+  const danglingHtml =
+    health && health.danglingNets.length > 0
+      ? `<ul class="finding-list">${health.danglingNets
+          .map((d) => `<li><code>${esc(d.net)}</code> → single pin <code>${esc(d.connectedPin)}</code></li>`)
+          .join('')}</ul>`
+      : '<p class="sub">0 dangling single-pin nets detected.</p>';
+
+  const pngSection = schematicPngBase64
+    ? `<section class="panel">
+        <h2>Schematic Visual Snapshot (L5)</h2>
+        <div class="img-wrap">
+          <img src="data:image/png;base64,${schematicPngBase64}" alt="Schematic snapshot of ${esc(projectName)}" />
+        </div>
+      </section>`
+    : '';
+
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>EDA-Bench Audit Certificate · ${esc(projectName)}</title>
+<style>
+  :root {
+    --bg:#FAF9F5; --surface:#FFFFFF; --surface-2:#F4F2EA;
+    --ink:#262624; --ink-2:#5E5D59; --ink-3:#8A8882;
+    --accent:#D97757; --line:#E5E2D9;
+    --pass-bg:#E7F5EC; --pass-fg:#1B6B3A;
+    --fail-bg:#FCECEB; --fail-fg:#B42318;
+    --warn-bg:#FEF5E7; --warn-fg:#9A5B13;
+  }
+  [data-theme="dark"] {
+    --bg:#1E1E1C; --surface:#262624; --surface-2:#2E2E2B;
+    --ink:#F3F1EA; --ink-2:#BDBBB4; --ink-3:#8F8D86;
+    --accent:#E08567; --line:#3A3A36;
+    --pass-bg:#193425; --pass-fg:#7CE0A3;
+    --fail-bg:#3B1D1B; --fail-fg:#F79B94;
+    --warn-bg:#3B2C16; --warn-fg:#F5C272;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  .wrap { max-width:1100px; margin:0 auto; padding:32px 20px 64px; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; border-bottom:1px solid var(--line); padding-bottom:20px; margin-bottom:24px; }
+  h1 { margin:0 0 6px; font-family:Georgia,"Times New Roman",serif; font-size:28px; font-weight:600; letter-spacing:-0.01em; }
+  h2 { margin:0 0 14px; font-family:Georgia,"Times New Roman",serif; font-size:20px; font-weight:600; }
+  .sub { color:var(--ink-2); font-size:13px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:24px; }
+  .kpi { background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .kpi .lbl { font-size:12px; color:var(--ink-3); text-transform:uppercase; letter-spacing:0.04em; }
+  .kpi .val { font-size:22px; font-weight:700; margin-top:4px; }
+  .panel { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:20px; }
+  .grid-2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:14px; }
+  .card { background:var(--surface-2); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+  .badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700; }
+  .badge-pass { background:var(--pass-bg); color:var(--pass-fg); }
+  .badge-fail { background:var(--fail-bg); color:var(--fail-fg); }
+  .badge-warn { background:var(--warn-bg); color:var(--warn-fg); }
+  .chip { display:inline-block; padding:1px 7px; border-radius:6px; background:var(--line); font-size:11px; font-weight:600; }
+  .finding-list { margin:8px 0 0; padding-left:18px; font-size:13px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--ink-2); font-weight:600; background:var(--surface-2); }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; }
+  pre { background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:12px; overflow-x:auto; margin:8px 0 0; }
+  .img-wrap { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px; text-align:center; }
+  .img-wrap img { max-width:100%; height:auto; display:block; margin:0 auto; }
+  .btn { border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:8px; padding:7px 12px; cursor:pointer; font-size:13px; }
+  .btn:hover { border-color:var(--accent); color:var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="sub">#嘉立创EDA AI生态热身赛 · EDA-Bench Deterministic Audit Certificate</div>
+      <h1>${esc(projectName)}</h1>
+      <div class="sub">Source: <code>${esc(sourceProjectPath)}</code> · CLI <code>${esc(report.cliVersion)}</code> · ${esc(report.timestamp)}</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <span class="badge ${verdictCls}" style="font-size:14px;padding:6px 14px;">${esc(report.verdict)} · ${report.score}/100</span>
+      <button class="btn" id="themeBtn" type="button">Theme</button>
+    </div>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi"><div class="lbl">Verdict &amp; Score</div><div class="val">${esc(report.verdict)} (${report.score})</div></div>
+    <div class="kpi"><div class="lbl">Components / Nets</div><div class="val">${health ? `${health.componentCount} / ${health.netCount}` : '—'}</div></div>
+    <div class="kpi"><div class="lbl">Dangling Nets</div><div class="val">${health ? health.danglingNets.length : '—'}</div></div>
+    <div class="kpi"><div class="lbl">Missing LCSC Parts</div><div class="val">${health ? health.missingLcscDesignators.length : '—'}</div></div>
+    <div class="kpi"><div class="lbl">Audit Duration</div><div class="val">${(report.totalDurationMs / 1000).toFixed(2)} s</div></div>
+    <div class="kpi"><div class="lbl">SHA-256 Ledger</div><div class="val">${ledger.ok ? 'VERIFIED' : 'BROKEN'}</div></div>
+  </section>
+
+  <section class="panel">
+    <h2>Five-Layer Deterministic Judge (L1–L5)</h2>
+    <div class="grid-2">${layerCards}</div>
+  </section>
+
+  ${pngSection}
+
+  <section class="panel">
+    <h2>Structural &amp; BOM Health Summary</h2>
+    <p class="sub">
+      Power rails detected: <code>${esc(health?.powerNets.join(', ') || 'none')}</code> ·
+      Unconnected pins: <strong>${health?.unconnectedPinCount ?? 0}</strong> ·
+      Missing R/C/L values: <code>${esc(health?.missingPassiveValueDesignators.join(', ') || 'none')}</code> ·
+      Missing LCSC codes: <code>${esc(health?.missingLcscDesignators.join(', ') || 'none')}</code>
+    </p>
+    <h3 style="margin:14px 0 6px;font-size:15px;">Single-Pin Dangling Nets</h3>
+    ${danglingHtml}
+    <h3 style="margin:16px 0 8px;font-size:15px;">Bill of Materials &amp; Connectivity (${health?.componentCount ?? 0} parts)</h3>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead><tr><th>Designator</th><th>Value</th><th>Manufacturer Part</th><th>LCSC Part</th><th>Footprint</th><th>Nets</th></tr></thead>
+        <tbody>${bomRowsHtml}</tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Tamper-Evident SHA-256 Audit Provenance</h2>
+    <div class="sub">Run ID: <code>${esc(report.runId)}</code> · Events: <strong>${ledger.eventCount}</strong> · Chain Verified: <strong>${ledger.ok}</strong></div>
+    <div class="sub" style="margin-top:4px;">Ledger Root Hash: <code>${esc(ledger.headHash)}</code></div>
+    <pre><code>${esc(reproCommand)}</code></pre>
+  </section>
+</div>
+<script>
+  document.getElementById('themeBtn').addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme');
+    document.documentElement.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark');
+  });
+</script>
+</body>
+</html>
+`;
+}

@@ -1,5 +1,7 @@
 # EDA-Bench · 嘉立创 EDA 专业版硬件 AI 自动化评测基准与四态确定性裁判台
 
+[![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
+
 > **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（M3 工程验收已就绪：**13 家全球独立模型厂商 / 14 组模型 73 轮真机实测** · **macOS / Ubuntu / Windows 11 三端 72 轮 100% 校准** · **7 厂商 `raw vs managed` 对称消融全员降本 44%–81%** · 官方 `easyeda-cli` Skill 3/3 通过 · SHA-256 防篡改账本 · 交互式 HTML 排行榜）
 
 **EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台**——硬件开发领域的「SWE-bench + Harness」。
@@ -47,8 +49,11 @@ npm run build
 # 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor
 
-# 2. 运行离线单元测试（16 组 SDD/EDD/NDD/AIDD 与跨平台测试，无需启动客户端）
+# 2. 运行离线单元测试（18 组 SDD/EDD/NDD/AIDD、审计与跨平台测试，无需启动客户端）
 npm test
+
+# 2b. 对任意本地 .eprj3 工程一键体检，输出 L1-L5 报告 + 单文件 HTML 审计证书（免写任务规约）
+node dist/cli.js audit fixtures/board-555-typec --out runs/audit-555
 
 # 3. 查看 12 道基准任务与 12 家模型厂商配置状态
 node dist/cli.js list-tasks

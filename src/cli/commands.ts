@@ -12,6 +12,7 @@ import { VENDOR_PRESETS } from '../providers/presets.js';
 import { collectOracleLabeledTrials } from '../report/collector.js';
 import { generateReports } from '../report/html-editorial.js';
 import { runByoAgent } from '../runners/byo-agent.js';
+import { auditProject } from '../runners/project-auditor.js';
 import { runReferenceHarness } from '../runners/reference-harness.js';
 import { findTask, TASK_REGISTRY } from '../tasks/registry.js';
 import type { ParsedCliArgs } from './args.js';
@@ -24,6 +25,7 @@ Usage:
   eda-bench list-tasks
   eda-bench list-vendors
   eda-bench judge --project <path/to/Project.eprj3> [--task <task-id>] [--out <dir>]
+  eda-bench audit [--project] <path/to/any.eprj3|project-dir> [--out <dir>]
   eda-bench verify-oracle [--task <task-id>] [--out <dir>]
   eda-bench verify-ledger <path/to/events.jsonl>
   eda-bench edd-eval --runs-dir <oracle-runs-dir> [--out <scorecard.md>]
@@ -107,6 +109,25 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
       );
       if (report.verdict === 'PASS') return 0;
       if (report.verdict === 'FAIL') return 1;
+      return 2;
+    }
+    case 'audit': {
+      const project =
+        typeof flags.project === 'string' && flags.project
+          ? flags.project
+          : (positional[0] ?? '');
+      if (!project) {
+        console.error('Usage: eda-bench audit [--project] <path/to/any.eprj3|project-dir> [--out <dir>]');
+        return 2;
+      }
+      const outDir =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(repoRoot, 'runs', `audit-${Date.now()}`);
+      const res = await auditProject({ projectPath: project, outDir });
+      console.log(JSON.stringify(res.summary, null, 2));
+      if (res.summary.verdict === 'PASS') return 0;
+      if (res.summary.verdict === 'FAIL') return 1;
       return 2;
     }
     case 'verify-oracle': {

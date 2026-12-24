@@ -1,18 +1,41 @@
-name: CI
+name: EDA-Bench 3-OS CI
 
 on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
 
 jobs:
-  unit-and-typecheck:
-    runs-on: ubuntu-latest
+  verify:
+    name: Build & SDD/EDD/NDD/AIDD Suite (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node-version: [22]
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
         with:
-          node-version: '22'
-      - run: npm install
-      - run: npm run typecheck
-      - run: npm test
+          node-version: ${{ matrix.node-version }}
+
+      - name: Install dev dependencies (zero runtime deps)
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript strict typecheck
+        run: npm run typecheck
+
+      - name: Run SDD / EDD / NDD / AIDD & Cross-OS unit tests
+        run: npm test
+
+      - name: Verify CLI offline commands
+        run: |
+          node dist/cli.js --help
+          node dist/cli.js list-tasks
+          node dist/cli.js list-vendors
