@@ -8,6 +8,8 @@ export interface HeadlessProbeResult {
     checkedCount?: number;
     overlaps?: unknown[];
     uncheckedComponents?: unknown[];
+    sheetCount?: number;
+    sheetNames?: string[];
   };
   drcViolations: Array<{
     type?: string;
@@ -109,18 +111,40 @@ if (!curProj || !curProj.uuid) {
 }
 await eda.dmt_Project.waitForReady(curProj.uuid, 60000);
 const schList = await eda.dmt_Schematic.getAllSchematicsInfo();
-if (!schList || schList.length === 0 || !schList[0].page || schList[0].page.length === 0) {
+const allPages = (Array.isArray(schList) ? schList : []).flatMap(s => Array.isArray(s.page) ? s.page : []);
+if (allPages.length === 0) {
   throw new Error('SCHEMATIC_MISSING: no schematic page found in project');
 }
-const page = schList[0].page[0];
-const tabId = await eda.dmt_EditorControl.openDocument(page.uuid);
-if (tabId) {
-  await eda.dmt_EditorControl.waitForDocumentReady(tabId, 60000);
+let totalCheckedCount = 0;
+const allOverlaps = [];
+const sheetNames = [];
+for (const p of allPages) {
+  const tabId = await eda.dmt_EditorControl.openDocument(p.uuid);
+  if (tabId) {
+    await eda.dmt_EditorControl.waitForDocumentReady(tabId, 60000);
+  }
+  const sheetOv = await eda.sch_Document.checkComponentOverlaps().catch(() => ({ checkedCount: 0, overlaps: [] }));
+  totalCheckedCount += Number(sheetOv && sheetOv.checkedCount ? sheetOv.checkedCount : 0);
+  if (sheetOv && Array.isArray(sheetOv.overlaps)) {
+    for (const item of sheetOv.overlaps) {
+      allOverlaps.push({ sheet: p.name || p.uuid, item });
+    }
+  }
+  sheetNames.push(String(p.name || p.uuid));
+}
+if (allPages.length > 1) {
+  const firstTab = await eda.dmt_EditorControl.openDocument(allPages[0].uuid);
+  if (firstTab) await eda.dmt_EditorControl.waitForDocumentReady(firstTab, 60000);
 }
 
 const persisted = await eda.sch_SourceDocument.waitForPersistReady({ projectId: curProj.uuid, timeoutMs: 60000 });
 const consistent = await eda.sch_Document.waitForAllDocsConsistent({ timeoutMs: 60000 });
-const overlaps = await eda.sch_Document.checkComponentOverlaps();
+const overlaps = {
+  checkedCount: totalCheckedCount,
+  overlaps: allOverlaps,
+  sheetCount: allPages.length,
+  sheetNames,
+};
 const drcViolations = await eda.sch_Drc.check(true, false, true);
 
 async function blobToText(blob) {

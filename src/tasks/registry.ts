@@ -3,6 +3,7 @@ import { BOARD_555_TASKS } from './boards/board-555-typec.js';
 import { BOARD_I2C_TASKS } from './boards/board-i2c-bus.js';
 import { BOARD_I2C_ROUTED_PCB_TASKS } from './boards/board-i2c-routed-pcb.js';
 import { BOARD_LDO_TASKS } from './boards/board-ldo-3v3.js';
+import { BOARD_MULTISHEET_TASKS } from './boards/board-multisheet-node.js';
 import { BOARD_PHYSICS_SIM_TASKS } from './boards/board-physics-sim.js';
 
 export const TASK_REGISTRY: TaskSpec[] = [
@@ -11,6 +12,7 @@ export const TASK_REGISTRY: TaskSpec[] = [
   ...BOARD_I2C_TASKS,
   ...BOARD_I2C_ROUTED_PCB_TASKS,
   ...BOARD_PHYSICS_SIM_TASKS,
+  ...BOARD_MULTISHEET_TASKS,
 ];
 
 export function findTask(taskId: string): TaskSpec | undefined {

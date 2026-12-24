@@ -66,7 +66,7 @@
 | `src/runners/quickstart.ts` | `runQuickstartTour` | Zero-friction 5-step onboarding & Mass Review verification tour (`eda-bench quickstart`) |
 | `src/runners/diff-judge.ts` | `runDiffJudge` | Dual-version hardware PR regression diff judge with isolated base/head sandboxes and dual SHA-256 ledgers |
 | `src/tasks/external-loader.ts` | `applyDeclarativeFaultRecipe`, `loadExternalTasksFromDir`, `resolveTaskRegistry`, `buildFuzzedTaskForBoard` | Declarative JSON task-pack hot-loader (`--tasks-dir`) & seeded fuzz task materializer |
-| `src/tasks/registry.ts` | `TASK_REGISTRY`, `findTask` | Unified 21-task registry aggregated from modular per-board specs (T1–T8) |
+| `src/tasks/registry.ts` | `TASK_REGISTRY`, `findTask` | Unified 24-task registry aggregated from modular per-board specs (T1–T9 across 5 boards) |
 | `src/report/audit-certificate.ts` | `renderAuditCertificateHtml` | Self-contained Claude.app Editorial HTML audit certificate with embedded PNG & SHA-256 fingerprint |
 | `src/report/diff-report.ts` | `renderHardwareDiffMarkdown`, `renderHardwareDiffHtml` | PR-comment Markdown & side-by-side HTML hardware regression review report |
 | `src/report/collector.ts` | `collectTrialSummaries`, `collectTrialEvidenceBundle`, `collectOracleLabeledTrials` | Trial summary, L1–L5 findings, SHA-256 ledger head, and content-deduplicated PNG collector |

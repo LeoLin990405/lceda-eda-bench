@@ -3,7 +3,7 @@
 [![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-GitHub_Pages-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
 
-> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**全链路 Schematic → PCB → 深度 JLCPCB DFM → `L4-SIM` 真实 MNA 物理/SPICE 仿真门禁** · **4 块真实 `.eprj3` 板 × 21 道分级任务（覆盖 `T1`–`T8` 八大类）** · **13 家全球独立模型厂商 / 14 组模型真机实测** · **macOS / Ubuntu / Windows 11 三端校准** · **`memfw` 对象级决策防误改闸门 + `Conductor` 闭环回滚自愈编排器** · 8 工具零依赖 stdio MCP Server · GitHub Pages 在线证据工作台）
+> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**全链路 Schematic（支持多页层次化） → PCB → 深度 JLCPCB DFM → `L4-SIM` 真实 MNA 物理/SPICE 仿真门禁** · **5 块真实 `.eprj3` 板 × 24 道分级任务（覆盖 `T1`–`T9` 九大类）** · **13 家全球独立模型厂商 / 14 组模型真机实测** · **macOS / Ubuntu / Windows 11 三端校准** · **`memfw` 对象级决策防误改闸门 + `Conductor` 闭环回滚自愈编排器** · 8 工具零依赖 stdio MCP Server · GitHub Pages 在线证据工作台）
 
 **EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台**——首个面向嘉立创 EDA 专业版原生引擎（对比现有 KiCad-only 学术基准如 PCBWorld-Bench / Open-Schematics-Eval / HWE-Bench）打通 **原理图 → PCB DRC → 飞线 → 封装同步 → Gerber & SMT 坐标制造门禁** 的全链路评测与审计基础设施。
 
@@ -18,12 +18,13 @@
    - **L3 电气 + PCB 物理 DRC 门禁层**：调用 `eda.sch_Drc.check`、以及 `--include-pcb` / `T6` 下的 `eda.pcb_Drc.check` 与 `eda.pcb_Document.getRatlines()`，分级统计原理图错误、PCB 物理间距/短路/断连违规与未布通飞线。
    - **L4 网表拓扑 + 原理图↔PCB 封装同步 + 深度 JLCPCB DFM 制造门禁层**：解析 JLCEDA v2.0.0 JSON 网表（`.enet`）与 BOM，核对原理图↔PCB 器件封装一致性；并**零依赖解压真实 `gerber.zip`**，深度解析 RS-274X 必需层（`GTL/GBL/GTS/GBS/GKO/DRL`）、板框物理尺寸（mm 及 100×100mm 打样判定）、Excellon 最小孔径/钻孔越界，以及 JLCEDA 真实 **UTF-16LE BOM TSV** 贴片坐标文件的空间越界校验。
    - **L5 视觉与防篡改审计层**：自动归档原理图 PNG、Netlist、BOM、Gerber、UTF-8 解码后的 Pick&Place、`report.json`、`report.md` 以及 **SHA-256 哈希链审计账本（`events.jsonl`）**，支持 `eda-bench verify-ledger` 一键验签防伪造。
-2. **4 块真实在售立创器件 `.eprj3` 工程 × 21 道分级基准任务（覆盖 8 大类）**：
+2. **5 块真实在售立创器件 `.eprj3` 工程 × 24 道分级基准任务（覆盖 9 大类）**：
    - `fixtures/board-555-typec`：21 器件 1S 锂电 Type-C + TP4056 + CMOS TLC555 呼吸灯板
    - `fixtures/board-ldo-3v3-power`：11 器件 USB-C + SS34 防反接肖特基 + AMS1117-3.3 1A 电源模块
    - `fixtures/board-i2c-sensor-bus`：9 器件 3.3V I2C 传感器双 Qwiic 集线板（含 4.7kΩ SDA/SCL 上拉）
    - `fixtures/board-i2c-routed-pcb`：在 I2C 传感器集线板上完成真实框板（`49.2 × 32.74 mm`）、布局与 5/5 网络全布通（93 条铜皮走线 + 8 个过孔 + 12 个实测钻孔 `min=0.305mm`、0 飞线、0 PCB DRC、9 颗实测 SMT 坐标全在板框内）的完整全链路 PCB + DFM 黄金样本
-   - 覆盖全部 8 大类：`T1` 故障修复、`T2` 受控 ECO、`T3` 格式合宪、`T4` 异常恢复、`T5` 多轮长程约束保持、`T6` 全链路 PCB 走线/间距短路/封装同步/格式、`T7` 深度 RS-274X 板框/钻孔/SMT 空间越界 DFM 门禁、**`T8` 真实 `L4-SIM` MNA 直流过流 / I2C 上升沿 / 555 振荡频率物理仿真门禁（同步导出标准 SPICE `.cir` 网表）**。
+   - **`fixtures/board-multisheet-sensor-node`**：20 器件 2 页层次化传感器节点（`P1.esch2` USB-C + AMS1117-3.3 电源页 + `P2.esch2` 双 Qwiic I2C 总线页，跨页共享 `VDD_3V3` / `GND` 全局电源轨）
+   - 覆盖全部 9 大类：`T1` 故障修复、`T2` 受控 ECO、`T3` 格式合宪、`T4` 异常恢复、`T5` 多轮长程约束保持、`T6` 全链路 PCB 走线/间距短路/封装同步/格式、`T7` 深度 RS-274X 板框/钻孔/SMT 空间越界 DFM 门禁、`T8` 真实 `L4-SIM` MNA 直流过流 / I2C 上升沿 / 555 振荡频率物理仿真门禁、**`T9` 多页层次化原理图跨页供电断链 / 次页损坏拦截 / 跨页联合仿真**。
 3. **12 家全球模型统一适配 + 长程上下文消融开关（`raw` vs `managed`）**：
    - 内置 Anthropic / OpenAI / Google / DeepSeek / Alibaba(Qwen) / Moonshot(Kimi) / Zhipu(GLM) / MiniMax / ByteDance(豆包) / StepFun / Xiaomi(MiMo) / Ollama 统一零依赖客户端。
    - 支持 `--context-mode raw`（原始长对话直灌）与 `--context-mode managed`（结构化压缩 + 钉选 `[CONSTRAINT_LEDGER]` 硬件约束账本）对照消融实验。
@@ -54,7 +55,7 @@ node dist/cli.js quickstart --out runs/quickstart
 # 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor
 
-# 2. 运行离线单元测试（38 组 SDD/EDD/NDD/AIDD、审计、PCB、深度 DFM、物理仿真、决策闸门、闭环自愈、MCP 与工作台测试，无需启动客户端）
+# 2. 运行离线单元测试（39 组 SDD/EDD/NDD/AIDD、审计、多页原理图、PCB、深度 DFM、物理仿真、决策闸门、闭环自愈、MCP 与工作台测试，无需启动客户端）
 npm test
 
 # 2b. 对任意本地 .eprj3 工程一键体检，输出 L1-L5 报告 + 单文件 HTML 审计证书（加 --include-pcb 开启 PCB DRC + 飞线 + Gerber/PnP 门禁）

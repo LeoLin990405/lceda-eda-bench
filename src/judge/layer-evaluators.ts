@@ -45,15 +45,17 @@ export function evaluateL2Layout(
         ? 'FAIL'
         : 'PASS';
 
+  const sheetCount = probe.overlaps?.sheetCount ?? 1;
   return {
     layer: 'L2_CONSISTENCY_LAYOUT',
     verdict,
     summary:
       verdict === 'PASS'
-        ? `Persist & canvas consistent; ${probe.overlaps?.checkedCount ?? 0} components checked, 0 overlaps.`
-        : `L2 failed (${overlapCount} overlaps, persistOk=${Boolean(probe.persisted?.ok)}).`,
+        ? `Persist & canvas consistent${sheetCount > 1 ? ` across ${sheetCount} sheets` : ''}; ${probe.overlaps?.checkedCount ?? 0} components checked, 0 overlaps.`
+        : `L2 failed (${overlapCount} overlaps across ${sheetCount} sheet(s), persistOk=${Boolean(probe.persisted?.ok)}).`,
     durationMs,
     metrics: {
+      sheetCount,
       checkedComponents: probe.overlaps?.checkedCount ?? 0,
       overlapCount,
       persistOk: Boolean(probe.persisted?.ok),

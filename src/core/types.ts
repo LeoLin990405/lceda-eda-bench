@@ -24,7 +24,8 @@ export type TaskCategory =
   | 'T5_MULTITURN_CONSTRAINTS'
   | 'T6_PCB_LAYOUT_FAB'
   | 'T7_DFM_MANUFACTURING'
-  | 'T8_PHYSICS_SIMULATION';
+  | 'T8_PHYSICS_SIMULATION'
+  | 'T9_MULTISHEET_SYSTEM';
 
 export type FailureMode =
   | 'NONE'
