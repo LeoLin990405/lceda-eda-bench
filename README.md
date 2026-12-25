@@ -128,12 +128,14 @@ node dist/cli.js mcp
 - **在线实时交互式证据工作台（GitHub Pages 数据驱动门户 v3）**：https://leolin990405.github.io/lceda-eda-bench/（支持多维筛选、列排序、点击单条试次展开 L1–L5 裁判明细 / 原理图 PNG / SHA-256 账本抽屉检察器；[26 题目录](https://leolin990405.github.io/lceda-eda-bench/tasks.html) · [156/156 三端校准与命令台](https://leolin990405.github.io/lceda-eda-bench/calibration.html)）
 - **交互式排行榜本地副本（零外部依赖，可直接浏览器打开）**：[reports/leaderboard.html](reports/leaderboard.html) · [reports/leaderboard.md](reports/leaderboard.md)（含 [矩阵分榜](reports/matrix/leaderboard.md) 与 [消融分榜](reports/ablation/leaderboard.md)）
 - **三端跨平台实机验证报告**：[docs/CROSS_PLATFORM_REPORT.md](docs/CROSS_PLATFORM_REPORT.md)（macOS / Ubuntu 26.04 Xvfb / Windows 11 三端全量 **3 OS × 26 题 = 156/156** 无头实测 `FPR=0% / FNR=0% / 0 泄漏`，JSON 实时驱动门户 `calibration.html`）
+- **参赛演示视频与一键实机复现（G5）**：[demo/eda-bench-demo.mp4](demo/eda-bench-demo.mp4)（`1080p 30fps · 03:07 · 6.84 MB` + 配套字幕 [demo/eda-bench-demo.srt](demo/eda-bench-demo.srt) + 分镜脚本与平台发布文案 [docs/DEMO_VIDEO_SCRIPT.md](docs/DEMO_VIDEO_SCRIPT.md) + 实机复现脚本 `node scripts/run-demo-showcase.mjs`）
 - **目标验收表（对齐官方 AI 评审模板）**：[docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)
 
-## 当前进展与现有限制（Phase 2 收官）
+## 当前进展与现有限制（G1–G5 全部达成）
 
-- **已完成（G1–G4 全部完成，G5 完成技术部分）**：
+- **已完成（G1–G5 全量达标 100%）**：
   - 跨平台无头沙箱驱动、五层四态裁判器、SHA-256 哈希链事件账本、SDD/EDD/NDD/AIDD 规范与 **47/47** 自动化架构/安全/脚本语法守护测试；
   - 5 块真实 `.eprj3` 硬件板 × 26 道分级任务（`T1`–`T9`），macOS / Ubuntu Linux / Windows 11 三端全量 **156/156** 轮无头 Oracle 校准 100% 通过（0% FPR/FNR、0 ERROR、0 泄漏会话）；
-  - **105 轮多厂商与社区 Agent 实测**：**13 家独立全球厂商（14 组模型）**42 轮基础矩阵（0% INFRA ERROR）、**7 厂商 `raw` vs `managed` T5 对称消融**（6 组基线模型 `managed` **全员降本 -43.7% 至 -81.3% Token** 且通过率持平或最高 +100%）、**8 家独立 Agent 32 轮 `T6`–`T9` 硬核矩阵（26/32 PASS，0% ERROR）**、官方 `easyeda-cli` Skill 跨 `T1`–`T9` 7/7 满贯。
-- **最后一步**：录制演示视频（展示真实输入 → 无头五层裁判 → 异常拦截 → 交互式三页门户 v3）并提交至 OSHWHub 活动页。
+  - **105 轮多厂商与社区 Agent 实测**：**13 家独立全球厂商（14 组模型）**42 轮基础矩阵（0% INFRA ERROR）、**7 厂商 `raw` vs `managed` T5 对称消融**（6 组基线模型 `managed` **全员降本 -43.7% 至 -81.3% Token** 且通过率持平或最高 +100%）、**8 家独立 Agent 32 轮 `T6`–`T9` 硬核矩阵（26/32 PASS，0% ERROR）**、官方 `easyeda-cli` Skill 跨 `T1`–`T9` 7/7 满贯；
+  - **1080p 演示成片与一键复现脚本已归档**：[demo/eda-bench-demo.mp4](demo/eda-bench-demo.mp4) + [docs/DEMO_VIDEO_SCRIPT.md](docs/DEMO_VIDEO_SCRIPT.md)，可直接上传 B 站 / 小红书 / 抖音并提交至 OSHWHub 活动页。
+- **已知范围边界**：当前多页原理图聚焦平级全局网络（Global Net），`.epcb2` 物理 PI 门禁聚焦 `LINE` 铜皮走线（尚未纳入圆弧 `ARC` 与大面积覆铜 `POUR`），后续可按需继续扩展。
