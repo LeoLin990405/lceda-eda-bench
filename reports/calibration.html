@@ -226,21 +226,55 @@
       </article></div>
   </section>
 
-  <section class="card">
-    <h2>macOS / Ubuntu Linux / Windows 11 三端实机互认矩阵</h2>
+  <section class="card" id="crossOsMatrix">
+    <h2>macOS / Ubuntu Linux / Windows 11 三端实机互认矩阵（实时 JSON 驱动）</h2>
+    <div class="row-between" style="background:var(--ok-soft);border:1px solid var(--line-1);border-radius:8px;padding:10px 14px;margin-bottom:12px;">
+      <strong style="color:var(--ok);font-size:13.5px;">3 OS × 26 Tasks = 156/156 Oracle Trials · 0% FPR / 0% FNR · 0 Leaked Sessions</strong>
+      <span class="badge badge-pass">✅ ALL PLATFORMS CALIBRATED</span>
+    </div>
     <div class="os-grid">
-      <div class="item-card">
-        <div class="row-between"><strong>macOS arm64 (M5)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
-        <div class="sub"><code>lceda-pro v4.1.128</code> · 24/24 全量校准（含 PCB/DFM/SPICE/双页）</div>
-      </div>
-      <div class="item-card">
-        <div class="row-between"><strong>Ubuntu Linux x86_64 (leo-03)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
-        <div class="sub"><code>lceda-pro v4.1.128</code> · <code>xvfb-run</code> 无头实机 12/12 Oracle 0% FPR/FNR</div>
-      </div>
-      <div class="item-card">
-        <div class="row-between"><strong>Windows 11 x64 (n305)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
-        <div class="sub"><code>lceda-pro.exe v4.1.128</code> · CRLF 兼容 + 12/12 Oracle 0% FPR/FNR</div>
-      </div>
+      <article class="item-card cross-os-card">
+        <div class="row-between">
+          <h3>macOS <span class="sub">(m5 · arm64)</span></h3>
+          <span class="badge badge-pass">✅ READY · 0 Leaked</span>
+        </div>
+        <div class="sub">CLI: <code>4.1.128.eafc08c8</code> · Node: <code>v26.15.1</code> · <code>HALF_OFFLINE</code></div>
+        <div class="sub">单元测试：<strong>43/43</strong> · 任务/轮次：<strong>26 Tasks / 52 Trials</strong></div>
+        <div class="sub">混淆矩阵：TP <strong>26</strong> / TN <strong>26</strong> / FP <strong>0</strong> / FN <strong>0</strong> · FPR <strong>0%</strong> / FNR <strong>0%</strong></div>
+        <div class="sub">延迟 P50/P95：<strong>6704ms / 9025ms</strong> · Error: <strong>0</strong> · Leaked Sessions: <strong>0</strong></div>
+        <div class="row-between" style="margin-top:auto;">
+          <span class="sub">Verified: <code>2026-12-25T02:55:40Z</code></span>
+          <a class="nav-pill" href="macos-26task-edd-scorecard.md" target="_blank" rel="noopener">macos-26task-edd-scorecard.md ↗</a>
+        </div>
+      </article>
+      <article class="item-card cross-os-card">
+        <div class="row-between">
+          <h3>Ubuntu Linux <span class="sub">(leo-03 · x64)</span></h3>
+          <span class="badge badge-pass">✅ READY · 0 Leaked</span>
+        </div>
+        <div class="sub">CLI: <code>4.1.128.eafc08c8</code> · Node: <code>v22.23.1</code> · <code>HALF_OFFLINE</code></div>
+        <div class="sub">单元测试：<strong>43/43</strong> · 任务/轮次：<strong>26 Tasks / 52 Trials</strong></div>
+        <div class="sub">混淆矩阵：TP <strong>26</strong> / TN <strong>26</strong> / FP <strong>0</strong> / FN <strong>0</strong> · FPR <strong>0%</strong> / FNR <strong>0%</strong></div>
+        <div class="sub">延迟 P50/P95：<strong>11588ms / 15470ms</strong> · Error: <strong>0</strong> · Leaked Sessions: <strong>0</strong></div>
+        <div class="row-between" style="margin-top:auto;">
+          <span class="sub">Verified: <code>2026-12-25T03:01:05Z</code></span>
+          <a class="nav-pill" href="linux-26task-edd-scorecard.md" target="_blank" rel="noopener">linux-26task-edd-scorecard.md ↗</a>
+        </div>
+      </article>
+      <article class="item-card cross-os-card">
+        <div class="row-between">
+          <h3>Windows 11 <span class="sub">(n305 · x64)</span></h3>
+          <span class="badge badge-pass">✅ READY · 0 Leaked</span>
+        </div>
+        <div class="sub">CLI: <code>4.1.128.eafc08c8</code> · Node: <code>v24.19.0</code> · <code>HALF_OFFLINE</code></div>
+        <div class="sub">单元测试：<strong>43/43</strong> · 任务/轮次：<strong>26 Tasks / 52 Trials</strong></div>
+        <div class="sub">混淆矩阵：TP <strong>26</strong> / TN <strong>26</strong> / FP <strong>0</strong> / FN <strong>0</strong> · FPR <strong>0%</strong> / FNR <strong>0%</strong></div>
+        <div class="sub">延迟 P50/P95：<strong>29568ms / 132386ms</strong> · Error: <strong>0</strong> · Leaked Sessions: <strong>0</strong></div>
+        <div class="row-between" style="margin-top:auto;">
+          <span class="sub">Verified: <code>2026-12-25T03:27:33Z</code></span>
+          <a class="nav-pill" href="windows-26task-edd-scorecard.md" target="_blank" rel="noopener">windows-26task-edd-scorecard.md ↗</a>
+        </div>
+      </article>
     </div>
   </section>
 </main>
@@ -256,9 +290,13 @@
     const btn = document.getElementById('themeToggle');
     if (btn) {
       btn.addEventListener('click', () => {
-        const cur = document.documentElement.getAttribute('data-theme');
-        const next = cur === 'dark' ? 'light' : 'dark';
-        document.documentElement.setAttribute('data-theme', next);
+        const root = document.documentElement;
+        const cur = root.getAttribute('data-theme');
+        const isDark =
+          cur === 'dark' ||
+          (!cur && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        const next = isDark ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
         localStorage.setItem('eda-bench-theme', next);
       });
     }
@@ -285,8 +323,7 @@ function updateCmd() {
   const map = {
     quickstart: {
       hint: '零配置 15 秒全链路导览：离线也可验证 memfw 决策防篡改拦截，装有 lceda-pro 时自动跑完真板 PCB+DFM 体检。',
-      cmd: 'npm ci && npm run build
-node dist/cli.js quickstart'
+      cmd: ['npm ci && npm run build', 'node dist/cli.js quickstart'].join('\n')
     },
     audit: {
       hint: '对任意 .eprj3 工程或目录做免写任务规约的 5 层体检，并生成带原理图与 SHA-256 哈希链的便携 HTML 证书。',
@@ -298,8 +335,10 @@ node dist/cli.js quickstart'
     },
     oracle: {
       hint: '验证裁判器本身对该任务的洁净版（PASS）与故障版（FAIL）100% 精准区分，并校验 SHA-256 账本。',
-      cmd: 'node dist/cli.js verify-oracle --task ' + task + ' --out runs/oracle-check
-node dist/cli.js edd-eval --runs-dir runs/oracle-check'
+      cmd: [
+        'node dist/cli.js verify-oracle --task ' + task + ' --out runs/oracle-check',
+        'node dist/cli.js edd-eval --runs-dir runs/oracle-check'
+      ].join('\n')
     },
     fuzz: {
       hint: '使用确定性 mulberry32 伪随机种子即时合成防刷题变异任务，并自动用真实 lceda-pro 校准该新题。',
@@ -307,8 +346,10 @@ node dist/cli.js edd-eval --runs-dir runs/oracle-check'
     },
     decision: {
       hint: '把人类关键硬件决策写入 SHA-256 哈希链账本，后续任何 Agent 试图越权改参都会被带原话溯源拦截。',
-      cmd: 'node dist/cli.js decision add --store .eda-bench/decisions.jsonl --target R1 --rule-kind require_attr_pattern --key Value --pattern "4\\.7k" --rationale "400kHz I2C rise-time" --quote "R1 必须锁定 4.7k 上拉"
-node dist/cli.js decision check --store .eda-bench/decisions.jsonl --project fixtures/' + board
+      cmd: [
+        'node dist/cli.js decision add --store .eda-bench/decisions.jsonl --target R1 --rule-kind require_attr_pattern --key Value --pattern "4\\.7k" --rationale "400kHz I2C rise-time" --quote "R1 必须锁定 4.7k 上拉"',
+        'node dist/cli.js decision check --store .eda-bench/decisions.jsonl --project fixtures/' + board
+      ].join('\n')
     },
     repair: {
       hint: 'Conductor 闭环修复：每轮 Agent 修改后自动经 Diff-Gate 校验，若发生回退则从快照原子回滚并定向反馈重试。',
@@ -320,18 +361,20 @@ node dist/cli.js decision check --store .eda-bench/decisions.jsonl --project fix
     },
     action: {
       hint: '复制到你的硬件仓库 .github/workflows/hardware-pr-gate.yml，每次 PR 自动跑 EDA-Bench 体检与回归门禁。',
-      cmd: 'name: Hardware PR Gate
-on: [pull_request]
-jobs:
-  eda-gate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: LeoLin990405/lceda-eda-bench@main
-        with:
-          mode: audit
-          project: fixtures/' + board + '
-          include-pcb: "true"'
+      cmd: [
+        'name: Hardware PR Gate',
+        'on: [pull_request]',
+        'jobs:',
+        '  eda-gate:',
+        '    runs-on: ubuntu-latest',
+        '    steps:',
+        '      - uses: actions/checkout@v4',
+        '      - uses: LeoLin990405/lceda-eda-bench@main',
+        '        with:',
+        '          mode: audit',
+        '          project: fixtures/' + board,
+        '          include-pcb: "true"'
+      ].join('\n')
     }
   };
   const chosen = map[wf] || map.quickstart;
