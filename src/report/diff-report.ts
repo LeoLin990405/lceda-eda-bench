@@ -1,4 +1,6 @@
+import type { GerberDiffSummary, GerberScene } from '../core/gerber-primitives.js';
 import type { HardwareDiffReport } from '../core/hardware-diff.js';
+import { renderGerberDiffViewerWidget } from './gerber-viewer.js';
 
 function esc(str: string): string {
   return str
@@ -17,6 +19,9 @@ export interface DiffReportRenderMeta {
   headLedgerVerified: boolean;
   basePngBase64?: string;
   headPngBase64?: string;
+  baseGerberScene?: GerberScene | null;
+  headGerberScene?: GerberScene | null;
+  gerberDiffSummary?: GerberDiffSummary | null;
   reproCommand: string;
 }
 
@@ -185,6 +190,22 @@ export function renderHardwareDiffHtml(
     ),
   ].join('\n');
 
+  const gerberDiffSection =
+    meta.baseGerberScene && meta.headGerberScene && meta.gerberDiffSummary
+      ? `<section class="panel">
+          <h2>Interactive Visual Gerber Before/After Diff Overlay</h2>
+          <div class="sub" style="margin-bottom:8px;">Overlay mode renders Base copper in red and Head copper in green; yellow vectors highlight moved SMD parts (&ge; 0.05mm).</div>
+          ${renderGerberDiffViewerWidget({
+            widgetId: 'diff_gb',
+            baseLabel: diff.baseLabel,
+            headLabel: diff.headLabel,
+            baseScene: meta.baseGerberScene,
+            headScene: meta.headGerberScene,
+            diffSummary: meta.gerberDiffSummary,
+          })}
+        </section>`
+      : '';
+
   const visualSection =
     meta.basePngBase64 || meta.headPngBase64
       ? `<section class="panel">
@@ -294,6 +315,8 @@ export function renderHardwareDiffHtml(
     <h2>Netlist Topology Diff</h2>
     ${netRows ? `<table><thead><tr><th>Change</th><th>Net</th><th>Pin Delta</th></tr></thead><tbody>${netRows}</tbody></table>` : '<p class="sub">0 netlist topology changes.</p>'}
   </section>
+
+  ${gerberDiffSection}
 
   ${visualSection}
 

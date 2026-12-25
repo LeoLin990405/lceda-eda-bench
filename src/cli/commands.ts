@@ -1,7 +1,8 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { DecisionRule, DecisionTargetType } from '../core/decision-guard.js';
 import type { FuzzFaultFamily } from '../core/fuzz-generator.js';
+import { extractGerberScene } from '../core/gerber-primitives.js';
 import { classifyFailure } from '../core/taxonomy.js';
 import type { ContextMode, ProviderProtocol, TaskSpec, TrialSummaryRecord } from '../core/types.js';
 import { createSandboxCopy } from '../drivers/eprj3-fs.js';
@@ -16,6 +17,7 @@ import { createMcpStdioServer } from '../mcp/stdio-server.js';
 import { VENDOR_PRESETS } from '../providers/presets.js';
 import { collectOracleLabeledTrials } from '../report/collector.js';
 import { generateReports } from '../report/html-editorial.js';
+import { renderStandaloneGerberViewerHtml } from '../report/gerber-viewer.js';
 import { buildPortalSite } from '../report/portal-builder.js';
 import { runByoAgent } from '../runners/byo-agent.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
@@ -29,7 +31,7 @@ import { TASK_REGISTRY } from '../tasks/registry.js';
 import type { ParsedCliArgs } from './args.js';
 
 export function printHelp(): void {
-  console.log(`EDA-Bench CLI v0.5.0 (#嘉立创EDA AI生态热身赛 · SDD/EDD/NDD/AIDD)
+  console.log(`EDA-Bench CLI v0.6.0 (#嘉立创EDA AI生态热身赛 · SDD/EDD/NDD/AIDD)
 
 Usage:
   eda-bench quickstart [--out <dir>]
@@ -48,6 +50,7 @@ Usage:
   eda-bench repair-loop --vendor <id> --task <task-id> [--max-attempts 3] [--decisions <decisions.jsonl>] [--tasks-dir <dir>] [--model <name>] [--out <dir>]
   eda-bench run-byo --agent-name <name> --task <task-id> --cmd "<command>" [--tasks-dir <dir>] [--model <label>] [--no-fault] [--out <dir>]
   eda-bench report --runs-dir <dir> [--out-dir <dir>]
+  eda-bench render-gerber --gerber <gerber.zip> [--pnp <pnp.csv>] [--out <viewer.html>]
   eda-bench build-portal [--reports-dir <dir>] [--out-dir <dir>]
   eda-bench mcp
 
@@ -498,6 +501,40 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         typeof flags['out-dir'] === 'string' ? path.resolve(flags['out-dir']) : reportsDir;
       const res = await buildPortalSite({ reportsDir, outDir });
       console.log(JSON.stringify(res, null, 2));
+      return 0;
+    }
+    case 'render-gerber': {
+      const gerberPath = typeof flags.gerber === 'string' ? flags.gerber : positional[0];
+      if (!gerberPath) {
+        console.error('Missing --gerber <path/to/gerber.zip>');
+        return 2;
+      }
+      const absZip = path.resolve(gerberPath);
+      const pnpPath = typeof flags.pnp === 'string' ? path.resolve(flags.pnp) : null;
+      const outHtml =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(path.dirname(absZip), 'gerber-viewer.html');
+      const zipBuf = await readFile(absZip);
+      const pnpBuf = pnpPath ? await readFile(pnpPath).catch(() => null) : null;
+      const scene = extractGerberScene(zipBuf, pnpBuf);
+      const title = typeof flags.title === 'string' ? flags.title : path.basename(absZip);
+      await mkdir(path.dirname(outHtml), { recursive: true });
+      await writeFile(outHtml, renderStandaloneGerberViewerHtml(title, scene), 'utf8');
+      console.log(
+        JSON.stringify(
+          {
+            ok: true,
+            outHtmlPath: outHtml,
+            boardSizeMm: `${scene.bounds.widthMm}x${scene.bounds.heightMm}`,
+            layers: Object.keys(scene.layers),
+            drills: scene.drills.length,
+            components: scene.components.length,
+          },
+          null,
+          2,
+        ),
+      );
       return 0;
     }
     case 'mcp': {

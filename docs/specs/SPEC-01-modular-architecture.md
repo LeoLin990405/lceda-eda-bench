@@ -1,6 +1,6 @@
 # SPEC-01: Modular Layered Architecture (SDD)
 
-> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.5.0`)
+> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.6.0`)
 > **Method**: Spec-Driven Development (SDD) — every layer boundary, port interface, and public export in this spec is enforced mechanically by `src/test/sdd-architecture.test.ts`.
 
 ---
@@ -46,6 +46,7 @@
 | `src/core/bom-derating.ts` | `parseComponentRatings`, `evaluateBomDeratingAndCost` | Pure BOM electrical derating (capacitor `V_rated >= 1.5x`, resistor `P_diss <= 50%`) & JLCPCB Basic/Extended SMT feeder cost auditor |
 | `src/core/zip-reader.ts` | `readZipEntries` | Pure zero-dependency ZIP archive reader (STORED + DEFLATE via `node:zlib`) |
 | `src/core/gerber-parser.ts` | `parseGerberOutlineMm`, `parseExcellonDrill`, `parseGerberArchive` | Pure RS-274X Gerber layer inventory, board outline geometry (mm), and Excellon drill parser |
+| `src/core/gerber-primitives.ts` | `parseGerberLayerPrimitives`, `extractGerberScene`, `mapFindingsToBoardMarkers`, `computeGerberDiffSummary` | Pure RS-274X segments/arcs/flashes/G36-G37 polygons extractor, violation-to-coordinate mapper & physical Gerber diff delta calculator |
 | `src/core/dfm-parser.ts` | `decodePickAndPlaceText`, `parsePickAndPlaceBuffer`, `evaluateDfmManufacturability` | Pure UTF-16LE/UTF-8 Pick&Place spatial parser & JLCPCB DFM manufacturability gate |
 | `src/core/l4-assertions.ts` | `evaluateL4TopologyBom` | Pure graph connectivity, no-short, immutable designator, and BOM spec assertions |
 | `src/core/taxonomy.ts` | `classifyFailure` | Deterministic primary/secondary hardware failure classification |
@@ -76,7 +77,8 @@
 | `src/tasks/external-loader.ts` | `applyDeclarativeFaultRecipe`, `loadExternalTasksFromDir`, `resolveTaskRegistry`, `buildFuzzedTaskForBoard` | Declarative JSON task-pack hot-loader (`--tasks-dir`) & seeded fuzz task materializer |
 | `src/tasks/registry.ts` | `TASK_REGISTRY`, `findTask` | Unified 36-task registry aggregated from modular per-board specs (T1–T10 across 6 boards) |
 | `src/report/audit-certificate.ts` | `renderAuditCertificateHtml` | Self-contained Claude.app Editorial HTML audit certificate with embedded PNG & SHA-256 fingerprint |
-| `src/report/diff-report.ts` | `renderHardwareDiffMarkdown`, `renderHardwareDiffHtml` | PR-comment Markdown & side-by-side HTML hardware regression review report |
+| `src/report/diff-report.ts` | `renderHardwareDiffMarkdown`, `renderHardwareDiffHtml` | PR-comment Markdown & side-by-side HTML hardware regression review report with visual Gerber diff overlay |
+| `src/report/gerber-viewer.ts` | `renderGerberViewerWidget`, `renderGerberDiffViewerWidget`, `renderStandaloneGerberViewerHtml` | Zero-dependency interactive HTML5 Canvas Gerber Layer Viewer & Red/Green Before/After Diff Overlay |
 | `src/report/collector.ts` | `collectTrialSummaries`, `collectTrialEvidenceBundle`, `collectOracleLabeledTrials` | Trial summary, L1–L5 findings, SHA-256 ledger head, and content-deduplicated PNG collector |
 | `src/report/html-editorial.ts` | `renderMarkdownLeaderboard`, `renderHtmlLeaderboard`, `generateReports` | Claude.app Editorial zero-dependency HTML v2 Evidence Workbench (drawer + filters) & Pareto SVG |
 | `src/report/portal-pages.ts` | `renderTaskCatalogHtml`, `renderCalibrationPortalHtml` | GitHub Pages v3 interactive 26-task catalog browser & data-driven EDD + Cross-OS calibration / CLI-MCP-Action builder |

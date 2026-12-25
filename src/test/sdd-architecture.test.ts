@@ -80,6 +80,15 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../core/bom-derating.js', ['parseComponentRatings', 'evaluateBomDeratingAndCost']],
     ['../core/zip-reader.js', ['readZipEntries']],
     ['../core/gerber-parser.js', ['parseGerberOutlineMm', 'parseExcellonDrill', 'parseGerberArchive']],
+    [
+      '../core/gerber-primitives.js',
+      [
+        'parseGerberLayerPrimitives',
+        'extractGerberScene',
+        'mapFindingsToBoardMarkers',
+        'computeGerberDiffSummary',
+      ],
+    ],
     ['../core/dfm-parser.js', ['decodePickAndPlaceText', 'parsePickAndPlaceBuffer', 'evaluateDfmManufacturability']],
     ['../core/l4-assertions.js', ['evaluateL4TopologyBom']],
     ['../core/taxonomy.js', ['classifyFailure']],
@@ -134,6 +143,10 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../tasks/registry.js', ['TASK_REGISTRY', 'findTask']],
     ['../report/audit-certificate.js', ['renderAuditCertificateHtml']],
     ['../report/diff-report.js', ['renderHardwareDiffMarkdown', 'renderHardwareDiffHtml']],
+    [
+      '../report/gerber-viewer.js',
+      ['renderGerberViewerWidget', 'renderGerberDiffViewerWidget', 'renderStandaloneGerberViewerHtml'],
+    ],
     ['../report/collector.js', ['collectTrialSummaries', 'collectTrialEvidenceBundle', 'collectOracleLabeledTrials']],
     ['../report/html-editorial.js', ['renderMarkdownLeaderboard', 'renderHtmlLeaderboard', 'generateReports']],
     ['../report/portal-pages.js', ['renderTaskCatalogHtml', 'renderCalibrationPortalHtml']],

@@ -6,6 +6,7 @@ import { evaluatePcbDrc, evaluatePcbSyncAndFab } from '../core/pcb-evaluator.js'
 import { evaluatePcbLayoutQuality, parseEpcb2Geometry } from '../core/pcb-layout-quality.js';
 import { evaluatePhysicsSimulation } from '../core/spice-sim.js';
 import type { JudgeReport, LayerResult, PcbAssertions, PhysicsSimSpec, TaskSpec, Verdict } from '../core/types.js';
+import { readZipEntries } from '../core/zip-reader.js';
 import type { HeadlessProbeResult } from './headless-probe.js';
 
 export function evaluateL2Layout(
@@ -271,7 +272,21 @@ export async function archiveProbeArtifacts(
   }
   if (probe.pngBase64) {
     artifacts.schematicPngPath = path.join(artDir, 'schematic.png');
-    await writeFile(artifacts.schematicPngPath, Buffer.from(probe.pngBase64, 'base64'));
+    const rawBuf = Buffer.from(probe.pngBase64, 'base64');
+    // Multi-sheet JLCEDA schematics export a ZIP containing per-sheet PNGs (PK\x03\x04)
+    if (rawBuf.length >= 4 && rawBuf[0] === 0x50 && rawBuf[1] === 0x4b && rawBuf[2] === 0x03 && rawBuf[3] === 0x04) {
+      const entries = readZipEntries(rawBuf);
+      const pngEntries = [...entries.entries()]
+        .filter(([name]) => name.toLowerCase().endsWith('.png'))
+        .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
+      if (pngEntries[0]) {
+        await writeFile(artifacts.schematicPngPath, pngEntries[0][1].data);
+      } else {
+        await writeFile(artifacts.schematicPngPath, rawBuf);
+      }
+    } else {
+      await writeFile(artifacts.schematicPngPath, rawBuf);
+    }
   }
   if (probe.pcb?.gerberBase64) {
     artifacts.gerberPath = path.join(artDir, 'gerber.zip');

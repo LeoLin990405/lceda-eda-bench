@@ -1,5 +1,11 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import {
+  computeGerberDiffSummary,
+  extractGerberScene,
+  type GerberDiffSummary,
+  type GerberScene,
+} from '../core/gerber-primitives.js';
 import { computeHardwareDiff, type HardwareDiffReport } from '../core/hardware-diff.js';
 import { parseJlcNetlist, type ParsedNetlist } from '../core/netlist-parser.js';
 import type { EdaDriverPort } from '../core/types.js';
@@ -33,6 +39,17 @@ async function loadOptionalNetlist(netlistPath?: string): Promise<ParsedNetlist 
   try {
     const raw = await readFile(netlistPath, 'utf8');
     return parseJlcNetlist(raw);
+  } catch {
+    return null;
+  }
+}
+
+async function loadOptionalGerberScene(gerberPath?: string, pnpPath?: string): Promise<GerberScene | null> {
+  if (!gerberPath) return null;
+  try {
+    const zipBuf = await readFile(gerberPath);
+    const pnpBuf = pnpPath ? await readFile(pnpPath).catch(() => null) : null;
+    return extractGerberScene(zipBuf, pnpBuf);
   } catch {
     return null;
   }
@@ -103,6 +120,16 @@ export async function runDiffJudge(opts: DiffJudgeOptions): Promise<DiffJudgeRes
 
   const basePngBase64 = await loadOptionalBase64(base.report.artifacts.schematicPngPath);
   const headPngBase64 = await loadOptionalBase64(head.report.artifacts.schematicPngPath);
+  const baseGerberScene = await loadOptionalGerberScene(
+    base.report.artifacts.gerberPath,
+    base.report.artifacts.pickAndPlacePath,
+  );
+  const headGerberScene = await loadOptionalGerberScene(
+    head.report.artifacts.gerberPath,
+    head.report.artifacts.pickAndPlacePath,
+  );
+  const gerberDiffSummary: GerberDiffSummary | null =
+    baseGerberScene && headGerberScene ? computeGerberDiffSummary(baseGerberScene, headGerberScene) : null;
 
   const meta = {
     baseSourcePath: base.summary.sourceProjectPath,
@@ -113,6 +140,9 @@ export async function runDiffJudge(opts: DiffJudgeOptions): Promise<DiffJudgeRes
     headLedgerVerified: head.ledger.ok,
     basePngBase64,
     headPngBase64,
+    baseGerberScene,
+    headGerberScene,
+    gerberDiffSummary,
     reproCommand,
   };
 

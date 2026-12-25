@@ -1,6 +1,12 @@
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { evaluateTaskAgnosticHealth, type AuditHealthSummary } from '../core/audit-health.js';
+import {
+  extractGerberScene,
+  mapFindingsToBoardMarkers,
+  type BoardViolationMarker,
+  type GerberScene,
+} from '../core/gerber-primitives.js';
 import { parseBomCsv, parseJlcNetlist } from '../core/netlist-parser.js';
 import { classifyFailure } from '../core/taxonomy.js';
 import type { EdaDriverPort, FailureMode, JudgeReport, Verdict } from '../core/types.js';
@@ -139,6 +145,21 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     }
   }
 
+  let gerberScene: GerberScene | null = null;
+  let boardMarkers: BoardViolationMarker[] = [];
+  if (report.artifacts.gerberPath) {
+    try {
+      const zipBuf = await readFile(report.artifacts.gerberPath);
+      const pnpBuf = report.artifacts.pickAndPlacePath
+        ? await readFile(report.artifacts.pickAndPlacePath).catch(() => null)
+        : null;
+      gerberScene = extractGerberScene(zipBuf, pnpBuf);
+      boardMarkers = mapFindingsToBoardMarkers(report, gerberScene);
+    } catch {
+      gerberScene = null;
+    }
+  }
+
   const reproCommand = `node dist/cli.js audit --project "${target.eprj3Path}"${opts.includePcb ? ' --include-pcb' : ''} --out "${outDir}"`;
   const certificateHtmlPath = path.join(outDir, 'audit-certificate.html');
   const certHtml = renderAuditCertificateHtml({
@@ -151,6 +172,8 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     derating: autoEnhancements?.derating ?? null,
     waveformSvg: autoEnhancements?.waveformSvg,
     simEngine: autoEnhancements?.simEngine,
+    gerberScene,
+    boardMarkers,
     reproCommand,
   });
   await writeFile(certificateHtmlPath, certHtml, 'utf8');

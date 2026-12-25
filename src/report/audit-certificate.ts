@@ -1,7 +1,9 @@
 import type { AuditHealthSummary } from '../core/audit-health.js';
 import type { BomDeratingResult } from '../core/bom-derating.js';
+import type { BoardViolationMarker, GerberScene } from '../core/gerber-primitives.js';
 import type { JudgeReport } from '../core/types.js';
 import type { LedgerVerification } from '../ledger/hash-ledger.js';
+import { renderGerberViewerWidget } from './gerber-viewer.js';
 
 function esc(str: string): string {
   return str
@@ -21,6 +23,8 @@ export interface AuditCertificateInput {
   derating?: BomDeratingResult | null;
   waveformSvg?: string;
   simEngine?: string;
+  gerberScene?: GerberScene | null;
+  boardMarkers?: BoardViolationMarker[];
   reproCommand: string;
 }
 
@@ -39,6 +43,8 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
     derating,
     waveformSvg,
     simEngine,
+    gerberScene,
+    boardMarkers,
     reproCommand,
   } = input;
   const verdictCls =
@@ -101,6 +107,14 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
         <div class="img-wrap">
           <img src="data:image/png;base64,${schematicPngBase64}" alt="Schematic snapshot of ${esc(projectName)}" />
         </div>
+      </section>`
+    : '';
+
+  const gerberSection = gerberScene
+    ? `<section class="panel">
+        <h2>Interactive PCB Gerber Layer Viewer (Zero-Dependency Canvas)</h2>
+        <div class="sub">Toggle Top/Bottom Copper (GTL/GBL), SolderMask (GTS/GBS), Silkscreen (GTO), Board Outline (GKO), Excellon Drills (DRL) &amp; Pick&amp;Place (PnP). Click any violation chip below to jump directly to its board coordinates.</div>
+        ${renderGerberViewerWidget({ widgetId: 'cert_gb', title: projectName, scene: gerberScene, markers: boardMarkers ?? [] })}
       </section>`
     : '';
 
@@ -232,6 +246,8 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
   </section>
 
   ${pngSection}
+
+  ${gerberSection}
 
   ${simWaveformSection}
 
