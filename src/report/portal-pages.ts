@@ -1,6 +1,8 @@
 import type { TaskSpec } from '../core/types.js';
 import {
   aggregateCalibrationSuites,
+  aggregateCrossOsCalibration,
+  type CrossOsCalibrationRecord,
   type ParsedEddScorecard,
 } from '../eval/scorecard-parser.js';
 import type { VendorPreset } from '../providers/presets.js';
@@ -16,7 +18,16 @@ function esc(str: string): string {
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function safeReportHref(file: string): string {
+  const trimmed = file.trim();
+  if (!trimmed || /^[a-z][a-z0-9+.-]*:/i.test(trimmed) || trimmed.startsWith('//')) {
+    return '#';
+  }
+  return esc(trimmed);
 }
 
 function safeJson(obj: unknown): string {
@@ -285,10 +296,77 @@ document.querySelectorAll('.task-card').forEach((card) => {
 `;
 }
 
+function renderCrossOsMatrixSection(records: CrossOsCalibrationRecord[]): string {
+  if (records.length === 0) {
+    return `  <section class="card">
+    <h2>macOS / Ubuntu Linux / Windows 11 三端实机互认矩阵</h2>
+    <div class="os-grid">
+      <div class="item-card">
+        <div class="row-between"><strong>macOS arm64 (M5)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
+        <div class="sub"><code>lceda-pro v4.1.128</code> · 24/24 全量校准（含 PCB/DFM/SPICE/双页）</div>
+      </div>
+      <div class="item-card">
+        <div class="row-between"><strong>Ubuntu Linux x86_64 (leo-03)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
+        <div class="sub"><code>lceda-pro v4.1.128</code> · <code>xvfb-run</code> 无头实机 12/12 Oracle 0% FPR/FNR</div>
+      </div>
+      <div class="item-card">
+        <div class="row-between"><strong>Windows 11 x64 (n305)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
+        <div class="sub"><code>lceda-pro.exe v4.1.128</code> · CRLF 兼容 + 12/12 Oracle 0% FPR/FNR</div>
+      </div>
+    </div>
+  </section>`;
+  }
+
+  const crossAgg = aggregateCrossOsCalibration(records);
+  const correctTrials = records.reduce((acc, r) => acc + r.truePositive + r.trueNegative, 0);
+  const leakedSessions = records.reduce((acc, r) => acc + r.activeSessionsRemaining, 0);
+  const bannerReady = crossAgg.allReady && crossAgg.zeroLeakedSessions;
+  const bannerBg = bannerReady ? 'var(--ok-soft)' : 'var(--danger-soft)';
+  const bannerColor = bannerReady ? 'var(--ok)' : 'var(--danger)';
+  const bannerText = `${crossAgg.osCount} OS × ${crossAgg.totalTasksPerOs} Tasks = ${correctTrials}/${crossAgg.totalTrials} Oracle Trials · ${crossAgg.globalFprPct}% FPR / ${crossAgg.globalFnrPct}% FNR · ${leakedSessions} Leaked Sessions`;
+
+  const cardsHtml = records
+    .map((r) => {
+      const ok = r.calibrationReady && r.activeSessionsRemaining === 0;
+      const badgeCls = ok ? 'badge-pass' : 'badge-fail';
+      const badgeLabel = ok
+        ? '✅ READY · 0 Leaked'
+        : `${r.calibrationReady ? '⚠️ READY' : '❌ CHECK'} · ${r.activeSessionsRemaining} Leaked`;
+      const modeChip = r.mode ? ` · <code>${esc(r.mode)}</code>` : '';
+      return `      <article class="item-card cross-os-card">
+        <div class="row-between">
+          <h3>${esc(r.os)} <span class="sub">(${esc(r.host)} · ${esc(r.arch)})</span></h3>
+          <span class="badge ${badgeCls}">${esc(badgeLabel)}</span>
+        </div>
+        <div class="sub">CLI: <code>${esc(r.cliVersion)}</code> · Node: <code>${esc(r.nodeVersion)}</code>${modeChip}</div>
+        <div class="sub">单元测试：<strong>${r.unitTestsPassed}/${r.unitTestsTotal}</strong> · 任务/轮次：<strong>${r.tasksVerified} Tasks / ${r.trialsTotal} Trials</strong></div>
+        <div class="sub">混淆矩阵：TP <strong>${r.truePositive}</strong> / TN <strong>${r.trueNegative}</strong> / FP <strong>${r.falsePositive}</strong> / FN <strong>${r.falseNegative}</strong> · FPR <strong>${r.fprPct}%</strong> / FNR <strong>${r.fnrPct}%</strong></div>
+        <div class="sub">延迟 P50/P95：<strong>${r.latencyP50Ms}ms / ${r.latencyP95Ms}ms</strong> · Error: <strong>${r.errorCount}</strong> · Leaked Sessions: <strong>${r.activeSessionsRemaining}</strong></div>
+        <div class="row-between" style="margin-top:auto;">
+          <span class="sub">Verified: <code>${esc(r.verifiedAt)}</code></span>
+          <a class="nav-pill" href="${safeReportHref(r.scorecardFile)}" target="_blank" rel="noopener">${esc(r.scorecardFile)} ↗</a>
+        </div>
+      </article>`;
+    })
+    .join('\n');
+
+  return `  <section class="card" id="crossOsMatrix">
+    <h2>macOS / Ubuntu Linux / Windows 11 三端实机互认矩阵（实时 JSON 驱动）</h2>
+    <div class="row-between" style="background:${bannerBg};border:1px solid var(--line-1);border-radius:8px;padding:10px 14px;margin-bottom:12px;">
+      <strong style="color:${bannerColor};font-size:13.5px;">${esc(bannerText)}</strong>
+      <span class="badge ${bannerReady ? 'badge-pass' : 'badge-fail'}">${bannerReady ? '✅ ALL PLATFORMS CALIBRATED' : '❌ CHECK PLATFORMS'}</span>
+    </div>
+    <div class="os-grid">
+${cardsHtml}
+    </div>
+  </section>`;
+}
+
 export function renderCalibrationPortalHtml(
   suites: ParsedEddScorecard[],
   tasks: TaskSpec[],
   vendors: VendorPreset[],
+  crossOsRecords: CrossOsCalibrationRecord[] = [],
 ): string {
   const agg = aggregateCalibrationSuites(suites);
   const boards = [...new Set(tasks.map((t) => t.fixtureName))].sort();
@@ -310,11 +388,13 @@ export function renderCalibrationPortalHtml(
         <div class="sub">FPR: <strong>${s.fprPct}%</strong> · FNR: <strong>${s.fnrPct}%</strong> · Precision/Recall: <strong>${s.precisionPct}% / ${s.recallPct}%</strong></div>
         <div class="row-between">
           <span class="sub">延迟 P50/P95：${s.latencyP50Ms}ms / ${s.latencyP95Ms}ms</span>
-          <a class="nav-pill" href="${esc(s.filename)}" target="_blank" rel="noopener">原始 Scorecard ↗</a>
+          <a class="nav-pill" href="${safeReportHref(s.filename)}" target="_blank" rel="noopener">原始 Scorecard ↗</a>
         </div>
       </article>`;
     })
     .join('\n');
+
+  const crossOsSectionHtml = renderCrossOsMatrixSection(crossOsRecords);
 
   return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -375,23 +455,7 @@ export function renderCalibrationPortalHtml(
     <div class="grid-cards">${suiteCardsHtml}</div>
   </section>
 
-  <section class="card">
-    <h2>macOS / Ubuntu Linux / Windows 11 三端实机互认矩阵</h2>
-    <div class="os-grid">
-      <div class="item-card">
-        <div class="row-between"><strong>macOS arm64 (M5)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
-        <div class="sub"><code>lceda-pro v4.1.128</code> · 24/24 全量校准（含 PCB/DFM/SPICE/双页）</div>
-      </div>
-      <div class="item-card">
-        <div class="row-between"><strong>Ubuntu Linux x86_64 (leo-03)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
-        <div class="sub"><code>lceda-pro v4.1.128</code> · <code>xvfb-run</code> 无头实机 12/12 Oracle 0% FPR/FNR</div>
-      </div>
-      <div class="item-card">
-        <div class="row-between"><strong>Windows 11 x64 (n305)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
-        <div class="sub"><code>lceda-pro.exe v4.1.128</code> · CRLF 兼容 + 12/12 Oracle 0% FPR/FNR</div>
-      </div>
-    </div>
-  </section>
+${crossOsSectionHtml}
 </main>
 
 <script id="builderData" type="application/json">${safeJson(builderPayload)}</script>

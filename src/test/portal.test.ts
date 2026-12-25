@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   aggregateCalibrationSuites,
+  aggregateCrossOsCalibration,
+  parseCrossOsCalibrationJson,
   parseEddScorecardMarkdown,
+  type CrossOsCalibrationRecord,
 } from '../eval/scorecard-parser.js';
 import { VENDOR_PRESETS } from '../providers/presets.js';
 import { buildPortalSite } from '../report/portal-builder.js';
@@ -19,6 +22,47 @@ import { TASK_REGISTRY } from '../tasks/registry.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
+
+function makeScorecardMd(suiteName: string, total: number, tp: number, tn: number): string {
+  return `# EDD Evaluation Scorecard · ${suiteName}
+- **Calibration Gate (INV-EDD-4)**: ✅ CALIBRATION READY
+- **Total Labeled Trials**: ${total} (Decisive: ${total}, Inconclusive: 0, Infra Error: 0)
+| True Positive (Fault Caught) | ${tp} | — |
+| True Negative (Clean Passed) | ${tn} | — |
+| False Positive (False Alarm) | 0 (**FPR 0%**) | 0% |
+| False Negative (Missed Defect) | 0 (**FNR 0%**) | 0% |
+| Precision / Recall | 100% / 100% | 100% / 100% |
+| Latency P50 / P95 | 6100 ms / 7200 ms | — |`;
+}
+
+function makeCrossOsRecord(overrides: Partial<CrossOsCalibrationRecord> = {}): CrossOsCalibrationRecord {
+  return {
+    os: 'macOS',
+    host: 'm5',
+    arch: 'arm64',
+    nodeVersion: 'v22.14.0',
+    cliVersion: 'lceda-pro v4.1.128',
+    mode: 'HALF_OFFLINE',
+    unitTestsPassed: 43,
+    unitTestsTotal: 43,
+    tasksVerified: 26,
+    trialsTotal: 52,
+    truePositive: 26,
+    trueNegative: 26,
+    falsePositive: 0,
+    falseNegative: 0,
+    fprPct: 0,
+    fnrPct: 0,
+    errorCount: 0,
+    latencyP50Ms: 5800,
+    latencyP95Ms: 8900,
+    activeSessionsRemaining: 0,
+    calibrationReady: true,
+    scorecardFile: 'macos-26task-edd-scorecard.md',
+    verifiedAt: '2026-12-25T03:00:00Z',
+    ...overrides,
+  };
+}
 
 test('P2-I pure scorecard-parser parses EDD scorecards and aggregates global FPR/FNR safely', () => {
   const sampleA = `# EDD Evaluation Scorecard · suite-alpha
@@ -62,7 +106,86 @@ test('P2-I pure scorecard-parser parses EDD scorecards and aggregates global FPR
   assert.equal(agg.maxP95Ms, 9500);
 });
 
-test('P2-I Portal v3 renders 24-task catalog, calibration dashboard + CLI builder, and escapes XSS', async () => {
+test('Cross-OS parser validates JSON payloads, rejects malformed inputs, and aggregates 3-OS metrics', () => {
+  const mac = makeCrossOsRecord({ os: ' macOS ', host: ' m5 ' });
+  const parsedMac = parseCrossOsCalibrationJson(JSON.stringify(mac));
+  assert.ok(parsedMac);
+  assert.equal(parsedMac.os, 'macOS');
+  assert.equal(parsedMac.host, 'm5');
+  assert.equal(parsedMac.tasksVerified, 26);
+  assert.equal(parsedMac.trialsTotal, 52);
+
+  // Malformed / invalid JSON cases
+  assert.equal(parseCrossOsCalibrationJson('{bad json'), null);
+  assert.equal(parseCrossOsCalibrationJson('[]'), null);
+  assert.equal(parseCrossOsCalibrationJson('null'), null);
+  assert.equal(parseCrossOsCalibrationJson(JSON.stringify({ ...mac, os: '   ' })), null);
+  assert.equal(parseCrossOsCalibrationJson(JSON.stringify({ ...mac, trialsTotal: -1 })), null);
+  assert.equal(parseCrossOsCalibrationJson(JSON.stringify({ ...mac, calibrationReady: 'true' })), null);
+  assert.equal(parseCrossOsCalibrationJson(JSON.stringify({ ...mac, scorecardFile: '' })), null);
+
+  // Empty aggregate
+  const emptyAgg = aggregateCrossOsCalibration([]);
+  assert.deepEqual(emptyAgg, {
+    osCount: 0,
+    totalTrials: 0,
+    totalTasksPerOs: 0,
+    allReady: false,
+    zeroLeakedSessions: false,
+    globalFprPct: 0,
+    globalFnrPct: 0,
+  });
+
+  // 3-OS healthy aggregate
+  const linux = makeCrossOsRecord({
+    os: 'Ubuntu Linux',
+    host: 'leo-03',
+    arch: 'x64',
+    scorecardFile: 'linux-26task-edd-scorecard.md',
+  });
+  const win = makeCrossOsRecord({
+    os: 'Windows 11',
+    host: 'n305',
+    arch: 'x64',
+    cliVersion: 'lceda-pro.exe v4.1.128',
+    scorecardFile: 'windows-26task-edd-scorecard.md',
+  });
+  const healthyAgg = aggregateCrossOsCalibration([parsedMac, linux, win]);
+  assert.deepEqual(healthyAgg, {
+    osCount: 3,
+    totalTrials: 156,
+    totalTasksPerOs: 26,
+    allReady: true,
+    zeroLeakedSessions: true,
+    globalFprPct: 0,
+    globalFnrPct: 0,
+  });
+
+  // Degraded OS record with FP, FN, and leaked session
+  const degraded = makeCrossOsRecord({
+    os: 'Windows 11',
+    tasksVerified: 20,
+    trialsTotal: 40,
+    truePositive: 19,
+    trueNegative: 19,
+    falsePositive: 1,
+    falseNegative: 1,
+    fprPct: 5,
+    fnrPct: 5,
+    activeSessionsRemaining: 2,
+    calibrationReady: false,
+  });
+  const mixedAgg = aggregateCrossOsCalibration([parsedMac, degraded]);
+  assert.equal(mixedAgg.osCount, 2);
+  assert.equal(mixedAgg.totalTrials, 92);
+  assert.equal(mixedAgg.totalTasksPerOs, 20);
+  assert.equal(mixedAgg.allReady, false);
+  assert.equal(mixedAgg.zeroLeakedSessions, false);
+  assert.equal(mixedAgg.globalFprPct, 2.2);
+  assert.equal(mixedAgg.globalFnrPct, 2.2);
+});
+
+test('P2-I Portal v3 renders 26-task catalog, calibration dashboard + CLI builder, and escapes XSS', async () => {
   const xssTask = {
     ...TASK_REGISTRY[0]!,
     id: 'T1-xss-probe',
@@ -92,10 +215,169 @@ test('P2-I Portal v3 renders 24-task catalog, calibration dashboard + CLI builde
     assert.ok(calHtml.includes('hardware-pr-gate.yml'));
     assert.ok(calHtml.includes('p2c-multisheet-edd-scorecard.md'));
 
-    // Also test standalone renderer with custom vendor list
-    const directCal = renderCalibrationPortalHtml(res.suites, TASK_REGISTRY, Object.values(VENDOR_PRESETS));
-    assert.ok(directCal.includes('deepseek'));
+    // Test standalone renderer with XSS payloads in Cross-OS fields
+    const xssRecord = makeCrossOsRecord({
+      os: 'macOS <script>alert(1)</script>',
+      host: 'm5" onmouseover="alert(2)',
+      arch: 'arm64<img src=x onerror=alert(3)>',
+      cliVersion: 'v4.1.128<b>bold</b>',
+      nodeVersion: 'v22\'single\'',
+      mode: 'HALF_OFFLINE<svg onload=alert(4)>',
+      scorecardFile: 'javascript:alert(5)',
+      verifiedAt: '2026-12-25<script>',
+    });
+    const xssCal = renderCalibrationPortalHtml(
+      res.suites,
+      TASK_REGISTRY,
+      Object.values(VENDOR_PRESETS),
+      [xssRecord],
+    );
+    assert.ok(xssCal.includes('deepseek'));
+    assert.ok(!xssCal.includes('<script>alert(1)</script>'), 'Raw <script> in OS field must be escaped');
+    assert.ok(!xssCal.includes('" onmouseover="alert(2)'), 'Raw attribute breakout in host must be escaped');
+    assert.ok(!xssCal.includes('<img src=x onerror=alert(3)>'), 'Raw <img> in arch must be escaped');
+    assert.ok(!xssCal.includes('<svg onload=alert(4)>'), 'Raw <svg> in mode must be escaped');
+    assert.ok(!xssCal.includes('href="javascript:alert(5)"'), 'javascript: scheme in scorecardFile href must be blocked');
+    assert.ok(xssCal.includes('href="#"'), 'Unsafe href must degrade to #');
+    assert.ok(xssCal.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   } finally {
     await rm(tmpOut, { recursive: true, force: true });
+  }
+});
+
+test('buildPortalSite loads reports/cross-os/*.json, renders 3-OS banner/cards, and prevents double-counting', async () => {
+  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'eda-bench-cross-os-'));
+  const reportsDir = path.join(tmpDir, 'reports');
+  const crossOsDir = path.join(reportsDir, 'cross-os');
+  const outDir = path.join(tmpDir, 'out');
+
+  try {
+    await mkdir(crossOsDir, { recursive: true });
+
+    // 2 milestone scorecards (8 + 6 = 14 trials)
+    await writeFile(path.join(reportsDir, 'edd-scorecard.md'), makeScorecardMd('milestone-base', 8, 4, 4), 'utf8');
+    await writeFile(path.join(reportsDir, 'p2a-dfm-edd-scorecard.md'), makeScorecardMd('milestone-dfm', 6, 3, 3), 'utf8');
+
+    // 3 full-suite OS scorecards (52 each = 156 trials) — must NOT be double-counted into milestone KPIs
+    await writeFile(
+      path.join(reportsDir, 'macos-26task-edd-scorecard.md'),
+      makeScorecardMd('macos-26task', 52, 26, 26),
+      'utf8',
+    );
+    await writeFile(
+      path.join(reportsDir, 'linux-26task-edd-scorecard.md'),
+      makeScorecardMd('linux-26task', 52, 26, 26),
+      'utf8',
+    );
+    await writeFile(
+      path.join(reportsDir, 'windows-26task-edd-scorecard.md'),
+      makeScorecardMd('windows-26task', 52, 26, 26),
+      'utf8',
+    );
+    // Extra custom-named OS scorecard referenced by JSON (also must not double-count if referenced)
+    await writeFile(
+      path.join(reportsDir, 'ubuntu-full-edd-scorecard.md'),
+      makeScorecardMd('ubuntu-full', 52, 26, 26),
+      'utf8',
+    );
+
+    // 3 valid cross-os JSONs + 1 malformed JSON (ignored safely)
+    await writeFile(
+      path.join(crossOsDir, 'windows-26task.json'),
+      JSON.stringify(
+        makeCrossOsRecord({
+          os: 'Windows 11',
+          host: 'n305',
+          arch: 'x64',
+          nodeVersion: 'v22.11.0',
+          cliVersion: 'lceda-pro.exe v4.1.128',
+          latencyP50Ms: 12100,
+          latencyP95Ms: 19400,
+          scorecardFile: 'windows-26task-edd-scorecard.md',
+        }),
+      ),
+      'utf8',
+    );
+    await writeFile(
+      path.join(crossOsDir, 'ubuntu-26task.json'),
+      JSON.stringify(
+        makeCrossOsRecord({
+          os: 'Ubuntu Linux',
+          host: 'leo-03',
+          arch: 'x64',
+          nodeVersion: 'v22.12.0',
+          cliVersion: 'lceda-pro v4.1.128',
+          latencyP50Ms: 7300,
+          latencyP95Ms: 11200,
+          scorecardFile: 'ubuntu-full-edd-scorecard.md',
+        }),
+      ),
+      'utf8',
+    );
+    await writeFile(
+      path.join(crossOsDir, 'macos-26task.json'),
+      JSON.stringify(
+        makeCrossOsRecord({
+          os: 'macOS',
+          host: 'm5',
+          arch: 'arm64',
+          nodeVersion: 'v22.14.0',
+          cliVersion: 'lceda-pro v4.1.128',
+          latencyP50Ms: 5400,
+          latencyP95Ms: 8800,
+          scorecardFile: 'macos-26task-edd-scorecard.md',
+        }),
+      ),
+      'utf8',
+    );
+    await writeFile(path.join(crossOsDir, 'corrupt.json'), '{not valid json', 'utf8');
+
+    const res = await buildPortalSite({ reportsDir, outDir });
+    // Anti-double-counting: only the 2 milestone suites (14 trials) counted in milestone KPIs
+    assert.equal(res.suiteCount, 2);
+    assert.equal(res.totalOracleTrials, 14);
+    assert.deepEqual(
+      res.suites.map((s) => s.filename),
+      ['edd-scorecard.md', 'p2a-dfm-edd-scorecard.md'],
+    );
+    // Cross-OS 3-platform matrix counts
+    assert.equal(res.crossOsCount, 3);
+    assert.equal(res.crossOsTotalTrials, 156);
+    // Canonical platform display ordering: macOS -> Ubuntu Linux -> Windows 11
+    assert.deepEqual(
+      res.crossOsRecords.map((r) => r.os),
+      ['macOS', 'Ubuntu Linux', 'Windows 11'],
+    );
+
+    const calHtml = await readFile(res.calibrationHtmlPath, 'utf8');
+    assert.ok(
+      calHtml.includes('3 OS × 26 Tasks = 156/156 Oracle Trials · 0% FPR / 0% FNR · 0 Leaked Sessions'),
+      'Expected aggregate 3-OS banner in calibration.html',
+    );
+    assert.ok(calHtml.includes('macOS'));
+    assert.ok(calHtml.includes('Ubuntu Linux'));
+    assert.ok(calHtml.includes('Windows 11'));
+    assert.ok(calHtml.includes('lceda-pro.exe v4.1.128'));
+    assert.ok(calHtml.includes('v22.14.0'));
+    assert.ok(calHtml.includes('43/43'));
+    assert.ok(calHtml.includes('12100ms / 19400ms'));
+    assert.ok(calHtml.includes('href="macos-26task-edd-scorecard.md"'));
+    assert.ok(calHtml.includes('href="ubuntu-full-edd-scorecard.md"'));
+    assert.ok(calHtml.includes('href="windows-26task-edd-scorecard.md"'));
+
+    // Also test graceful fallback + regex anti-double-counting when reports/cross-os is absent
+    await rm(crossOsDir, { recursive: true, force: true });
+    await rm(path.join(reportsDir, 'ubuntu-full-edd-scorecard.md'));
+    const fallbackOut = path.join(tmpDir, 'out-fallback');
+    const fallbackRes = await buildPortalSite({ reportsDir, outDir: fallbackOut });
+    assert.equal(fallbackRes.suiteCount, 2, 'OS-prefixed scorecards must stay excluded even without cross-os/*.json');
+    assert.equal(fallbackRes.totalOracleTrials, 14);
+    assert.equal(fallbackRes.crossOsCount, 0);
+    assert.equal(fallbackRes.crossOsTotalTrials, 0);
+
+    const fallbackHtml = await readFile(fallbackRes.calibrationHtmlPath, 'utf8');
+    assert.ok(fallbackHtml.includes('macOS arm64 (M5)'), 'Expected static fallback matrix when cross-os JSONs absent');
+  } finally {
+    await rm(tmpDir, { recursive: true, force: true });
   }
 });

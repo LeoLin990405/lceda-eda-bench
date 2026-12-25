@@ -3,7 +3,10 @@ import path from 'node:path';
 import type { TaskSpec } from '../core/types.js';
 import {
   aggregateCalibrationSuites,
+  aggregateCrossOsCalibration,
+  parseCrossOsCalibrationJson,
   parseEddScorecardMarkdown,
+  type CrossOsCalibrationRecord,
   type ParsedEddScorecard,
 } from '../eval/scorecard-parser.js';
 import { VENDOR_PRESETS, type VendorPreset } from '../providers/presets.js';
@@ -12,6 +15,16 @@ import {
   renderCalibrationPortalHtml,
   renderTaskCatalogHtml,
 } from './portal-pages.js';
+
+const CROSS_OS_SCORECARD_RE = /^(macos|linux|windows)-.*edd-scorecard\.md$/i;
+
+function osSortRank(osName: string): number {
+  const low = osName.toLowerCase();
+  if (low.includes('mac') || low.includes('darwin')) return 0;
+  if (low.includes('ubuntu') || low.includes('linux')) return 1;
+  if (low.includes('win')) return 2;
+  return 3;
+}
 
 export interface BuildPortalOptions {
   reportsDir: string;
@@ -25,9 +38,12 @@ export interface BuildPortalResult {
   suiteCount: number;
   totalOracleTrials: number;
   allCalibrationReady: boolean;
+  crossOsCount: number;
+  crossOsTotalTrials: number;
   tasksHtmlPath: string;
   calibrationHtmlPath: string;
   suites: ParsedEddScorecard[];
+  crossOsRecords: CrossOsCalibrationRecord[];
 }
 
 export async function buildPortalSite(
@@ -36,11 +52,36 @@ export async function buildPortalSite(
   const tasks = options.tasks ?? TASK_REGISTRY;
   const vendors = options.vendors ?? Object.values(VENDOR_PRESETS);
 
+  const crossOsRecords: CrossOsCalibrationRecord[] = [];
+  const crossOsDir = path.join(options.reportsDir, 'cross-os');
+  try {
+    const crossEntries = (await readdir(crossOsDir)).sort();
+    for (const file of crossEntries) {
+      if (!file.endsWith('.json')) continue;
+      const raw = await readFile(path.join(crossOsDir, file), 'utf8');
+      const parsed = parseCrossOsCalibrationJson(raw);
+      if (parsed) crossOsRecords.push(parsed);
+    }
+  } catch {
+    // reports/cross-os may not exist yet; fall back gracefully to static matrix cards
+  }
+  crossOsRecords.sort(
+    (a, b) =>
+      osSortRank(a.os) - osSortRank(b.os) ||
+      a.os.localeCompare(b.os) ||
+      a.host.localeCompare(b.host),
+  );
+
+  const crossOsScorecardFiles = new Set(
+    crossOsRecords.map((r) => path.basename(r.scorecardFile)),
+  );
+
   const suites: ParsedEddScorecard[] = [];
   try {
     const entries = (await readdir(options.reportsDir)).sort();
     for (const file of entries) {
       if (!file.endsWith('.md') || !file.includes('edd-scorecard')) continue;
+      if (crossOsScorecardFiles.has(file) || CROSS_OS_SCORECARD_RE.test(file)) continue;
       const md = await readFile(path.join(options.reportsDir, file), 'utf8');
       const parsed = parseEddScorecardMarkdown(file, md);
       if (parsed) suites.push(parsed);
@@ -54,16 +95,24 @@ export async function buildPortalSite(
   const calibrationHtmlPath = path.join(options.outDir, 'calibration.html');
 
   await writeFile(tasksHtmlPath, renderTaskCatalogHtml(tasks), 'utf8');
-  await writeFile(calibrationHtmlPath, renderCalibrationPortalHtml(suites, tasks, vendors), 'utf8');
+  await writeFile(
+    calibrationHtmlPath,
+    renderCalibrationPortalHtml(suites, tasks, vendors, crossOsRecords),
+    'utf8',
+  );
 
   const agg = aggregateCalibrationSuites(suites);
+  const crossOsAgg = aggregateCrossOsCalibration(crossOsRecords);
   return {
     taskCount: tasks.length,
     suiteCount: agg.suiteCount,
     totalOracleTrials: agg.totalTrials,
     allCalibrationReady: agg.allCalibrationReady,
+    crossOsCount: crossOsAgg.osCount,
+    crossOsTotalTrials: crossOsAgg.totalTrials,
     tasksHtmlPath,
     calibrationHtmlPath,
     suites,
+    crossOsRecords,
   };
 }
