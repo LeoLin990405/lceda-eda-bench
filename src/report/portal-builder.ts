@@ -55,12 +55,18 @@ export async function buildPortalSite(
   const crossOsRecords: CrossOsCalibrationRecord[] = [];
   const crossOsDir = path.join(options.reportsDir, 'cross-os');
   try {
-    const crossEntries = (await readdir(crossOsDir)).sort();
-    for (const file of crossEntries) {
-      if (!file.endsWith('.json')) continue;
-      const raw = await readFile(path.join(crossOsDir, file), 'utf8');
-      const parsed = parseCrossOsCalibrationJson(raw);
-      if (parsed) crossOsRecords.push(parsed);
+    const crossEntries = (await readdir(crossOsDir, { withFileTypes: true })).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+    for (const entry of crossEntries) {
+      if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+      try {
+        const raw = await readFile(path.join(crossOsDir, entry.name), 'utf8');
+        const parsed = parseCrossOsCalibrationJson(raw);
+        if (parsed) crossOsRecords.push(parsed);
+      } catch {
+        // Ignore individual unreadable JSON files without aborting remaining OS records
+      }
     }
   } catch {
     // reports/cross-os may not exist yet; fall back gracefully to static matrix cards

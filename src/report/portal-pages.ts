@@ -24,7 +24,12 @@ function esc(str: string): string {
 
 function safeReportHref(file: string): string {
   const trimmed = file.trim();
-  if (!trimmed || /^[a-z][a-z0-9+.-]*:/i.test(trimmed) || trimmed.startsWith('//')) {
+  if (
+    !trimmed ||
+    /[\u0000-\u001f\u007f\\]/.test(trimmed) ||
+    /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ||
+    trimmed.startsWith('//')
+  ) {
     return '#';
   }
   return esc(trimmed);

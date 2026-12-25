@@ -215,22 +215,40 @@ test('P2-I Portal v3 renders 26-task catalog, calibration dashboard + CLI builde
     assert.ok(calHtml.includes('hardware-pr-gate.yml'));
     assert.ok(calHtml.includes('p2c-multisheet-edd-scorecard.md'));
 
-    // Test standalone renderer with XSS payloads in Cross-OS fields
-    const xssRecord = makeCrossOsRecord({
-      os: 'macOS <script>alert(1)</script>',
-      host: 'm5" onmouseover="alert(2)',
-      arch: 'arm64<img src=x onerror=alert(3)>',
-      cliVersion: 'v4.1.128<b>bold</b>',
-      nodeVersion: 'v22\'single\'',
-      mode: 'HALF_OFFLINE<svg onload=alert(4)>',
-      scorecardFile: 'javascript:alert(5)',
-      verifiedAt: '2026-12-25<script>',
-    });
+    // Test standalone renderer with XSS & URL-injection payloads in Cross-OS fields
+    const xssRecords = [
+      makeCrossOsRecord({
+        os: 'macOS <script>alert(1)</script>',
+        host: 'm5" onmouseover="alert(2)',
+        arch: 'arm64<img src=x onerror=alert(3)>',
+        cliVersion: 'v4.1.128<b>bold</b>',
+        nodeVersion: 'v22\'single\'',
+        mode: 'HALF_OFFLINE<svg onload=alert(4)>',
+        scorecardFile: 'javascript:alert(5)',
+        verifiedAt: '2026-12-25<script>',
+      }),
+      makeCrossOsRecord({
+        os: 'Linux-tab',
+        scorecardFile: 'java\tscript:alert(6)',
+      }),
+      makeCrossOsRecord({
+        os: 'Linux-newline',
+        scorecardFile: 'java\nscript:alert(7)',
+      }),
+      makeCrossOsRecord({
+        os: 'Linux-ctrl',
+        scorecardFile: '\u0001javascript:alert(8)',
+      }),
+      makeCrossOsRecord({
+        os: 'Win-backslash',
+        scorecardFile: '\\\\evil.com/phish.md',
+      }),
+    ];
     const xssCal = renderCalibrationPortalHtml(
       res.suites,
       TASK_REGISTRY,
       Object.values(VENDOR_PRESETS),
-      [xssRecord],
+      xssRecords,
     );
     assert.ok(xssCal.includes('deepseek'));
     assert.ok(!xssCal.includes('<script>alert(1)</script>'), 'Raw <script> in OS field must be escaped');
@@ -238,7 +256,12 @@ test('P2-I Portal v3 renders 26-task catalog, calibration dashboard + CLI builde
     assert.ok(!xssCal.includes('<img src=x onerror=alert(3)>'), 'Raw <img> in arch must be escaped');
     assert.ok(!xssCal.includes('<svg onload=alert(4)>'), 'Raw <svg> in mode must be escaped');
     assert.ok(!xssCal.includes('href="javascript:alert(5)"'), 'javascript: scheme in scorecardFile href must be blocked');
-    assert.ok(xssCal.includes('href="#"'), 'Unsafe href must degrade to #');
+    assert.ok(!xssCal.includes('href="java\tscript:alert(6)"'), 'Tab-obfuscated javascript: href must be blocked');
+    assert.ok(!xssCal.includes('href="java\nscript:alert(7)"'), 'Newline-obfuscated javascript: href must be blocked');
+    assert.ok(!xssCal.includes('href="\u0001javascript:alert(8)"'), 'Control-char-prefixed javascript: href must be blocked');
+    assert.ok(!xssCal.includes('href="\\\\evil.com/phish.md"'), 'Backslash protocol-relative href must be blocked');
+    const safeHrefCount = (xssCal.match(/href="#"/g) ?? []).length;
+    assert.equal(safeHrefCount, 5, 'All 5 malicious scorecardFile hrefs must degrade to #');
     assert.ok(xssCal.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   } finally {
     await rm(tmpOut, { recursive: true, force: true });
@@ -331,6 +354,8 @@ test('buildPortalSite loads reports/cross-os/*.json, renders 3-OS banner/cards, 
       'utf8',
     );
     await writeFile(path.join(crossOsDir, 'corrupt.json'), '{not valid json', 'utf8');
+    // Stray directory ending in .json must be skipped without aborting sibling JSON files
+    await mkdir(path.join(crossOsDir, 'stray-dir.json'), { recursive: true });
 
     const res = await buildPortalSite({ reportsDir, outDir });
     // Anti-double-counting: only the 2 milestone suites (14 trials) counted in milestone KPIs
