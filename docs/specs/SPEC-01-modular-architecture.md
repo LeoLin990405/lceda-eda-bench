@@ -1,6 +1,6 @@
 # SPEC-01: Modular Layered Architecture (SDD)
 
-> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.6.0`)
+> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.7.0`)
 > **Method**: Spec-Driven Development (SDD) — every layer boundary, port interface, and public export in this spec is enforced mechanically by `src/test/sdd-architecture.test.ts`.
 
 ---
@@ -83,6 +83,8 @@
 | `src/report/html-editorial.ts` | `renderMarkdownLeaderboard`, `renderHtmlLeaderboard`, `generateReports` | Claude.app Editorial zero-dependency HTML v2 Evidence Workbench (drawer + filters) & Pareto SVG |
 | `src/report/portal-pages.ts` | `renderTaskCatalogHtml`, `renderCalibrationPortalHtml` | GitHub Pages v3 interactive 26-task catalog browser & data-driven EDD + Cross-OS calibration / CLI-MCP-Action builder |
 | `src/report/portal-builder.ts` | `buildPortalSite` | Multi-page static portal generator reading live EDD scorecards, Cross-OS JSON reports, task registry, and vendor presets |
+| `src/studio/server.ts` | `createStudioHandler`, `startStudioServer` | Zero-dependency loopback (`127.0.0.1`) `node:http` + SSE server for `eda-bench studio` (live audit, 36-task Oracle runner, `memfw` decision ledger CRUD) |
+| `src/studio/studio-ui.ts` | `renderStudioHtml` | Self-contained Claude.app Editorial interactive Studio Web Workbench SPA |
 
 ---
 

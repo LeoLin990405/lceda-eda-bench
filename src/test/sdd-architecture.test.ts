@@ -151,6 +151,8 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../report/html-editorial.js', ['renderMarkdownLeaderboard', 'renderHtmlLeaderboard', 'generateReports']],
     ['../report/portal-pages.js', ['renderTaskCatalogHtml', 'renderCalibrationPortalHtml']],
     ['../report/portal-builder.js', ['buildPortalSite']],
+    ['../studio/server.js', ['createStudioHandler', 'startStudioServer']],
+    ['../studio/studio-ui.js', ['renderStudioHtml']],
   ];
 
   for (const [modPath, symbols] of expectedExports) {

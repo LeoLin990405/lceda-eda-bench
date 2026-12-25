@@ -26,12 +26,13 @@ import { auditProject } from '../runners/project-auditor.js';
 import { runQuickstartTour } from '../runners/quickstart.js';
 import { runReferenceHarness } from '../runners/reference-harness.js';
 import { runGuardedRepairLoop } from '../runners/repair-orchestrator.js';
+import { startStudioServer } from '../studio/server.js';
 import { buildFuzzedTaskForBoard, resolveTaskRegistry } from '../tasks/external-loader.js';
 import { TASK_REGISTRY } from '../tasks/registry.js';
 import type { ParsedCliArgs } from './args.js';
 
 export function printHelp(): void {
-  console.log(`EDA-Bench CLI v0.6.0 (#嘉立创EDA AI生态热身赛 · SDD/EDD/NDD/AIDD)
+  console.log(`EDA-Bench CLI v0.7.0 (#嘉立创EDA AI生态热身赛 · SDD/EDD/NDD/AIDD)
 
 Usage:
   eda-bench quickstart [--out <dir>]
@@ -51,6 +52,7 @@ Usage:
   eda-bench run-byo --agent-name <name> --task <task-id> --cmd "<command>" [--tasks-dir <dir>] [--model <label>] [--no-fault] [--out <dir>]
   eda-bench report --runs-dir <dir> [--out-dir <dir>]
   eda-bench render-gerber --gerber <gerber.zip> [--pnp <pnp.csv>] [--out <viewer.html>]
+  eda-bench studio [--port 4546] [--workspace <dir>] [--runs-dir <dir>] [--decisions <decisions.jsonl>]
   eda-bench build-portal [--reports-dir <dir>] [--out-dir <dir>]
   eda-bench mcp
 
@@ -535,6 +537,46 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
           2,
         ),
       );
+      return 0;
+    }
+    case 'studio': {
+      const port = typeof flags.port === 'string' ? Number.parseInt(flags.port, 10) : 4546;
+      const workspaceDir = typeof flags.workspace === 'string' ? path.resolve(flags.workspace) : repoRoot;
+      const runsDir = typeof flags['runs-dir'] === 'string' ? path.resolve(flags['runs-dir']) : path.join(repoRoot, 'runs');
+      const decisionsStorePath =
+        typeof flags.decisions === 'string'
+          ? path.resolve(flags.decisions)
+          : path.join(workspaceDir, '.eda-bench', 'decisions.jsonl');
+      const handle = await startStudioServer({
+        repoRoot,
+        workspaceDir,
+        runsDir,
+        decisionsStorePath,
+        port: Number.isFinite(port) ? port : 4546,
+      });
+      console.log(
+        JSON.stringify(
+          {
+            ok: true,
+            url: handle.url,
+            host: handle.host,
+            port: handle.port,
+            workspaceDir,
+            runsDir,
+            decisionsStorePath,
+            note: 'EDA-Bench Studio running on loopback 127.0.0.1. Press Ctrl+C to stop.',
+          },
+          null,
+          2,
+        ),
+      );
+      await new Promise<void>((resolve) => {
+        const stop = (): void => {
+          void handle.close().finally(() => resolve());
+        };
+        process.once('SIGINT', stop);
+        process.once('SIGTERM', stop);
+      });
       return 0;
     }
     case 'mcp': {

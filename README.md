@@ -1,13 +1,13 @@
 # EDA-Bench · 嘉立创 EDA 专业版硬件 AI 自动化评测基准与四态确定性裁判台
 
 [![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/Release-v0.6.0-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
-[![Unit Tests](https://img.shields.io/badge/Unit_Tests-53%2F53_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/Release-v0.7.0-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
+[![Unit Tests](https://img.shields.io/badge/Unit_Tests-55%2F55_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-105_Trials-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
 [![36-Task Catalog](https://img.shields.io/badge/36--Task_Catalog-T1--T10-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
 [![3-OS Oracle Calibration](https://img.shields.io/badge/3--OS_Oracle-156%2F156_PASS-5E5D59)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
-> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v0.6.0`** · **零依赖交互式 Canvas Gerber 多层预览器（GTL/GBL/GTS/GBS/GTO/GKO/DRL+PnP，缩放/平移/翻面/违规坐标定位 + PR 前后红绿叠加 Diff）** · **真实 NGspice-47 `.tran`/`.ac` SVG 波形仿真 + BOM 电气降额 & JLCPCB SMT 换料费审计** · **全链路 Multi-Sheet Schematic → PCB → 深度 DFM → `.epcb2` 工业级 SI/PI/EMC** · **6 块真实 `.eprj3` 板 × 36 道分级任务（`T1`–`T10`）** · **13 家厂商 · 105 轮实测** · **53/53 零依赖单测**）
+> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v0.7.0`** · **零依赖本地可视化 Web 工作台 `eda-bench studio`（`node:http` + SSE 实时 L1–L5 进度流、36 题一键 Oracle 校准、交互式 Gerber/NGspice 证书内嵌、可视化 `memfw` 决策账本管理）** · **零依赖 Canvas Gerber 多层预览器 + PR 红绿叠加 Diff** · **真实 NGspice-47 `.tran`/`.ac` SVG 波形仿真 + BOM 电气降额 & JLCPCB SMT 成本审计** · **6 块真实 `.eprj3` 板 × 36 道分级任务（`T1`–`T10`）** · **13 家厂商 · 105 轮实测** · **55/55 零依赖单测**）
 
 **EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台**——首个面向嘉立创 EDA 专业版原生引擎（对比现有 KiCad-only 学术基准如 PCBWorld-Bench / Open-Schematics-Eval / HWE-Bench）打通 **原理图 → PCB DRC → 飞线 → 封装同步 → Gerber & SMT 坐标制造门禁** 的全链路评测与审计基础设施。
 
@@ -56,6 +56,9 @@ npm run build
 ```bash
 # 0. 大众评审 / 新手一键 5 步快速体验（自动检测客户端 + 全链路 PCB/DFM 体检 + 决策闸门演示 + 输出 MCP 配置）
 node dist/cli.js quickstart --out runs/quickstart
+
+# 0b. 启动零依赖本地可视化 Web 工作台（默认监听 http://127.0.0.1:4546，SSE 实时流式审计 + Gerber/波形预览 + 决策账本管理）
+node dist/cli.js studio --port 4546
 
 # 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor

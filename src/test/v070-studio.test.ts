@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+import type { EdaDriverPort } from '../core/types.js';
+import { startStudioServer } from '../studio/server.js';
+import { renderStudioHtml } from '../studio/studio-ui.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
+
+function makeMockStudioDriver(): EdaDriverPort {
+  const mockNetlist = JSON.stringify({
+    version: '2.0.0',
+    projectId: 'studio-mock',
+    components: {
+      r1: {
+        props: {
+          Designator: 'R1',
+          Value: '4.7kΩ',
+          FootprintName: 'R0603',
+          'Supplier Part': 'C23162',
+          'JLCPCB Part Class': 'Basic Part',
+          Description: '功率:100mW;',
+        },
+        pinInfoMap: {
+          '1': { number: '1', name: '1', net: 'VDD_3V3' },
+          '2': { number: '2', name: '2', net: 'I2C_SDA' },
+        },
+      },
+      c1: {
+        props: {
+          Designator: 'C1',
+          Value: '100nF',
+          FootprintName: 'C0603',
+          'Supplier Part': 'C14663',
+          'JLCPCB Part Class': 'Basic Part',
+          Description: '额定电压:50V;温度系数:X7R;',
+        },
+        pinInfoMap: {
+          '1': { number: '1', name: '1', net: 'VDD_3V3' },
+          '2': { number: '2', name: '2', net: 'GND' },
+        },
+      },
+    },
+  });
+  return {
+    executable: '/mock/lceda-pro',
+    async formatValidate() {
+      return { ok: true, value: { ok: true, summary: { error: 0, warning: 0, info: 0 }, problems: [] } };
+    },
+    async listSessions() {
+      return { ok: true, value: [] };
+    },
+    async invokeCode<T>() {
+      return {
+        ok: true,
+        value: {
+          persisted: { ok: true },
+          consistent: { ok: true, timeout: false },
+          overlaps: { checkedCount: 2, sheetCount: 1, overlaps: [] },
+          drcViolations: [],
+          netlistText: mockNetlist,
+          bomCsvText: 'Quantity,Designator,Value,Supplier Part\n1,R1,4.7kΩ,C23162\n1,C1,100nF,C14663\n',
+          pngBase64: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64').toString('base64'),
+          exportErrors: {},
+        } as T,
+      };
+    },
+    async withHeadlessSession(_projectPath, fn, hooks) {
+      const sid = 'studio-mock-sess';
+      await hooks?.onOpen?.(sid);
+      try {
+        return await fn(sid);
+      } finally {
+        await hooks?.onClose?.(sid, true);
+      }
+    },
+  };
+}
+
+test('v0.7.0 Studio UI inline <script> passes node:vm syntax compilation', () => {
+  const html = renderStudioHtml();
+  let scripts = 0;
+  for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+    scripts++;
+    assert.doesNotThrow(() => new vm.Script(m[1] ?? ''), `Studio script #${scripts} failed to compile`);
+  }
+  assert.equal(scripts, 1);
+  assert.ok(html.includes('EDA-Bench Studio'));
+  assert.ok(html.includes('#嘉立创EDA AI生态热身赛'));
+});
+
+test('v0.7.0 Studio HTTP + SSE server handles overview, SHA-256 decisions, live audit SSE, and blocks path traversal', async () => {
+  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'eda-studio-test-'));
+  const runsDir = path.join(tmpDir, 'runs');
+  const decisionsStorePath = path.join(tmpDir, 'decisions.jsonl');
+  const handle = await startStudioServer({
+    repoRoot: REPO_ROOT,
+    workspaceDir: REPO_ROOT,
+    runsDir,
+    decisionsStorePath,
+    port: 0,
+    driver: makeMockStudioDriver(),
+    cliVersionOverride: 'mock-4.1.128',
+  });
+
+  try {
+    // 1. Root HTML
+    const rootRes = await fetch(`${handle.url}/`);
+    assert.equal(rootRes.status, 200);
+    assert.ok((await rootRes.text()).includes('EDA-Bench Studio'));
+
+    // 2. Overview API
+    const ovRes = await fetch(`${handle.url}/api/overview`);
+    assert.equal(ovRes.status, 200);
+    const ov = (await ovRes.json()) as {
+      version: string;
+      tasks: Array<{ id: string }>;
+      projects: Array<{ eprj3Path: string }>;
+      cli: { ok: boolean };
+    };
+    assert.equal(ov.version, '0.7.0');
+    assert.equal(ov.tasks.length, 36);
+    assert.ok(ov.projects.length >= 6);
+    assert.equal(ov.cli.ok, true);
+
+    // 3. Decision Ledger CRUD (append + list + supersede)
+    const addRes = await fetch(`${handle.url}/api/decisions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        id: 'DEC-STUDIO-1',
+        target: 'R1',
+        ruleKind: 'require_attr_pattern',
+        key: 'Value',
+        pattern: '4\\.7k',
+        rationale: 'I2C Fast-Mode pullup',
+        sourceQuote: 'Human: lock R1 at 4.7k',
+      }),
+    });
+    assert.equal(addRes.status, 201);
+    const addJson = (await addRes.json()) as { ok: boolean; snapshot: { ok: boolean; activeDecisions: unknown[] } };
+    assert.equal(addJson.ok, true);
+    assert.equal(addJson.snapshot.ok, true);
+    assert.equal(addJson.snapshot.activeDecisions.length, 1);
+
+    const supRes = await fetch(`${handle.url}/api/decisions/supersede`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: 'DEC-STUDIO-1' }),
+    });
+    assert.equal(supRes.status, 200);
+    const supJson = (await supRes.json()) as { snapshot: { ok: boolean; activeDecisions: unknown[]; totalRecords: number } };
+    assert.equal(supJson.snapshot.ok, true);
+    assert.equal(supJson.snapshot.totalRecords, 2);
+    assert.equal(supJson.snapshot.activeDecisions.length, 0);
+
+    // 4. Live Audit job + SSE stream + static certificate retrieval
+    const boardPath = path.join(REPO_ROOT, 'fixtures', 'board-i2c-sensor-bus', 'I2C_Sensor_Bus_Hub.eprj3');
+    const auditRes = await fetch(`${handle.url}/api/audit`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ projectPath: boardPath, includePcb: false }),
+    });
+    assert.equal(auditRes.status, 202);
+    const { jobId } = (await auditRes.json()) as { jobId: string };
+    assert.ok(jobId.startsWith('audit-'));
+
+    const sseRes = await fetch(`${handle.url}/api/events/${jobId}`);
+    assert.equal(sseRes.status, 200);
+    assert.ok(sseRes.headers.get('content-type')?.includes('text/event-stream'));
+    const sseText = await sseRes.text();
+    assert.ok(sseText.includes('event: stage'));
+    assert.ok(sseText.includes('event: done'));
+    const doneMatch = sseText.match(/event: done\ndata: (.+)\n/);
+    assert.ok(doneMatch?.[1]);
+    const doneEvent = JSON.parse(doneMatch[1]) as { payload: { summary: { verdict: string }; certificateUrl: string } };
+    assert.equal(doneEvent.payload.summary.verdict, 'PASS');
+
+    const certRes = await fetch(`${handle.url}${doneEvent.payload.certificateUrl}`);
+    assert.equal(certRes.status, 200);
+    assert.ok((await certRes.text()).includes('EDA-Bench Audit Certificate'));
+
+    // 5. Security: block path traversal on /runs/* and out-of-workspace projectPath on /api/audit
+    const travRes = await fetch(`${handle.url}/runs/..%2F..%2Fpackage.json`);
+    assert.equal(travRes.status, 403);
+    const badAudit = await fetch(`${handle.url}/api/audit`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ projectPath: '/etc/passwd' }),
+    });
+    assert.equal(badAudit.status, 403);
+  } finally {
+    await handle.close();
+    await rm(tmpDir, { recursive: true, force: true });
+  }
+});
