@@ -8,6 +8,7 @@ import type {
   JudgeReport,
   LayerResult,
   PcbAssertions,
+  SpiceEnginePort,
   TaskSpec,
   Verdict,
 } from '../core/types.js';
@@ -21,9 +22,9 @@ import {
   evaluateL2Layout,
   evaluateL3Drc,
   mergePcbSyncAndFabIntoL4,
-  mergePhysicsSimIntoL4,
 } from './layer-evaluators.js';
 import { renderJudgeReportMarkdown } from './report-markdown.js';
+import { runL4SimAndDerating } from './sim-runner.js';
 
 export interface JudgeOptions {
   eprj3Path: string;
@@ -34,6 +35,8 @@ export interface JudgeOptions {
   includePcb?: boolean;
   /** Optional injected port for deterministic NDD testing (SPEC-03 / INV-NDD-1) */
   driver?: EdaDriverPort;
+  /** Optional injected SPICE engine port (defaults to auto-detected NGspice with pure-TS fallback) */
+  spiceDriver?: SpiceEnginePort;
   cliVersionOverride?: string;
 }
 
@@ -330,11 +333,8 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
       let l4 = pcbSpec
         ? mergePcbSyncAndFabIntoL4(baseL4, p, [...parsedNetlist.componentsByDesignator.keys()], pcbSpec, epcb2Text)
         : baseL4;
-      if (options.task?.assertions.physicsSim) {
-        const simOut = mergePhysicsSimIntoL4(l4, parsedNetlist, options.task.assertions.physicsSim);
-        l4 = simOut.layer;
-        artifacts.spiceCirPath = path.join(artDir, 'circuit.cir');
-        await writeFile(artifacts.spiceCirPath, simOut.spiceCirText, 'utf8');
+      if (options.task?.assertions.physicsSim || options.task?.assertions.bomDerating) {
+        l4 = await runL4SimAndDerating(l4, parsedNetlist, options.task.assertions, artDir, artifacts, options.spiceDriver);
       }
       layers.push(l4);
       await ledger.record('LAYER_COMPLETE', { layer: 'L4_TOPOLOGY_BOM', verdict: l4.verdict });

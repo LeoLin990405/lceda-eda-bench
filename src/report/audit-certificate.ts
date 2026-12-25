@@ -1,4 +1,5 @@
 import type { AuditHealthSummary } from '../core/audit-health.js';
+import type { BomDeratingResult } from '../core/bom-derating.js';
 import type { JudgeReport } from '../core/types.js';
 import type { LedgerVerification } from '../ledger/hash-ledger.js';
 
@@ -17,6 +18,9 @@ export interface AuditCertificateInput {
   health: AuditHealthSummary | null;
   ledger: LedgerVerification;
   schematicPngBase64?: string;
+  derating?: BomDeratingResult | null;
+  waveformSvg?: string;
+  simEngine?: string;
   reproCommand: string;
 }
 
@@ -25,7 +29,18 @@ export interface AuditCertificateInput {
  * (zero external assets, offline shareable, light/dark toggle, embedded schematic PNG & SHA-256 fingerprint).
  */
 export function renderAuditCertificateHtml(input: AuditCertificateInput): string {
-  const { projectName, sourceProjectPath, report, health, ledger, schematicPngBase64, reproCommand } = input;
+  const {
+    projectName,
+    sourceProjectPath,
+    report,
+    health,
+    ledger,
+    schematicPngBase64,
+    derating,
+    waveformSvg,
+    simEngine,
+    reproCommand,
+  } = input;
   const verdictCls =
     report.verdict === 'PASS'
       ? 'badge-pass'
@@ -86,6 +101,50 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
         <div class="img-wrap">
           <img src="data:image/png;base64,${schematicPngBase64}" alt="Schematic snapshot of ${esc(projectName)}" />
         </div>
+      </section>`
+    : '';
+
+  const simWaveformSection = waveformSvg
+    ? `<section class="panel">
+        <h2>SPICE Transient &amp; AC Bode Simulation (${esc(simEngine ?? 'ngspice')})</h2>
+        <div class="sub" style="margin-bottom:12px;">Real time-domain step response (.tran) and frequency-domain Bode transfer (.ac) computed deterministically from extracted .enet passives.</div>
+        <div style="display:flex;justify-content:center;">${waveformSvg}</div>
+      </section>`
+    : '';
+
+  const deratingSection = derating
+    ? `<section class="panel">
+        <h2>BOM Electrical Derating &amp; JLCPCB SMT Feeder Cost Audit</h2>
+        <p class="sub">${esc(derating.summary)}</p>
+        <div class="kpis" style="margin:12px 0 14px;">
+          <div class="kpi"><div class="lbl">Basic SMD Parts</div><div class="val">${derating.smtCost.basicSmtUniqueParts}</div></div>
+          <div class="kpi"><div class="lbl">Extended SMD Parts</div><div class="val">${derating.smtCost.extendedSmtUniqueParts}</div></div>
+          <div class="kpi"><div class="lbl">Through-Hole Parts</div><div class="val">${derating.smtCost.throughHoleUniqueParts}</div></div>
+          <div class="kpi"><div class="lbl">Est. Extended Fee</div><div class="val">$${derating.smtCost.estimatedExtendedFeederFeeUsd} (¥${derating.smtCost.estimatedExtendedFeederFeeCny})</div></div>
+        </div>
+        ${
+          derating.capacitorChecks.length > 0
+            ? `<h3 style="margin:10px 0 6px;font-size:15px;">Capacitor Voltage Derating (V_rated / V_applied &ge; 1.5&times;)</h3>
+               <table><thead><tr><th>Ref</th><th>Nets</th><th>Applied</th><th>Rated</th><th>Ratio</th><th>Status</th></tr></thead>
+               <tbody>${derating.capacitorChecks
+                 .map(
+                   (c) =>
+                     `<tr><td><strong>${esc(c.designator)}</strong></td><td class="sub">${esc(c.netA)} / ${esc(c.netB)}</td><td>${c.appliedV}V</td><td>${c.ratedV}V</td><td>${c.ratio}&times;</td><td><span class="badge ${c.passed ? 'badge-pass' : 'badge-fail'}">${c.passed ? 'PASS' : 'FAIL'}</span></td></tr>`,
+                 )
+                 .join('')}</tbody></table>`
+            : ''
+        }
+        ${
+          derating.smtCost.extendedSmtDesignators.length > 0
+            ? `<h3 style="margin:14px 0 6px;font-size:15px;">Extended SMD Parts &amp; Cost-Down Hints</h3>
+               <ul class="finding-list">${derating.smtCost.extendedSmtDesignators
+                 .map(
+                   (e) =>
+                     `<li><strong>${esc(e.designator)}</strong> (<code>${esc(e.supplierPart)}</code> · ${esc(e.footprint)})${e.hint ? ` — <span class="sub">${esc(e.hint)}</span>` : ''}</li>`,
+                 )
+                 .join('')}</ul>`
+            : ''
+        }
       </section>`
     : '';
 
@@ -173,6 +232,10 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
   </section>
 
   ${pngSection}
+
+  ${simWaveformSection}
+
+  ${deratingSection}
 
   <section class="panel">
     <h2>Structural &amp; BOM Health Summary</h2>

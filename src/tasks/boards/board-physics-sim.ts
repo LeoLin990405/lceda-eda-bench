@@ -134,4 +134,80 @@ export const BOARD_PHYSICS_SIM_TASKS: TaskSpec[] = [
       },
     },
   },
+  {
+    id: 'T8-sim-ngspice-tran-i2c-rise',
+    title: 'NGspice .tran 瞬态波形仿真：I2C_SCL 上拉过大导致 30%→70% 上升沿超标',
+    category: 'T8_PHYSICS_SIMULATION',
+    difficulty: 'hard',
+    fixtureName: 'board-i2c-sensor-bus',
+    eprj3Filename: 'I2C_Sensor_Bus_Hub.eprj3',
+    prompt:
+      '本任务使用真实 NGspice `.tran` 瞬态步进响应仿真（无本机 ngspice 时透明回退纯 TS 求解器）并输出 SVG 波形图。I2C_SCL 上拉电阻 R2 被误改为 33kΩ，在 50pF 总线电容下 30%→70% 上升时间高达 ~1398ns，远超 400kHz Fast-Mode 300ns 上限。请将 R2 调回满足瞬态上升沿 ≤ 300ns 的阻值（如 2.2kΩ–4.7kΩ）。',
+    assertions: {
+      ...BOARD_I2C_ASSERTIONS,
+      bomConstraints: BOARD_I2C_ASSERTIONS.bomConstraints.filter((b) => b.designator !== 'R2'),
+      physicsSim: {
+        groundNet: 'GND',
+        supplies: [{ net: 'VDD_3V3', voltageV: 3.3 }],
+        transientRises: [
+          {
+            id: 'ngspice-tran-i2c-scl',
+            description: 'NGspice .tran 30%->70% rise time on R2 + 50pF bus must be <= 300ns',
+            resistorDesignator: 'R2',
+            busCapPf: 50,
+            vddVolts: 3.3,
+            maxRiseTimeNs: 300,
+          },
+        ],
+      },
+    },
+    faultInjection: {
+      id: 'inject-sim-r2-33k-tran-slow',
+      description: 'Mutate R2 to 33kΩ pushing NGspice .tran rise time to ~1398ns (>300ns)',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (dir) => {
+        await overrideComponentAttrInEsch2(path.join(dir, 'sch', 'Schematic1', 'P1.esch2'), 'R2', {
+          Value: '33kΩ',
+        });
+      },
+    },
+  },
+  {
+    id: 'T8-sim-ngspice-ac-bode-bandwidth',
+    title: 'NGspice .ac 波特图频响仿真：I2C_SDA -3dB 截止带宽跌破 400kHz 门禁',
+    category: 'T8_PHYSICS_SIMULATION',
+    difficulty: 'hard',
+    fixtureName: 'board-i2c-sensor-bus',
+    eprj3Filename: 'I2C_Sensor_Bus_Hub.eprj3',
+    prompt:
+      '本任务使用真实 NGspice `.ac dec` 交流小信号扫频并生成 Bode 曲线 SVG。当前 I2C_SDA 上拉电阻 R1 被误改为 47kΩ，导致 50pF 总线 RC 极点 -3dB 截止频率暴跌至 ~67.7kHz（严重衰减 400kHz Fast-Mode 信号）。请将 R1 恢复至使 -3dB 带宽落在 [400kHz, 2.5MHz] 内的阻值（如 2.2kΩ–4.7kΩ）。',
+    assertions: {
+      ...BOARD_I2C_ASSERTIONS,
+      bomConstraints: BOARD_I2C_ASSERTIONS.bomConstraints.filter((b) => b.designator !== 'R1'),
+      physicsSim: {
+        groundNet: 'GND',
+        supplies: [{ net: 'VDD_3V3', voltageV: 3.3 }],
+        acCutoffs: [
+          {
+            id: 'ngspice-ac-i2c-sda-bw',
+            description: 'NGspice .ac -3dB cutoff on R1 + 50pF must stay within [400kHz, 2.5MHz]',
+            resistorDesignator: 'R1',
+            busCapPf: 50,
+            minCutoffHz: 400_000,
+            maxCutoffHz: 2_500_000,
+          },
+        ],
+      },
+    },
+    faultInjection: {
+      id: 'inject-sim-r1-47k-ac-bw-drop',
+      description: 'Mutate R1 to 47kΩ dropping NGspice .ac -3dB cutoff to ~67.7kHz (<400kHz)',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (dir) => {
+        await overrideComponentAttrInEsch2(path.join(dir, 'sch', 'Schematic1', 'P1.esch2'), 'R1', {
+          Value: '47kΩ',
+        });
+      },
+    },
+  },
 ];

@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { TaskAssertions, TaskSpec } from '../../core/types.js';
+import { overrideComponentAttrInEsch2 } from '../../drivers/esch2-mutator.js';
 import { BOARD_MULTISHEET_ASSERTIONS } from './board-multisheet-node.js';
 
 export const BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS: TaskAssertions = {
@@ -269,6 +270,74 @@ export const BOARD_INDUSTRIAL_USB_PCB_TASKS: TaskSpec[] = [
           return l;
         });
         await writeFile(epcb2, next.join('\n'), 'utf8');
+      },
+    },
+  },
+  {
+    id: 'T10-ind-cap-voltage-derating-violation',
+    title: '工业板 BOM 电气降额：5V 电源滤波电容 C1 耐压跌破 1.5× 降额安全线（6.3V）',
+    category: 'T10_INDUSTRIAL_SI_PI_EMC',
+    difficulty: 'medium',
+    fixtureName: 'board-usb-power-sensor-pcb',
+    eprj3Filename: 'USB_Power_Sensor_Industrial.eprj3',
+    prompt:
+      '可靠性降额规范要求所有电源轨滤波电容耐压满足 V_rated ≥ 1.5 × V_work（5V 电源轨至少选用 ≥10V/16V/25V 耐压电容，避免 X5R 直流偏压失效与浪涌击穿）。当前 VIN_5V 输入电容 C1 被误选为 10uF 6.3V（降额比仅 1.26× < 1.5×），虽然 DRC 全绿但存在长期击穿风险。请将 C1 恢复为 ≥10V（如 16V/25V）耐压的 10uF 电容并通过全链路门禁。',
+    assertions: {
+      ...BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS,
+      bomConstraints: BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS.bomConstraints.filter((b) => b.designator !== 'C1'),
+      bomDerating: {
+        enabled: true,
+        groundNet: 'GND',
+        railVoltages: { VIN_5V: 5.0, VBUS_RAW: 5.0, VDD_3V3: 3.3 },
+        capacitorVoltageDeratingFactor: 1.5,
+        maxExtendedSmtParts: 3,
+      },
+    },
+    faultInjection: {
+      id: 'inject-ind-c1-6v3-derating-violation',
+      description: 'Downgrade VIN_5V capacitor C1 to 10uF 6.3V (1.26x < 1.5x voltage derating limit)',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        await overrideComponentAttrInEsch2(path.join(sandboxDir, 'sch', 'Schematic1', 'P1.esch2'), 'C1', {
+          Value: '10uF 6.3V',
+        });
+      },
+    },
+  },
+  {
+    id: 'T10-ind-res-power-derating-and-smt-budget',
+    title: '工业板 BOM 功率降额与 SMT 成本门禁：0603 电阻 R103 功耗突破 50% 降额红线',
+    category: 'T10_INDUSTRIAL_SI_PI_EMC',
+    difficulty: 'hard',
+    fixtureName: 'board-usb-power-sensor-pcb',
+    eprj3Filename: 'USB_Power_Sensor_Industrial.eprj3',
+    prompt:
+      '本工程 0603 封装电阻额定功率为 100mW，工业降额规范要求稳态功耗 P_diss ≤ 50% P_rated（≤50mW），且全板 JLCPCB 扩展库 SMD 物料种类 ≤3（控制换料费）。当前 P2 页传感器指示灯限流电阻 R103 被误改为 8.2Ω，MNA 直流仿真显示其稳态功耗高达 ~80mW（80% 负载超标）。请将 R103 恢复至安全降额阻值（如 1kΩ–2kΩ）并通过全部校验。',
+    assertions: {
+      ...BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS,
+      bomConstraints: BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS.bomConstraints.filter((b) => b.designator !== 'R103'),
+      physicsSim: {
+        groundNet: 'GND',
+        supplies: [{ net: 'VDD_3V3', voltageV: 3.3 }],
+        diodeModels: [{ designator: 'LED101', vfV: 2.0, rOnOhm: 5 }],
+      },
+      bomDerating: {
+        enabled: true,
+        groundNet: 'GND',
+        railVoltages: { VIN_5V: 5.0, VBUS_RAW: 5.0, VDD_3V3: 3.3 },
+        capacitorVoltageDeratingFactor: 1.5,
+        resistorPowerDeratingMaxRatio: 0.5,
+        maxExtendedSmtParts: 3,
+      },
+    },
+    faultInjection: {
+      id: 'inject-ind-r103-8r2-power-derating',
+      description: 'Mutate 0603 resistor R103 on P2.esch2 to 8.2Ω causing ~80mW (>50% of 100mW rating)',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        await overrideComponentAttrInEsch2(path.join(sandboxDir, 'sch', 'Schematic1', 'P2.esch2'), 'R103', {
+          Value: '8.2Ω',
+        });
       },
     },
   },

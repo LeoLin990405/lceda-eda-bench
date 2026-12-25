@@ -6,12 +6,30 @@
  * - ERROR: harness/infrastructure failure (never coerced into PASS or FAIL)
  */
 import type { PcbAssertions } from './pcb-types.js';
+import type {
+  AcCutoffAssertion,
+  BomDeratingSpec,
+  SpiceEnginePort,
+  SpiceRunOutput,
+  TransientRiseAssertion,
+  WaveformPoint,
+  WaveformSeries,
+} from './sim-types.js';
 export type {
   PcbAssertions,
   PcbDrcCategorySummary,
   PcbLayoutQualitySpec,
   PcbProbeSnapshot,
 } from './pcb-types.js';
+export type {
+  AcCutoffAssertion,
+  BomDeratingSpec,
+  SpiceEnginePort,
+  SpiceRunOutput,
+  TransientRiseAssertion,
+  WaveformPoint,
+  WaveformSeries,
+};
 
 export type Verdict = 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'ERROR';
 
@@ -46,6 +64,7 @@ export type FailureMode =
   | 'PCB_PI_SI_VIOLATION'
   | 'DFM_MANUFACTURABILITY'
   | 'PHYSICS_SIM_VIOLATION'
+  | 'BOM_DERATING_COST'
   | 'TOPOLOGY_DISCONNECT'
   | 'POWER_SHORT'
   | 'CONSTRAINT_DRIFT'
@@ -257,6 +276,10 @@ export interface PhysicsSimSpec {
     minHz: number;
     maxHz: number;
   }>;
+  /** v0.5.0 real NGspice (.tran) step-response rise-time checks with fallback */
+  transientRises?: TransientRiseAssertion[];
+  /** v0.5.0 real NGspice (.ac) Bode -3dB cutoff frequency checks with fallback */
+  acCutoffs?: AcCutoffAssertion[];
 }
 
 export interface TaskAssertions {
@@ -270,8 +293,10 @@ export interface TaskAssertions {
   requireFormatZeroErrors?: boolean;
   /** Optional full-chain PCB DRC, schematic-to-PCB sync, and manufacturing assertions (F2/P2-A) */
   pcb?: PcbAssertions;
-  /** Optional L4-SIM real SPICE/MNA circuit physics simulation assertions (P2-B) */
+  /** Optional L4-SIM real SPICE/MNA circuit physics simulation assertions (P2-B / v0.5.0) */
   physicsSim?: PhysicsSimSpec;
+  /** Optional v0.5.0 BOM electrical derating & JLCPCB Basic/Extended SMT cost gate */
+  bomDerating?: BomDeratingSpec;
 }
 
 export interface FaultInjectionSpec {
@@ -312,6 +337,8 @@ export interface JudgeReport {
     gerberPath?: string;
     pickAndPlacePath?: string;
     spiceCirPath?: string;
+    waveformSvgPath?: string;
+    deratingJsonPath?: string;
     reportJsonPath?: string;
     reportMdPath?: string;
   };

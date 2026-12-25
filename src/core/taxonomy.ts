@@ -36,7 +36,13 @@ export function classifyFailure(report: JudgeReport): TaxonomyResult {
     } else if (layer.layer === 'L4_TOPOLOGY_BOM') {
       for (const f of layer.findings) {
         if (f.code.startsWith('SIM_')) add('PHYSICS_SIM_VIOLATION');
-        else if (f.code.startsWith('PCB_PI_') || f.code.startsWith('PCB_SI_') || f.code.startsWith('PCB_LAYOUT_')) add('PCB_PI_SI_VIOLATION');
+        else if (
+          f.code === 'BOM_CAP_VOLTAGE_DERATING' ||
+          f.code === 'BOM_RES_POWER_DERATING' ||
+          f.code === 'BOM_EXTENDED_SMT_LIMIT'
+        ) {
+          add('BOM_DERATING_COST');
+        } else if (f.code.startsWith('PCB_PI_') || f.code.startsWith('PCB_SI_') || f.code.startsWith('PCB_LAYOUT_')) add('PCB_PI_SI_VIOLATION');
         else if (f.code.startsWith('DFM_') || f.code.startsWith('PCB_DFM_')) add('DFM_MANUFACTURABILITY');
         else if (f.code.startsWith('PCB_SYNC_') || f.code.startsWith('PCB_FAB_')) add('PCB_SYNC_MISMATCH');
         else if (f.code === 'SHORT_CIRCUIT') add('POWER_SHORT');

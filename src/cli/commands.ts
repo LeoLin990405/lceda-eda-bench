@@ -6,6 +6,7 @@ import { classifyFailure } from '../core/taxonomy.js';
 import type { ContextMode, ProviderProtocol, TaskSpec, TrialSummaryRecord } from '../core/types.js';
 import { createSandboxCopy } from '../drivers/eprj3-fs.js';
 import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
+import { detectNgspice } from '../drivers/ngspice-driver.js';
 import { computeEddConfusionMetrics } from '../eval/edd-metrics.js';
 import { renderEddScorecardMarkdown } from '../eval/scorecard.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
@@ -28,7 +29,7 @@ import { TASK_REGISTRY } from '../tasks/registry.js';
 import type { ParsedCliArgs } from './args.js';
 
 export function printHelp(): void {
-  console.log(`EDA-Bench CLI v0.4.0 (#嘉立创EDA AI生态热身赛 · SDD/EDD/NDD/AIDD)
+  console.log(`EDA-Bench CLI v0.5.0 (#嘉立创EDA AI生态热身赛 · SDD/EDD/NDD/AIDD)
 
 Usage:
   eda-bench quickstart [--out <dir>]
@@ -70,8 +71,8 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
       return res.decisionGateBlockedDemo && (!res.cliDetected || res.liveAuditVerdict === 'PASS') ? 0 : 1;
     }
     case 'doctor': {
-      const info = await detectCli();
-      console.log(JSON.stringify(info, null, 2));
+      const [info, ngspice] = await Promise.all([detectCli(), detectNgspice()]);
+      console.log(JSON.stringify({ ...info, ngspice }, null, 2));
       return info.ok ? 0 : 2;
     }
     case 'list-tasks': {

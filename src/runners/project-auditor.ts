@@ -6,6 +6,7 @@ import { classifyFailure } from '../core/taxonomy.js';
 import type { EdaDriverPort, FailureMode, JudgeReport, Verdict } from '../core/types.js';
 import { createSandboxCopy } from '../drivers/eprj3-fs.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
+import { buildAutoAuditEnhancements } from '../judge/sim-runner.js';
 import { verifyEventLedger, type LedgerVerification } from '../ledger/hash-ledger.js';
 import { renderAuditCertificateHtml } from '../report/audit-certificate.js';
 
@@ -105,18 +106,27 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
   const ledger = await verifyEventLedger(ledgerPath);
 
   let health: AuditHealthSummary | null = null;
+  let autoEnhancements: Awaited<ReturnType<typeof buildAutoAuditEnhancements>> | null = null;
   if (report.artifacts.netlistPath) {
     try {
       const nlText = await readFile(report.artifacts.netlistPath, 'utf8');
       const bomText = report.artifacts.bomPath
         ? await readFile(report.artifacts.bomPath, 'utf8').catch(() => undefined)
         : undefined;
-      health = evaluateTaskAgnosticHealth(
-        parseJlcNetlist(nlText),
-        bomText ? parseBomCsv(bomText) : undefined,
+      const parsedNl = parseJlcNetlist(nlText);
+      health = evaluateTaskAgnosticHealth(parsedNl, bomText ? parseBomCsv(bomText) : undefined);
+      autoEnhancements = await buildAutoAuditEnhancements(parsedNl);
+      if (autoEnhancements.waveformSvg) {
+        await writeFile(path.join(outDir, 'artifacts', 'waveform.svg'), autoEnhancements.waveformSvg, 'utf8');
+      }
+      await writeFile(
+        path.join(outDir, 'artifacts', 'derating.json'),
+        `${JSON.stringify(autoEnhancements.derating, null, 2)}\n`,
+        'utf8',
       );
     } catch {
       health = null;
+      autoEnhancements = null;
     }
   }
 
@@ -138,6 +148,9 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     health,
     ledger,
     schematicPngBase64,
+    derating: autoEnhancements?.derating ?? null,
+    waveformSvg: autoEnhancements?.waveformSvg,
+    simEngine: autoEnhancements?.simEngine,
     reproCommand,
   });
   await writeFile(certificateHtmlPath, certHtml, 'utf8');

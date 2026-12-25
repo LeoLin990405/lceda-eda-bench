@@ -120,6 +120,18 @@ function serializeTask(t: TaskSpec): SerializedTaskCard {
     for (const o of t.assertions.physicsSim.rcOscillators ?? []) {
       assertionsPreview.push(`L4-SIM RC [${o.resistorDesignator}/${o.capacitorDesignator}]: ${o.minHz}..${o.maxHz}Hz — ${o.description}`);
     }
+    for (const tr of t.assertions.physicsSim.transientRises ?? []) {
+      assertionsPreview.push(`NGspice .tran [${tr.resistorDesignator}]: Tr≤${tr.maxRiseTimeNs}ns @ ${tr.busCapPf}pF — ${tr.description}`);
+    }
+    for (const ac of t.assertions.physicsSim.acCutoffs ?? []) {
+      assertionsPreview.push(`NGspice .ac [${ac.resistorDesignator}]: f_c(-3dB) in ${ac.minCutoffHz}..${ac.maxCutoffHz}Hz — ${ac.description}`);
+    }
+  }
+  if (t.assertions.bomDerating?.enabled !== false && t.assertions.bomDerating) {
+    const bd = t.assertions.bomDerating;
+    assertionsPreview.push(
+      `BOM Derating & SMT Cost: Cap ≥${bd.capacitorVoltageDeratingFactor ?? 1.5}×V, Res ≤${Math.round((bd.resistorPowerDeratingMaxRatio ?? 0.5) * 100)}%P${bd.maxExtendedSmtParts !== undefined ? `, Extended SMD ≤${bd.maxExtendedSmtParts}` : ''}`,
+    );
   }
 
   return {

@@ -14,6 +14,8 @@ export interface ParsedComponent {
   supplierPart: string;
   footprintName: string;
   jlcPartClass: string;
+  description: string;
+  voltageRatingRaw: string;
   pins: ParsedPin[];
 }
 
@@ -82,6 +84,8 @@ export function parseJlcNetlist(netlistText: string): ParsedNetlist {
       supplierPart: (props['Supplier Part'] ?? '').trim(),
       footprintName: (props.FootprintName ?? props['Supplier Footprint'] ?? '').trim(),
       jlcPartClass: (props['JLCPCB Part Class'] ?? '').trim(),
+      description: (props.Description ?? '').trim(),
+      voltageRatingRaw: (props.Voltage ?? props['Rated Voltage'] ?? '').trim(),
       pins,
     });
   }

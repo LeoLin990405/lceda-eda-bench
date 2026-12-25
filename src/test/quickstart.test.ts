@@ -36,7 +36,7 @@ test('P2-G quickstart degrades gracefully offline and runs full PCB+DFM+Decision
     assert.equal(offlineRes.cliDetected, false);
     assert.equal(offlineRes.liveAuditVerdict, 'SKIPPED_OFFLINE');
     assert.equal(offlineRes.decisionGateBlockedDemo, true);
-    assert.equal(offlineRes.taskCount, 32);
+    assert.equal(offlineRes.taskCount, 36);
     assert.equal(offlineRes.mcpToolCount, 8);
     await access(offlineRes.summaryPath);
 

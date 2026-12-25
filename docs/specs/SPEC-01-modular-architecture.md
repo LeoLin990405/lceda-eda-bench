@@ -1,6 +1,6 @@
 # SPEC-01: Modular Layered Architecture (SDD)
 
-> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.4.0`)
+> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.5.0`)
 > **Method**: Spec-Driven Development (SDD) — every layer boundary, port interface, and public export in this spec is enforced mechanically by `src/test/sdd-architecture.test.ts`.
 
 ---
@@ -42,6 +42,8 @@
 | `src/core/pcb-deep-rules.ts` | `evaluateDeepPcbRules` | Pure industrial PCB rule evaluator (IPC-2221B ampacity, copper pour plane, differential pair symmetry, body collision, silk-on-pad) |
 | `src/core/repair-loop.ts` | `decideRepairLoopStep`, `computeRepairConvergenceMetrics` | Pure `Conductor`-inspired closed-loop convergence, regression rollback decision & `pass@1` telemetry |
 | `src/core/spice-sim.ts` | `parseEngineeringValue`, `exportSpiceNetlist`, `solveLinearDcMna`, `evaluatePhysicsSimulation` | Pure zero-dep MNA DC linear solver, SPICE `.cir` exporter, I2C rise-time & 555 RC physics gate (`L4-SIM`) |
+| `src/core/waveform-sim.ts` | `buildRcSpiceDeck`, `parseNgspicePrintTable`, `measureRiseTimeNs`, `measureAcCutoffHz`, `simulateTransientFallback`, `simulateAcBodeFallback`, `renderWaveformSvg` | Pure NGspice `.tran`/`.ac` deck generator, stdout table parser, analytical fallback solver & zero-dep inline SVG waveform plotter |
+| `src/core/bom-derating.ts` | `parseComponentRatings`, `evaluateBomDeratingAndCost` | Pure BOM electrical derating (capacitor `V_rated >= 1.5x`, resistor `P_diss <= 50%`) & JLCPCB Basic/Extended SMT feeder cost auditor |
 | `src/core/zip-reader.ts` | `readZipEntries` | Pure zero-dependency ZIP archive reader (STORED + DEFLATE via `node:zlib`) |
 | `src/core/gerber-parser.ts` | `parseGerberOutlineMm`, `parseExcellonDrill`, `parseGerberArchive` | Pure RS-274X Gerber layer inventory, board outline geometry (mm), and Excellon drill parser |
 | `src/core/dfm-parser.ts` | `decodePickAndPlaceText`, `parsePickAndPlaceBuffer`, `evaluateDfmManufacturability` | Pure UTF-16LE/UTF-8 Pick&Place spatial parser & JLCPCB DFM manufacturability gate |
@@ -55,9 +57,11 @@
 | `src/ledger/hash-ledger.ts` | `EventLedger`, `verifyEventLedger` | Append-only SHA-256 hash-linked audit trail (`GENESIS -> headHash`) |
 | `src/ledger/decision-store.ts` | `loadDecisionLedger`, `appendDecision`, `supersedeDecision` | SHA-256 hash-chained append-only hardware design decision ledger (`.eda-bench/decisions.jsonl`) |
 | `src/drivers/lceda-cli.ts` | `detectCli`, `LcedaCliDriver` | Cross-platform `lceda-pro`/`easyeda-pro` detection and headless session watchdog |
+| `src/drivers/ngspice-driver.ts` | `detectNgspice`, `NgspiceCliDriver` | Isolated batch `ngspice -b` edge driver implementing `SpiceEnginePort` with clean unavailable fallback |
 | `src/drivers/eprj3-fs.ts` | `discoverEprj3Files`, `createSandboxCopy` | `.eprj3` manifest discovery and isolated sandbox snapshot lifecycle |
 | `src/drivers/esch2-mutator.ts` | `overrideComponentAttrInEsch2`, `replaceTokenInEsch2`, `replaceLastTokensInEsch2` | Surgical instance-level `ATTR` & net-label mutation on `.esch2` |
 | `src/judge/five-layer-judge.ts` | `judgeProject` | Orchestrates L1–L5 deterministic judge with L1 corruption short-circuit |
+| `src/judge/sim-runner.ts` | `runL4SimAndDerating`, `buildAutoAuditEnhancements` | Orchestrates NGspice `.tran`/`.ac` + pure-TS fallback, SVG waveform output & BOM derating/SMT cost gate |
 | `src/mcp/tools.ts` | `MCP_TOOLS`, `executeMcpTool` | Zero-dependency MCP tool schemas & handlers (`eda_doctor`, `eda_list_tasks`, `eda_audit_project`, `eda_judge_task`, `eda_verify_ledger`, `eda_edd_scorecard`) |
 | `src/mcp/stdio-server.ts` | `handleMcpRequest`, `createMcpStdioServer` | JSON-RPC 2.0 stdio MCP server supporting NDJSON and `Content-Length` framing |
 | `src/providers/presets.ts` | `VENDOR_PRESETS`, `resolveProviderConfig` | 12 global vendor configurations and Jev token pricing |
@@ -70,7 +74,7 @@
 | `src/runners/quickstart.ts` | `runQuickstartTour` | Zero-friction 5-step onboarding & Mass Review verification tour (`eda-bench quickstart`) |
 | `src/runners/diff-judge.ts` | `runDiffJudge` | Dual-version hardware PR regression diff judge with isolated base/head sandboxes and dual SHA-256 ledgers |
 | `src/tasks/external-loader.ts` | `applyDeclarativeFaultRecipe`, `loadExternalTasksFromDir`, `resolveTaskRegistry`, `buildFuzzedTaskForBoard` | Declarative JSON task-pack hot-loader (`--tasks-dir`) & seeded fuzz task materializer |
-| `src/tasks/registry.ts` | `TASK_REGISTRY`, `findTask` | Unified 32-task registry aggregated from modular per-board specs (T1–T10 across 6 boards) |
+| `src/tasks/registry.ts` | `TASK_REGISTRY`, `findTask` | Unified 36-task registry aggregated from modular per-board specs (T1–T10 across 6 boards) |
 | `src/report/audit-certificate.ts` | `renderAuditCertificateHtml` | Self-contained Claude.app Editorial HTML audit certificate with embedded PNG & SHA-256 fingerprint |
 | `src/report/diff-report.ts` | `renderHardwareDiffMarkdown`, `renderHardwareDiffHtml` | PR-comment Markdown & side-by-side HTML hardware regression review report |
 | `src/report/collector.ts` | `collectTrialSummaries`, `collectTrialEvidenceBundle`, `collectOracleLabeledTrials` | Trial summary, L1–L5 findings, SHA-256 ledger head, and content-deduplicated PNG collector |
