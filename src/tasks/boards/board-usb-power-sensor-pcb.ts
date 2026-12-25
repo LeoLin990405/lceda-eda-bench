@@ -380,4 +380,60 @@ export const BOARD_INDUSTRIAL_USB_PCB_TASKS: TaskSpec[] = [
       },
     },
   },
+  {
+    id: 'T10-ind-usb-diffpair-via-skew',
+    title: 'USB 差分对过孔数不对称（USB_DP 多出 1 颗过孔破坏差分阻抗对称）拦截',
+    category: 'T10_INDUSTRIAL_SI_PI_EMC',
+    difficulty: 'hard',
+    fixtureName: 'board-usb-power-sensor-pcb',
+    eprj3Filename: 'USB_Power_Sensor_Industrial.eprj3',
+    prompt:
+      '高速 SI 规范要求 USB_DP 与 USB_DM 差分对保持严格对称（过孔数差 maxViaDelta = 0）。当前 PCB1 上 USB_DP 多出了一颗不对称过孔（2 vs 1），导致差分对寄生电感与阻抗失配。请移除多余的 USB_DP 过孔使差分对过孔数一致（1 vs 1）并通过全链路门禁。',
+    assertions: BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS,
+    faultInjection: {
+      id: 'inject-ind-usb-dp-extra-via',
+      description: 'Insert an asymmetric extra VIA on USB_DP (2 vias vs 1 on USB_DM, viaDelta=1 > 0)',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        const epcb2 = path.join(sandboxDir, 'pcb', 'PCB1.epcb2');
+        const lines = (await readFile(epcb2, 'utf8')).split(/\r?\n/);
+        const extraVia =
+          '{"type":"VIA","ticket":1299,"id":"a1d5cb90930736f8"}||{"partitionId":"","groupId":0,"netName":"USB_DP","ruleName":"","centerX":420,"centerY":1106.1405,"holeDiameter":12.0078,"viaDiameter":24.0158,"viaType":"NORMAL","topSolderExpansion":null,"bottomSolderExpansion":null,"locked":false,"unusedInnerLayers":[],"propagationDelay":0}|';
+        const idx = lines.findIndex((l) => l.includes('"id":"a1d5cb90930736e7"'));
+        if (idx >= 0) lines.splice(idx + 1, 0, extraVia);
+        await writeFile(epcb2, lines.join('\n'), 'utf8');
+      },
+    },
+  },
+  {
+    id: 'T10-ind-smt-extended-budget-exceeded',
+    title: 'JLCPCB SMT 贴片成本门禁：基础库电阻 R1/R2 退化为扩展库导致换料费超预算',
+    category: 'T10_INDUSTRIAL_SI_PI_EMC',
+    difficulty: 'medium',
+    fixtureName: 'board-usb-power-sensor-pcb',
+    eprj3Filename: 'USB_Power_Sensor_Industrial.eprj3',
+    prompt:
+      '量产 SMT 成本门禁要求全板 JLCPCB 扩展库（Extended Part）SMD 唯一料号数 ≤ 3（控制贴片换料费 ≤ $9）。当前 P1 页的 5.1kΩ 0603 电阻器件（0603WAF5101T5E / C23186）被误标为 Extended Part，导致扩展库唯一料号涨至 4 个（超预算）。请将其恢复为 JLCPCB Basic Part 并通过全部门禁。',
+    assertions: {
+      ...BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS,
+      bomDerating: {
+        enabled: true,
+        groundNet: 'GND',
+        railVoltages: { VIN_5V: 5.0, VBUS_RAW: 5.0, VDD_3V3: 3.3 },
+        capacitorVoltageDeratingFactor: 1.5,
+        maxExtendedSmtParts: 3,
+      },
+    },
+    faultInjection: {
+      id: 'inject-ind-r1-extended-smt-fee',
+      description: 'Downgrade R1 (C23186) instance ATTR in P1.esch2 from Basic Part to Extended Part (4 > 3 limit)',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        await overrideComponentAttrInEsch2(path.join(sandboxDir, 'sch', 'Schematic1', 'P1.esch2'), 'R1', {
+          'JLCPCB Part Class': 'Extended Part',
+          'Supplier Part': 'C999988',
+        });
+      },
+    },
+  },
 ];

@@ -1,6 +1,6 @@
 # SPEC-01: Modular Layered Architecture (SDD)
 
-> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.8.0`)
+> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.9.0`)
 > **Method**: Spec-Driven Development (SDD) — every layer boundary, port interface, and public export in this spec is enforced mechanically by `src/test/sdd-architecture.test.ts`.
 
 ---
@@ -66,7 +66,7 @@
 | `src/judge/sim-runner.ts` | `runL4SimAndDerating`, `buildAutoAuditEnhancements` | Orchestrates NGspice `.tran`/`.ac` + pure-TS fallback, SVG waveform output & BOM derating/SMT cost gate |
 | `src/mcp/tools.ts` | `MCP_TOOLS`, `executeMcpTool` | Zero-dependency MCP tool schemas & handlers (`eda_doctor`, `eda_list_tasks`, `eda_audit_project`, `eda_judge_task`, `eda_verify_ledger`, `eda_edd_scorecard`) |
 | `src/mcp/stdio-server.ts` | `handleMcpRequest`, `createMcpStdioServer` | JSON-RPC 2.0 stdio MCP server supporting NDJSON and `Content-Length` framing |
-| `src/providers/presets.ts` | `VENDOR_PRESETS`, `resolveProviderConfig` | 12 global vendor configurations and Jev token pricing |
+| `src/providers/presets.ts` | `VENDOR_PRESETS`, `resolveProviderConfig` | 17 global vendor configurations (16+ independent model families) and Jev token pricing |
 | `src/providers/http-client.ts` | `HttpLlmProvider`, `ProviderInfraError` | OpenAI-compatible / Anthropic Messages / Gemini Generate protocol adapter |
 | `src/runners/reference-harness.ts` | `runReferenceHarness` | Multi-turn tool harness with pluggable `LlmProviderPort`, Pre-Write Decision Gate & `raw`/`managed` ablation |
 | `src/runners/repair-orchestrator.ts` | `runGuardedRepairLoop` | `Conductor`-inspired Verify → Diff-Gate Rollback → Targeted Repair closed-loop orchestrator |
@@ -76,7 +76,7 @@
 | `src/runners/quickstart.ts` | `runQuickstartTour` | Zero-friction 5-step onboarding & Mass Review verification tour (`eda-bench quickstart`) |
 | `src/runners/diff-judge.ts` | `runDiffJudge` | Dual-version hardware PR regression diff judge with isolated base/head sandboxes and dual SHA-256 ledgers |
 | `src/tasks/external-loader.ts` | `applyDeclarativeFaultRecipe`, `loadExternalTasksFromDir`, `resolveTaskRegistry`, `buildFuzzedTaskForBoard` | Declarative JSON task-pack hot-loader (`--tasks-dir`) & seeded fuzz task materializer |
-| `src/tasks/registry.ts` | `TASK_REGISTRY`, `findTask` | Unified 38-task registry aggregated from modular per-board specs (T1–T10 across 6 boards) |
+| `src/tasks/registry.ts` | `TASK_REGISTRY`, `findTask` | Unified 40-task registry aggregated from modular per-board specs (T1–T10 across 6 boards) |
 | `src/report/audit-certificate.ts` | `renderAuditCertificateHtml` | Self-contained Claude.app Editorial HTML audit certificate with embedded PNG & SHA-256 fingerprint |
 | `src/report/diff-report.ts` | `renderHardwareDiffMarkdown`, `renderHardwareDiffHtml` | PR-comment Markdown & side-by-side HTML hardware regression review report with visual Gerber diff overlay |
 | `src/report/gerber-viewer.ts` | `renderGerberViewerWidget`, `renderGerberDiffViewerWidget`, `renderStandaloneGerberViewerHtml` | Zero-dependency interactive HTML5 Canvas Gerber Layer Viewer & Red/Green Before/After Diff Overlay |

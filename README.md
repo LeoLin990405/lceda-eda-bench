@@ -1,13 +1,13 @@
 # EDA-Bench · 嘉立创 EDA 专业版硬件 AI 自动化评测基准与四态确定性裁判台
 
 [![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/Release-v0.8.0-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
+[![Version](https://img.shields.io/badge/Release-v0.9.0-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
 [![Unit Tests](https://img.shields.io/badge/Unit_Tests-57%2F57_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
-[![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-105_Trials-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
-[![38-Task Catalog](https://img.shields.io/badge/38--Task_Catalog-T1--T10-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
+[![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-113_Trials-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
+[![40-Task Catalog](https://img.shields.io/badge/40--Task_Catalog-T1--T10-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
 [![3-OS Oracle Calibration](https://img.shields.io/badge/3--OS_Oracle-156%2F156_PASS-5E5D59)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
-> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v0.8.0`** · **原理图 ↔ 嵌入式固件引脚契约门禁（`pins.h` / JSON 双向对账 `eda-bench check-pins`）+ 跨页层次化端口连通校验** · **零依赖本地可视化 Web 工作台 `eda-bench studio`（`node:http` + SSE）** · **零依赖 Canvas Gerber 多层预览器 + PR 红绿叠加 Diff** · **真实 NGspice-47 `.tran`/`.ac` SVG 波形仿真 + BOM 电气降额 & SMT 成本审计** · **6 块真实 `.eprj3` 板 × 38 道分级任务（`T1`–`T10`）** · **13 家厂商 · 105 轮实测** · **57/57 零依赖单测**）
+> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v0.9.0`** · **40 题完整基准目录（6 块真板 × 10 大类 `T1`–`T10`）+ 17 家全球厂商预设 + 113 轮真机实测（含 `T10` 工业板分化首榜）+ 种子化防刷题 `fuzz-task` 实机核验 + 社区评测投稿指南** · 原理图↔`pins.h` 固件引脚契约 + 跨页层次化端口 + 零依赖 `eda-bench studio` 工作台 + 零依赖 Canvas Gerber 预览器 & 红绿 Diff + 真实 NGspice-47 SVG 波形 + BOM 降额/SMT 成本 · **57/57 零依赖单测**）
 
 **EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台**——首个面向嘉立创 EDA 专业版原生引擎（对比现有 KiCad-only 学术基准如 PCBWorld-Bench / Open-Schematics-Eval / HWE-Bench）打通 **原理图 → PCB DRC → 飞线 → 封装同步 → Gerber & SMT 坐标制造门禁** 的全链路评测与审计基础设施。
 
@@ -22,7 +22,7 @@
    - **L3 电气 + PCB 物理 DRC 门禁层**：调用 `eda.sch_Drc.check`、以及 `--include-pcb` / `T6` 下的 `eda.pcb_Drc.check` 与 `eda.pcb_Document.getRatlines()`，分级统计原理图错误、PCB 物理间距/短路/断连违规与未布通飞线。
    - **L4 网表拓扑 + 原理图↔PCB 封装同步 + 深度 JLCPCB DFM + 工业级 SI/PI/EMC 引擎 + NGspice-47 波形仿真 & BOM 降额成本审计**：解析 JLCEDA v2.0.0 JSON 网表（`.enet`）与 BOM；零依赖解压真实 `gerber.zip` 校验 RS-274X 板框/钻孔与 UTF-16LE SMT 坐标越界；解析 `.epcb2` `LINE`/`ARC`/`POUR`/`POURED`/封装焊盘/丝印执行 **IPC-2221B 载流、覆铜平面、USB 差分对、封装碰撞、丝印压焊盘** 门禁；接入真实 **NGspice-47**（无本机时透明回退纯 TS 求解器）跑 `.tran` 瞬态上升沿与 `.ac` 波特图 `-3dB` 带宽并直出内联 **SVG 波形图**；自动审计电容耐压降额（$V_{\text{rated}} \ge 1.5\times V_{\text{work}}$）、电阻功耗降额（$P_{\text{diss}} \le 50\% P_{\text{rated}}$）与 **JLCPCB Basic/Extended SMT 换料费与替代建议**。
    - **L5 视觉与防篡改审计层**：自动归档原理图 PNG、Netlist、BOM、Gerber、UTF-8 解码后的 Pick&Place、`report.json`、`report.md`、`waveform.svg` 以及 **SHA-256 哈希链审计账本（`events.jsonl`）**；`audit-certificate.html` 与 `diff-report.html` 内置**零依赖交互式 HTML5 Canvas Gerber 多层预览器**（支持勾选 GTL/GBL/GTS/GBS/GTO/GKO/DRL/PnP、滚轮缩放拖拽平移、点击违规项跳至精确板面坐标，以及 PR 前后红绿叠加 Diff 与器件位移箭头），也支持 `eda-bench render-gerber` 独立一键出图。
-2. **6 块真实在售立创器件 `.eprj3` 工程 × 38 道分级基准任务（覆盖 10 大类 `T1`–`T10`）**：
+2. **6 块真实在售立创器件 `.eprj3` 工程 × 40 道分级基准任务（覆盖 10 大类 `T1`–`T10`）**：
    - `fixtures/board-555-typec`：21 器件 1S 锂电 Type-C + TP4056 + CMOS TLC555 呼吸灯板
    - `fixtures/board-ldo-3v3-power`：11 器件 USB-C + SS34 防反接肖特基 + AMS1117-3.3 1A 电源模块
    - `fixtures/board-i2c-sensor-bus`：9 器件 3.3V I2C 传感器双 Qwiic 集线板（含 4.7kΩ SDA/SCL 上拉）
@@ -30,8 +30,8 @@
    - `fixtures/board-multisheet-sensor-node`：20 器件 2 页层次化传感器节点（`P1` 电源页 + `P2` 双 Qwiic I2C 页）
    - **`fixtures/board-usb-power-sensor-pcb`（`v0.4.0` 工业全链路真板）**：2 页 20 器件工业级 USB-C 电源 + USB 差分对 + 双 Qwiic 传感器全布通 PCB（`66.04 × 43.99 mm`、251 条铜皮走线、27 过孔、41 钻孔、**`2,767 mm²` 底层 `GND` 实心覆铜 `POUR`+`POURED`**、`22 mil / 1.57 A` IPC-2221B 三路电源干线、`USB_DP/USB_DM` 8mil 等长差分对、0 DRC、0 飞线、0 封装碰撞、0 丝印压焊盘）
    - 覆盖全部 **10 大类**：`T1`–`T9` + **`T10_INDUSTRIAL_SI_PI_EMC`**（IPC-2221B 载流温升、底层地平面覆铜缺失、USB 差分阻抗线宽畸变、SMD 封装体碰撞、丝印压焊盘 DFM、LDO 去耦环路超距）。
-3. **12 家全球模型统一适配 + 长程上下文消融开关（`raw` vs `managed`）**：
-   - 内置 Anthropic / OpenAI / Google / DeepSeek / Alibaba(Qwen) / Moonshot(Kimi) / Zhipu(GLM) / MiniMax / ByteDance(豆包) / StepFun / Xiaomi(MiMo) / Ollama 统一零依赖客户端。
+3. **17 家全球模型统一适配（覆盖 16+ 独立厂商）+ 长程上下文消融开关（`raw` vs `managed` vs `Conductor-Loop`）**：
+   - 内置 Anthropic / OpenAI / Google / DeepSeek / Alibaba(Qwen) / Moonshot(Kimi) / Zhipu(GLM) / MiniMax / ByteDance(豆包) / StepFun / Xiaomi(MiMo) / xAI(Grok) / Mistral / Cohere / OpenRouter / Muse / Ollama 统一零依赖客户端；社区复现与打榜指南见 [docs/COMMUNITY_EVAL_GUIDE.md](docs/COMMUNITY_EVAL_GUIDE.md)。
    - 支持 `--context-mode raw`（原始长对话直灌）与 `--context-mode managed`（结构化压缩 + 钉选 `[CONSTRAINT_LEDGER]` 硬件约束账本）对照消融实验。
 4. **BYO-Agent 社区生态接入 + Jev Cost-to-Outcome 排行榜**：
    - 任意第三方 CLI Agent 或社区参赛 Skill 可通过 `eda-bench run-byo` 一行接入沙箱跑分。
