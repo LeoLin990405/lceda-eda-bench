@@ -2,6 +2,11 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { evaluateBomDeratingAndCost, type BomDeratingResult } from '../core/bom-derating.js';
 import type { ParsedNetlist } from '../core/netlist-parser.js';
+import {
+  evaluateCrossSheetPorts,
+  evaluatePinContract,
+  extractCrossSheetTopology,
+} from '../core/pin-contract.js';
 import type { SpiceEnginePort, WaveformSeries } from '../core/sim-types.js';
 import { evaluatePhysicsSimulation, parseEngineeringValue } from '../core/spice-sim.js';
 import type { JudgeReport, LayerResult, TaskAssertions, Verdict } from '../core/types.js';
@@ -33,11 +38,14 @@ export async function runL4SimAndDerating(
   artDir: string,
   artifacts: JudgeReport['artifacts'],
   spiceDriverOverride?: SpiceEnginePort,
+  schematicSheets?: Array<{ name: string; text: string }>,
 ): Promise<LayerResult> {
   let l4 = baseL4;
   const simSpec = assertions?.physicsSim;
   const deratingSpec = assertions?.bomDerating;
-  if (!simSpec && !deratingSpec) return l4;
+  const pinContractSpec = assertions?.pinContract;
+  const crossSheetSpec = assertions?.crossSheetPorts;
+  if (!simSpec && !deratingSpec && !pinContractSpec && !crossSheetSpec) return l4;
 
   await mkdir(artDir, { recursive: true });
   const spice = spiceDriverOverride ?? (await getDefaultSpiceDriver());
@@ -217,6 +225,21 @@ export async function runL4SimAndDerating(
     findings.push(...derating.findings);
     Object.assign(metrics, derating.metrics);
     notes.push(derating.summary);
+  }
+
+  if (pinContractSpec && pinContractSpec.enabled !== false) {
+    const pinRes = evaluatePinContract(netlist, pinContractSpec);
+    findings.push(...pinRes.findings);
+    Object.assign(metrics, pinRes.metrics);
+    notes.push(pinRes.summary);
+  }
+
+  if (crossSheetSpec && crossSheetSpec.enabled !== false && schematicSheets && schematicSheets.length > 0) {
+    const topo = extractCrossSheetTopology(schematicSheets);
+    const csRes = evaluateCrossSheetPorts(topo, crossSheetSpec);
+    findings.push(...csRes.findings);
+    Object.assign(metrics, csRes.metrics);
+    notes.push(csRes.summary);
   }
 
   const allOk = findings.every((f) => f.severity !== 'error');

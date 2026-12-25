@@ -9,6 +9,9 @@ import type { PcbAssertions } from './pcb-types.js';
 import type {
   AcCutoffAssertion,
   BomDeratingSpec,
+  CrossSheetPortSpec,
+  PinContractBinding,
+  PinContractSpec,
   SpiceEnginePort,
   SpiceRunOutput,
   TransientRiseAssertion,
@@ -24,6 +27,9 @@ export type {
 export type {
   AcCutoffAssertion,
   BomDeratingSpec,
+  CrossSheetPortSpec,
+  PinContractBinding,
+  PinContractSpec,
   SpiceEnginePort,
   SpiceRunOutput,
   TransientRiseAssertion,
@@ -65,6 +71,7 @@ export type FailureMode =
   | 'DFM_MANUFACTURABILITY'
   | 'PHYSICS_SIM_VIOLATION'
   | 'BOM_DERATING_COST'
+  | 'PIN_CONTRACT_DRIFT'
   | 'TOPOLOGY_DISCONNECT'
   | 'POWER_SHORT'
   | 'CONSTRAINT_DRIFT'
@@ -297,6 +304,10 @@ export interface TaskAssertions {
   physicsSim?: PhysicsSimSpec;
   /** Optional v0.5.0 BOM electrical derating & JLCPCB Basic/Extended SMT cost gate */
   bomDerating?: BomDeratingSpec;
+  /** Optional v0.8.0 Schematic <-> Embedded Firmware Pin Contract gate */
+  pinContract?: PinContractSpec;
+  /** Optional v0.8.0 Multi-sheet hierarchical cross-sheet port continuity gate */
+  crossSheetPorts?: CrossSheetPortSpec;
 }
 
 export interface FaultInjectionSpec {

@@ -245,7 +245,7 @@ export function createStudioHandler(opts: StudioServerOptions): http.RequestList
           loadDecisionLedger(decisionsStorePath),
         ]);
         sendJson(res, 200, {
-          version: '0.7.0',
+          version: '0.8.0',
           repoRoot,
           workspaceDir,
           runsDir,

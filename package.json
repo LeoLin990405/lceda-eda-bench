@@ -1,6 +1,6 @@
 {
   "name": "lceda-eda-bench",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "EDA-Bench: 面向嘉立创EDA专业版(.eprj3 / CLI)的硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台 (#嘉立创EDA AI生态热身赛)",
   "type": "module",
   "main": "./dist/index.js",

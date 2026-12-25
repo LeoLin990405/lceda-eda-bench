@@ -341,4 +341,43 @@ export const BOARD_INDUSTRIAL_USB_PCB_TASKS: TaskSpec[] = [
       },
     },
   },
+  {
+    id: 'T10-ind-firmware-pin-contract-swap',
+    title: '原理图 ↔ 嵌入式固件引脚契约（pins.h）：I2C_SDA 与 I2C_SCL 线序反接拦截',
+    category: 'T10_INDUSTRIAL_SI_PI_EMC',
+    difficulty: 'hard',
+    fixtureName: 'board-usb-power-sensor-pcb',
+    eprj3Filename: 'USB_Power_Sensor_Industrial.eprj3',
+    prompt:
+      '嵌入式固件头文件 firmware/pins.h 锁定了板卡对外接口引脚契约：J2.3=USB_DP、J2.4=USB_DM、J101.1=VDD_3V3、J101.2=GND、J101.3=I2C_SDA、J101.4=I2C_SCL。当前 P2 原理图上 I2C_SDA 与 I2C_SCL 网络标签被对调，虽 0 电气 DRC 但固件烧录后 I2C 必然通信失败。请按固件引脚契约恢复 J101.3=I2C_SDA、J101.4=I2C_SCL 并通过全链路验证。',
+    assertions: {
+      ...BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS,
+      pinContract: {
+        enabled: true,
+        forbidSharedPinConflicts: true,
+        bindings: [
+          { macro: 'PIN_USB_DP', designator: 'J2', pin: '3', expectedNet: 'USB_DP' },
+          { macro: 'PIN_USB_DM', designator: 'J2', pin: '4', expectedNet: 'USB_DM' },
+          { macro: 'PIN_BUS_VDD_3V3', designator: 'J101', pin: '1', expectedNet: 'VDD_3V3' },
+          { macro: 'PIN_BUS_GND', designator: 'J101', pin: '2', expectedNet: 'GND' },
+          { macro: 'PIN_I2C_SDA', designator: 'J101', pin: '3', expectedNet: 'I2C_SDA' },
+          { macro: 'PIN_I2C_SCL', designator: 'J101', pin: '4', expectedNet: 'I2C_SCL' },
+        ],
+      },
+    },
+    faultInjection: {
+      id: 'inject-ind-p2-swap-i2c-sda-scl',
+      description: 'Swap I2C_SDA and I2C_SCL net labels on P2.esch2 violating embedded firmware pins.h contract',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        const p2 = path.join(sandboxDir, 'sch', 'Schematic1', 'P2.esch2');
+        const txt = await readFile(p2, 'utf8');
+        const swapped = txt
+          .replaceAll('"I2C_SDA"', '"__TMP_SWAP_I2C__"')
+          .replaceAll('"I2C_SCL"', '"I2C_SDA"')
+          .replaceAll('"__TMP_SWAP_I2C__"', '"I2C_SCL"');
+        await writeFile(p2, swapped, 'utf8');
+      },
+    },
+  },
 ];

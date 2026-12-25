@@ -38,5 +38,5 @@ test('P2-C discovers both P1.esch2 and P2.esch2 in 5th multi-sheet fixture and t
   assert.ok(l2.summary.includes('across 2 sheets'));
 
   const msTasks = TASK_REGISTRY.filter((t) => t.category === 'T9_MULTISHEET_SYSTEM');
-  assert.equal(msTasks.length, 3);
+  assert.equal(msTasks.length, 4);
 });

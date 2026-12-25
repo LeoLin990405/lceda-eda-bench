@@ -91,6 +91,16 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ],
     ['../core/dfm-parser.js', ['decodePickAndPlaceText', 'parsePickAndPlaceBuffer', 'evaluateDfmManufacturability']],
     ['../core/l4-assertions.js', ['evaluateL4TopologyBom']],
+    [
+      '../core/pin-contract.js',
+      [
+        'parseFirmwarePinHeader',
+        'parsePinContractJson',
+        'evaluatePinContract',
+        'extractCrossSheetTopology',
+        'evaluateCrossSheetPorts',
+      ],
+    ],
     ['../core/taxonomy.js', ['classifyFailure']],
     [
       '../core/context-policy.js',

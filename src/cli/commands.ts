@@ -3,6 +3,12 @@ import path from 'node:path';
 import type { DecisionRule, DecisionTargetType } from '../core/decision-guard.js';
 import type { FuzzFaultFamily } from '../core/fuzz-generator.js';
 import { extractGerberScene } from '../core/gerber-primitives.js';
+import { parseJlcNetlist } from '../core/netlist-parser.js';
+import {
+  evaluatePinContract,
+  parseFirmwarePinHeader,
+  parsePinContractJson,
+} from '../core/pin-contract.js';
 import { classifyFailure } from '../core/taxonomy.js';
 import type { ContextMode, ProviderProtocol, TaskSpec, TrialSummaryRecord } from '../core/types.js';
 import { createSandboxCopy } from '../drivers/eprj3-fs.js';
@@ -32,7 +38,7 @@ import { TASK_REGISTRY } from '../tasks/registry.js';
 import type { ParsedCliArgs } from './args.js';
 
 export function printHelp(): void {
-  console.log(`EDA-Bench CLI v0.7.0 (#嘉立创EDA AI生态热身赛 · SDD/EDD/NDD/AIDD)
+  console.log(`EDA-Bench CLI v0.8.0 (#嘉立创EDA AI生态热身赛 · SDD/EDD/NDD/AIDD)
 
 Usage:
   eda-bench quickstart [--out <dir>]
@@ -43,6 +49,7 @@ Usage:
   eda-bench audit [--project] <path/to/any.eprj3|project-dir> [--include-pcb] [--out <dir>]
   eda-bench diff-judge --base <v1.eprj3|dir> --head <v2.eprj3|dir> [--include-pcb] [--immutable U1,J1] [--out <dir>]
   eda-bench decision add|list|check --store <decisions.jsonl> [--project <path.eprj3|dir>] [...]
+  eda-bench check-pins --project <path.eprj3|dir> --contract <pins.h|pin-contract.json> [--out <dir>]
   eda-bench fuzz-task --seed <N> [--board <fixture>] [--family auto|value|format|pcb] [--verify] [--out <dir>]
   eda-bench verify-oracle [--task <task-id>] [--tasks-dir <dir>] [--out <dir>]
   eda-bench verify-ledger <path/to/events.jsonl>
@@ -538,6 +545,47 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         ),
       );
       return 0;
+    }
+    case 'check-pins': {
+      const projectPath = typeof flags.project === 'string' ? flags.project : positional[0];
+      const contractPath = typeof flags.contract === 'string' ? flags.contract : positional[1];
+      if (!projectPath || !contractPath) {
+        console.error('Usage: eda-bench check-pins --project <board.eprj3|dir> --contract <pins.h|pin-contract.json> [--out <dir>]');
+        return 2;
+      }
+      const absContract = path.resolve(contractPath);
+      const rawContract = await readFile(absContract, 'utf8');
+      const spec = absContract.toLowerCase().endsWith('.json')
+        ? parsePinContractJson(rawContract)
+        : { enabled: true, forbidSharedPinConflicts: true, bindings: parseFirmwarePinHeader(rawContract) };
+      const outDir =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(repoRoot, 'runs', `check-pins-${Date.now()}`);
+      const audited = await auditProject({ projectPath, outDir });
+      if (!audited.report.artifacts.netlistPath) {
+        console.error('Failed to export netlist from project.');
+        return 2;
+      }
+      const nl = parseJlcNetlist(await readFile(audited.report.artifacts.netlistPath, 'utf8'));
+      const pinResult = evaluatePinContract(nl, spec);
+      console.log(
+        JSON.stringify(
+          {
+            projectPath: audited.summary.sourceProjectPath,
+            contractPath: absContract,
+            verdict: pinResult.passed ? 'PASS' : 'FAIL',
+            checkedCount: pinResult.checkedCount,
+            failedCount: pinResult.failedCount,
+            summary: pinResult.summary,
+            findings: pinResult.findings,
+            ledgerVerified: audited.ledger.ok,
+          },
+          null,
+          2,
+        ),
+      );
+      return pinResult.passed ? 0 : 1;
     }
     case 'studio': {
       const port = typeof flags.port === 'string' ? Number.parseInt(flags.port, 10) : 4546;

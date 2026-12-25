@@ -69,6 +69,26 @@ export interface SpiceRunOutput {
   durationMs: number;
 }
 
+export interface PinContractBinding {
+  macro: string;
+  designator: string;
+  pin: string;
+  expectedNet: string;
+}
+
+export interface PinContractSpec {
+  enabled?: boolean;
+  forbidSharedPinConflicts?: boolean;
+  bindings: PinContractBinding[];
+}
+
+export interface CrossSheetPortSpec {
+  enabled?: boolean;
+  minSheets?: number;
+  requiredCrossSheetNets?: string[];
+  forbidDuplicateDesignators?: boolean;
+}
+
 /**
  * Port interface isolating nondeterministic external NGspice CLI execution (SPEC-01 / INV-SDD-2).
  */

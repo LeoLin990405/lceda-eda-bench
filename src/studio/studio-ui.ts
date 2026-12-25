@@ -67,7 +67,7 @@ export function renderStudioHtml(): string {
   <header>
     <div>
       <div class="sub">#嘉立创EDA AI生态热身赛 · Local Loopback Workbench (Zero Runtime Dependencies)</div>
-      <h1>EDA-Bench Studio <span class="sub" id="verTag">v0.7.0</span></h1>
+      <h1>EDA-Bench Studio <span class="sub" id="verTag">v0.8.0</span></h1>
     </div>
     <div class="pills">
       <span class="pill" id="cliPill">CLI: probing...</span>

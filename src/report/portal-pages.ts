@@ -133,6 +133,16 @@ function serializeTask(t: TaskSpec): SerializedTaskCard {
       `BOM Derating & SMT Cost: Cap ≥${bd.capacitorVoltageDeratingFactor ?? 1.5}×V, Res ≤${Math.round((bd.resistorPowerDeratingMaxRatio ?? 0.5) * 100)}%P${bd.maxExtendedSmtParts !== undefined ? `, Extended SMD ≤${bd.maxExtendedSmtParts}` : ''}`,
     );
   }
+  if (t.assertions.pinContract?.enabled !== false && t.assertions.pinContract) {
+    assertionsPreview.push(
+      `Firmware Pin Contract: ${t.assertions.pinContract.bindings.length} pinned bindings (${t.assertions.pinContract.bindings.map((b) => `${b.macro}@${b.designator}.${b.pin}`).slice(0, 4).join(', ')})`,
+    );
+  }
+  if (t.assertions.crossSheetPorts?.enabled !== false && t.assertions.crossSheetPorts) {
+    assertionsPreview.push(
+      `Cross-Sheet Hierarchy: >=${t.assertions.crossSheetPorts.minSheets ?? 2} sheets, nets=[${(t.assertions.crossSheetPorts.requiredCrossSheetNets ?? []).join(', ')}]`,
+    );
+  }
 
   return {
     id: t.id,

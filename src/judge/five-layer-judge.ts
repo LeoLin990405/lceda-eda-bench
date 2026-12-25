@@ -333,8 +333,14 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
       let l4 = pcbSpec
         ? mergePcbSyncAndFabIntoL4(baseL4, p, [...parsedNetlist.componentsByDesignator.keys()], pcbSpec, epcb2Text)
         : baseL4;
-      if (options.task?.assertions.physicsSim || options.task?.assertions.bomDerating) {
-        l4 = await runL4SimAndDerating(l4, parsedNetlist, options.task.assertions, artDir, artifacts, options.spiceDriver);
+      const a = options.task?.assertions;
+      if (a?.physicsSim || a?.bomDerating || a?.pinContract || a?.crossSheetPorts) {
+        const sheets = a.crossSheetPorts
+          ? await Promise.all(
+              files.esch2Files.map(async (f) => ({ name: path.basename(f), text: await readFile(f, 'utf8').catch(() => '') })),
+            )
+          : undefined;
+        l4 = await runL4SimAndDerating(l4, parsedNetlist, a, artDir, artifacts, options.spiceDriver, sheets);
       }
       layers.push(l4);
       await ledger.record('LAYER_COMPLETE', { layer: 'L4_TOPOLOGY_BOM', verdict: l4.verdict });

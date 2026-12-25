@@ -42,6 +42,8 @@ export function classifyFailure(report: JudgeReport): TaxonomyResult {
           f.code === 'BOM_EXTENDED_SMT_LIMIT'
         ) {
           add('BOM_DERATING_COST');
+        } else if (f.code.startsWith('PIN_CONTRACT_') || f.code.startsWith('HIERARCHY_')) {
+          add('PIN_CONTRACT_DRIFT');
         } else if (f.code.startsWith('PCB_PI_') || f.code.startsWith('PCB_SI_') || f.code.startsWith('PCB_LAYOUT_')) add('PCB_PI_SI_VIOLATION');
         else if (f.code.startsWith('DFM_') || f.code.startsWith('PCB_DFM_')) add('DFM_MANUFACTURABILITY');
         else if (f.code.startsWith('PCB_SYNC_') || f.code.startsWith('PCB_FAB_')) add('PCB_SYNC_MISMATCH');

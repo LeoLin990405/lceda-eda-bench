@@ -1,4 +1,4 @@
-import { appendFile } from 'node:fs/promises';
+import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { TaskAssertions, TaskSpec } from '../../core/types.js';
 import { overrideComponentAttrInEsch2, replaceTokenInEsch2 } from '../../drivers/esch2-mutator.js';
@@ -183,6 +183,35 @@ export const BOARD_MULTISHEET_TASKS: TaskSpec[] = [
         await overrideComponentAttrInEsch2(path.join(dir, 'sch', 'Schematic1', 'P2.esch2'), 'R103', {
           Value: '10Ω',
         });
+      },
+    },
+  },
+  {
+    id: 'T9-multisheet-cross-sheet-port-break',
+    title: '多页层次化跨页端口校验：P2 页 VDD_3V3 跨页网络标号拼写漂移孤岛拦截',
+    category: 'T9_MULTISHEET_SYSTEM',
+    difficulty: 'hard',
+    fixtureName: 'board-multisheet-sensor-node',
+    eprj3Filename: 'MultiSheet_Sensor_Node.eprj3',
+    prompt:
+      '本 2 页工程要求核心供电轨 VDD_3V3 与 GND 在 P1/P2 两页形成完整的跨页端口连通且零跨页重号器件。当前 P2 页的 VDD_3V3 网络旗标被误拼写为 VDD_3V3_ORPHAN，导致跨页层次化端口校验触发 HIERARCHY_CROSS_SHEET_BREAK。请将 P2 页的供电端口恢复为 VDD_3V3 并保持零跨页重号。',
+    assertions: {
+      ...BOARD_MULTISHEET_ASSERTIONS,
+      crossSheetPorts: {
+        enabled: true,
+        minSheets: 2,
+        requiredCrossSheetNets: ['VDD_3V3', 'GND'],
+        forbidDuplicateDesignators: true,
+      },
+    },
+    faultInjection: {
+      id: 'inject-ms-p2-vdd3v3-orphan-port',
+      description: 'Rename Sheet 2 VDD_3V3 net flags to VDD_3V3_ORPHAN breaking cross-sheet port continuity',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (dir) => {
+        const p2 = path.join(dir, 'sch', 'Schematic1', 'P2.esch2');
+        const txt = await readFile(p2, 'utf8');
+        await writeFile(p2, txt.replaceAll('"VDD_3V3"', '"VDD_3V3_ORPHAN"'), 'utf8');
       },
     },
   },
