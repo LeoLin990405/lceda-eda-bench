@@ -487,7 +487,7 @@ function updateCmd() {
   const map = {
     quickstart: {
       hint: '零配置 15 秒全链路导览：离线也可验证 memfw 决策防篡改拦截，装有 lceda-pro 时自动跑完真板 PCB+DFM 体检。',
-      cmd: 'npm ci && npm run build\nnode dist/cli.js quickstart'
+      cmd: ['npm ci && npm run build', 'node dist/cli.js quickstart'].join('\\n')
     },
     audit: {
       hint: '对任意 .eprj3 工程或目录做免写任务规约的 5 层体检，并生成带原理图与 SHA-256 哈希链的便携 HTML 证书。',
@@ -499,7 +499,10 @@ function updateCmd() {
     },
     oracle: {
       hint: '验证裁判器本身对该任务的洁净版（PASS）与故障版（FAIL）100% 精准区分，并校验 SHA-256 账本。',
-      cmd: 'node dist/cli.js verify-oracle --task ' + task + ' --out runs/oracle-check\nnode dist/cli.js edd-eval --runs-dir runs/oracle-check'
+      cmd: [
+        'node dist/cli.js verify-oracle --task ' + task + ' --out runs/oracle-check',
+        'node dist/cli.js edd-eval --runs-dir runs/oracle-check'
+      ].join('\\n')
     },
     fuzz: {
       hint: '使用确定性 mulberry32 伪随机种子即时合成防刷题变异任务，并自动用真实 lceda-pro 校准该新题。',
@@ -507,7 +510,10 @@ function updateCmd() {
     },
     decision: {
       hint: '把人类关键硬件决策写入 SHA-256 哈希链账本，后续任何 Agent 试图越权改参都会被带原话溯源拦截。',
-      cmd: 'node dist/cli.js decision add --store .eda-bench/decisions.jsonl --target R1 --rule-kind require_attr_pattern --key Value --pattern "4\\\\.7k" --rationale "400kHz I2C rise-time" --quote "R1 必须锁定 4.7k 上拉"\nnode dist/cli.js decision check --store .eda-bench/decisions.jsonl --project fixtures/' + board
+      cmd: [
+        'node dist/cli.js decision add --store .eda-bench/decisions.jsonl --target R1 --rule-kind require_attr_pattern --key Value --pattern "4\\\\.7k" --rationale "400kHz I2C rise-time" --quote "R1 必须锁定 4.7k 上拉"',
+        'node dist/cli.js decision check --store .eda-bench/decisions.jsonl --project fixtures/' + board
+      ].join('\\n')
     },
     repair: {
       hint: 'Conductor 闭环修复：每轮 Agent 修改后自动经 Diff-Gate 校验，若发生回退则从快照原子回滚并定向反馈重试。',
@@ -519,7 +525,20 @@ function updateCmd() {
     },
     action: {
       hint: '复制到你的硬件仓库 .github/workflows/hardware-pr-gate.yml，每次 PR 自动跑 EDA-Bench 体检与回归门禁。',
-      cmd: 'name: Hardware PR Gate\non: [pull_request]\njobs:\n  eda-gate:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: LeoLin990405/lceda-eda-bench@main\n        with:\n          mode: audit\n          project: fixtures/' + board + '\n          include-pcb: "true"'
+      cmd: [
+        'name: Hardware PR Gate',
+        'on: [pull_request]',
+        'jobs:',
+        '  eda-gate:',
+        '    runs-on: ubuntu-latest',
+        '    steps:',
+        '      - uses: actions/checkout@v4',
+        '      - uses: LeoLin990405/lceda-eda-bench@main',
+        '        with:',
+        '          mode: audit',
+        '          project: fixtures/' + board,
+        '          include-pcb: "true"'
+      ].join('\\n')
     }
   };
   const chosen = map[wf] || map.quickstart;

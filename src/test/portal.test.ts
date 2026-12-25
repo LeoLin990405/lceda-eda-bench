@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+import type { VendorLeaderboardRow } from '../eval/edd-metrics.js';
 import {
   aggregateCalibrationSuites,
   aggregateCrossOsCalibration,
@@ -12,11 +14,14 @@ import {
   type CrossOsCalibrationRecord,
 } from '../eval/scorecard-parser.js';
 import { VENDOR_PRESETS } from '../providers/presets.js';
+import { collectTrialEvidenceBundle } from '../report/collector.js';
+import { renderHtmlLeaderboard } from '../report/html-editorial.js';
 import { buildPortalSite } from '../report/portal-builder.js';
 import {
   renderCalibrationPortalHtml,
   renderTaskCatalogHtml,
 } from '../report/portal-pages.js';
+import { PORTAL_THEME_SYNC_JS } from '../report/portal-styles.js';
 import { TASK_REGISTRY } from '../tasks/registry.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -402,6 +407,190 @@ test('buildPortalSite loads reports/cross-os/*.json, renders 3-OS banner/cards, 
 
     const fallbackHtml = await readFile(fallbackRes.calibrationHtmlPath, 'utf8');
     assert.ok(fallbackHtml.includes('macOS arm64 (M5)'), 'Expected static fallback matrix when cross-os JSONs absent');
+  } finally {
+    await rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+function extractExecutableInlineScripts(html: string): string[] {
+  const scripts: string[] = [];
+  const re = /<script([^>]*)>([\s\S]*?)<\/script>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    const attrs = m[1] ?? '';
+    if (/type\s*=\s*["']application\/json["']/i.test(attrs)) continue;
+    const body = (m[2] ?? '').trim();
+    if (body) scripts.push(body);
+  }
+  return scripts;
+}
+
+test('Portal inline <script> gate: every emitted script compiles via node:vm and themeToggle switches on first click under dark OS', () => {
+  const sampleRows: VendorLeaderboardRow[] = Array.from({ length: 16 }, (_, i) => ({
+    vendor: `Vendor${i + 1}`,
+    model: `model-${i + 1}`,
+    contextMode: i % 2 === 0 ? 'managed' : 'raw',
+    agentKind: 'reference',
+    trialsTotal: 4,
+    trialsScored: 4,
+    decisiveCount: 4,
+    passCount: i < 10 ? 4 : 0,
+    failCount: i < 10 ? 0 : 4,
+    inconclusiveCount: 0,
+    errorCount: 0,
+    decisivePassRate: i < 10 ? 100 : 0,
+    endToEndPassRate: i < 10 ? 100 : 0,
+    verifiedPassRate: i < 10 ? 100 : 0,
+    infraErrorRatePct: 0,
+    abstentionRatePct: 0,
+    avgScore: i < 10 ? 100 : 25,
+    avgLatencyMs: 6000 + i * 500,
+    latencyP50Ms: 6000,
+    latencyP95Ms: 8000,
+    totalTokens: 12000 + (i % 5) * 4000,
+    totalUsd: 0.02,
+    usdPerVerifiedPass: i < 10 ? 0.005 : null,
+    tokensPerVerifiedPass: i < 10 ? 3000 : null,
+    toolWastePct: 0,
+    avgConstraintRetentionPct: 100,
+    failureCounts: {},
+  }));
+
+  const pages: Array<[string, string]> = [
+    ['index.html', renderHtmlLeaderboard(sampleRows, [])],
+    ['tasks.html', renderTaskCatalogHtml(TASK_REGISTRY)],
+    [
+      'calibration.html',
+      renderCalibrationPortalHtml([], TASK_REGISTRY, Object.values(VENDOR_PRESETS), [
+        makeCrossOsRecord(),
+      ]),
+    ],
+  ];
+
+  for (const [pageName, html] of pages) {
+    const scripts = extractExecutableInlineScripts(html);
+    assert.ok(scripts.length >= 1, `Expected at least 1 inline script in ${pageName}`);
+    for (let i = 0; i < scripts.length; i++) {
+      assert.doesNotThrow(
+        () => new vm.Script(scripts[i]!, { filename: `${pageName}#script-${i}` }),
+        `Inline <script> #${i} in ${pageName} failed vm.Script syntax compilation`,
+      );
+    }
+  }
+
+  // Verify first-click #themeToggle switches dark OS -> light immediately in PORTAL_THEME_SYNC_JS
+  let clickHandler: (() => void) | null = null;
+  let dataTheme: string | null = null;
+  const storage = new Map<string, string>();
+  const ctx = {
+    localStorage: {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storage.set(k, v);
+      },
+    },
+    window: {
+      matchMedia: (q: string) => ({ matches: q.includes('dark') }),
+    },
+    document: {
+      documentElement: {
+        getAttribute: () => dataTheme,
+        setAttribute: (_k: string, v: string) => {
+          dataTheme = v;
+        },
+      },
+      getElementById: (id: string) =>
+        id === 'themeToggle'
+          ? {
+              addEventListener: (_ev: string, fn: () => void) => {
+                clickHandler = fn;
+              },
+            }
+          : null,
+    },
+  };
+  vm.runInNewContext(PORTAL_THEME_SYNC_JS, ctx);
+  assert.ok(clickHandler, 'Expected #themeToggle click listener to be attached');
+  (clickHandler as () => void)();
+  assert.equal(dataTheme, 'light', 'First click under prefers-color-scheme:dark must switch to light');
+  assert.equal(storage.get('eda-bench-theme'), 'light');
+  (clickHandler as () => void)();
+  assert.equal(dataTheme, 'dark', 'Second click must toggle back to dark');
+
+  // Verify drawer narrow-viewport CSS guards + Pareto SVG zero label overlaps
+  const lbHtml = pages[0]![1];
+  assert.ok(lbHtml.includes('.drawer-body code { overflow-wrap: anywhere; word-break: break-all; }'));
+  assert.ok(lbHtml.includes('#closeDrawerBtn { white-space: nowrap; flex-shrink: 0; }'));
+
+  const boxes: Array<{ x1: number; y1: number; x2: number; y2: number; label: string }> = [];
+  const textRe = /<text class="pareto-lbl" x="([\d.-]+)" y="([\d.-]+)" text-anchor="(start|end)"[^>]*>([^<]+)<\/text>/g;
+  let tm: RegExpExecArray | null;
+  while ((tm = textRe.exec(lbHtml)) !== null) {
+    const x = Number.parseFloat(tm[1]!);
+    const y = Number.parseFloat(tm[2]!);
+    const anchor = tm[3]!;
+    const label = tm[4]!;
+    const estW = Math.max(36, label.length * 6.4 + 4);
+    const box =
+      anchor === 'start'
+        ? { x1: x, y1: y - 10, x2: x + estW, y2: y + 2, label }
+        : { x1: x - estW, y1: y - 10, x2: x, y2: y + 2, label };
+    boxes.push(box);
+  }
+  assert.equal(boxes.length, 16, 'Expected 16 rendered Pareto vendor labels');
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i]!;
+      const b = boxes[j]!;
+      const overlap = a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1;
+      assert.equal(overlap, false, `Pareto labels overlapped: "${a.label}" vs "${b.label}"`);
+    }
+  }
+});
+
+test('collectTrialEvidenceBundle prioritizes highest-frequency PNGs in pngPool regardless of walk order', async () => {
+  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'eda-bench-pngpool-'));
+  try {
+    const rarePng = Buffer.from('PNG_RARE_SINGLE_TRIAL_PAYLOAD');
+    const commonPng = Buffer.from('PNG_COMMON_SHARED_BOARD_PAYLOAD');
+
+    const writeTrial = async (folder: string, runId: string, pngBytes: Buffer): Promise<void> => {
+      const trialDir = path.join(tmpDir, folder);
+      await mkdir(path.join(trialDir, 'judge', 'artifacts'), { recursive: true });
+      await writeFile(path.join(trialDir, 'judge', 'artifacts', 'schematic.png'), pngBytes);
+      await writeFile(
+        path.join(trialDir, 'trial-summary.json'),
+        JSON.stringify({
+          runId,
+          taskId: 'T6-pcb-power-trace-neckdown',
+          vendor: 'deepseek',
+          model: 'deepseek-chat',
+          contextMode: 'managed',
+          agentKind: 'byo',
+          verdict: 'PASS',
+          score: 100,
+          failureMode: 'NONE',
+          ledgerVerified: true,
+          schematicPngRelPath: 'judge/artifacts/schematic.png',
+          reproCommand: 'node dist/cli.js audit .',
+          timestamp: '2026-12-25T00:00:00Z',
+        }),
+        'utf8',
+      );
+    };
+
+    // Rare PNG sorts first alphabetically; common PNG appears across 3 later trials
+    await writeTrial('a-rare-trial', 'run-rare', rarePng);
+    await writeTrial('z-common-1', 'run-c1', commonPng);
+    await writeTrial('z-common-2', 'run-c2', commonPng);
+    await writeTrial('z-common-3', 'run-c3', commonPng);
+
+    const bundle = await collectTrialEvidenceBundle(tmpDir, 1);
+    assert.equal(Object.keys(bundle.pngPool).length, 1, 'Expected pngPool capped at maxUniquePngs=1');
+    assert.equal(bundle.byRunId['run-rare']?.pngHash, undefined, 'Rare count-1 PNG should not evict count-3 PNG');
+    assert.ok(bundle.byRunId['run-c1']?.pngHash, 'Common PNG must be embedded for run-c1');
+    assert.equal(bundle.byRunId['run-c1']?.pngHash, bundle.byRunId['run-c2']?.pngHash);
+    assert.equal(bundle.byRunId['run-c2']?.pngHash, bundle.byRunId['run-c3']?.pngHash);
   } finally {
     await rm(tmpDir, { recursive: true, force: true });
   }

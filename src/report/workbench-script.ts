@@ -32,9 +32,13 @@ export const WORKBENCH_DRAWER_CSS = `
     padding: 16px 20px; border-bottom: 1px solid var(--line-1);
     display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
   }
-  .drawer-head h3 { margin: 0 0 4px; font-size: 16px; font-weight: 650; }
+  .drawer-head > div { min-width: 0; }
+  .drawer-head h3 { margin: 0 0 4px; font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+  .drawer-head button, #closeDrawerBtn { white-space: nowrap; flex-shrink: 0; }
   .drawer-body { padding: 18px 20px 36px; overflow-y: auto; flex: 1; }
+  .drawer-body code { overflow-wrap: anywhere; word-break: break-all; }
   .drawer-meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+  @media (max-width: 520px) { .drawer-meta { grid-template-columns: 1fr; } }
   .meta-box { background: var(--bg-canvas); border: 1px solid var(--line-1); border-radius: 8px; padding: 8px 10px; }
   .meta-box .k { font-size: 11px; color: var(--ink-3); }
   .meta-box .v { font-size: 14px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
@@ -60,7 +64,11 @@ export const WORKBENCH_CLIENT_JS = `
   }
   document.getElementById('themeToggle').addEventListener('click', () => {
     const root = document.documentElement;
-    const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    const cur = root.getAttribute('data-theme');
+    const isDark =
+      cur === 'dark' ||
+      (!cur && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const next = isDark ? 'light' : 'dark';
     root.setAttribute('data-theme', next);
     localStorage.setItem('eda-bench-theme', next);
   });

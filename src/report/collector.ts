@@ -95,19 +95,24 @@ async function readJudgeReport(trialDir: string): Promise<JudgeReport | null> {
 
 /**
  * Collects per-trial L1-L5 findings, SHA-256 ledger head hash, Gerber/PnP flags,
- * and content-hash deduplicated schematic PNGs for the interactive HTML v2 workbench.
+ * and frequency-prioritized content-hash deduplicated schematic PNGs for the
+ * interactive HTML v2 workbench.
  */
 export async function collectTrialEvidenceBundle(
   runsDir: string,
-  maxUniquePngs = 6,
+  maxUniquePngs = 8,
 ): Promise<EvidenceBundle> {
   const byRunId: Record<string, TrialEvidenceDetail> = {};
   const pngPool: Record<string, string> = {};
+  const trialPngHash = new Map<string, string>();
+  const hashStats = new Map<string, { count: number; samplePath: string }>();
 
   async function walk(dir: string): Promise<void> {
     let entries;
     try {
-      entries = await readdir(dir, { withFileTypes: true });
+      entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) =>
+        a.name.localeCompare(b.name),
+      );
     } catch {
       return;
     }
@@ -142,7 +147,6 @@ export async function collectTrialEvidenceBundle(
             (await fileExists(path.join(trialDir, 'judge', 'artifacts', 'pick-and-place.csv'))) ||
             (await fileExists(path.join(trialDir, 'artifacts', 'pick-and-place.csv')));
 
-          let pngHash: string | undefined;
           const pngCandidates = [
             summary.schematicPngRelPath ? path.resolve(trialDir, summary.schematicPngRelPath) : '',
             path.join(trialDir, 'judge', 'artifacts', 'schematic.png'),
@@ -154,11 +158,12 @@ export async function collectTrialEvidenceBundle(
               const bytes = await readFile(pngPath);
               if (bytes.length > 0) {
                 const hash = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
-                if (pngPool[hash]) {
-                  pngHash = hash;
-                } else if (Object.keys(pngPool).length < maxUniquePngs) {
-                  pngPool[hash] = `data:image/png;base64,${bytes.toString('base64')}`;
-                  pngHash = hash;
+                trialPngHash.set(summary.runId, hash);
+                const prev = hashStats.get(hash);
+                if (prev) {
+                  prev.count += 1;
+                } else {
+                  hashStats.set(hash, { count: 1, samplePath: pngPath });
                 }
                 break;
               }
@@ -172,7 +177,6 @@ export async function collectTrialEvidenceBundle(
             layers,
             ledgerHeadHash: ledger.headHash,
             ledgerEventCount: ledger.eventCount,
-            pngHash,
             hasGerber,
             hasPickAndPlace,
           };
@@ -184,6 +188,32 @@ export async function collectTrialEvidenceBundle(
   }
 
   await walk(path.resolve(runsDir));
+
+  // Prioritize the most frequently shared PNGs so rare count-1 snapshots never evict
+  // dominant board schematics shared across dozens of trials (e.g., T6-T8 hard-suite).
+  const selectedHashes = [...hashStats.entries()]
+    .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+    .slice(0, Math.max(0, maxUniquePngs));
+
+  const selectedSet = new Set<string>();
+  for (const [hash, info] of selectedHashes) {
+    try {
+      const bytes = await readFile(info.samplePath);
+      if (bytes.length > 0) {
+        pngPool[hash] = `data:image/png;base64,${bytes.toString('base64')}`;
+        selectedSet.add(hash);
+      }
+    } catch {
+      // skip if file vanished between passes
+    }
+  }
+
+  for (const [runId, hash] of trialPngHash.entries()) {
+    if (selectedSet.has(hash) && byRunId[runId]) {
+      byRunId[runId]!.pngHash = hash;
+    }
+  }
+
   return { byRunId, pngPool };
 }
 

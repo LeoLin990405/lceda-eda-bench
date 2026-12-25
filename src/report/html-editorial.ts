@@ -79,11 +79,11 @@ export function renderMarkdownLeaderboard(
 
 function buildParetoSvg(rows: VendorLeaderboardRow[]): string {
   const width = 640;
-  const height = 250;
+  const height = 310;
   const padL = 56;
   const padR = 24;
-  const padT = 20;
-  const padB = 38;
+  const padT = 28;
+  const padB = 40;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
@@ -94,18 +94,97 @@ function buildParetoSvg(rows: VendorLeaderboardRow[]): string {
   );
   const xLabel = useTokens ? 'Avg Tokens / Trial (lower is leaner)' : 'Avg Latency ms / Trial';
 
-  const dots = rows
-    .map((r, idx) => {
-      const xVal = useTokens ? r.totalTokens / Math.max(1, r.trialsScored) : r.avgLatencyMs;
-      const cx = padL + Math.min(1, xVal / maxX) * plotW;
-      const cy = padT + (1 - r.endToEndPassRate / 100) * plotH;
+  interface PlacedBox {
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+  }
+  const placed: PlacedBox[] = [];
+  const labelH = 12;
+  const gap = 2;
+
+  const overlaps = (b: PlacedBox): boolean =>
+    placed.some(
+      (p) =>
+        b.x1 < p.x2 + gap &&
+        b.x2 + gap > p.x1 &&
+        b.y1 < p.y2 + gap &&
+        b.y2 + gap > p.y1,
+    );
+
+  const inBounds = (b: PlacedBox): boolean =>
+    b.x1 >= padL + 2 && b.x2 <= width - 6 && b.y1 >= 14 && b.y2 <= height - padB + 4;
+
+  const points = rows.map((r, idx) => {
+    const xVal = useTokens ? r.totalTokens / Math.max(1, r.trialsScored) : r.avgLatencyMs;
+    const cx = padL + Math.min(1, xVal / maxX) * plotW;
+    const cy = padT + (1 - r.endToEndPassRate / 100) * plotH;
+    const shortLbl = `${r.vendor.split(' ')[0]} (${r.contextMode === 'managed' ? 'M' : 'R'})`;
+    return { r, idx, cx, cy, shortLbl };
+  });
+
+  const ordered = [...points].sort((a, b) => a.cy - b.cy || a.cx - b.cx || a.idx - b.idx);
+  const dySteps: number[] = [0];
+  for (let step = 1; step <= 18; step++) {
+    dySteps.push(step * 14, -step * 14);
+  }
+  const dxSteps = [0, 36, -36, 76, -76, 120, -120, 168, -168, 220, -220];
+
+  const dots = ordered
+    .map(({ r, cx, cy, shortLbl }) => {
       const fill = r.contextMode === 'managed' ? '#D97757' : '#5E5D59';
-      const shortLbl = `${r.vendor.split(' ')[0]} (${r.contextMode})`;
+      const estW = Math.max(36, shortLbl.length * 6.4 + 4);
+      const preferEnd = cx + 8 + estW > width - 8;
+      const sides: Array<'start' | 'end'> = preferEnd ? ['end', 'start'] : ['start', 'end'];
+
+      let chosenX = preferEnd ? cx - 8 : cx + 8;
+      let chosenY = cy + 4;
+      let chosenAnchor: 'start' | 'end' = preferEnd ? 'end' : 'start';
+      let found = false;
+
+      outer: for (const dx of dxSteps) {
+        for (const dy of dySteps) {
+          for (const anchor of sides) {
+            const lx = (anchor === 'start' ? cx + 8 : cx - 8) + dx;
+            const ly = cy + 4 + dy;
+            const box: PlacedBox =
+              anchor === 'start'
+                ? { x1: lx, y1: ly - labelH + 2, x2: lx + estW, y2: ly + 2 }
+                : { x1: lx - estW, y1: ly - labelH + 2, x2: lx, y2: ly + 2 };
+            if (inBounds(box) && !overlaps(box)) {
+              placed.push(box);
+              chosenX = lx;
+              chosenY = ly;
+              chosenAnchor = anchor;
+              found = true;
+              break outer;
+            }
+          }
+        }
+      }
+
+      if (!found) {
+        const fallbackY = Math.max(24, Math.min(height - padB, cy + 4));
+        const fallbackX = Math.max(padL + 6, Math.min(width - estW - 6, cx + 8));
+        chosenX = fallbackX;
+        chosenY = fallbackY;
+        chosenAnchor = 'start';
+        placed.push({ x1: fallbackX, y1: fallbackY - labelH + 2, x2: fallbackX + estW, y2: fallbackY + 2 });
+      }
+
+      const dist = Math.hypot(chosenX - cx, chosenY - 3 - cy);
+      const leader =
+        dist > 16
+          ? `<line x1="${cx.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${chosenX.toFixed(1)}" y2="${(chosenY - 3).toFixed(1)}" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />`
+          : '';
+
       return `<g>
-        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="6" fill="${fill}" opacity="0.92">
+        ${leader}
+        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5.5" fill="${fill}" opacity="0.92">
           <title>${esc(r.vendor)} · ${esc(r.model)} [${r.contextMode}]: Decisive ${r.decisivePassRate}%, E2E ${r.endToEndPassRate}%, Score ${r.avgScore}</title>
         </circle>
-        <text x="${(cx + 9).toFixed(1)}" y="${(cy + (idx % 2 === 0 ? -4 : 12)).toFixed(1)}" font-size="11" fill="var(--ink-2)">${esc(shortLbl)}</text>
+        <text class="pareto-lbl" x="${chosenX.toFixed(1)}" y="${chosenY.toFixed(1)}" text-anchor="${chosenAnchor}" font-size="10.5" fill="var(--ink-2)">${esc(shortLbl)}</text>
       </g>`;
     })
     .join('\n');
@@ -118,6 +197,8 @@ function buildParetoSvg(rows: VendorLeaderboardRow[]): string {
     <text x="${padL - 8}" y="${padT + plotH * 0.5 + 4}" text-anchor="end" font-size="11" fill="var(--ink-3)">50%</text>
     <text x="${padL - 8}" y="${padT + plotH + 4}" text-anchor="end" font-size="11" fill="var(--ink-3)">0%</text>
     <text x="${padL + plotW / 2}" y="${height - 8}" text-anchor="middle" font-size="11" fill="var(--ink-3)">${esc(xLabel)}</text>
+    <circle cx="${width - 148}" cy="11" r="4" fill="#D97757" /><text x="${width - 140}" y="14" font-size="10" fill="var(--ink-3)">M=managed</text>
+    <circle cx="${width - 68}" cy="11" r="4" fill="#5E5D59" /><text x="${width - 60}" y="14" font-size="10" fill="var(--ink-3)">R=raw</text>
     ${dots}
   </svg>`;
 }
