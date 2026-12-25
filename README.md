@@ -1,12 +1,13 @@
 # EDA-Bench · 嘉立创 EDA 专业版硬件 AI 自动化评测基准与四态确定性裁判台
 
 [![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
-[![Unit Tests](https://img.shields.io/badge/Unit_Tests-47%2F47_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/Release-v0.4.0-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
+[![Unit Tests](https://img.shields.io/badge/Unit_Tests-49%2F49_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-105_Trials-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
-[![26-Task Catalog](https://img.shields.io/badge/26--Task_Catalog-T1--T9-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
+[![32-Task Catalog](https://img.shields.io/badge/32--Task_Catalog-T1--T10-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
 [![3-OS Oracle Calibration](https://img.shields.io/badge/3--OS_Oracle-156%2F156_PASS-5E5D59)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
-> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**全链路 Schematic（支持多页层次化） → PCB → 深度 JLCPCB DFM → `.epcb2` SI/PI 物理布局质量门禁 → `L4-SIM` 真实 MNA 物理/SPICE 仿真门禁** · **5 块真实 `.eprj3` 板 × 26 道分级任务（覆盖 `T1`–`T9` 九大类）** · **13 家全球独立模型厂商 / 14 组模型 · 105 轮真机实测（含 8 家独立 Agent 实测 `T6`–`T9` 硬核矩阵）** · **macOS / Ubuntu / Windows 11 三端 156/156 全量 Oracle 校准** · **47/47 零依赖单测** · **`memfw` 对象级决策防误改闸门 + `Conductor` 闭环回滚自愈编排器** · 8 工具零依赖 stdio MCP Server · 数据驱动 GitHub Pages 三页交互式门户 v3）
+> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v0.4.0`** · **全链路 Multi-Sheet Schematic → PCB → 深度 JLCPCB DFM → `.epcb2` 工业级 SI/PI/EMC 引擎（IPC-2221B 载流 / 覆铜平面 `POUR` / `ARC` / USB 差分对 / 封装碰撞 / 丝印压焊盘）→ `L4-SIM` MNA/SPICE 物理仿真** · **6 块真实 `.eprj3` 板 × 32 道分级任务（覆盖 `T1`–`T10` 十大类）** · **13 家全球独立模型厂商 / 14 组模型 · 105 轮真机实测** · **macOS / Ubuntu / Windows 11 三端校准** · **49/49 零依赖单测** · 8 工具 MCP Server · 数据驱动 GitHub Pages 门户 v3）
 
 **EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台**——首个面向嘉立创 EDA 专业版原生引擎（对比现有 KiCad-only 学术基准如 PCBWorld-Bench / Open-Schematics-Eval / HWE-Bench）打通 **原理图 → PCB DRC → 飞线 → 封装同步 → Gerber & SMT 坐标制造门禁** 的全链路评测与审计基础设施。
 
@@ -19,15 +20,16 @@
    - **L1 格式合宪层**：`lceda-pro format validate` 校验 `.esch2`（及全链路 `.epcb2`）零 ERROR，发现损坏源码立即定位行号并安全短路。
    - **L2 落盘与布局一致层**：强制等待 `waitForPersistReady` + `waitForAllDocsConsistent` 屏障，执行 `checkComponentOverlaps` 零重叠检查。
    - **L3 电气 + PCB 物理 DRC 门禁层**：调用 `eda.sch_Drc.check`、以及 `--include-pcb` / `T6` 下的 `eda.pcb_Drc.check` 与 `eda.pcb_Document.getRatlines()`，分级统计原理图错误、PCB 物理间距/短路/断连违规与未布通飞线。
-   - **L4 网表拓扑 + 原理图↔PCB 封装同步 + 深度 JLCPCB DFM + SI/PI 物理布局质量门禁层**：解析 JLCEDA v2.0.0 JSON 网表（`.enet`）与 BOM，核对原理图↔PCB 器件封装一致性；零依赖解压真实 `gerber.zip` 校验 RS-274X 板框/钻孔与 UTF-16LE SMT 坐标越界；并直接解析 `.epcb2` 铜皮走线与器件毫米坐标，实施**电源轨最小线宽、去耦电容紧邻距离、高速/I2C 等长偏斜与过孔预算**等 SI/PI 物理工程质量门禁。
+   - **L4 网表拓扑 + 原理图↔PCB 封装同步 + 深度 JLCPCB DFM + 工业级 SI/PI/EMC 引擎**：解析 JLCEDA v2.0.0 JSON 网表（`.enet`）与 BOM；零依赖解压真实 `gerber.zip` 校验 RS-274X 板框/钻孔与 UTF-16LE SMT 坐标越界；并直接解析 `.epcb2` `LINE`/`ARC` 走线、`POUR`/`POURED` 覆铜多边形、内嵌封装焊盘与丝印包围盒，实施 **IPC-2221B 载流温升、底层地平面覆铜完整性、USB 差分对等长/阻抗线宽/过孔对称、封装体物理碰撞、丝印压焊盘** 及去耦电容紧邻距离门禁。
    - **L5 视觉与防篡改审计层**：自动归档原理图 PNG、Netlist、BOM、Gerber、UTF-8 解码后的 Pick&Place、`report.json`、`report.md` 以及 **SHA-256 哈希链审计账本（`events.jsonl`）**，支持 `eda-bench verify-ledger` 一键验签防伪造。
-2. **5 块真实在售立创器件 `.eprj3` 工程 × 26 道分级基准任务（覆盖 9 大类）**：
+2. **6 块真实在售立创器件 `.eprj3` 工程 × 32 道分级基准任务（覆盖 10 大类 `T1`–`T10`）**：
    - `fixtures/board-555-typec`：21 器件 1S 锂电 Type-C + TP4056 + CMOS TLC555 呼吸灯板
    - `fixtures/board-ldo-3v3-power`：11 器件 USB-C + SS34 防反接肖特基 + AMS1117-3.3 1A 电源模块
    - `fixtures/board-i2c-sensor-bus`：9 器件 3.3V I2C 传感器双 Qwiic 集线板（含 4.7kΩ SDA/SCL 上拉）
-   - `fixtures/board-i2c-routed-pcb`：在 I2C 传感器集线板上完成真实框板（`49.2 × 32.74 mm`）、布局与 5/5 网络全布通（93 条铜皮走线 + 8 个过孔 + 12 个实测钻孔 `min=0.305mm`、0 飞线、0 PCB DRC、9 颗实测 SMT 坐标全在板框内）的完整全链路 PCB + DFM 黄金样本
-   - **`fixtures/board-multisheet-sensor-node`**：20 器件 2 页层次化传感器节点（`P1.esch2` USB-C + AMS1117-3.3 电源页 + `P2.esch2` 双 Qwiic I2C 总线页，跨页共享 `VDD_3V3` / `GND` 全局电源轨）
-   - 覆盖全部 9 大类：`T1` 故障修复、`T2` 受控 ECO、`T3` 格式合宪、`T4` 异常恢复、`T5` 多轮长程约束保持、`T6` 全链路 PCB 走线/间距短路/封装同步/格式、`T7` 深度 RS-274X 板框/钻孔/SMT 空间越界 DFM 门禁、`T8` 真实 `L4-SIM` MNA 直流过流 / I2C 上升沿 / 555 振荡频率物理仿真门禁、**`T9` 多页层次化原理图跨页供电断链 / 次页损坏拦截 / 跨页联合仿真**。
+   - `fixtures/board-i2c-routed-pcb`：9 器件全布通 PCB + DFM 黄金样本（`49.2 × 32.74 mm`、93 条走线、8 过孔、0 DRC、0 飞线）
+   - `fixtures/board-multisheet-sensor-node`：20 器件 2 页层次化传感器节点（`P1` 电源页 + `P2` 双 Qwiic I2C 页）
+   - **`fixtures/board-usb-power-sensor-pcb`（`v0.4.0` 工业全链路真板）**：2 页 20 器件工业级 USB-C 电源 + USB 差分对 + 双 Qwiic 传感器全布通 PCB（`66.04 × 43.99 mm`、251 条铜皮走线、27 过孔、41 钻孔、**`2,767 mm²` 底层 `GND` 实心覆铜 `POUR`+`POURED`**、`22 mil / 1.57 A` IPC-2221B 三路电源干线、`USB_DP/USB_DM` 8mil 等长差分对、0 DRC、0 飞线、0 封装碰撞、0 丝印压焊盘）
+   - 覆盖全部 **10 大类**：`T1`–`T9` + **`T10_INDUSTRIAL_SI_PI_EMC`**（IPC-2221B 载流温升、底层地平面覆铜缺失、USB 差分阻抗线宽畸变、SMD 封装体碰撞、丝印压焊盘 DFM、LDO 去耦环路超距）。
 3. **12 家全球模型统一适配 + 长程上下文消融开关（`raw` vs `managed`）**：
    - 内置 Anthropic / OpenAI / Google / DeepSeek / Alibaba(Qwen) / Moonshot(Kimi) / Zhipu(GLM) / MiniMax / ByteDance(豆包) / StepFun / Xiaomi(MiMo) / Ollama 统一零依赖客户端。
    - 支持 `--context-mode raw`（原始长对话直灌）与 `--context-mode managed`（结构化压缩 + 钉选 `[CONSTRAINT_LEDGER]` 硬件约束账本）对照消融实验。

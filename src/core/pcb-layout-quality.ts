@@ -1,19 +1,18 @@
+import { evaluateDeepPcbRules } from './pcb-deep-rules.js';
+import {
+  detectBodyCollisions,
+  detectSilkscreenOnPads,
+  parseEpcb2DeepGeometry,
+  type DeepPcbGeometry,
+} from './pcb-geometry-deep.js';
 import type { LayerResult, PcbLayoutQualitySpec } from './types.js';
 
 type Finding = LayerResult['findings'][number];
 
 const MIL_TO_MM = 0.0254;
-const POWER_NET_RE = /^(VDD|VCC|VBUS|VIN|VSYS|VBAT|3V3|5V|12V|24V|\+3V3|\+5V|PWR)/i;
+const POWER_NET_RE = /^(VDD|VCC|VBUS|VIN|VSYS|VBAT|3V3|5V|12V|24V|\+3V3|\+5V|PWR(?!_LED))/i;
 
-export interface PcbComponentPlacement {
-  id: string;
-  designator: string;
-  xMm: number;
-  yMm: number;
-  layerId: number;
-  angle: number;
-}
-
+export interface PcbComponentPlacement { id: string; designator: string; xMm: number; yMm: number; layerId: number; angle: number; }
 export interface PcbNetRoutingStats {
   netName: string;
   segmentCount: number;
@@ -24,7 +23,6 @@ export interface PcbNetRoutingStats {
   viaCount: number;
   minViaHoleMm: number | null;
 }
-
 export interface ParsedPcbGeometry {
   components: PcbComponentPlacement[];
   componentsByDesignator: Record<string, PcbComponentPlacement>;
@@ -34,8 +32,8 @@ export interface ParsedPcbGeometry {
   globalMinTrackWidthMm: number | null;
   globalMinViaHoleMm: number | null;
   boardOutlineMm: { widthMm: number; heightMm: number } | null;
+  deep: DeepPcbGeometry;
 }
-
 export interface PcbLayoutQualityResult {
   passed: boolean;
   rulesChecked: number;
@@ -44,9 +42,13 @@ export interface PcbLayoutQualityResult {
   summary: string;
   metrics: {
     pcbTrackSegments: number;
+    pcbArcSegments: number;
+    pcbPourCount: number;
     pcbViaCount: number;
     pcbGlobalMinTrackMm: number | null;
     pcbPowerMinTrackMm: number | null;
+    pcbBodyCollisions: number;
+    pcbSilkOnPadHits: number;
     pcbLayoutRulesChecked: number;
     pcbLayoutRulesFailed: number;
   };
@@ -196,6 +198,20 @@ export function parseEpcb2Geometry(epcb2Text: string): ParsedPcbGeometry {
     componentsByDesignator[designator] = placed;
   }
 
+  const deep = parseEpcb2DeepGeometry(epcb2Text);
+  for (const arc of deep.arcs) {
+    const acc = ensureNet(arc.netName);
+    acc.segmentCount += 1;
+    if (arc.widthMm < acc.minWidthMm) acc.minWidthMm = arc.widthMm;
+    if (arc.widthMm > acc.maxWidthMm) acc.maxWidthMm = arc.widthMm;
+    acc.totalLengthMm += arc.lengthMm;
+    acc.layers.add(arc.layerId);
+    totalTrackSegments += 1;
+    if (globalMinTrackWidthMm === null || arc.widthMm < globalMinTrackWidthMm) {
+      globalMinTrackWidthMm = arc.widthMm;
+    }
+  }
+
   const tracksByNet: Record<string, PcbNetRoutingStats> = {};
   for (const [netName, acc] of tracksAcc) {
     tracksByNet[netName] = {
@@ -219,13 +235,11 @@ export function parseEpcb2Geometry(epcb2Text: string): ParsedPcbGeometry {
     globalMinTrackWidthMm,
     globalMinViaHoleMm,
     boardOutlineMm,
+    deep,
   };
 }
 
-/**
- * Pure deterministic PCB physical SI/PI quality evaluator (power trace width,
- * decoupling capacitor proximity, net length, length skew, and via count).
- */
+/** Pure deterministic PCB physical SI/PI/EMC evaluator (SPEC-01 / INV-SDD-1). */
 export function evaluatePcbLayoutQuality(
   geometry: ParsedPcbGeometry,
   spec?: PcbLayoutQualitySpec,
@@ -244,12 +258,13 @@ export function evaluatePcbLayoutQuality(
   }
 
   if (!spec) {
-    // Task-agnostic advisory PI telemetry for `eda-bench audit --include-pcb`
+    const bodyHits = detectBodyCollisions(geometry.deep);
+    const silkHits = detectSilkscreenOnPads(geometry.deep);
     if (pcbPowerMinTrackMm !== null && pcbPowerMinTrackMm < 0.3) {
       findings.push({
         severity: 'warn',
         code: 'PCB_PI_NARROW_POWER_RAIL',
-        message: `Power rail minimum copper width is ${pcbPowerMinTrackMm}mm (< 0.30mm recommended for low-impedance power delivery).`,
+        message: `Power rail minimum copper width is ${pcbPowerMinTrackMm}mm (< 0.30mm recommended).`,
         location: 'PCB1.epcb2',
       });
     }
@@ -258,12 +273,16 @@ export function evaluatePcbLayoutQuality(
       rulesChecked: 0,
       rulesFailed: 0,
       findings,
-      summary: `PI/SI telemetry (${geometry.totalTrackSegments} tracks, ${geometry.totalVias} vias, minWidth=${geometry.globalMinTrackWidthMm ?? 'n/a'}mm, powerMin=${pcbPowerMinTrackMm ?? 'n/a'}mm).`,
+      summary: `PI/SI telemetry (${geometry.totalTrackSegments} tracks, ${geometry.deep.arcs.length} arcs, ${geometry.deep.pours.length} pours, ${geometry.totalVias} vias, powerMin=${pcbPowerMinTrackMm ?? 'n/a'}mm, bodyCollisions=${bodyHits.length}).`,
       metrics: {
         pcbTrackSegments: geometry.totalTrackSegments,
+        pcbArcSegments: geometry.deep.arcs.length,
+        pcbPourCount: geometry.deep.pours.length,
         pcbViaCount: geometry.totalVias,
         pcbGlobalMinTrackMm: geometry.globalMinTrackWidthMm,
         pcbPowerMinTrackMm,
+        pcbBodyCollisions: bodyHits.length,
+        pcbSilkOnPadHits: silkHits.length,
         pcbLayoutRulesChecked: 0,
         pcbLayoutRulesFailed: 0,
       },
@@ -276,111 +295,70 @@ export function evaluatePcbLayoutQuality(
     const matched = Object.values(geometry.tracksByNet).filter((n) => re.test(n.netName) && n.segmentCount > 0);
     if (matched.length === 0) {
       rulesFailed += 1;
-      findings.push({
-        severity: 'error',
-        code: 'PCB_PI_NET_NO_TRACKS',
-        message: `[${rule.id}] ${rule.description}: no routed copper tracks found matching /${rule.netPattern}/.`,
-        location: rule.netPattern,
-      });
+      findings.push({ severity: 'error', code: 'PCB_PI_NET_NO_TRACKS', message: `[${rule.id}] ${rule.description}: no routed copper tracks found matching /${rule.netPattern}/.`, location: rule.netPattern });
       continue;
     }
     const worst = matched.reduce((a, b) => (b.minWidthMm < a.minWidthMm ? b : a));
     if (worst.minWidthMm + 1e-4 < rule.minWidthMm) {
       rulesFailed += 1;
-      findings.push({
-        severity: 'error',
-        code: 'PCB_PI_TRACE_TOO_NARROW',
-        message: `[${rule.id}] ${rule.description}: net "${worst.netName}" has minimum track width ${worst.minWidthMm}mm < required ${rule.minWidthMm}mm.`,
-        location: worst.netName,
-      });
+      findings.push({ severity: 'error', code: 'PCB_PI_TRACE_TOO_NARROW', message: `[${rule.id}] ${rule.description}: net "${worst.netName}" has minimum track width ${worst.minWidthMm}mm < required ${rule.minWidthMm}mm.`, location: worst.netName });
     }
   }
-
   for (const rule of spec.maxComponentDistanceRules ?? []) {
     rulesChecked += 1;
     const a = geometry.componentsByDesignator[rule.designatorA];
     const b = geometry.componentsByDesignator[rule.designatorB];
     if (!a || !b) {
       rulesFailed += 1;
-      findings.push({
-        severity: 'error',
-        code: 'PCB_PI_COMPONENT_MISSING',
-        message: `[${rule.id}] ${rule.description}: missing PCB placement for ${!a ? rule.designatorA : rule.designatorB}.`,
-        location: `${rule.designatorA}-${rule.designatorB}`,
-      });
+      findings.push({ severity: 'error', code: 'PCB_PI_COMPONENT_MISSING', message: `[${rule.id}] ${rule.description}: missing PCB placement for ${!a ? rule.designatorA : rule.designatorB}.`, location: `${rule.designatorA}-${rule.designatorB}` });
       continue;
     }
     const distMm = round3(Math.hypot(a.xMm - b.xMm, a.yMm - b.yMm));
     if (distMm > rule.maxDistanceMm + 1e-4) {
       rulesFailed += 1;
-      findings.push({
-        severity: 'error',
-        code: 'PCB_PI_DECOUPLING_TOO_FAR',
-        message: `[${rule.id}] ${rule.description}: distance(${rule.designatorA}, ${rule.designatorB}) = ${distMm}mm exceeds max ${rule.maxDistanceMm}mm.`,
-        location: `${rule.designatorA}-${rule.designatorB}`,
-      });
+      findings.push({ severity: 'error', code: 'PCB_PI_DECOUPLING_TOO_FAR', message: `[${rule.id}] ${rule.description}: distance(${rule.designatorA}, ${rule.designatorB}) = ${distMm}mm exceeds max ${rule.maxDistanceMm}mm.`, location: `${rule.designatorA}-${rule.designatorB}` });
     }
   }
-
   for (const rule of spec.maxNetLengthRules ?? []) {
     rulesChecked += 1;
     const re = new RegExp(rule.netPattern);
-    const matched = Object.values(geometry.tracksByNet).filter((n) => re.test(n.netName));
-    for (const net of matched) {
+    for (const net of Object.values(geometry.tracksByNet).filter((n) => re.test(n.netName))) {
       if (net.totalLengthMm > rule.maxLengthMm + 1e-4) {
         rulesFailed += 1;
-        findings.push({
-          severity: 'error',
-          code: 'PCB_SI_NET_TOO_LONG',
-          message: `[${rule.id}] ${rule.description}: net "${net.netName}" total copper length ${net.totalLengthMm}mm exceeds max ${rule.maxLengthMm}mm.`,
-          location: net.netName,
-        });
+        findings.push({ severity: 'error', code: 'PCB_SI_NET_TOO_LONG', message: `[${rule.id}] ${rule.description}: net "${net.netName}" total copper length ${net.totalLengthMm}mm exceeds max ${rule.maxLengthMm}mm.`, location: net.netName });
       }
     }
   }
-
   for (const rule of spec.maxLengthSkewRules ?? []) {
     rulesChecked += 1;
     const a = geometry.tracksByNet[rule.netA];
     const b = geometry.tracksByNet[rule.netB];
     if (!a || !b) {
       rulesFailed += 1;
-      findings.push({
-        severity: 'error',
-        code: 'PCB_SI_SKEW_NET_MISSING',
-        message: `[${rule.id}] ${rule.description}: missing routed tracks for ${!a ? rule.netA : rule.netB}.`,
-        location: `${rule.netA}/${rule.netB}`,
-      });
+      findings.push({ severity: 'error', code: 'PCB_SI_SKEW_NET_MISSING', message: `[${rule.id}] ${rule.description}: missing routed tracks for ${!a ? rule.netA : rule.netB}.`, location: `${rule.netA}/${rule.netB}` });
       continue;
     }
     const skewMm = round3(Math.abs(a.totalLengthMm - b.totalLengthMm));
     if (skewMm > rule.maxSkewMm + 1e-4) {
       rulesFailed += 1;
-      findings.push({
-        severity: 'error',
-        code: 'PCB_SI_LENGTH_SKEW',
-        message: `[${rule.id}] ${rule.description}: |${rule.netA}(${a.totalLengthMm}mm) - ${rule.netB}(${b.totalLengthMm}mm)| = ${skewMm}mm exceeds max skew ${rule.maxSkewMm}mm.`,
-        location: `${rule.netA}/${rule.netB}`,
-      });
+      findings.push({ severity: 'error', code: 'PCB_SI_LENGTH_SKEW', message: `[${rule.id}] ${rule.description}: |${rule.netA}(${a.totalLengthMm}mm) - ${rule.netB}(${b.totalLengthMm}mm)| = ${skewMm}mm exceeds max skew ${rule.maxSkewMm}mm.`, location: `${rule.netA}/${rule.netB}` });
     }
   }
-
   for (const rule of spec.maxViasPerNetRules ?? []) {
     rulesChecked += 1;
     const re = new RegExp(rule.netPattern);
-    const matched = Object.values(geometry.tracksByNet).filter((n) => re.test(n.netName));
-    for (const net of matched) {
+    for (const net of Object.values(geometry.tracksByNet).filter((n) => re.test(n.netName))) {
       if (net.viaCount > rule.maxVias) {
         rulesFailed += 1;
-        findings.push({
-          severity: 'error',
-          code: 'PCB_SI_EXCESS_VIAS',
-          message: `[${rule.id}] ${rule.description}: net "${net.netName}" has ${net.viaCount} via(s), exceeding max ${rule.maxVias}.`,
-          location: net.netName,
-        });
+        findings.push({ severity: 'error', code: 'PCB_SI_EXCESS_VIAS', message: `[${rule.id}] ${rule.description}: net "${net.netName}" has ${net.viaCount} via(s), exceeding max ${rule.maxVias}.`, location: net.netName });
       }
     }
   }
+
+  const deepRes = evaluateDeepPcbRules(geometry.tracksByNet, geometry.deep, spec);
+  rulesChecked += deepRes.rulesChecked;
+  rulesFailed += deepRes.rulesFailed;
+  findings.push(...deepRes.findings);
 
   const passed = rulesFailed === 0;
   return {
@@ -389,13 +367,17 @@ export function evaluatePcbLayoutQuality(
     rulesFailed,
     findings,
     summary: passed
-      ? `PCB PI/SI Quality OK (${rulesChecked}/${rulesChecked} rules passed, powerMin=${pcbPowerMinTrackMm ?? 'n/a'}mm).`
-      : `PCB PI/SI Quality FAILED (${rulesFailed}/${rulesChecked} rule(s) violated).`,
+      ? `PCB PI/SI/EMC Quality OK (${rulesChecked}/${rulesChecked} rules passed, powerMin=${pcbPowerMinTrackMm ?? 'n/a'}mm, pours=${deepRes.pourCount}).`
+      : `PCB PI/SI/EMC Quality FAILED (${rulesFailed}/${rulesChecked} rule(s) violated).`,
     metrics: {
       pcbTrackSegments: geometry.totalTrackSegments,
+      pcbArcSegments: deepRes.arcCount,
+      pcbPourCount: deepRes.pourCount,
       pcbViaCount: geometry.totalVias,
       pcbGlobalMinTrackMm: geometry.globalMinTrackWidthMm,
       pcbPowerMinTrackMm,
+      pcbBodyCollisions: deepRes.bodyCollisionCount,
+      pcbSilkOnPadHits: deepRes.silkOnPadCount,
       pcbLayoutRulesChecked: rulesChecked,
       pcbLayoutRulesFailed: rulesFailed,
     },

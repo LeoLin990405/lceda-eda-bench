@@ -119,10 +119,10 @@ test('pure JLC netlist parser, BOM CSV parser, and L4 topology/no-short/BOM chec
   assert.equal(parseBomCsv(tsv)[0]?.supplierPart, 'C23186');
 });
 
-test('failure taxonomy, 26-task 5-board 9-category registry, and Claude.app Editorial HTML renderer', () => {
-  assert.equal(TASK_REGISTRY.length, 26);
-  assert.equal(new Set(TASK_REGISTRY.map((t) => t.fixtureName)).size, 5);
-  assert.equal(new Set(TASK_REGISTRY.map((t) => t.category)).size, 9);
+test('failure taxonomy, 32-task 6-board 10-category registry, and Claude.app Editorial HTML renderer', () => {
+  assert.equal(TASK_REGISTRY.length, 32);
+  assert.equal(new Set(TASK_REGISTRY.map((t) => t.fixtureName)).size, 6);
+  assert.equal(new Set(TASK_REGISTRY.map((t) => t.category)).size, 10);
 
   const shortReport: JudgeReport = {
     schemaVersion: 'eda-bench.judge-report/v1',

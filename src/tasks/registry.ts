@@ -5,6 +5,7 @@ import { BOARD_I2C_ROUTED_PCB_TASKS } from './boards/board-i2c-routed-pcb.js';
 import { BOARD_LDO_TASKS } from './boards/board-ldo-3v3.js';
 import { BOARD_MULTISHEET_TASKS } from './boards/board-multisheet-node.js';
 import { BOARD_PHYSICS_SIM_TASKS } from './boards/board-physics-sim.js';
+import { BOARD_INDUSTRIAL_USB_PCB_TASKS } from './boards/board-usb-power-sensor-pcb.js';
 
 export const TASK_REGISTRY: TaskSpec[] = [
   ...BOARD_555_TASKS,
@@ -13,6 +14,7 @@ export const TASK_REGISTRY: TaskSpec[] = [
   ...BOARD_I2C_ROUTED_PCB_TASKS,
   ...BOARD_PHYSICS_SIM_TASKS,
   ...BOARD_MULTISHEET_TASKS,
+  ...BOARD_INDUSTRIAL_USB_PCB_TASKS,
 ];
 
 export function findTask(taskId: string): TaskSpec | undefined {

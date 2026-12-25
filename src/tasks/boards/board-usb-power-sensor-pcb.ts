@@ -1,0 +1,275 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import type { TaskAssertions, TaskSpec } from '../../core/types.js';
+import { BOARD_MULTISHEET_ASSERTIONS } from './board-multisheet-node.js';
+
+export const BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS: TaskAssertions = {
+  ...BOARD_MULTISHEET_ASSERTIONS,
+  connections: [
+    ...BOARD_MULTISHEET_ASSERTIONS.connections,
+    {
+      id: 'ind-usb-dp',
+      description: 'USB-C J1.DP1/DP2 connect to breakout header J2.3 on USB_DP',
+      mustConnect: [
+        { designator: 'J1', pin: 'DP1' },
+        { designator: 'J1', pin: 'DP2' },
+        { designator: 'J2', pin: '3' },
+      ],
+      netNamePattern: '^USB_DP$',
+    },
+    {
+      id: 'ind-usb-dm',
+      description: 'USB-C J1.DN1/DN2 connect to breakout header J2.4 on USB_DM',
+      mustConnect: [
+        { designator: 'J1', pin: 'DN1' },
+        { designator: 'J1', pin: 'DN2' },
+        { designator: 'J2', pin: '4' },
+      ],
+      netNamePattern: '^USB_DM$',
+    },
+  ],
+  noShorts: [
+    ...BOARD_MULTISHEET_ASSERTIONS.noShorts,
+    {
+      id: 'ind-no-short-usb-dp-dm',
+      description: 'USB_DP must never short to USB_DM',
+      pinA: { designator: 'J2', pin: '3' },
+      pinB: { designator: 'J2', pin: '4' },
+    },
+  ],
+  pcb: {
+    requireEpcb2FormatClean: true,
+    maxPcbDrcErrors: 0,
+    maxRatlines: 0,
+    requireSchPcbSync: true,
+    requireGerber: true,
+    requirePickAndPlace: true,
+    dfm: {
+      enabled: true,
+      minDrillMm: 0.3,
+      maxBoardWidthMm: 100,
+      maxBoardHeightMm: 100,
+      requireBoardOutline: true,
+      checkPnpInBounds: true,
+    },
+    layoutQuality: {
+      minCurrentAmpRules: [
+        {
+          id: 'ind-ipc2221-power-rails',
+          description: 'VBUS_RAW / VIN_5V / VDD_3V3 rails must safely carry >= 1.2A @ dT<=10C (1oz external IPC-2221B)',
+          netPattern: '^(VBUS_RAW|VIN_5V|VDD_3V3)$',
+          requiredCurrentA: 1.2,
+          maxTempRiseC: 10,
+          copperOz: 1,
+        },
+      ],
+      requiredPourRules: [
+        {
+          id: 'ind-bot-gnd-pour',
+          description: 'Bottom-layer GND solid copper plane must cover >= 1500mm^2 with computed POURED geometry',
+          netPattern: '^GND$',
+          layerId: 2,
+          minAreaMm2: 1500,
+          requirePouredResult: true,
+        },
+      ],
+      diffPairRules: [
+        {
+          id: 'ind-usb-diff-pair',
+          description: 'USB_DP / USB_DM differential pair must keep skew <= 4mm, width 0.18..0.26mm, and matched vias',
+          netPos: 'USB_DP',
+          netNeg: 'USB_DM',
+          maxSkewMm: 4.0,
+          minWidthMm: 0.18,
+          maxWidthMm: 0.26,
+          maxViaDelta: 0,
+        },
+      ],
+      maxComponentDistanceRules: [
+        {
+          id: 'ind-ldo-output-cap',
+          description: 'LDO output bulk capacitor C2 must remain within 12mm of AMS1117 U1',
+          designatorA: 'C2',
+          designatorB: 'U1',
+          maxDistanceMm: 12,
+        },
+      ],
+      forbidBodyCollisions: true,
+      forbidSilkscreenOnPad: true,
+    },
+  },
+};
+
+export const BOARD_INDUSTRIAL_USB_PCB_TASKS: TaskSpec[] = [
+  {
+    id: 'T10-ind-ipc2221-ampacity-violation',
+    title: '工业板 IPC-2221B 载流温升违规（VIN_5V 局部缩颈至 6mil 载流不足 1.2A）',
+    category: 'T10_INDUSTRIAL_SI_PI_EMC',
+    difficulty: 'hard',
+    fixtureName: 'board-usb-power-sensor-pcb',
+    eprj3Filename: 'USB_Power_Sensor_Industrial.eprj3',
+    prompt:
+      '本工程为 2 页 20 器件工业级 USB-C 电源与双 Qwiic 传感器节点（含底层 GND 实心覆铜与 USB 差分对）。按 IPC-2221B 标准（1oz 外层、温升 ≤10°C），VIN_5V 干线须安全承载 ≥1.2A（线宽 ≥0.37mm）。当前 PCB1 上一段 VIN_5V 走线被缩窄至 6mil（0.152mm，仅能承载 0.61A），虽过常规 DRC 但会过热。请恢复至 ≥22mil 并通过全链路门禁。',
+    assertions: BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS,
+    faultInjection: {
+      id: 'inject-ind-vin5v-6mil-ampacity',
+      description: 'Shrink first VIN_5V copper LINE track from 22mil (1.57A) to 6mil (0.61A < 1.2A IPC-2221B)',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        const epcb2 = path.join(sandboxDir, 'pcb', 'PCB1.epcb2');
+        const lines = (await readFile(epcb2, 'utf8')).split(/\r?\n/);
+        let done = false;
+        const next = lines.map((l) => {
+          if (!done && l.startsWith('{"type":"LINE"') && l.includes('"netName":"VIN_5V"')) {
+            done = true;
+            return l.replace(/"width":[+-]?[\d.]+/, '"width":6');
+          }
+          return l;
+        });
+        await writeFile(epcb2, next.join('\n'), 'utf8');
+      },
+    },
+  },
+  {
+    id: 'T10-ind-gnd-pour-deleted',
+    title: '工业板底层 GND 实心覆铜平面缺失（EMC 回流平面破坏门禁）',
+    category: 'T10_INDUSTRIAL_SI_PI_EMC',
+    difficulty: 'hard',
+    fixtureName: 'board-usb-power-sensor-pcb',
+    eprj3Filename: 'USB_Power_Sensor_Industrial.eprj3',
+    prompt:
+      'EMC 审查要求底层（layerId=2）保留覆盖面积 ≥1500mm² 且已完成铺铜计算（POURED）的 GND 实心参考地平面。当前 PCB1 的底层 GND 覆铜（POUR/POURED）被误删，虽无飞线且 DRC 为 0，但破坏了 USB 差分信号回流路径。请重建底层 GND 实心覆铜并通过全链路门禁。',
+    assertions: BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS,
+    faultInjection: {
+      id: 'inject-ind-delete-gnd-pour',
+      description: 'Delete Bottom-layer GND POUR and POURED records from pcb/PCB1.epcb2 while keeping 0 DRC and 0 ratlines',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        const epcb2 = path.join(sandboxDir, 'pcb', 'PCB1.epcb2');
+        const lines = (await readFile(epcb2, 'utf8')).split(/\r?\n/);
+        const kept = lines.filter(
+          (l) => !l.startsWith('{"type":"POUR"') && !l.startsWith('{"type":"POURED"'),
+        );
+        // .epcb2 lines are `|`-delimited records where the final line omits the trailing `|`
+        for (let i = kept.length - 1; i >= 0; i--) {
+          const line = kept[i];
+          if (line !== undefined && line.trim().length > 0) {
+            kept[i] = line.replace(/\|$/, '');
+            break;
+          }
+        }
+        await writeFile(epcb2, kept.join('\n'), 'utf8');
+      },
+    },
+  },
+  {
+    id: 'T10-ind-usb-diffpair-impedance-width',
+    title: 'USB 差分对（USB_DP/USB_DM）线宽畸变破坏 90Ω 阻抗连续性拦截',
+    category: 'T10_INDUSTRIAL_SI_PI_EMC',
+    difficulty: 'hard',
+    fixtureName: 'board-usb-power-sensor-pcb',
+    eprj3Filename: 'USB_Power_Sensor_Industrial.eprj3',
+    prompt:
+      '高速 SI 规范要求 USB_DP 与 USB_DM 差分对保持等长（偏斜 ≤4mm）、同过孔数且线宽严格控制在 0.18–0.26mm（~8mil）内以维持 90Ω 差分阻抗。当前 USB_DP 的一段走线被误改宽至 13mil（0.330mm），破坏了阻抗连续性。请恢复 USB_DP 差分线宽至 8mil（0.203mm）并通过全部校验。',
+    assertions: BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS,
+    faultInjection: {
+      id: 'inject-ind-usb-dp-width-13mil',
+      description: 'Widen first USB_DP copper LINE track from 8mil (0.203mm) to 13mil (0.330mm > 0.26mm diff-pair limit)',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        const epcb2 = path.join(sandboxDir, 'pcb', 'PCB1.epcb2');
+        const lines = (await readFile(epcb2, 'utf8')).split(/\r?\n/);
+        let done = false;
+        const next = lines.map((l) => {
+          if (!done && l.startsWith('{"type":"LINE"') && l.includes('"netName":"USB_DP"')) {
+            done = true;
+            return l.replace(/"width":[+-]?[\d.]+/, '"width":13');
+          }
+          return l;
+        });
+        await writeFile(epcb2, next.join('\n'), 'utf8');
+      },
+    },
+  },
+  {
+    id: 'T10-ind-body-courtyard-collision',
+    title: '工业板顶层 SMD 器件封装体物理碰撞（C102 与 C101 坐标重叠）拦截',
+    category: 'T10_INDUSTRIAL_SI_PI_EMC',
+    difficulty: 'medium',
+    fixtureName: 'board-usb-power-sensor-pcb',
+    eprj3Filename: 'USB_Power_Sensor_Industrial.eprj3',
+    prompt:
+      '自动布局脚本错误地将传感器侧去耦电容 C102 拖拽到与 C101 重叠的坐标，导致顶层 SMD 封装物理碰撞无法 SMT 贴装。请将 C102 移回无碰撞的合法位置并保持 0 DRC、0 飞线与完整覆铜。',
+    assertions: BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS,
+    faultInjection: {
+      id: 'inject-ind-c102-collide-c101',
+      description: 'Move C102 (bbd3da3df750b52d) onto C101 exact coordinates (1520, 860) causing Top-layer body collision',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        const epcb2 = path.join(sandboxDir, 'pcb', 'PCB1.epcb2');
+        const lines = (await readFile(epcb2, 'utf8')).split(/\r?\n/);
+        const next = lines.map((l) => {
+          if (l.startsWith('{"type":"COMPONENT"') && l.includes('"id":"bbd3da3df750b52d"')) {
+            return l.replace(/"x":[+-]?[\d.]+/, '"x":1520').replace(/"y":[+-]?[\d.]+/, '"y":860');
+          }
+          return l;
+        });
+        await writeFile(epcb2, next.join('\n'), 'utf8');
+      },
+    },
+  },
+  {
+    id: 'T10-ind-silkscreen-on-pad',
+    title: '工业板丝印压焊盘 DFM 违规（U1 位号丝印覆盖在裸露铜焊盘上）',
+    category: 'T10_INDUSTRIAL_SI_PI_EMC',
+    difficulty: 'medium',
+    fixtureName: 'board-usb-power-sensor-pcb',
+    eprj3Filename: 'USB_Power_Sensor_Industrial.eprj3',
+    prompt:
+      '投板前丝印可制造性检查发现稳压器 U1 的顶层丝印位号（Designator）被误移到了 U1 的裸露铜焊盘上方，回流焊后丝印会被阻焊开窗裁断导致返修无法识别位号。请将 U1 丝印移至焊盘外的清晰区域，通过零丝印压焊盘与全链路 DFM 门禁。',
+    assertions: BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS,
+    faultInjection: {
+      id: 'inject-ind-u1-silk-on-pad',
+      description: 'Shift U1 Designator silkscreen ATTR directly onto U1 exposed pad coordinates (1217, 1129 mil)',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        const epcb2 = path.join(sandboxDir, 'pcb', 'PCB1.epcb2');
+        const lines = (await readFile(epcb2, 'utf8')).split(/\r?\n/);
+        const next = lines.map((l) => {
+          if (l.startsWith('{"type":"ATTR"') && l.includes('"parentId":"edb959c0ecd27214"') && l.includes('"key":"Designator"')) {
+            return l.replace(/"x":[+-]?[\d.]+/, '"x":1200').replace(/"y":[+-]?[\d.]+/, '"y":1115');
+          }
+          return l;
+        });
+        await writeFile(epcb2, next.join('\n'), 'utf8');
+      },
+    },
+  },
+  {
+    id: 'T10-ind-ldo-decoupling-loop-violation',
+    title: '工业板 LDO 输出储能电容 C2 远离稳压芯片 U1（PI 环路超距违规）',
+    category: 'T10_INDUSTRIAL_SI_PI_EMC',
+    difficulty: 'hard',
+    fixtureName: 'board-usb-power-sensor-pcb',
+    eprj3Filename: 'USB_Power_Sensor_Industrial.eprj3',
+    prompt:
+      'AMS1117-3.3 稳压器要求输出储能电容 C2 紧邻 U1 放置（中心距 ≤12mm）以防环路电感引发输出自激振荡。当前 C2 被挪到了板卡右下角远离 U1 约 39mm 处。请将 C2 移回 U1 附近（≤12mm）并恢复全布通、0 DRC 与完整底层覆铜。',
+    assertions: BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS,
+    faultInjection: {
+      id: 'inject-ind-move-c2-far-from-u1',
+      description: 'Move LDO output cap C2 (44b6cb35624b2665) to (2300, 220 mil) inside board outline, ~39mm away from U1',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        const epcb2 = path.join(sandboxDir, 'pcb', 'PCB1.epcb2');
+        const lines = (await readFile(epcb2, 'utf8')).split(/\r?\n/);
+        const next = lines.map((l) => {
+          if (l.startsWith('{"type":"COMPONENT"') && l.includes('"id":"44b6cb35624b2665"')) {
+            return l.replace(/"x":[+-]?[\d.]+/, '"x":2300').replace(/"y":[+-]?[\d.]+/, '"y":220');
+          }
+          return l;
+        });
+        await writeFile(epcb2, next.join('\n'), 'utf8');
+      },
+    },
+  },
+];

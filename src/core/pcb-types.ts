@@ -31,6 +31,40 @@ export interface PcbLayoutQualitySpec {
     netPattern: string;
     maxVias: number;
   }>;
+  /** IPC-2221B trace current-carrying ampacity rules (v0.4.0) */
+  minCurrentAmpRules?: Array<{
+    id: string;
+    description: string;
+    netPattern: string;
+    requiredCurrentA: number;
+    maxTempRiseC?: number;
+    copperOz?: number;
+  }>;
+  /** Copper pour / ground plane integrity rules (v0.4.0) */
+  requiredPourRules?: Array<{
+    id: string;
+    description: string;
+    netPattern: string;
+    layerId?: number;
+    minAreaMm2: number;
+    requirePouredResult?: boolean;
+  }>;
+  /** Differential pair length, width, and via symmetry rules (v0.4.0) */
+  diffPairRules?: Array<{
+    id: string;
+    description: string;
+    netPos: string;
+    netNeg: string;
+    maxSkewMm: number;
+    minWidthMm?: number;
+    maxWidthMm?: number;
+    maxViaDelta?: number;
+  }>;
+  /** Detect physical footprint pad/courtyard overlaps between components on same side (v0.4.0) */
+  forbidBodyCollisions?: boolean;
+  bodyCollisionToleranceMm?: number;
+  /** Detect visible Designator silkscreen overlapping exposed copper pads (v0.4.0) */
+  forbidSilkscreenOnPad?: boolean;
 }
 
 export interface PcbAssertions {

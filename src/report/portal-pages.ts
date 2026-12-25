@@ -93,6 +93,21 @@ function serializeTask(t: TaskSpec): SerializedTaskCard {
       for (const r of t.assertions.pcb.layoutQuality.maxViasPerNetRules ?? []) {
         assertionsPreview.push(`SI ViaBudget [${r.id}]: /${r.netPattern}/ ≤ ${r.maxVias} vias`);
       }
+      for (const r of t.assertions.pcb.layoutQuality.minCurrentAmpRules ?? []) {
+        assertionsPreview.push(`IPC-2221B [${r.id}]: /${r.netPattern}/ ≥ ${r.requiredCurrentA}A (@ΔT≤${r.maxTempRiseC ?? 10}°C) — ${r.description}`);
+      }
+      for (const r of t.assertions.pcb.layoutQuality.requiredPourRules ?? []) {
+        assertionsPreview.push(`CopperPour [${r.id}]: /${r.netPattern}/ ≥ ${r.minAreaMm2}mm² (L${r.layerId ?? 'any'}) — ${r.description}`);
+      }
+      for (const r of t.assertions.pcb.layoutQuality.diffPairRules ?? []) {
+        assertionsPreview.push(`DiffPair [${r.id}]: ${r.netPos}/${r.netNeg} skew ≤ ${r.maxSkewMm}mm — ${r.description}`);
+      }
+      if (t.assertions.pcb.layoutQuality.forbidBodyCollisions) {
+        assertionsPreview.push('Courtyard: Zero physical component body/pad collisions on same side');
+      }
+      if (t.assertions.pcb.layoutQuality.forbidSilkscreenOnPad) {
+        assertionsPreview.push('DFM Silkscreen: Zero Designator silkscreen overlapping exposed copper pads');
+      }
     }
   }
   if (t.assertions.physicsSim) {

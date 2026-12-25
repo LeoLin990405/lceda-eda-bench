@@ -33,7 +33,8 @@ export type TaskCategory =
   | 'T6_PCB_LAYOUT_FAB'
   | 'T7_DFM_MANUFACTURING'
   | 'T8_PHYSICS_SIMULATION'
-  | 'T9_MULTISHEET_SYSTEM';
+  | 'T9_MULTISHEET_SYSTEM'
+  | 'T10_INDUSTRIAL_SI_PI_EMC';
 
 export type FailureMode =
   | 'NONE'

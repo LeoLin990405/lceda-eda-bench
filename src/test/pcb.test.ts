@@ -75,16 +75,18 @@ test('F2 pure PCB evaluator catches unrouted ratlines, PCB DRC errors, missing f
   assert.equal(missingFootprint.gerberOk, false);
 });
 
-test('F2/P2-A/P2-B/P2-C/P2-D registry includes T6/T7/T8/T9 tasks (26 total across 5 boards) and L1 .epcb2 corruption short-circuits cleanly', async () => {
-  assert.equal(TASK_REGISTRY.length, 26);
+test('F2/P2-A/P2-B/P2-C/P2-D/v0.4.0 registry includes T6..T10 tasks (32 total across 6 boards) and L1 .epcb2 corruption short-circuits cleanly', async () => {
+  assert.equal(TASK_REGISTRY.length, 32);
   const pcbTasks = TASK_REGISTRY.filter((t) => t.category === 'T6_PCB_LAYOUT_FAB');
   const dfmTasks = TASK_REGISTRY.filter((t) => t.category === 'T7_DFM_MANUFACTURING');
   const simTasks = TASK_REGISTRY.filter((t) => t.category === 'T8_PHYSICS_SIMULATION');
   const msTasks = TASK_REGISTRY.filter((t) => t.category === 'T9_MULTISHEET_SYSTEM');
+  const indTasks = TASK_REGISTRY.filter((t) => t.category === 'T10_INDUSTRIAL_SI_PI_EMC');
   assert.equal(dfmTasks.length, 2);
   assert.equal(simTasks.length, 3);
   assert.equal(msTasks.length, 3);
   assert.equal(pcbTasks.length, 6);
+  assert.equal(indTasks.length, 6);
 
   const tmp = await mkdtemp(path.join(os.tmpdir(), 'eda-f2-pcb-l1-'));
   let sessionOpened = false;
