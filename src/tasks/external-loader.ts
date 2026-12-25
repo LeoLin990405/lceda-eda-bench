@@ -1,5 +1,6 @@
 import { appendFile, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { z } from 'zod';
 import {
   synthesizeFuzzedTask,
   type DeclarativeFaultRecipe,
@@ -50,9 +51,36 @@ export async function applyDeclarativeFaultRecipe(
   }
 }
 
+const ExternalTaskItemSchema = z
+  .object({
+    id: z.string().trim().min(1),
+    title: z.string().trim().min(1),
+    category: z.string().trim().min(1),
+    difficulty: z.enum(['easy', 'medium', 'hard']),
+    fixtureName: z.string().trim().min(1),
+    eprj3Filename: z.string().trim().min(1),
+    prompt: z.string().min(1),
+    followUpTurns: z.array(z.string()).optional(),
+    assertions: z.record(z.string(), z.unknown()),
+    faultRecipe: z
+      .object({
+        id: z.string().min(1),
+        description: z.string().min(1),
+        expectedFailingLayer: z.string().min(1),
+        recipe: z.record(z.string(), z.unknown()),
+      })
+      .optional(),
+  })
+  .passthrough();
+
 export function materializeExternalTask(item: ExternalTaskPackItem): TaskSpec {
-  if (!item.id || !item.fixtureName || !item.eprj3Filename || !item.assertions) {
-    throw new Error(`Invalid external task item: missing required fields (id=${item.id ?? 'unknown'}).`);
+  const checked = ExternalTaskItemSchema.safeParse(item);
+  if (!checked.success) {
+    throw new Error(
+      `Invalid external task item (id=${item?.id ?? 'unknown'}): ${checked.error.issues
+        .map((i) => `${i.path.join('.')}: ${i.message}`)
+        .join('; ')}`,
+    );
   }
   return {
     id: item.id,

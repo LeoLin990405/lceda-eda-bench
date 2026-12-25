@@ -10,8 +10,9 @@
 - **INV-AIDD-1 (Machine-Readable CLI Contract)**:
   - Every data-returning CLI subcommand (`doctor`, `list-tasks`, `list-vendors`, `judge`, `verify-oracle`, `verify-ledger`, `edd-eval`, `run-model`, `run-byo`, `report`) MUST write clean UTF-8 JSON to `stdout` with zero ANSI escape sequences and zero interactive prompts.
   - Exit codes are strictly standardized: `0 = PASS / OK`, `1 = FAIL / calibration failed`, `2 = ERROR / INCONCLUSIVE / invalid args`.
-- **INV-AIDD-2 (Bounded Modular Cognitive Load)**:
+- **INV-AIDD-2 (Bounded Modular Cognitive Load & Audited Dependencies)**:
   - No single domain module under `src/core/`, `src/eval/`, `src/ledger/`, `src/drivers/`, or `src/judge/` may exceed **420 LOC** (enforced mechanically by `src/test/sdd-architecture.test.ts` to prevent god-file drift).
+  - Runtime dependencies MUST be mature, permissively licensed, audited packages declared in `sdd-architecture.test.ts` (prefer battle-tested libraries such as `fflate`, `csv-parse`, `iconv-lite`, `zod`, `commander`, `hono`, `@modelcontextprotocol/sdk`, and Vercel `ai` SDK over fragile hand-rolled parsers/servers) while strictly preserving pure zero-I/O domain boundaries (`INV-SDD-1`).
   - Repository root MUST ship `AGENTS.md` documenting exact layer rules, JLCEDA Pro `.eprj3` gotchas, and verification commands.
 - **INV-AIDD-3 (Zero-Latency Offline Verification Gate)**:
   - `npm test` MUST execute the full SDD + TDD + EDD + NDD + AIDD offline test suite in under 2 seconds with zero network access and zero desktop EDA dependency.

@@ -131,7 +131,7 @@ test('F3 MCP stdio server (NDJSON): initialize, tools/list, tools/call audit + v
     const serverDone = server.start();
 
     const requests = [
-      { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', clientInfo: { name: 'test', version: '1.0' } } },
+      { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'test', version: '1.0' } } },
       { jsonrpc: '2.0', method: 'notifications/initialized' },
       { jsonrpc: '2.0', id: 2, method: 'ping' },
       { jsonrpc: '2.0', id: 3, method: 'tools/list' },

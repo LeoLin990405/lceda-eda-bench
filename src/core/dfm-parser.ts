@@ -1,3 +1,5 @@
+import { parse as parseCsvSync } from 'csv-parse/sync';
+import iconv from 'iconv-lite';
 import { parseGerberArchive, type GerberArchiveAnalysis } from './gerber-parser.js';
 
 export interface PickAndPlaceRow {
@@ -50,20 +52,12 @@ function round3(n: number): number {
 
 export function decodePickAndPlaceText(buf: Buffer): { text: string; encoding: 'utf16le' | 'utf16be' | 'utf8' } {
   if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
-    return { text: buf.subarray(2).toString('utf16le'), encoding: 'utf16le' };
+    return { text: iconv.decode(buf, 'utf16-le', { stripBOM: true }), encoding: 'utf16le' };
   }
   if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
-    const swapped = Buffer.alloc(buf.length - 2);
-    for (let i = 2; i + 1 < buf.length; i += 2) {
-      swapped[i - 2] = buf[i + 1]!;
-      swapped[i - 1] = buf[i]!;
-    }
-    return { text: swapped.toString('utf16le'), encoding: 'utf16be' };
+    return { text: iconv.decode(buf, 'utf16-be', { stripBOM: true }), encoding: 'utf16be' };
   }
-  if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
-    return { text: buf.subarray(3).toString('utf8'), encoding: 'utf8' };
-  }
-  return { text: buf.toString('utf8'), encoding: 'utf8' };
+  return { text: iconv.decode(buf, 'utf8', { stripBOM: true }), encoding: 'utf8' };
 }
 
 function parseCoordMm(raw: string): number {
@@ -77,39 +71,18 @@ function parseCoordMm(raw: string): number {
   return val;
 }
 
-function splitDelimitedLine(line: string, delimiter: '\t' | ','): string[] {
-  if (delimiter === '\t') {
-    return line.split('\t').map((c) => c.trim().replace(/^"|"$/g, ''));
-  }
-  const cols: string[] = [];
-  let cur = '';
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]!;
-    if (ch === '"') inQuotes = !inQuotes;
-    else if (ch === ',' && !inQuotes) {
-      cols.push(cur.trim());
-      cur = '';
-    } else {
-      cur += ch;
-    }
-  }
-  cols.push(cur.trim());
-  return cols;
-}
-
 /**
  * Decodes JLCEDA Pro Pick&Place files (UTF-16LE BOM TSV from `getPickAndPlaceFile(..., 'csv', 'mm')`
- * as well as standard UTF-8 CSV/TSV) into typed placement rows in mm.
+ * as well as standard UTF-8 CSV/TSV) into typed placement rows in mm using `iconv-lite` + `csv-parse`.
  */
 export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
   const { text, encoding } = decodePickAndPlaceText(buf);
-  const lines = text
+  const nonEmpty = text
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l.length > 0 && !l.startsWith('#'));
 
-  if (lines.length === 0) {
+  if (nonEmpty.length === 0) {
     return {
       encoding,
       delimiter: '\t',
@@ -120,9 +93,27 @@ export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
     };
   }
 
-  const headerLine = lines[0]!;
-  const delimiter: '\t' | ',' = headerLine.includes('\t') ? '\t' : ',';
-  const headers = splitDelimitedLine(headerLine, delimiter).map((h) => h.toLowerCase().replace(/\s+/g, ''));
+  const delimiter: '\t' | ',' = nonEmpty[0]!.includes('\t') ? '\t' : ',';
+  const records = parseCsvSync(nonEmpty.join('\n'), {
+    delimiter,
+    relax_column_count: true,
+    relax_quotes: true,
+    skip_empty_lines: true,
+    trim: true,
+  }) as string[][];
+
+  if (records.length === 0) {
+    return {
+      encoding,
+      delimiter,
+      decodedText: text,
+      rows: [],
+      duplicateDesignators: [],
+      invalidCoordDesignators: [],
+    };
+  }
+
+  const headers = records[0]!.map((h) => h.toLowerCase().replace(/\s+/g, ''));
 
   const findCol = (patterns: RegExp[]): number => headers.findIndex((h) => patterns.some((re) => re.test(h)));
   const desIdx = findCol([/^designator$/, /^refdes$/, /^位号$/]);
@@ -138,8 +129,8 @@ export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
   const duplicateDesignators: string[] = [];
   const invalidCoordDesignators: string[] = [];
 
-  for (let i = 1; i < lines.length; i++) {
-    const cols = splitDelimitedLine(lines[i]!, delimiter);
+  for (let i = 1; i < records.length; i++) {
+    const cols = records[i]!;
     const designator = (desIdx >= 0 ? cols[desIdx] : cols[0])?.trim() ?? '';
     if (!designator) continue;
 

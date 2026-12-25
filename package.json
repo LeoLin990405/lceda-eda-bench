@@ -1,6 +1,6 @@
 {
   "name": "lceda-eda-bench",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "EDA-Bench: 面向嘉立创EDA专业版(.eprj3 / CLI)的硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台 (#嘉立创EDA AI生态热身赛)",
   "type": "module",
   "main": "./dist/index.js",
@@ -35,5 +35,20 @@
   "devDependencies": {
     "@types/node": "^22.15.0",
     "typescript": "^5.8.0"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.128",
+    "@ai-sdk/google": "^4.0.149",
+    "@ai-sdk/openai": "^4.0.144",
+    "@ai-sdk/openai-compatible": "^3.0.112",
+    "@hono/node-server": "^2.2.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "ai": "^7.1.20",
+    "commander": "^15.1.0",
+    "csv-parse": "^7.0.3",
+    "fflate": "^0.8.4",
+    "hono": "^5.0.5",
+    "iconv-lite": "^0.7.3",
+    "zod": "^4.6.7"
   }
 }

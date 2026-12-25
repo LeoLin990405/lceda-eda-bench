@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 export interface ParsedEddScorecard {
   filename: string;
   suiteName: string;
@@ -172,20 +174,36 @@ export interface CrossOsCalibrationAggregate {
   globalFnrPct: number;
 }
 
-function isNonEmptyString(v: unknown): v is string {
-  return typeof v === 'string' && v.trim().length > 0;
-}
+const nonNegFinite = z.number().finite().nonnegative();
 
-function isString(v: unknown): v is string {
-  return typeof v === 'string';
-}
-
-function isFiniteNonNeg(v: unknown): v is number {
-  return typeof v === 'number' && Number.isFinite(v) && v >= 0;
-}
+const CrossOsCalibrationSchema = z.object({
+  os: z.string().trim().min(1),
+  host: z.string().trim().min(1),
+  arch: z.string().trim(),
+  nodeVersion: z.string().trim(),
+  cliVersion: z.string().trim(),
+  mode: z.string().trim(),
+  unitTestsPassed: nonNegFinite,
+  unitTestsTotal: nonNegFinite,
+  tasksVerified: nonNegFinite,
+  trialsTotal: nonNegFinite,
+  truePositive: nonNegFinite,
+  trueNegative: nonNegFinite,
+  falsePositive: nonNegFinite,
+  falseNegative: nonNegFinite,
+  fprPct: nonNegFinite,
+  fnrPct: nonNegFinite,
+  errorCount: nonNegFinite,
+  latencyP50Ms: nonNegFinite,
+  latencyP95Ms: nonNegFinite,
+  activeSessionsRemaining: nonNegFinite,
+  calibrationReady: z.boolean(),
+  scorecardFile: z.string().trim().min(1),
+  verifiedAt: z.string().trim(),
+});
 
 /**
- * Pure parser/validator for structured Cross-OS verification JSON reports
+ * Pure Zod-validated parser for structured Cross-OS verification JSON reports
  * under `reports/cross-os/*.json`. Zero filesystem/network I/O (INV-SDD-1).
  */
 export function parseCrossOsCalibrationJson(rawJson: string): CrossOsCalibrationRecord | null {
@@ -195,62 +213,8 @@ export function parseCrossOsCalibrationJson(rawJson: string): CrossOsCalibration
   } catch {
     return null;
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-  const r = parsed as Record<string, unknown>;
-
-  if (
-    !isNonEmptyString(r.os) ||
-    !isNonEmptyString(r.host) ||
-    !isString(r.arch) ||
-    !isString(r.nodeVersion) ||
-    !isString(r.cliVersion) ||
-    !isString(r.mode) ||
-    !isNonEmptyString(r.scorecardFile) ||
-    !isString(r.verifiedAt) ||
-    typeof r.calibrationReady !== 'boolean' ||
-    !isFiniteNonNeg(r.unitTestsPassed) ||
-    !isFiniteNonNeg(r.unitTestsTotal) ||
-    !isFiniteNonNeg(r.tasksVerified) ||
-    !isFiniteNonNeg(r.trialsTotal) ||
-    !isFiniteNonNeg(r.truePositive) ||
-    !isFiniteNonNeg(r.trueNegative) ||
-    !isFiniteNonNeg(r.falsePositive) ||
-    !isFiniteNonNeg(r.falseNegative) ||
-    !isFiniteNonNeg(r.fprPct) ||
-    !isFiniteNonNeg(r.fnrPct) ||
-    !isFiniteNonNeg(r.errorCount) ||
-    !isFiniteNonNeg(r.latencyP50Ms) ||
-    !isFiniteNonNeg(r.latencyP95Ms) ||
-    !isFiniteNonNeg(r.activeSessionsRemaining)
-  ) {
-    return null;
-  }
-
-  return {
-    os: r.os.trim(),
-    host: r.host.trim(),
-    arch: r.arch.trim(),
-    nodeVersion: r.nodeVersion.trim(),
-    cliVersion: r.cliVersion.trim(),
-    mode: r.mode.trim(),
-    unitTestsPassed: r.unitTestsPassed,
-    unitTestsTotal: r.unitTestsTotal,
-    tasksVerified: r.tasksVerified,
-    trialsTotal: r.trialsTotal,
-    truePositive: r.truePositive,
-    trueNegative: r.trueNegative,
-    falsePositive: r.falsePositive,
-    falseNegative: r.falseNegative,
-    fprPct: r.fprPct,
-    fnrPct: r.fnrPct,
-    errorCount: r.errorCount,
-    latencyP50Ms: r.latencyP50Ms,
-    latencyP95Ms: r.latencyP95Ms,
-    activeSessionsRemaining: r.activeSessionsRemaining,
-    calibrationReady: r.calibrationReady,
-    scorecardFile: r.scorecardFile.trim(),
-    verifiedAt: r.verifiedAt.trim(),
-  };
+  const result = CrossOsCalibrationSchema.safeParse(parsed);
+  return result.success ? result.data : null;
 }
 
 /**

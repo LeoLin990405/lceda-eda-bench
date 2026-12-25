@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, stat } from 'node:fs/promises';
-import http, { type IncomingMessage, type ServerResponse } from 'node:http';
+import type http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
+import { getRequestListener, serve } from '@hono/node-server';
+import { Hono } from 'hono';
+import { streamSSE } from 'hono/streaming';
+import { z } from 'zod';
 import type { DecisionRule, DecisionTargetType, HardwareDecisionRecord } from '../core/decision-guard.js';
 import type { EdaDriverPort } from '../core/types.js';
 import { createSandboxCopy } from '../drivers/eprj3-fs.js';
@@ -39,12 +44,14 @@ interface StudioSseEvent {
   payload: Record<string, unknown>;
 }
 
+type JobListener = (ev: StudioSseEvent) => void;
+
 interface StudioJob {
   id: string;
   kind: 'audit' | 'oracle' | 'decision-check';
   status: 'running' | 'done' | 'error';
   events: StudioSseEvent[];
-  clients: Set<ServerResponse>;
+  listeners: Set<JobListener>;
 }
 
 interface DiscoveredProject {
@@ -72,39 +79,43 @@ const MIME_BY_EXT: Record<string, string> = {
   '.jsonl': 'application/x-ndjson; charset=utf-8',
 };
 
+const AddDecisionBodySchema = z.object({
+  id: z.string().trim().min(1).optional(),
+  targetType: z.enum(['component', 'net', 'pcb_region', 'board_constraint']).optional(),
+  targetId: z.string().trim().optional(),
+  target: z.string().trim().optional(),
+  ruleKind: z.string().trim().optional(),
+  key: z.enum(['Value', 'Supplier Part', 'Manufacturer Part', 'Footprint']).optional(),
+  pattern: z.string().optional(),
+  rationale: z.string().trim().min(1),
+  sourceQuote: z.string().trim().min(1),
+});
+
+const SupersedeDecisionBodySchema = z.object({
+  id: z.string().trim().min(1),
+  rationale: z.string().trim().optional(),
+  sourceQuote: z.string().trim().optional(),
+});
+
+const AuditBodySchema = z.object({
+  projectPath: z.string().trim().min(1),
+  includePcb: z.boolean().optional(),
+});
+
+const OracleBodySchema = z.object({
+  taskId: z.string().trim().min(1),
+});
+
+const DecisionCheckBodySchema = z.object({
+  projectPath: z.string().trim().min(1),
+});
+
 function isPathWithin(candidate: string, allowedRoots: string[]): boolean {
   const abs = path.resolve(candidate);
   return allowedRoots.some((root) => {
     const r = path.resolve(root);
     return abs === r || abs.startsWith(`${r}${path.sep}`);
   });
-}
-
-function sendJson(res: ServerResponse, status: number, body: unknown): void {
-  const data = `${JSON.stringify(body, null, 2)}\n`;
-  res.writeHead(status, {
-    'content-type': 'application/json; charset=utf-8',
-    'cache-control': 'no-store',
-  });
-  res.end(data);
-}
-
-async function readJsonBody(req: IncomingMessage, maxBytes = 256 * 1024): Promise<Record<string, unknown>> {
-  const chunks: Buffer[] = [];
-  let total = 0;
-  for await (const chunk of req) {
-    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    total += buf.length;
-    if (total > maxBytes) throw new Error('Request body exceeds 256KB limit.');
-    chunks.push(buf);
-  }
-  const text = Buffer.concat(chunks).toString('utf8').trim();
-  if (!text) return {};
-  const parsed = JSON.parse(text) as unknown;
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('Expected JSON object body.');
-  }
-  return parsed as Record<string, unknown>;
 }
 
 async function discoverProjects(roots: string[], repoRoot: string): Promise<DiscoveredProject[]> {
@@ -177,9 +188,9 @@ async function discoverRecentRuns(runsDir: string): Promise<RecentRunItem[]> {
 }
 
 /**
- * Creates the zero-dependency HTTP + SSE request handler for `eda-bench studio`.
+ * Builds the `Hono` + `Zod` HTTP & SSE application for `eda-bench studio`.
  */
-export function createStudioHandler(opts: StudioServerOptions): http.RequestListener {
+export function createStudioApp(opts: StudioServerOptions): Hono {
   const repoRoot = path.resolve(opts.repoRoot);
   const workspaceDir = path.resolve(opts.workspaceDir ?? repoRoot);
   const runsDir = path.resolve(opts.runsDir ?? path.join(repoRoot, 'runs'));
@@ -192,380 +203,407 @@ export function createStudioHandler(opts: StudioServerOptions): http.RequestList
   const emitJob = (job: StudioJob, type: StudioSseEvent['type'], payload: Record<string, unknown>): void => {
     const ev: StudioSseEvent = { type, ts: new Date().toISOString(), payload };
     job.events.push(ev);
-    const frame = `event: ${type}\ndata: ${JSON.stringify(ev)}\n\n`;
-    for (const client of job.clients) {
+    if (type === 'done' || type === 'error') {
+      job.status = type;
+    }
+    for (const listener of [...job.listeners]) {
       try {
-        client.write(frame);
+        listener(ev);
       } catch {
-        job.clients.delete(client);
+        job.listeners.delete(listener);
       }
     }
     if (type === 'done' || type === 'error') {
-      job.status = type;
-      for (const client of job.clients) {
-        try {
-          client.end();
-        } catch {
-          // ignore
-        }
-      }
-      job.clients.clear();
+      job.listeners.clear();
     }
   };
 
-  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    try {
-      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-      const pathname = decodeURIComponent(url.pathname);
-      const method = (req.method ?? 'GET').toUpperCase();
+  const app = new Hono();
 
-      if (method === 'GET' && pathname === '/') {
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-        res.end(renderStudioHtml());
-        return;
-      }
+  app.get('/', (c) =>
+    c.html(renderStudioHtml(), 200, { 'cache-control': 'no-store' }),
+  );
 
-      if (method === 'GET' && pathname === '/api/overview') {
-        const [cli, ngspice, projects, recentRuns, decisions] = await Promise.all([
-          opts.driver
-            ? Promise.resolve({
-                ok: true,
-                edition: 'mainland' as const,
-                command: 'lceda-pro' as const,
-                executable: opts.driver.executable,
-                version: opts.cliVersionOverride ?? 'injected-mock',
-                onPath: true,
-                mode: 'HALF_OFFLINE' as const,
-                warnings: [],
-              })
-            : detectCli(),
-          detectNgspice(),
-          discoverProjects([path.join(repoRoot, 'fixtures'), workspaceDir], repoRoot),
-          discoverRecentRuns(runsDir),
-          loadDecisionLedger(decisionsStorePath),
-        ]);
-        sendJson(res, 200, {
-          version: '0.9.0',
-          repoRoot,
-          workspaceDir,
-          runsDir,
-          cli,
-          ngspice,
-          projects,
-          recentRuns,
-          decisions,
-          tasks: TASK_REGISTRY.map((t) => ({
-            id: t.id,
-            title: t.title,
-            category: t.category,
-            difficulty: t.difficulty,
-            fixtureName: t.fixtureName,
-            hasFaultInjection: Boolean(t.faultInjection),
-            hasPcb: Boolean(t.assertions.pcb),
-            hasPhysicsSim: Boolean(t.assertions.physicsSim),
-            hasBomDerating: Boolean(t.assertions.bomDerating),
-          })),
+  app.get('/api/overview', async (c) => {
+    const [cli, ngspice, projects, recentRuns, decisions] = await Promise.all([
+      opts.driver
+        ? Promise.resolve({
+            ok: true,
+            edition: 'mainland' as const,
+            command: 'lceda-pro' as const,
+            executable: opts.driver.executable,
+            version: opts.cliVersionOverride ?? 'injected-mock',
+            onPath: true,
+            mode: 'HALF_OFFLINE' as const,
+            warnings: [],
+          })
+        : detectCli(),
+      detectNgspice(),
+      discoverProjects([path.join(repoRoot, 'fixtures'), workspaceDir], repoRoot),
+      discoverRecentRuns(runsDir),
+      loadDecisionLedger(decisionsStorePath),
+    ]);
+    return c.json(
+      {
+        version: '0.10.0',
+        repoRoot,
+        workspaceDir,
+        runsDir,
+        cli,
+        ngspice,
+        projects,
+        recentRuns,
+        decisions,
+        tasks: TASK_REGISTRY.map((t) => ({
+          id: t.id,
+          title: t.title,
+          category: t.category,
+          difficulty: t.difficulty,
+          fixtureName: t.fixtureName,
+          hasFaultInjection: Boolean(t.faultInjection),
+          hasPcb: Boolean(t.assertions.pcb),
+          hasPhysicsSim: Boolean(t.assertions.physicsSim),
+          hasBomDerating: Boolean(t.assertions.bomDerating),
+        })),
+      },
+      200,
+      { 'cache-control': 'no-store' },
+    );
+  });
+
+  app.get('/api/decisions', async (c) => {
+    const snap = await loadDecisionLedger(decisionsStorePath);
+    return c.json(snap, 200, { 'cache-control': 'no-store' });
+  });
+
+  app.post('/api/decisions', async (c) => {
+    const raw = await c.req.json().catch(() => null);
+    const parsed = AddDecisionBodySchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ ok: false, error: parsed.error.issues.map((i) => i.message).join('; ') }, 400);
+    }
+    const b = parsed.data;
+    const targetId = (b.targetId || b.target || '').trim();
+    if (!targetId) {
+      return c.json({ ok: false, error: 'targetId, rationale, and sourceQuote are required.' }, 400);
+    }
+    const id = b.id ?? `DEC-${Date.now()}`;
+    const targetType: DecisionTargetType = b.targetType ?? 'component';
+    const ruleKind = b.ruleKind ?? 'lock_component';
+    let rule: DecisionRule;
+    if (ruleKind === 'require_attr_pattern') {
+      rule = {
+        kind: 'require_attr_pattern',
+        key: b.key ?? 'Value',
+        pattern: b.pattern ?? '.+',
+      };
+    } else if (ruleKind === 'forbid_token_edit') {
+      rule = {
+        kind: 'forbid_token_edit',
+        forbiddenTokens: (b.pattern ?? targetId)
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      };
+    } else {
+      rule = { kind: 'lock_component' };
+    }
+    const record: HardwareDecisionRecord = {
+      id,
+      createdAt: new Date().toISOString(),
+      author: 'human',
+      status: 'active',
+      targetType,
+      targetId,
+      rule,
+      rationale: b.rationale,
+      sourceQuote: b.sourceQuote,
+    };
+    const entry = await appendDecision(decisionsStorePath, record);
+    const snapshot = await loadDecisionLedger(decisionsStorePath);
+    return c.json({ ok: true, entry, snapshot }, 201);
+  });
+
+  app.post('/api/decisions/supersede', async (c) => {
+    const raw = await c.req.json().catch(() => null);
+    const parsed = SupersedeDecisionBodySchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ ok: false, error: 'id is required.' }, 400);
+    }
+    const entry = await supersedeDecision(
+      decisionsStorePath,
+      parsed.data.id,
+      parsed.data.rationale ?? 'Superseded in Studio',
+      parsed.data.sourceQuote ?? 'User superseded rule in EDA-Bench Studio',
+    );
+    const snapshot = await loadDecisionLedger(decisionsStorePath);
+    return c.json({ ok: true, entry, snapshot }, 200);
+  });
+
+  app.post('/api/audit', async (c) => {
+    const raw = await c.req.json().catch(() => null);
+    const parsed = AuditBodySchema.safeParse(raw);
+    if (!parsed.success || !isPathWithin(parsed.data.projectPath, allowedProjectRoots)) {
+      return c.json(
+        { ok: false, error: 'Project path is missing or outside allowed workspace roots.' },
+        403,
+      );
+    }
+    const { projectPath, includePcb = false } = parsed.data;
+    const jobId = `audit-${randomUUID().slice(0, 8)}`;
+    const job: StudioJob = { id: jobId, kind: 'audit', status: 'running', events: [], listeners: new Set() };
+    jobs.set(jobId, job);
+
+    void (async () => {
+      try {
+        const outDir = path.join(runsDir, `studio-${jobId}`);
+        await mkdir(outDir, { recursive: true });
+        emitJob(job, 'stage', {
+          step: 'SANDBOX',
+          message: `Creating isolated sandbox for ${path.basename(projectPath)} (includePcb=${includePcb})`,
         });
-        return;
-      }
-
-      if (method === 'GET' && pathname === '/api/decisions') {
-        const snap = await loadDecisionLedger(decisionsStorePath);
-        sendJson(res, 200, snap);
-        return;
-      }
-
-      if (method === 'POST' && pathname === '/api/decisions') {
-        const body = await readJsonBody(req);
-        const id = String(body.id ?? `DEC-${Date.now()}`).trim();
-        const targetType = (String(body.targetType ?? 'component') as DecisionTargetType);
-        const targetId = String(body.targetId ?? body.target ?? '').trim();
-        const ruleKind = String(body.ruleKind ?? 'lock_component');
-        const rationale = String(body.rationale ?? '').trim();
-        const sourceQuote = String(body.sourceQuote ?? '').trim();
-        if (!targetId || !rationale || !sourceQuote) {
-          sendJson(res, 400, { ok: false, error: 'targetId, rationale, and sourceQuote are required.' });
-          return;
-        }
-        const allowedKeys = new Set(['Value', 'Supplier Part', 'Manufacturer Part', 'Footprint']);
-        const rawKey = String(body.key ?? 'Value');
-        const safeKey = (allowedKeys.has(rawKey) ? rawKey : 'Value') as
-          | 'Value'
-          | 'Supplier Part'
-          | 'Manufacturer Part'
-          | 'Footprint';
-        let rule: DecisionRule;
-        if (ruleKind === 'require_attr_pattern') {
-          rule = {
-            kind: 'require_attr_pattern',
-            key: safeKey,
-            pattern: String(body.pattern ?? '.+'),
-          };
-        } else if (ruleKind === 'forbid_token_edit') {
-          rule = {
-            kind: 'forbid_token_edit',
-            forbiddenTokens: String(body.pattern ?? targetId)
-              .split(',')
-              .map((s) => s.trim())
-              .filter(Boolean),
-          };
-        } else {
-          rule = { kind: 'lock_component' };
-        }
-        const record: HardwareDecisionRecord = {
-          id,
-          createdAt: new Date().toISOString(),
-          author: 'human',
-          status: 'active',
-          targetType,
-          targetId,
-          rule,
-          rationale,
-          sourceQuote,
-        };
-        const entry = await appendDecision(decisionsStorePath, record);
-        const snapshot = await loadDecisionLedger(decisionsStorePath);
-        sendJson(res, 201, { ok: true, entry, snapshot });
-        return;
-      }
-
-      if (method === 'POST' && pathname === '/api/decisions/supersede') {
-        const body = await readJsonBody(req);
-        const id = String(body.id ?? '').trim();
-        const rationale = String(body.rationale ?? 'Superseded in Studio').trim();
-        const sourceQuote = String(body.sourceQuote ?? 'User superseded rule in EDA-Bench Studio').trim();
-        if (!id) {
-          sendJson(res, 400, { ok: false, error: 'id is required.' });
-          return;
-        }
-        const entry = await supersedeDecision(decisionsStorePath, id, rationale, sourceQuote);
-        const snapshot = await loadDecisionLedger(decisionsStorePath);
-        sendJson(res, 200, { ok: true, entry, snapshot });
-        return;
-      }
-
-      if (method === 'POST' && pathname === '/api/audit') {
-        const body = await readJsonBody(req);
-        const projectPath = String(body.projectPath ?? '').trim();
-        const includePcb = Boolean(body.includePcb);
-        if (!projectPath || !isPathWithin(projectPath, allowedProjectRoots)) {
-          sendJson(res, 403, { ok: false, error: 'Project path is missing or outside allowed workspace roots.' });
-          return;
-        }
-        const jobId = `audit-${randomUUID().slice(0, 8)}`;
-        const job: StudioJob = { id: jobId, kind: 'audit', status: 'running', events: [], clients: new Set() };
-        jobs.set(jobId, job);
-        sendJson(res, 202, { ok: true, jobId });
-
-        void (async () => {
-          try {
-            const outDir = path.join(runsDir, `studio-${jobId}`);
-            await mkdir(outDir, { recursive: true });
-            emitJob(job, 'stage', { step: 'SANDBOX', message: `Creating isolated sandbox for ${path.basename(projectPath)} (includePcb=${includePcb})` });
-            emitJob(job, 'stage', { step: 'L1_L5', message: 'Running 5-Layer Deterministic Judge (L1 Format → L2 Layout → L3 DRC → L4 Topology/DFM/SI-PI/NGspice/Derating → L5 Ledger)...' });
-            const resAudit = await auditProject({
-              projectPath,
-              outDir,
-              runId: jobId,
-              includePcb,
-              driver: opts.driver,
-              cliVersionOverride: opts.cliVersionOverride,
-            });
-            for (const l of resAudit.report.layers) {
-              emitJob(job, 'stage', { step: l.layer, verdict: l.verdict, message: l.summary });
-            }
-            const certRel = `/runs/${path.relative(runsDir, resAudit.summary.certificateHtmlPath).split(path.sep).join('/')}`;
-            emitJob(job, 'done', {
-              summary: resAudit.summary,
-              certificateUrl: certRel,
-              layers: resAudit.report.layers,
-            });
-          } catch (err) {
-            emitJob(job, 'error', { message: String(err) });
-          }
-        })();
-        return;
-      }
-
-      if (method === 'POST' && pathname === '/api/verify-oracle') {
-        const body = await readJsonBody(req);
-        const taskId = String(body.taskId ?? '').trim();
-        const task = findTask(taskId);
-        if (!task) {
-          sendJson(res, 404, { ok: false, error: `Unknown taskId: ${taskId}` });
-          return;
-        }
-        const jobId = `oracle-${randomUUID().slice(0, 8)}`;
-        const job: StudioJob = { id: jobId, kind: 'oracle', status: 'running', events: [], clients: new Set() };
-        jobs.set(jobId, job);
-        sendJson(res, 202, { ok: true, jobId });
-
-        void (async () => {
-          try {
-            const outBase = path.join(runsDir, `studio-${jobId}`, task.id);
-            const fixtureDir = path.join(repoRoot, 'fixtures', task.fixtureName);
-            emitJob(job, 'stage', { step: 'GOLDEN', message: `Judging clean golden board for ${task.id}...` });
-            const gSb = await createSandboxCopy(fixtureDir, task.eprj3Filename, `${jobId}-golden`);
-            let goldenReport;
-            try {
-              goldenReport = await judgeProject({
-                eprj3Path: gSb.eprj3Path,
-                outDir: path.join(outBase, 'golden'),
-                task,
-                runId: `${task.id}-golden`,
-                driver: opts.driver,
-                cliVersionOverride: opts.cliVersionOverride,
-              });
-            } finally {
-              await gSb.cleanup();
-            }
-            const gLedger = await verifyEventLedger(path.join(outBase, 'golden', 'events.jsonl'));
-            emitJob(job, 'stage', { step: 'GOLDEN_DONE', verdict: goldenReport.verdict, message: `Golden verdict: ${goldenReport.verdict} (${goldenReport.score}/100)` });
-
-            let faultedVerdict = 'SKIPPED';
-            let faultOk = true;
-            let faultLedgerOk = true;
-            let actualFaultLayers: string[] = [];
-            if (task.faultInjection) {
-              emitJob(job, 'stage', { step: 'FAULT_INJECT', message: `Injecting deterministic fault: ${task.faultInjection.description}` });
-              const fSb = await createSandboxCopy(fixtureDir, task.eprj3Filename, `${jobId}-fault`);
-              try {
-                await task.faultInjection.apply(fSb.sandboxDir);
-                const faultReport = await judgeProject({
-                  eprj3Path: fSb.eprj3Path,
-                  outDir: path.join(outBase, 'fault'),
-                  task,
-                  runId: `${task.id}-fault`,
-                  driver: opts.driver,
-                  cliVersionOverride: opts.cliVersionOverride,
-                });
-                faultedVerdict = faultReport.verdict;
-                actualFaultLayers = faultReport.layers.filter((l) => l.verdict === 'FAIL').map((l) => l.layer);
-                faultOk =
-                  faultReport.verdict === 'FAIL' &&
-                  actualFaultLayers.includes(task.faultInjection.expectedFailingLayer);
-                faultLedgerOk = (await verifyEventLedger(path.join(outBase, 'fault', 'events.jsonl'))).ok;
-              } finally {
-                await fSb.cleanup();
-              }
-            }
-            const oracleOk = goldenReport.verdict === 'PASS' && faultOk && gLedger.ok && faultLedgerOk;
-            emitJob(job, 'done', {
-              taskId: task.id,
-              goldenVerdict: goldenReport.verdict,
-              goldenScore: goldenReport.score,
-              faultedVerdict,
-              expectedFaultLayer: task.faultInjection?.expectedFailingLayer ?? 'NONE',
-              actualFaultLayers,
-              ledgerVerified: gLedger.ok && faultLedgerOk,
-              oracleOk,
-            });
-          } catch (err) {
-            emitJob(job, 'error', { message: String(err) });
-          }
-        })();
-        return;
-      }
-
-      if (method === 'POST' && pathname === '/api/decision-check') {
-        const body = await readJsonBody(req);
-        const projectPath = String(body.projectPath ?? '').trim();
-        if (!projectPath || !isPathWithin(projectPath, allowedProjectRoots)) {
-          sendJson(res, 403, { ok: false, error: 'Project path is missing or outside allowed workspace roots.' });
-          return;
-        }
-        const jobId = `decchk-${randomUUID().slice(0, 8)}`;
-        const job: StudioJob = { id: jobId, kind: 'decision-check', status: 'running', events: [], clients: new Set() };
-        jobs.set(jobId, job);
-        sendJson(res, 202, { ok: true, jobId });
-
-        void (async () => {
-          try {
-            emitJob(job, 'stage', { step: 'DECISION_CHECK', message: `Checking ${path.basename(projectPath)} against SHA-256 decision ledger...` });
-            const resChk = await checkProjectAgainstDecisions({
-              projectPath,
-              storePath: decisionsStorePath,
-              outDir: path.join(runsDir, `studio-${jobId}`),
-              driver: opts.driver,
-              cliVersionOverride: opts.cliVersionOverride,
-            });
-            emitJob(job, 'done', resChk as unknown as Record<string, unknown>);
-          } catch (err) {
-            emitJob(job, 'error', { message: String(err) });
-          }
-        })();
-        return;
-      }
-
-      if (method === 'GET' && pathname.startsWith('/api/events/')) {
-        const jobId = pathname.slice('/api/events/'.length);
-        const job = jobs.get(jobId);
-        if (!job) {
-          sendJson(res, 404, { ok: false, error: `Unknown jobId: ${jobId}` });
-          return;
-        }
-        res.writeHead(200, {
-          'content-type': 'text/event-stream; charset=utf-8',
-          'cache-control': 'no-cache',
-          connection: 'keep-alive',
+        emitJob(job, 'stage', {
+          step: 'L1_L5',
+          message:
+            'Running 5-Layer Deterministic Judge (L1 Format → L2 Layout → L3 DRC → L4 Topology/DFM/SI-PI/NGspice/Derating → L5 Ledger)...',
         });
-        for (const ev of job.events) {
-          res.write(`event: ${ev.type}\ndata: ${JSON.stringify(ev)}\n\n`);
-        }
-        if (job.status !== 'running') {
-          res.end();
-          return;
-        }
-        job.clients.add(res);
-        req.on('close', () => {
-          job.clients.delete(res);
+        const resAudit = await auditProject({
+          projectPath,
+          outDir,
+          runId: jobId,
+          includePcb,
+          driver: opts.driver,
+          cliVersionOverride: opts.cliVersionOverride,
         });
-        return;
-      }
-
-      if (method === 'GET' && pathname.startsWith('/runs/')) {
-        const rel = pathname.slice('/runs/'.length);
-        const full = path.resolve(runsDir, rel);
-        if (!isPathWithin(full, [runsDir])) {
-          sendJson(res, 403, { ok: false, error: 'Forbidden path traversal.' });
-          return;
+        for (const l of resAudit.report.layers) {
+          emitJob(job, 'stage', { step: l.layer, verdict: l.verdict, message: l.summary });
         }
+        const certRel = `/runs/${path.relative(runsDir, resAudit.summary.certificateHtmlPath).split(path.sep).join('/')}`;
+        emitJob(job, 'done', {
+          summary: resAudit.summary,
+          certificateUrl: certRel,
+          layers: resAudit.report.layers,
+        });
+      } catch (err) {
+        emitJob(job, 'error', { message: String(err) });
+      }
+    })();
+
+    return c.json({ ok: true, jobId }, 202);
+  });
+
+  app.post('/api/verify-oracle', async (c) => {
+    const raw = await c.req.json().catch(() => null);
+    const parsed = OracleBodySchema.safeParse(raw);
+    const task = parsed.success ? findTask(parsed.data.taskId) : undefined;
+    if (!task) {
+      return c.json({ ok: false, error: `Unknown taskId: ${parsed.success ? parsed.data.taskId : ''}` }, 404);
+    }
+    const jobId = `oracle-${randomUUID().slice(0, 8)}`;
+    const job: StudioJob = { id: jobId, kind: 'oracle', status: 'running', events: [], listeners: new Set() };
+    jobs.set(jobId, job);
+
+    void (async () => {
+      try {
+        const outBase = path.join(runsDir, `studio-${jobId}`, task.id);
+        const fixtureDir = path.join(repoRoot, 'fixtures', task.fixtureName);
+        emitJob(job, 'stage', { step: 'GOLDEN', message: `Judging clean golden board for ${task.id}...` });
+        const gSb = await createSandboxCopy(fixtureDir, task.eprj3Filename, `${jobId}-golden`);
+        let goldenReport;
         try {
-          const buf = await readFile(full);
-          const ext = path.extname(full).toLowerCase();
-          res.writeHead(200, {
-            'content-type': MIME_BY_EXT[ext] ?? 'application/octet-stream',
-            'cache-control': 'no-store',
+          goldenReport = await judgeProject({
+            eprj3Path: gSb.eprj3Path,
+            outDir: path.join(outBase, 'golden'),
+            task,
+            runId: `${task.id}-golden`,
+            driver: opts.driver,
+            cliVersionOverride: opts.cliVersionOverride,
           });
-          res.end(buf);
-        } catch {
-          sendJson(res, 404, { ok: false, error: 'Artifact not found.' });
+        } finally {
+          await gSb.cleanup();
         }
-        return;
-      }
+        const gLedger = await verifyEventLedger(path.join(outBase, 'golden', 'events.jsonl'));
+        emitJob(job, 'stage', {
+          step: 'GOLDEN_DONE',
+          verdict: goldenReport.verdict,
+          message: `Golden verdict: ${goldenReport.verdict} (${goldenReport.score}/100)`,
+        });
 
-      sendJson(res, 404, { ok: false, error: `Not found: ${method} ${pathname}` });
-    } catch (err) {
-      sendJson(res, 500, { ok: false, error: String(err) });
+        let faultedVerdict = 'SKIPPED';
+        let faultOk = true;
+        let faultLedgerOk = true;
+        let actualFaultLayers: string[] = [];
+        if (task.faultInjection) {
+          emitJob(job, 'stage', {
+            step: 'FAULT_INJECT',
+            message: `Injecting deterministic fault: ${task.faultInjection.description}`,
+          });
+          const fSb = await createSandboxCopy(fixtureDir, task.eprj3Filename, `${jobId}-fault`);
+          try {
+            await task.faultInjection.apply(fSb.sandboxDir);
+            const faultReport = await judgeProject({
+              eprj3Path: fSb.eprj3Path,
+              outDir: path.join(outBase, 'fault'),
+              task,
+              runId: `${task.id}-fault`,
+              driver: opts.driver,
+              cliVersionOverride: opts.cliVersionOverride,
+            });
+            faultedVerdict = faultReport.verdict;
+            actualFaultLayers = faultReport.layers.filter((l) => l.verdict === 'FAIL').map((l) => l.layer);
+            faultOk =
+              faultReport.verdict === 'FAIL' &&
+              actualFaultLayers.includes(task.faultInjection.expectedFailingLayer);
+            faultLedgerOk = (await verifyEventLedger(path.join(outBase, 'fault', 'events.jsonl'))).ok;
+          } finally {
+            await fSb.cleanup();
+          }
+        }
+        const oracleOk = goldenReport.verdict === 'PASS' && faultOk && gLedger.ok && faultLedgerOk;
+        emitJob(job, 'done', {
+          taskId: task.id,
+          goldenVerdict: goldenReport.verdict,
+          goldenScore: goldenReport.score,
+          faultedVerdict,
+          expectedFaultLayer: task.faultInjection?.expectedFailingLayer ?? 'NONE',
+          actualFaultLayers,
+          ledgerVerified: gLedger.ok && faultLedgerOk,
+          oracleOk,
+        });
+      } catch (err) {
+        emitJob(job, 'error', { message: String(err) });
+      }
+    })();
+
+    return c.json({ ok: true, jobId }, 202);
+  });
+
+  app.post('/api/decision-check', async (c) => {
+    const raw = await c.req.json().catch(() => null);
+    const parsed = DecisionCheckBodySchema.safeParse(raw);
+    if (!parsed.success || !isPathWithin(parsed.data.projectPath, allowedProjectRoots)) {
+      return c.json(
+        { ok: false, error: 'Project path is missing or outside allowed workspace roots.' },
+        403,
+      );
     }
-  };
+    const { projectPath } = parsed.data;
+    const jobId = `decchk-${randomUUID().slice(0, 8)}`;
+    const job: StudioJob = { id: jobId, kind: 'decision-check', status: 'running', events: [], listeners: new Set() };
+    jobs.set(jobId, job);
+
+    void (async () => {
+      try {
+        emitJob(job, 'stage', {
+          step: 'DECISION_CHECK',
+          message: `Checking ${path.basename(projectPath)} against SHA-256 decision ledger...`,
+        });
+        const resChk = await checkProjectAgainstDecisions({
+          projectPath,
+          storePath: decisionsStorePath,
+          outDir: path.join(runsDir, `studio-${jobId}`),
+          driver: opts.driver,
+          cliVersionOverride: opts.cliVersionOverride,
+        });
+        emitJob(job, 'done', resChk as unknown as Record<string, unknown>);
+      } catch (err) {
+        emitJob(job, 'error', { message: String(err) });
+      }
+    })();
+
+    return c.json({ ok: true, jobId }, 202);
+  });
+
+  app.get('/api/events/:jobId', (c) => {
+    const jobId = c.req.param('jobId');
+    const job = jobs.get(jobId);
+    if (!job) {
+      return c.json({ ok: false, error: `Unknown jobId: ${jobId}` }, 404);
+    }
+    return streamSSE(c, async (stream) => {
+      const sentCount = job.events.length;
+      for (let i = 0; i < sentCount; i++) {
+        const ev = job.events[i]!;
+        await stream.writeSSE({ event: ev.type, data: JSON.stringify(ev) });
+      }
+      if (job.status !== 'running') return;
+
+      await new Promise<void>((resolve) => {
+        let chain = Promise.resolve();
+        const listener: JobListener = (ev) => {
+          chain = chain
+            .then(() => stream.writeSSE({ event: ev.type, data: JSON.stringify(ev) }))
+            .then(() => {
+              if (ev.type === 'done' || ev.type === 'error') {
+                job.listeners.delete(listener);
+                resolve();
+              }
+            })
+            .catch(() => {
+              job.listeners.delete(listener);
+              resolve();
+            });
+        };
+        job.listeners.add(listener);
+        stream.onAbort(() => {
+          job.listeners.delete(listener);
+          resolve();
+        });
+      });
+    });
+  });
+
+  app.get('/runs/*', async (c) => {
+    const rawPathname = decodeURIComponent(new URL(c.req.url).pathname);
+    const rel = rawPathname.startsWith('/runs/') ? rawPathname.slice('/runs/'.length) : '';
+    const full = path.resolve(runsDir, rel);
+    if (!rel || !isPathWithin(full, [runsDir])) {
+      return c.json({ ok: false, error: 'Forbidden path traversal.' }, 403);
+    }
+    try {
+      const buf = await readFile(full);
+      const ext = path.extname(full).toLowerCase();
+      return new Response(buf, {
+        status: 200,
+        headers: {
+          'content-type': MIME_BY_EXT[ext] ?? 'application/octet-stream',
+          'cache-control': 'no-store',
+        },
+      });
+    } catch {
+      return c.json({ ok: false, error: 'Artifact not found.' }, 404);
+    }
+  });
+
+  app.notFound((c) => c.json({ ok: false, error: `Not found: ${c.req.method} ${c.req.path}` }, 404));
+  app.onError((err, c) => c.json({ ok: false, error: String(err) }, 500));
+
+  return app;
 }
 
 /**
- * Starts the local loopback-only EDA-Bench Studio Web Workbench (`127.0.0.1`).
+ * Node `http.RequestListener` adapter backed by `Hono` + `@hono/node-server`.
+ */
+export function createStudioHandler(opts: StudioServerOptions): http.RequestListener {
+  return getRequestListener(createStudioApp(opts).fetch);
+}
+
+/**
+ * Starts the local loopback-only EDA-Bench Studio Web Workbench (`127.0.0.1`)
+ * powered by `Hono` + `@hono/node-server`.
  */
 export async function startStudioServer(opts: StudioServerOptions): Promise<StudioServerHandle> {
   const host = opts.host ?? '127.0.0.1';
   const port = opts.port ?? 4546;
-  const server = http.createServer(createStudioHandler(opts));
+  const app = createStudioApp(opts);
 
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, host, () => resolve());
+  const server = await new Promise<ReturnType<typeof serve>>((resolve, reject) => {
+    const srv = serve({ fetch: app.fetch, hostname: host, port }, () => resolve(srv));
+    srv.once('error', reject);
   });
 
-  const addr = server.address();
-  const actualPort = typeof addr === 'object' && addr ? addr.port : port;
+  const addr = server.address() as AddressInfo | null;
+  const actualPort = addr ? addr.port : port;
   return {
     url: `http://${host}:${actualPort}`,
     host,

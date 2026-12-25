@@ -1,13 +1,13 @@
 # EDA-Bench · 嘉立创 EDA 专业版硬件 AI 自动化评测基准与四态确定性裁判台
 
 [![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/Release-v0.9.0-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
-[![Unit Tests](https://img.shields.io/badge/Unit_Tests-57%2F57_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/Release-v0.10.0-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
+[![Unit Tests](https://img.shields.io/badge/Unit_Tests-61%2F61_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-113_Trials-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
 [![40-Task Catalog](https://img.shields.io/badge/40--Task_Catalog-T1--T10-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
 [![3-OS Oracle Calibration](https://img.shields.io/badge/3--OS_Oracle-156%2F156_PASS-5E5D59)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
-> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v0.9.0`** · **40 题完整基准目录（6 块真板 × 10 大类 `T1`–`T10`）+ 17 家全球厂商预设 + 113 轮真机实测（含 `T10` 工业板分化首榜）+ 种子化防刷题 `fuzz-task` 实机核验 + 社区评测投稿指南** · 原理图↔`pins.h` 固件引脚契约 + 跨页层次化端口 + 零依赖 `eda-bench studio` 工作台 + 零依赖 Canvas Gerber 预览器 & 红绿 Diff + 真实 NGspice-47 SVG 波形 + BOM 降额/SMT 成本 · **57/57 零依赖单测**）
+> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v0.10.0`** · **去轮子核心底座升级**：全面采用 `@modelcontextprotocol/sdk`、`hono` + `@hono/node-server`、Vercel `ai` SDK (`@ai-sdk/*`)、`commander`、`zod`、`fflate`、`csv-parse`、`iconv-lite` 替代手写基础设施 · **40 题完整基准目录（6 块真板 × 10 大类 `T1`–`T10`）+ 17 家全球厂商预设 + 113 轮真机实测 + `eda-bench studio` + 7 层 Canvas Gerber 预览器 & 红绿 Diff + 真实 NGspice-47 SVG 波形 + BOM 降额/SMT 成本 + 原理图↔`pins.h` 固件引脚契约** · **61/61 离线单测**）
 
 **EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台**——首个面向嘉立创 EDA 专业版原生引擎（对比现有 KiCad-only 学术基准如 PCBWorld-Bench / Open-Schematics-Eval / HWE-Bench）打通 **原理图 → PCB DRC → 飞线 → 封装同步 → Gerber & SMT 坐标制造门禁** 的全链路评测与审计基础设施。
 

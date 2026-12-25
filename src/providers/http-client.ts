@@ -1,3 +1,18 @@
+import { createAnthropic } from '@ai-sdk/anthropic';
+import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import { createOpenAI } from '@ai-sdk/openai';
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import {
+  APICallError,
+  generateText,
+  jsonSchema,
+  RetryError,
+  tool,
+  type JSONSchema7,
+  type LanguageModel,
+  type ModelMessage,
+  type ToolSet,
+} from 'ai';
 import type {
   ChatMessage,
   LlmProviderPort,
@@ -13,7 +28,7 @@ function estimateCost(cfg: ResolvedProviderConfig, inTok: number, outTok: number
   return (inTok / 1_000_000) * cfg.inputUsdPer1M + (outTok / 1_000_000) * cfg.outputUsdPer1M;
 }
 
-function safeParseArgs(raw: unknown): Record<string, unknown> {
+function safeRecord(raw: unknown): Record<string, unknown> {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     return raw as Record<string, unknown>;
   }
@@ -30,15 +45,105 @@ function safeParseArgs(raw: unknown): Record<string, unknown> {
   return {};
 }
 
+function buildLanguageModel(cfg: ResolvedProviderConfig): LanguageModel {
+  if (cfg.protocol === 'anthropic-messages') {
+    const anthropic = createAnthropic({ baseURL: cfg.baseUrl, apiKey: cfg.apiKey });
+    return anthropic(cfg.model);
+  }
+  if (cfg.protocol === 'gemini-generate') {
+    const google = createGoogleGenerativeAI({ baseURL: cfg.baseUrl, apiKey: cfg.apiKey });
+    return google(cfg.model);
+  }
+  if (cfg.vendorId === 'openai') {
+    const openai = createOpenAI({ baseURL: cfg.baseUrl, apiKey: cfg.apiKey });
+    return openai.chat(cfg.model);
+  }
+  const compat = createOpenAICompatible({
+    name: cfg.vendorId,
+    baseURL: cfg.baseUrl,
+    apiKey: cfg.apiKey,
+  });
+  return compat.chatModel(cfg.model);
+}
+
+function toModelPrompt(messages: ChatMessage[]): { instructions?: string; messages: ModelMessage[] } {
+  const systemParts: string[] = [];
+  const out: ModelMessage[] = [];
+  for (const m of messages) {
+    if (m.role === 'system') {
+      if (m.content.trim()) systemParts.push(m.content);
+    } else if (m.role === 'user') {
+      out.push({ role: 'user', content: m.content });
+    } else if (m.role === 'assistant') {
+      if (m.toolCalls && m.toolCalls.length > 0) {
+        const parts: Array<
+          | { type: 'text'; text: string }
+          | { type: 'tool-call'; toolCallId: string; toolName: string; input: Record<string, unknown> }
+        > = [];
+        if (m.content) parts.push({ type: 'text', text: m.content });
+        for (const tc of m.toolCalls) {
+          parts.push({
+            type: 'tool-call',
+            toolCallId: tc.id,
+            toolName: tc.name,
+            input: tc.arguments,
+          });
+        }
+        out.push({ role: 'assistant', content: parts });
+      } else {
+        out.push({ role: 'assistant', content: m.content });
+      }
+    } else if (m.role === 'tool') {
+      out.push({
+        role: 'tool',
+        content: [
+          {
+            type: 'tool-result',
+            toolCallId: m.toolCallId ?? 'call_0',
+            toolName: m.toolName ?? 'tool',
+            output: { type: 'text', value: m.content },
+          },
+        ],
+      });
+    }
+  }
+  return {
+    instructions: systemParts.length > 0 ? systemParts.join('\n\n') : undefined,
+    messages: out,
+  };
+}
+
+function toAiSdkTools(tools: ToolDef[]): ToolSet | undefined {
+  if (tools.length === 0) return undefined;
+  const set: ToolSet = {};
+  for (const t of tools) {
+    set[t.name] = tool({
+      description: t.description,
+      inputSchema: jsonSchema<Record<string, unknown>>(t.parameters as JSONSchema7),
+    });
+  }
+  return set;
+}
+
+/**
+ * Multi-vendor LLM provider backed by Vercel AI SDK (`ai` + `@ai-sdk/openai`,
+ * `@ai-sdk/anthropic`, `@ai-sdk/google`, `@ai-sdk/openai-compatible`), preserving
+ * strict 4-state `ProviderInfraError` isolation (INV-NDD-2).
+ */
 export class HttpLlmProvider implements LlmProviderPort {
   public readonly vendorId: string;
   public readonly displayName: string;
   public readonly model: string;
+  private readonly languageModel: LanguageModel;
 
-  constructor(private readonly cfg: ResolvedProviderConfig) {
+  constructor(
+    private readonly cfg: ResolvedProviderConfig,
+    private readonly maxRetries = 1,
+  ) {
     this.vendorId = cfg.vendorId;
     this.displayName = cfg.displayName;
     this.model = cfg.model;
+    this.languageModel = buildLanguageModel(cfg);
   }
 
   async complete(
@@ -49,261 +154,43 @@ export class HttpLlmProvider implements LlmProviderPort {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      if (this.cfg.protocol === 'openai-chat') {
-        return await callOpenAiCompatible(this.cfg, messages, tools, controller.signal);
-      }
-      if (this.cfg.protocol === 'anthropic-messages') {
-        return await callAnthropic(this.cfg, messages, tools, controller.signal);
-      }
-      return await callGemini(this.cfg, messages, tools, controller.signal);
+      const prompt = toModelPrompt(messages);
+      const result = await generateText({
+        model: this.languageModel,
+        ...(prompt.instructions ? { instructions: prompt.instructions } : {}),
+        messages: prompt.messages,
+        tools: toAiSdkTools(tools),
+        temperature: 0,
+        maxRetries: this.maxRetries,
+        abortSignal: controller.signal,
+      });
+
+      const toolCalls: ToolCall[] = (result.toolCalls ?? []).map((tc, idx) => ({
+        id: tc.toolCallId || `call_${idx}`,
+        name: tc.toolName,
+        arguments: safeRecord(tc.input),
+      }));
+
+      const inputTokens = result.usage?.inputTokens ?? 0;
+      const outputTokens = result.usage?.outputTokens ?? 0;
+      return {
+        content: result.text ?? '',
+        toolCalls,
+        inputTokens,
+        outputTokens,
+        estimatedUsd: estimateCost(this.cfg, inputTokens, outputTokens),
+      };
     } catch (err) {
       if (err instanceof ProviderInfraError) throw err;
+      const rootErr = RetryError.isInstance(err) && err.lastError ? err.lastError : err;
+      if (APICallError.isInstance(rootErr)) {
+        const status = rootErr.statusCode ?? 500;
+        const bodySnippet = (rootErr.responseBody ?? rootErr.message ?? '').slice(0, 300);
+        throw new ProviderInfraError(`HTTP_${status}`, `${this.cfg.vendorId} HTTP ${status}: ${bodySnippet}`);
+      }
       throw new ProviderInfraError('PROVIDER_REQUEST_FAILED', String(err));
     } finally {
       clearTimeout(timer);
     }
   }
-}
-
-async function callOpenAiCompatible(
-  cfg: ResolvedProviderConfig,
-  messages: ChatMessage[],
-  tools: ToolDef[],
-  signal: AbortSignal,
-): Promise<ProviderResponse> {
-  const oaiMessages = messages.map((m) => {
-    if (m.role === 'tool') {
-      return { role: 'tool', tool_call_id: m.toolCallId ?? 'call_0', content: m.content };
-    }
-    if (m.role === 'assistant' && m.toolCalls && m.toolCalls.length > 0) {
-      return {
-        role: 'assistant',
-        content: m.content || null,
-        tool_calls: m.toolCalls.map((tc) => ({
-          id: tc.id,
-          type: 'function',
-          function: { name: tc.name, arguments: JSON.stringify(tc.arguments) },
-        })),
-      };
-    }
-    return { role: m.role, content: m.content };
-  });
-
-  const body: Record<string, unknown> = {
-    model: cfg.model,
-    messages: oaiMessages,
-    temperature: 0,
-  };
-  if (tools.length > 0) {
-    body.tools = tools.map((t) => ({
-      type: 'function',
-      function: { name: t.name, description: t.description, parameters: t.parameters },
-    }));
-  }
-
-  const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      authorization: `Bearer ${cfg.apiKey}`,
-    },
-    body: JSON.stringify(body),
-    signal,
-  });
-
-  if (!res.ok) {
-    const txt = await res.text().catch(() => '');
-    throw new ProviderInfraError(`HTTP_${res.status}`, `${cfg.vendorId} HTTP ${res.status}: ${txt.slice(0, 300)}`);
-  }
-
-  const data = (await res.json()) as {
-    choices?: Array<{
-      message?: {
-        content?: string | null;
-        tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }>;
-      };
-    }>;
-    usage?: { prompt_tokens?: number; completion_tokens?: number };
-  };
-
-  const msg = data.choices?.[0]?.message;
-  const toolCalls: ToolCall[] = (msg?.tool_calls ?? []).map((tc, idx) => ({
-    id: tc.id ?? `call_${idx}`,
-    name: tc.function?.name ?? '',
-    arguments: safeParseArgs(tc.function?.arguments),
-  }));
-
-  const inputTokens = data.usage?.prompt_tokens ?? 0;
-  const outputTokens = data.usage?.completion_tokens ?? 0;
-  return {
-    content: msg?.content ?? '',
-    toolCalls,
-    inputTokens,
-    outputTokens,
-    estimatedUsd: estimateCost(cfg, inputTokens, outputTokens),
-  };
-}
-
-async function callAnthropic(
-  cfg: ResolvedProviderConfig,
-  messages: ChatMessage[],
-  tools: ToolDef[],
-  signal: AbortSignal,
-): Promise<ProviderResponse> {
-  const systemText = messages
-    .filter((m) => m.role === 'system')
-    .map((m) => m.content)
-    .join('\n\n');
-
-  const anthMessages: Array<{ role: 'user' | 'assistant'; content: unknown }> = [];
-  for (const m of messages) {
-    if (m.role === 'system') continue;
-    if (m.role === 'user') {
-      anthMessages.push({ role: 'user', content: m.content });
-    } else if (m.role === 'assistant') {
-      const blocks: Array<Record<string, unknown>> = [];
-      if (m.content) blocks.push({ type: 'text', text: m.content });
-      for (const tc of m.toolCalls ?? []) {
-        blocks.push({ type: 'tool_use', id: tc.id, name: tc.name, input: tc.arguments });
-      }
-      anthMessages.push({ role: 'assistant', content: blocks.length > 0 ? blocks : m.content });
-    } else if (m.role === 'tool') {
-      anthMessages.push({
-        role: 'user',
-        content: [{ type: 'tool_result', tool_use_id: m.toolCallId ?? 'call_0', content: m.content }],
-      });
-    }
-  }
-
-  const res = await fetch(`${cfg.baseUrl}/messages`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-api-key': cfg.apiKey,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model: cfg.model,
-      max_tokens: 4096,
-      temperature: 0,
-      system: systemText,
-      messages: anthMessages,
-      tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })),
-    }),
-    signal,
-  });
-
-  if (!res.ok) {
-    const txt = await res.text().catch(() => '');
-    throw new ProviderInfraError(`HTTP_${res.status}`, `anthropic HTTP ${res.status}: ${txt.slice(0, 300)}`);
-  }
-
-  const data = (await res.json()) as {
-    content?: Array<{ type: string; text?: string; id?: string; name?: string; input?: unknown }>;
-    usage?: { input_tokens?: number; output_tokens?: number };
-  };
-
-  const textParts: string[] = [];
-  const toolCalls: ToolCall[] = [];
-  for (const blk of data.content ?? []) {
-    if (blk.type === 'text' && blk.text) textParts.push(blk.text);
-    else if (blk.type === 'tool_use' && blk.name) {
-      toolCalls.push({
-        id: blk.id ?? `tu_${toolCalls.length}`,
-        name: blk.name,
-        arguments: safeParseArgs(blk.input),
-      });
-    }
-  }
-  const inputTokens = data.usage?.input_tokens ?? 0;
-  const outputTokens = data.usage?.output_tokens ?? 0;
-  return {
-    content: textParts.join('\n'),
-    toolCalls,
-    inputTokens,
-    outputTokens,
-    estimatedUsd: estimateCost(cfg, inputTokens, outputTokens),
-  };
-}
-
-async function callGemini(
-  cfg: ResolvedProviderConfig,
-  messages: ChatMessage[],
-  tools: ToolDef[],
-  signal: AbortSignal,
-): Promise<ProviderResponse> {
-  const systemText = messages
-    .filter((m) => m.role === 'system')
-    .map((m) => m.content)
-    .join('\n\n');
-
-  const contents: Array<{ role: string; parts: Array<Record<string, unknown>> }> = [];
-  for (const m of messages) {
-    if (m.role === 'system') continue;
-    if (m.role === 'user') {
-      contents.push({ role: 'user', parts: [{ text: m.content }] });
-    } else if (m.role === 'assistant') {
-      const parts: Array<Record<string, unknown>> = [];
-      if (m.content) parts.push({ text: m.content });
-      for (const tc of m.toolCalls ?? []) {
-        parts.push({ functionCall: { name: tc.name, args: tc.arguments } });
-      }
-      contents.push({ role: 'model', parts });
-    } else if (m.role === 'tool') {
-      contents.push({
-        role: 'user',
-        parts: [{ functionResponse: { name: m.toolName ?? 'tool', response: { output: m.content } } }],
-      });
-    }
-  }
-
-  const url = `${cfg.baseUrl}/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: systemText ? { parts: [{ text: systemText }] } : undefined,
-      contents,
-      tools:
-        tools.length > 0
-          ? [{ functionDeclarations: tools.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters })) }]
-          : undefined,
-      generationConfig: { temperature: 0 },
-    }),
-    signal,
-  });
-
-  if (!res.ok) {
-    const txt = await res.text().catch(() => '');
-    throw new ProviderInfraError(`HTTP_${res.status}`, `google HTTP ${res.status}: ${txt.slice(0, 300)}`);
-  }
-
-  const data = (await res.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string; functionCall?: { name?: string; args?: unknown } }> };
-    }>;
-    usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
-  };
-
-  const textParts: string[] = [];
-  const toolCalls: ToolCall[] = [];
-  for (const part of data.candidates?.[0]?.content?.parts ?? []) {
-    if (part.text) textParts.push(part.text);
-    if (part.functionCall?.name) {
-      toolCalls.push({
-        id: `gc_${toolCalls.length}`,
-        name: part.functionCall.name,
-        arguments: safeParseArgs(part.functionCall.args),
-      });
-    }
-  }
-  const inputTokens = data.usageMetadata?.promptTokenCount ?? 0;
-  const outputTokens = data.usageMetadata?.candidatesTokenCount ?? 0;
-  return {
-    content: textParts.join('\n'),
-    toolCalls,
-    inputTokens,
-    outputTokens,
-    estimatedUsd: estimateCost(cfg, inputTokens, outputTokens),
-  };
 }

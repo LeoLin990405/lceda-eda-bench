@@ -1,27 +1,108 @@
+import { Command } from 'commander';
+
 export interface ParsedCliArgs {
   cmd: string;
   positional: string[];
   flags: Record<string, string | boolean>;
 }
 
+const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
+  ['agent-name', 'BYO agent display name'],
+  ['api-key-env', 'Environment variable holding provider API key'],
+  ['base', 'Base project path for diff-judge'],
+  ['base-url', 'Custom provider base URL'],
+  ['board', 'Fixture board name'],
+  ['cmd', 'External BYO agent shell command'],
+  ['context-mode', 'Context management mode (raw|managed)'],
+  ['contract', 'Firmware pin contract file (.h or .json)'],
+  ['decisions', 'Decision ledger JSONL path'],
+  ['family', 'Fuzz fault family (auto|value|format|pcb)'],
+  ['gerber', 'Gerber ZIP archive path'],
+  ['head', 'Head project path for diff-judge'],
+  ['id', 'Decision record ID'],
+  ['immutable', 'Comma-separated immutable designators'],
+  ['key', 'Component attribute key'],
+  ['max-attempts', 'Maximum repair-loop attempts'],
+  ['model', 'Model identifier override'],
+  ['out', 'Output directory or file path'],
+  ['out-dir', 'Output directory'],
+  ['pattern', 'Regex pattern for attribute rule'],
+  ['pins', 'Pin list specification'],
+  ['pnp', 'Pick & Place CSV/TSV path'],
+  ['port', 'Local loopback HTTP port'],
+  ['project', 'Path to .eprj3 file or project directory'],
+  ['protocol', 'Provider API protocol override'],
+  ['quote', 'Verbatim human provenance quote'],
+  ['rationale', 'Engineering rationale for decision rule'],
+  ['reports-dir', 'Reports input directory'],
+  ['rule-kind', 'Decision rule kind'],
+  ['runs-dir', 'Runs directory'],
+  ['seed', 'Deterministic integer seed'],
+  ['store', 'Decision ledger JSONL store path'],
+  ['target', 'Target component designator or net'],
+  ['target-type', 'Target type (component|net|global)'],
+  ['task', 'Benchmark task ID'],
+  ['tasks-dir', 'External JSON task pack directory'],
+  ['title', 'Custom report or viewer title'],
+  ['vendor', 'Provider vendor preset ID'],
+  ['workspace', 'Workspace directory for Studio'],
+];
+
+const BOOLEAN_OPTIONS: ReadonlyArray<[string, string]> = [
+  ['include-pcb', 'Enable PCB DRC, ratlines, Gerber/PnP DFM & SI/PI checks'],
+  ['verify', 'Run live Oracle verification on generated task'],
+];
+
+function camelToKebab(key: string): string {
+  return key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
+}
+
+/**
+ * Parses CLI arguments using `commander` with strict option typing while
+ * preserving the canonical `ParsedCliArgs` contract (INV-AIDD-1).
+ */
 export function parseCliArgs(argv: string[]): ParsedCliArgs {
-  const cmd = argv[0] ?? 'help';
-  const positional: string[] = [];
+  if (argv.length === 0 || argv[0] === '-h' || argv[0] === '--help' || argv[0] === 'help') {
+    return { cmd: 'help', positional: [], flags: {} };
+  }
+
+  const cmd = argv[0]!;
+  const rest = argv.slice(1);
+  const program = new Command();
+  program
+    .name(`eda-bench ${cmd}`)
+    .allowUnknownOption(true)
+    .allowExcessArguments(true)
+    .helpOption(false)
+    .exitOverride()
+    .configureOutput({ writeOut: () => {}, writeErr: () => {} });
+
+  for (const [flag, desc] of VALUE_OPTIONS) {
+    program.option(`--${flag} <value>`, desc);
+  }
+  for (const [flag, desc] of BOOLEAN_OPTIONS) {
+    program.option(`--${flag}`, desc);
+  }
+  // Commander treats `--no-fault` as negating `fault` (default true -> false when passed)
+  program.option('--no-fault', 'Run without injecting task fault');
+
+  program.parse(rest, { from: 'user' });
+  const rawOpts = program.opts<Record<string, unknown>>();
   const flags: Record<string, string | boolean> = {};
-  for (let i = 1; i < argv.length; i++) {
-    const token = argv[i]!;
-    if (token.startsWith('--')) {
-      const key = token.slice(2);
-      const next = argv[i + 1];
-      if (next && !next.startsWith('--')) {
-        flags[key] = next;
-        i++;
-      } else {
-        flags[key] = true;
-      }
-    } else {
-      positional.push(token);
+
+  for (const [camelKey, val] of Object.entries(rawOpts)) {
+    if (camelKey === 'fault') {
+      if (val === false) flags['no-fault'] = true;
+      continue;
+    }
+    if (typeof val === 'string' || typeof val === 'boolean') {
+      flags[camelToKebab(camelKey)] = val;
     }
   }
-  return { cmd, positional, flags };
+
+  return {
+    cmd,
+    positional: [...program.args],
+    flags,
+  };
 }

@@ -173,11 +173,31 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
   }
 });
 
-test('INV-AIDD-2: AGENTS.md, SPEC-01..04, zero runtime deps, and modular LOC discipline hold', async () => {
+test('INV-AIDD-2: AGENTS.md, SPEC-01..04, audited dependency allowlist, and modular LOC discipline hold', async () => {
   const pkg = JSON.parse(await readFile(path.join(REPO_ROOT, 'package.json'), 'utf8')) as {
     dependencies?: Record<string, string>;
   };
-  assert.equal(Object.keys(pkg.dependencies ?? {}).length, 0, 'Expected zero runtime npm dependencies');
+  const AUDITED_RUNTIME_DEPS = new Set([
+    '@ai-sdk/anthropic',
+    '@ai-sdk/google',
+    '@ai-sdk/openai',
+    '@ai-sdk/openai-compatible',
+    '@hono/node-server',
+    '@modelcontextprotocol/sdk',
+    'ai',
+    'commander',
+    'csv-parse',
+    'fflate',
+    'hono',
+    'iconv-lite',
+    'zod',
+  ]);
+  for (const dep of Object.keys(pkg.dependencies ?? {})) {
+    assert.ok(
+      AUDITED_RUNTIME_DEPS.has(dep),
+      `INV-AIDD-2 violation: unaudited runtime dependency "${dep}" in package.json`,
+    );
+  }
 
   for (const doc of [
     'AGENTS.md',

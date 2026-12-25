@@ -1,3 +1,5 @@
+import { parse as parseCsvSync } from 'csv-parse/sync';
+
 export interface ParsedPin {
   number: string;
   name: string;
@@ -122,15 +124,20 @@ export interface BomRow {
 }
 
 export function parseBomCsv(csvText: string): BomRow[] {
-  const lines = csvText
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  if (lines.length < 2) return [];
+  const cleaned = csvText.replace(/^\uFEFF/, '').trim();
+  if (!cleaned) return [];
+  const firstLine = cleaned.split(/\r?\n/, 1)[0] ?? '';
+  const delimiter = firstLine.includes('\t') ? '\t' : ',';
+  const records = parseCsvSync(cleaned, {
+    delimiter,
+    relax_column_count: true,
+    relax_quotes: true,
+    skip_empty_lines: true,
+    trim: true,
+  }) as string[][];
+  if (records.length < 2) return [];
 
-  const delimiter = lines[0]!.includes('\t') ? '\t' : ',';
-  const headers = lines[0]!.split(delimiter).map((h) => h.trim().replace(/^"|"$/g, ''));
+  const headers = records[0]!;
   const idx = (name: string): number =>
     headers.findIndex((h) => h.toLowerCase() === name.toLowerCase());
 
@@ -143,8 +150,8 @@ export function parseBomCsv(csvText: string): BomRow[] {
   const iLcsc = idx('Supplier Part');
 
   const rows: BomRow[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i]!.split(delimiter).map((c) => c.trim().replace(/^"|"$/g, ''));
+  for (let i = 1; i < records.length; i++) {
+    const cols = records[i]!;
     const desRaw = iDes >= 0 ? (cols[iDes] ?? '') : '';
     const designators = desRaw
       .split(',')

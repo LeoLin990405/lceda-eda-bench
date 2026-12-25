@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
 
-      - name: Install dev dependencies (zero runtime deps)
+      - name: Install dependencies
         run: npm install --no-audit --no-fund
 
       - name: TypeScript strict typecheck
