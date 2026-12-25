@@ -1,24 +1,24 @@
 # EDA-Bench 三端实机跨平台兼容性验证报告（macOS / Ubuntu Linux / Windows 11）
 
 > **所属赛事**：`#嘉立创EDA AI生态热身赛`（工具生态赛道）  
-> **最新全量验证日期**：2026-12-25（3 OS × 26 题 × 2 = **156/156 轮**真实无头 Oracle 校准）  
-> **基准版本**：`lceda-eda-bench@0.3.0`（三端全量校准于 `a96ed80`，最新主干 `47/47` 单测全绿）  
+> **最新全量验证日期**：2026-12-25（3 OS × 40 题 × 2 = **240/240 轮**真实无头 Oracle 校准）  
+> **基准版本**：`lceda-eda-bench@0.9.0`（三端 40 题全量校准于 `aad3cc0`，当前 `v0.10.0` 已扩至 **61/61** 单测全绿）  
 > **EDA 引擎版本**：嘉立创 EDA 专业版 `v4.1.128.eafc08c8`（`HALF_OFFLINE` 免登录模式）  
 > **实时数据驱动门户**：[Calibration & Cross-OS Matrix](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
 ---
 
-## 1. 三端全量实测总览（3 OS × 26 题 = 156/156 轮真实无头裁判 · 0% FPR / 0% FNR · 0 ERROR · 0 泄漏会话）
+## 1. 三端全量实测总览（3 OS × 40 题 = 240/240 轮真实无头裁判 · 0% FPR / 0% FNR · 0 ERROR · 0 泄漏会话）
 
-三台实机均使用**同一份仓库代码 + 同一套 5 块真实 `.eprj3` 硬件板 × 26 道分级任务（覆盖 `T1`–`T9`：原理图/ECO/格式/多轮/PCB DRC+飞线+封装同步+SI/PI/RS-274X+Excellon+PnP DFM/L4-SIM MNA SPICE/多页层次化）**，每题跑「黄金解 + 故障注入态」共 52 轮真实 CLI/无头沙箱验证（三端合计 **156/156 轮**），无任何预设结果或模拟数据：
+三台实机均使用**同一份仓库代码 + 同一套 6 块真实 `.eprj3` 硬件板 × 40 道分级任务（覆盖 `T1`–`T10`：原理图/ECO/格式/多轮/PCB DRC+飞线+封装同步+SI/PI/RS-274X+Excellon+PnP DFM/NGspice-47 与 MNA 物理仿真/BOM 降额与 SMT 成本/多页层次化端口/工业板 IPC-2221B+覆铜+USB 差分对+固件 `pins.h` 契约）**，每题跑「黄金解 + 故障注入态」共 80 轮真实 CLI/无头沙箱验证（三端合计 **240/240 轮**），无任何预设结果或模拟数据：
 
-| 操作系统 | 架构与运行环境 | Node.js | 嘉立创 EDA CLI | 离线单测 (`npm test`) | `verify-oracle`（26 题 / 52 轮） | `edd-eval` 混淆矩阵与校准门禁 | 单轮时延 P50 / P95 | 泄漏 CLI 会话 | 结构化产物与成绩单 |
+| 操作系统 | 架构与运行环境 | Node.js | 嘉立创 EDA CLI | 离线单测 (`npm test`) | `verify-oracle`（40 题 / 80 轮） | `edd-eval` 混淆矩阵与校准门禁 | 单轮时延 P50 / P95 | 泄漏 CLI 会话 | 结构化产物与成绩单 |
 |---|---|---|---|---|---|---|---|---|---|
-| **macOS** (`m5`) | Apple Silicon `arm64`（本地桌面） | `v26.15.1` | `4.1.128.eafc08c8` (`HALF_OFFLINE`) | **43/43 PASS** *(主干已扩至 47/47)* | **26/26 PASS**（52/52 轮），SHA-256 账本 100% 验签通过 | `TP=26 TN=26 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `6,704 ms` / `9,025 ms` | **0** | [Scorecard](../reports/macos-26task-edd-scorecard.md) · [JSON](../reports/cross-os/macos-26task.json) |
-| **Ubuntu Linux** (`leo-03`) | Ubuntu 26.04.1 LTS `x64`（`DISPLAY=:1` 虚拟桌面） | `v22.23.1` | `4.1.128.eafc08c8` (`HALF_OFFLINE`) | **43/43 PASS** | **26/26 PASS**（52/52 轮），SHA-256 账本 100% 验签通过 | `TP=26 TN=26 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `11,588 ms` / `15,470 ms` | **0** | [Scorecard](../reports/linux-26task-edd-scorecard.md) · [JSON](../reports/cross-os/ubuntu-26task.json) |
-| **Windows 11** (`n305`) | `x64`（Intel N305，Session 1 交互桌面） | `v24.19.0` | `4.1.128.eafc08c8` (`HALF_OFFLINE`) | **43/43 PASS** | **26/26 PASS**（52/52 轮），SHA-256 账本 100% 验签通过 | `TP=26 TN=26 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `29,568 ms` / `132,386 ms` | **0** | [Scorecard](../reports/windows-26task-edd-scorecard.md) · [JSON](../reports/cross-os/windows-26task.json) |
+| **macOS** (`m5`) | Apple Silicon `arm64`（本地桌面，含 `ngspice-47`） | `v26.15.1` | `4.1.128.eafc08c8` (`HALF_OFFLINE`) | **57/57 PASS** *(v0.10.0 已扩至 61/61)* | **40/40 PASS**（80/80 轮），SHA-256 账本 100% 验签通过 | `TP=40 TN=40 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `8,112 ms` / `10,393 ms` | **0** | [Scorecard](../reports/macos-40task-edd-scorecard.md) · [JSON](../reports/cross-os/macos-40task.json) |
+| **Ubuntu Linux** (`leo-03`) | Ubuntu 26.04.1 LTS `x64`（`DISPLAY=:1` 虚拟桌面） | `v22.23.1` | `4.1.128.eafc08c8` (`HALF_OFFLINE`) | **57/57 PASS** | **40/40 PASS**（80/80 轮），SHA-256 账本 100% 验签通过 | `TP=40 TN=40 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `14,945 ms` / `24,071 ms` | **0** | [Scorecard](../reports/linux-40task-edd-scorecard.md) · [JSON](../reports/cross-os/ubuntu-40task.json) |
+| **Windows 11** (`n305`) | `x64`（Intel N305，Session 1 交互桌面） | `v24.19.0` | `4.1.128.eafc08c8` (`HALF_OFFLINE`) | **57/57 PASS** | **40/40 PASS**（80/80 轮），SHA-256 账本 100% 验签通过 | `TP=40 TN=40 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `39,464 ms` / `124,812 ms` | **0** | [Scorecard](../reports/windows-40task-edd-scorecard.md) · [JSON](../reports/cross-os/windows-40task.json) |
 
-> **关键一致性验证**：三端在全部 **26 道题 × 3 平台 = 156/156 轮**的黄金解（`PASS`）、故障注入态（`FAIL`）、故障定位层级（`L1_FORMAT` / `L3_DRC` / `L4_TOPOLOGY_BOM` / `PCB+DFM+PI` / `L4-SIM` / `Multi-Sheet`）与 SHA-256 哈希链审计结果上 **100% 完全一致**；三份结构化 JSON（`reports/cross-os/{macos,ubuntu,windows}-26task.json`）已由 `buildPortalSite` 实时驱动渲染至 GitHub Pages `calibration.html`，并与 6 套里程碑 EDD Scorecard（52 轮）严格隔离、零重复计数。
+> **关键一致性验证**：三端在全部 **40 道题 × 3 平台 = 240/240 轮**的黄金解（`PASS`）、故障注入态（`FAIL`）、故障定位层级（`L1_FORMAT` / `L3_DRC` / `L4_TOPOLOGY_BOM` / `PCB+DFM+SI/PI` / `NGspice & Pure-TS Fallback` / `BOM Derating & SMT` / `Multi-Sheet` / `Firmware Pin Contract`）与 SHA-256 哈希链审计结果上 **100% 完全一致**（其中 macOS 走真实 `ngspice-47` 引擎，Ubuntu 与 Windows 11 自动走纯 TS 解析回退，二者在全部 `T8` 波形题上裁决 100% 一致）；三份结构化 JSON（`reports/cross-os/{macos,ubuntu,windows}-40task.json`）已由 `buildPortalSite` 实时驱动渲染至 GitHub Pages `calibration.html`。
 
 ---
 

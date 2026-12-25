@@ -5,7 +5,7 @@
 [![Unit Tests](https://img.shields.io/badge/Unit_Tests-61%2F61_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-113_Trials-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
 [![40-Task Catalog](https://img.shields.io/badge/40--Task_Catalog-T1--T10-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
-[![3-OS Oracle Calibration](https://img.shields.io/badge/3--OS_Oracle-156%2F156_PASS-5E5D59)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
+[![3-OS Oracle Calibration](https://img.shields.io/badge/3--OS_Oracle-240%2F240_PASS-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
 > **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v0.10.0`** · **去轮子核心底座升级**：全面采用 `@modelcontextprotocol/sdk`、`hono` + `@hono/node-server`、Vercel `ai` SDK (`@ai-sdk/*`)、`commander`、`zod`、`fflate`、`csv-parse`、`iconv-lite` 替代手写基础设施 · **40 题完整基准目录（6 块真板 × 10 大类 `T1`–`T10`）+ 17 家全球厂商预设 + 113 轮真机实测 + `eda-bench studio` + 7 层 Canvas Gerber 预览器 & 红绿 Diff + 真实 NGspice-47 SVG 波形 + BOM 降额/SMT 成本 + 原理图↔`pins.h` 固件引脚契约** · **61/61 离线单测**）
 
