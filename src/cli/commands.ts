@@ -29,6 +29,7 @@ import { buildPortalSite } from '../report/portal-builder.js';
 import { runByoAgent } from '../runners/byo-agent.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
+import { importKicadProject } from '../runners/kicad-importer.js';
 import { auditProject } from '../runners/project-auditor.js';
 import { runQuickstartTour } from '../runners/quickstart.js';
 import { runReferenceHarness } from '../runners/reference-harness.js';
@@ -39,7 +40,7 @@ import { TASK_REGISTRY } from '../tasks/registry.js';
 import type { ParsedCliArgs } from './args.js';
 
 export function printHelp(): void {
-  console.log(`EDA-Bench CLI v0.11.0 (#嘉立创EDA AI生态热身赛 · SDD/EDD/NDD/AIDD)
+  console.log(`EDA-Bench CLI v0.12.0 (#嘉立创EDA AI生态热身赛 · SDD/EDD/NDD/AIDD)
 
 Usage:
   eda-bench quickstart [--out <dir>]
@@ -60,6 +61,7 @@ Usage:
   eda-bench run-byo --agent-name <name> --task <task-id> --cmd "<command>" [--tasks-dir <dir>] [--model <label>] [--no-fault] [--out <dir>]
   eda-bench report --runs-dir <dir> [--out-dir <dir>]
   eda-bench render-gerber --gerber <gerber.zip> [--pnp <pnp.csv>] [--out <viewer.html>]
+  eda-bench import-kicad --kicad <kicad-dir> --out <out-dir> [--converter <convert-kicad.js>] [--project-name <name>] [--audit]
   eda-bench studio [--port 4546] [--workspace <dir>] [--runs-dir <dir>] [--decisions <decisions.jsonl>]
   eda-bench build-portal [--reports-dir <dir>] [--out-dir <dir>]
   eda-bench mcp
@@ -555,6 +557,26 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         ),
       );
       return 0;
+    }
+    case 'import-kicad': {
+      const kicadDir = typeof flags.kicad === 'string' ? flags.kicad : positional[0];
+      if (!kicadDir) {
+        console.error('Missing --kicad <path/to/kicad-project-dir>');
+        return 2;
+      }
+      const outDir =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(repoRoot, 'runs', `kicad-import-${Date.now()}`);
+      const res = await importKicadProject({
+        kicadDir,
+        outDir,
+        projectName: typeof flags['project-name'] === 'string' ? flags['project-name'] : undefined,
+        converterScriptPath: typeof flags.converter === 'string' ? flags.converter : undefined,
+        runAudit: Boolean(flags.audit),
+      });
+      console.log(JSON.stringify(res, null, 2));
+      return res.ok ? 0 : 1;
     }
     case 'check-pins': {
       const projectPath = typeof flags.project === 'string' ? flags.project : positional[0];

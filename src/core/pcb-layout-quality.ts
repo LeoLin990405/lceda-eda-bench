@@ -5,6 +5,7 @@ import {
   parseEpcb2DeepGeometry,
   type DeepPcbGeometry,
 } from './pcb-geometry-deep.js';
+import type { PcbStackupSummary } from './pcb-stackup.js';
 import type { LayerResult, PcbLayoutQualitySpec } from './types.js';
 
 type Finding = LayerResult['findings'][number];
@@ -243,6 +244,7 @@ export function parseEpcb2Geometry(epcb2Text: string): ParsedPcbGeometry {
 export function evaluatePcbLayoutQuality(
   geometry: ParsedPcbGeometry,
   spec?: PcbLayoutQualitySpec,
+  stackup?: PcbStackupSummary | null,
 ): PcbLayoutQualityResult {
   const findings: Finding[] = [];
   let rulesChecked = 0;
@@ -355,7 +357,7 @@ export function evaluatePcbLayoutQuality(
     }
   }
 
-  const deepRes = evaluateDeepPcbRules(geometry.tracksByNet, geometry.deep, spec);
+  const deepRes = evaluateDeepPcbRules(geometry.tracksByNet, geometry.deep, spec, stackup);
   rulesChecked += deepRes.rulesChecked;
   rulesFailed += deepRes.rulesFailed;
   findings.push(...deepRes.findings);

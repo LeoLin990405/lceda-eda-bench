@@ -11,6 +11,7 @@ import {
   detectAcuteAngleTraps,
   detectRefPlaneSplitCrossings,
 } from './pcb-spatial-si.js';
+import type { PcbStackupSummary } from './pcb-stackup.js';
 import type { LayerResult, PcbLayoutQualitySpec } from './types.js';
 
 type Finding = LayerResult['findings'][number];
@@ -38,6 +39,7 @@ export function evaluateDeepPcbRules(
   tracksByNet: Record<string, PcbNetRoutingStats>,
   deep: DeepPcbGeometry,
   spec: PcbLayoutQualitySpec,
+  stackup?: PcbStackupSummary | null,
 ): DeepPcbRulesResult {
   const findings: Finding[] = [];
   let rulesChecked = 0;
@@ -225,20 +227,32 @@ export function evaluateDeepPcbRules(
     }
     const worstMinW = Math.min(pos.minWidthMm, neg.minWidthMm);
     const worstMaxW = Math.max(pos.maxWidthMm, neg.maxWidthMm);
+    const effH =
+      rule.useBoardStackup && stackup
+        ? stackup.outerDielectricHeightMm
+        : (rule.dielectricHeightMm ?? stackup?.outerDielectricHeightMm ?? 0.21);
+    const effEr =
+      rule.useBoardStackup && stackup
+        ? stackup.outerDielectricEr
+        : (rule.er ?? stackup?.outerDielectricEr ?? 4.6);
+    const effT =
+      rule.useBoardStackup && stackup
+        ? stackup.outerCopperThicknessMm
+        : (rule.copperThicknessMm ?? stackup?.outerCopperThicknessMm ?? 0.035);
     const zMinW = computeDiffPairImpedanceOhm({
       widthMm: worstMinW,
       spacingMm: rule.spacingMm,
-      dielectricHeightMm: rule.dielectricHeightMm,
-      er: rule.er,
-      copperThicknessMm: rule.copperThicknessMm,
+      dielectricHeightMm: effH,
+      er: effEr,
+      copperThicknessMm: effT,
       mode: rule.mode,
     });
     const zMaxW = computeDiffPairImpedanceOhm({
       widthMm: worstMaxW,
       spacingMm: rule.spacingMm,
-      dielectricHeightMm: rule.dielectricHeightMm,
-      er: rule.er,
-      copperThicknessMm: rule.copperThicknessMm,
+      dielectricHeightMm: effH,
+      er: effEr,
+      copperThicknessMm: effT,
       mode: rule.mode,
     });
     const lo = rule.targetDiffOhm * (1 - rule.tolerancePct / 100);

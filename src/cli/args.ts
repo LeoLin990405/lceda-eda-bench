@@ -15,6 +15,7 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
   ['cmd', 'External BYO agent shell command'],
   ['context-mode', 'Context management mode (raw|managed)'],
   ['contract', 'Firmware pin contract file (.h or .json)'],
+  ['converter', 'Path to official kicad-to-easyeda-eprj3 convert-kicad.js script'],
   ['decisions', 'Decision ledger JSONL path'],
   ['family', 'Fuzz fault family (auto|value|format|pcb)'],
   ['gerber', 'Gerber ZIP archive path'],
@@ -22,6 +23,7 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
   ['id', 'Decision record ID'],
   ['immutable', 'Comma-separated immutable designators'],
   ['key', 'Component attribute key'],
+  ['kicad', 'Path to KiCad project directory for import-kicad'],
   ['max-attempts', 'Maximum repair-loop attempts'],
   ['model', 'Model identifier override'],
   ['out', 'Output directory or file path'],
@@ -31,6 +33,7 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
   ['pnp', 'Pick & Place CSV/TSV path'],
   ['port', 'Local loopback HTTP port'],
   ['project', 'Path to .eprj3 file or project directory'],
+  ['project-name', 'Output project name for import-kicad'],
   ['protocol', 'Provider API protocol override'],
   ['quote', 'Verbatim human provenance quote'],
   ['rationale', 'Engineering rationale for decision rule'],
@@ -49,6 +52,7 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
 ];
 
 const BOOLEAN_OPTIONS: ReadonlyArray<[string, string]> = [
+  ['audit', 'Run 5-layer hardware audit immediately after KiCad import'],
   ['include-pcb', 'Enable PCB DRC, ratlines, Gerber/PnP DFM & SI/PI checks'],
   ['verify', 'Run live Oracle verification on generated task'],
 ];

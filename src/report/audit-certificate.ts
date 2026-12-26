@@ -1,6 +1,7 @@
 import type { AuditHealthSummary } from '../core/audit-health.js';
 import type { BomDeratingResult } from '../core/bom-derating.js';
 import type { BoardViolationMarker, GerberScene } from '../core/gerber-primitives.js';
+import type { PcbStackupSummary } from '../core/pcb-stackup.js';
 import type { TracespaceStackupResult } from '../core/tracespace-render.js';
 import type { JudgeReport } from '../core/types.js';
 import type { LedgerVerification } from '../ledger/hash-ledger.js';
@@ -26,6 +27,7 @@ export interface AuditCertificateInput {
   simEngine?: string;
   gerberScene?: GerberScene | null;
   gerberStackup?: TracespaceStackupResult | null;
+  pcbStackup?: PcbStackupSummary | null;
   boardMarkers?: BoardViolationMarker[];
   reproCommand: string;
 }
@@ -47,6 +49,7 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
     simEngine,
     gerberScene,
     gerberStackup,
+    pcbStackup,
     boardMarkers,
     reproCommand,
   } = input;
@@ -113,10 +116,26 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
       </section>`
     : '';
 
+  const stackupHtml =
+    pcbStackup && pcbStackup.layers.length > 0
+      ? `<div style="margin:0 0 14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);">
+          <div style="font-size:13px;font-weight:600;margin-bottom:8px;">Physical PCB Layer Stackup (${pcbStackup.copperLayerCount}-Layer · Total ${pcbStackup.totalThicknessMm}mm · Outer H=${pcbStackup.outerDielectricHeightMm}mm, Er=${pcbStackup.outerDielectricEr}, Cu=${pcbStackup.outerCopperThicknessMm}mm · <code>${esc(pcbStackup.source)}</code>)</div>
+          <table><thead><tr><th>Layer</th><th>Kind</th><th>Material</th><th>Thickness</th><th>Er</th></tr></thead>
+          <tbody>${pcbStackup.layers
+            .filter((l) => l.kind === 'copper' || l.kind === 'dielectric')
+            .map(
+              (l) =>
+                `<tr><td><strong>${esc(l.layerName)}</strong> <span class="sub">(L${l.layerId})</span></td><td class="sub">${esc(l.kind)}</td><td class="sub">${esc(l.material)}</td><td>${l.thicknessMm} mm</td><td>${l.permittivity > 0 ? l.permittivity : '—'}</td></tr>`,
+            )
+            .join('')}</tbody></table>
+        </div>`
+      : '';
+
   const gerberSection = gerberScene
     ? `<section class="panel">
         <h2>Industrial PCB Stackup (@tracespace/core) &amp; Interactive Layer Inspector</h2>
         <div class="sub" style="margin-bottom:10px;">Photorealistic Top/Bottom PCB stackup rendered via <code>@tracespace/core</code> (RS-274X + Excellon) paired with interactive 7-layer zoom/pan inspection and violation coordinate jump.</div>
+        ${stackupHtml}
         ${gerberStackup ? renderGerberStackupWidget(gerberStackup) : ''}
         ${renderGerberViewerWidget({ widgetId: 'cert_gb', title: projectName, scene: gerberScene, markers: boardMarkers ?? [] })}
       </section>`

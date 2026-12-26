@@ -124,8 +124,8 @@ test('v0.7.0 Studio HTTP + SSE server handles overview, SHA-256 decisions, live 
       projects: Array<{ eprj3Path: string }>;
       cli: { ok: boolean };
     };
-    assert.equal(ov.version, '0.11.0');
-    assert.equal(ov.tasks.length, 42);
+    assert.equal(ov.version, '0.12.0');
+    assert.equal(ov.tasks.length, 46);
     assert.ok(ov.projects.length >= 6);
     assert.equal(ov.cli.ok, true);
 

@@ -7,7 +7,9 @@ import {
   type BoardViolationMarker,
   type GerberScene,
 } from '../core/gerber-primitives.js';
+import { parseEpcb2StackupSummary, type PcbStackupSummary } from '../core/pcb-stackup.js';
 import { renderGerberStackupSvgs, type TracespaceStackupResult } from '../core/tracespace-render.js';
+import { discoverEprj3Files } from '../drivers/eprj3-fs.js';
 import { parseBomCsv, parseJlcNetlist } from '../core/netlist-parser.js';
 import { classifyFailure } from '../core/taxonomy.js';
 import type { EdaDriverPort, FailureMode, JudgeReport, Verdict } from '../core/types.js';
@@ -148,7 +150,26 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
 
   let gerberScene: GerberScene | null = null;
   let gerberStackup: TracespaceStackupResult | null = null;
+  let pcbStackup: PcbStackupSummary | null = null;
   let boardMarkers: BoardViolationMarker[] = [];
+  if (opts.includePcb) {
+    try {
+      const files = await discoverEprj3Files(target.eprj3Path);
+      if (files.epcb2Files[0]) {
+        const epcbText = await readFile(files.epcb2Files[0], 'utf8');
+        let liveStackup = null;
+        try {
+          const rawStackup = await readFile(path.join(outDir, 'artifacts', 'stackup.json'), 'utf8');
+          liveStackup = JSON.parse(rawStackup);
+        } catch {
+          liveStackup = null;
+        }
+        pcbStackup = parseEpcb2StackupSummary(epcbText, liveStackup);
+      }
+    } catch {
+      pcbStackup = null;
+    }
+  }
   if (report.artifacts.gerberPath) {
     try {
       const zipBuf = await readFile(report.artifacts.gerberPath);
@@ -185,6 +206,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     simEngine: autoEnhancements?.simEngine,
     gerberScene,
     gerberStackup,
+    pcbStackup,
     boardMarkers,
     reproCommand,
   });

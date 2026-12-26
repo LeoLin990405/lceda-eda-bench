@@ -4,6 +4,7 @@ import { decodePickAndPlaceText, evaluateDfmManufacturability } from '../core/df
 import type { ParsedNetlist } from '../core/netlist-parser.js';
 import { evaluatePcbDrc, evaluatePcbSyncAndFab } from '../core/pcb-evaluator.js';
 import { evaluatePcbLayoutQuality, parseEpcb2Geometry } from '../core/pcb-layout-quality.js';
+import { parseEpcb2StackupSummary } from '../core/pcb-stackup.js';
 import { evaluatePhysicsSimulation } from '../core/spice-sim.js';
 import type { JudgeReport, LayerResult, PcbAssertions, PhysicsSimSpec, TaskSpec, Verdict } from '../core/types.js';
 import { readZipEntries } from '../core/zip-reader.js';
@@ -185,8 +186,11 @@ export function mergePcbSyncAndFabIntoL4(
         pcbSpec.dfm,
       )
     : null;
+  const stackupSummary = epcb2Text
+    ? parseEpcb2StackupSummary(epcb2Text, probe.pcb.stackup)
+    : null;
   const piRes = epcb2Text
-    ? evaluatePcbLayoutQuality(parseEpcb2Geometry(epcb2Text), pcbSpec.layoutQuality)
+    ? evaluatePcbLayoutQuality(parseEpcb2Geometry(epcb2Text), pcbSpec.layoutQuality, stackupSummary)
     : null;
 
   const dfmPassed = dfmRes ? dfmRes.passed : true;
@@ -222,6 +226,14 @@ export function mergePcbSyncAndFabIntoL4(
           }
         : {}),
       ...(piRes ? piRes.metrics : {}),
+      ...(stackupSummary
+        ? {
+            pcbCopperLayers: stackupSummary.copperLayerCount,
+            pcbTotalThicknessMm: stackupSummary.totalThicknessMm,
+            pcbOuterDielectricMm: stackupSummary.outerDielectricHeightMm,
+            pcbOuterEr: stackupSummary.outerDielectricEr,
+          }
+        : {}),
     },
     findings: [...l4.findings, ...syncRes.findings, ...(dfmRes?.findings ?? []), ...(piRes?.findings ?? [])],
   };
@@ -291,6 +303,9 @@ export async function archiveProbeArtifacts(
   if (probe.pcb?.gerberBase64) {
     artifacts.gerberPath = path.join(artDir, 'gerber.zip');
     await writeFile(artifacts.gerberPath, Buffer.from(probe.pcb.gerberBase64, 'base64'));
+  }
+  if (probe.pcb?.stackup) {
+    await writeFile(path.join(artDir, 'stackup.json'), JSON.stringify(probe.pcb.stackup, null, 2), 'utf8');
   }
   if (probe.pcb?.pickAndPlaceBase64 || probe.pcb?.pickAndPlaceCsv) {
     artifacts.pickAndPlacePath = path.join(artDir, 'pick-and-place.csv');

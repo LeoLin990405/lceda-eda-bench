@@ -1,3 +1,5 @@
+import type { RawLiveStackup } from './pcb-stackup.js';
+
 export interface PcbLayoutQualitySpec {
   minTrackWidthRules?: Array<{
     id: string;
@@ -84,11 +86,13 @@ export interface PcbLayoutQualitySpec {
     netNeg: string;
     targetDiffOhm: number;
     tolerancePct: number;
-    dielectricHeightMm: number;
+    dielectricHeightMm?: number;
     spacingMm: number;
     er?: number;
     copperThicknessMm?: number;
     mode?: 'microstrip' | 'stripline';
+    /** Auto-read dielectric H, Er, and copper T from live/parsed PCB layer stackup (v0.12.0) */
+    useBoardStackup?: boolean;
   }>;
   /** Maximum allowed acute-angle acid-trap trace junctions (<45 deg) via rbush (v0.11.0) */
   maxAcuteAngleTraps?: number;
@@ -133,5 +137,6 @@ export interface PcbProbeSnapshot {
   pickAndPlaceCsv: string | null;
   pickAndPlaceBase64?: string | null;
   pickAndPlaceBytes: number;
+  stackup?: RawLiveStackup | null;
   exportErrors: Record<string, string>;
 }

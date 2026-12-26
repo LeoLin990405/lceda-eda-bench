@@ -1,6 +1,6 @@
 # SPEC-01: Modular Layered Architecture (SDD)
 
-> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.11.0`)
+> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.12.0`)
 > **Method**: Spec-Driven Development (SDD) — every layer boundary, port interface, and public export in this spec is enforced mechanically by `src/test/sdd-architecture.test.ts`.
 
 ---
@@ -41,6 +41,8 @@
 | `src/core/pcb-geometry-deep.ts` | `computeIpc2221Ampacity`, `computeIpc2221MinWidthMm`, `computeArcLengthMm`, `computePourAreaMm2`, `parseEpcb2DeepGeometry`, `detectBodyCollisions`, `detectSilkscreenOnPads` | Pure IPC-2221B ampacity, ARC length, POUR polygon area, embedded footprint courtyard & silkscreen-on-pad geometry engine |
 | `src/core/pcb-deep-rules.ts` | `evaluateDeepPcbRules` |
 | `src/core/pcb-spatial-si.ts` | `computeMicrostripImpedanceOhm`, `computeDiffPairImpedanceOhm`, `detectBodyCollisionsIndexed`, `detectSilkscreenOnPadsIndexed`, `detectRefPlaneSplitCrossings`, `detectAcuteAngleTraps` |
+| `src/core/pcb-stackup.ts` | `parseEpcb2StackupSummary` |
+| `src/core/kicad-bridge.ts` | `normalizeConvertedEpcb2` |
 | `src/core/tracespace-render.ts` | `renderGerberStackupSvgs` | Pure industrial PCB rule evaluator (IPC-2221B ampacity, copper pour plane, differential pair symmetry, body collision, silk-on-pad) |
 | `src/core/repair-loop.ts` | `decideRepairLoopStep`, `computeRepairConvergenceMetrics` | Pure `Conductor`-inspired closed-loop convergence, regression rollback decision & `pass@1` telemetry |
 | `src/core/spice-sim.ts` | `parseEngineeringValue`, `exportSpiceNetlist`, `solveLinearDcMna`, `evaluatePhysicsSimulation` | Pure zero-dep MNA DC linear solver, SPICE `.cir` exporter, I2C rise-time & 555 RC physics gate (`L4-SIM`) |

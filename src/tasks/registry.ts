@@ -1,4 +1,5 @@
 import type { TaskSpec } from '../core/types.js';
+import { BOARD_4LAYER_USB_HUB_TASKS } from './boards/board-4layer-usb-sensor-hub.js';
 import { BOARD_555_TASKS } from './boards/board-555-typec.js';
 import { BOARD_I2C_TASKS } from './boards/board-i2c-bus.js';
 import { BOARD_I2C_ROUTED_PCB_TASKS } from './boards/board-i2c-routed-pcb.js';
@@ -15,6 +16,7 @@ export const TASK_REGISTRY: TaskSpec[] = [
   ...BOARD_PHYSICS_SIM_TASKS,
   ...BOARD_MULTISHEET_TASKS,
   ...BOARD_INDUSTRIAL_USB_PCB_TASKS,
+  ...BOARD_4LAYER_USB_HUB_TASKS,
 ];
 
 export function findTask(taskId: string): TaskSpec | undefined {

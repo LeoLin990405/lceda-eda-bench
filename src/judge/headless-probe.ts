@@ -78,6 +78,12 @@ try {
         pickAndPlaceBase64 = await blobToBase64(pnp);
       }
     } catch (e) { pcbExportErrors.pickAndPlace = String(e); }
+    let stackup = null;
+    try {
+      if (eda.pcb_Layer && eda.pcb_Layer.getStackup) {
+        stackup = await eda.pcb_Layer.getStackup();
+      }
+    } catch (e) { pcbExportErrors.stackup = String(e); }
     pcb = {
       pcbUuid: firstPcb.uuid,
       pcbName: firstPcb.name || 'PCB1',
@@ -90,6 +96,7 @@ try {
       pickAndPlaceCsv,
       pickAndPlaceBase64,
       pickAndPlaceBytes,
+      stackup,
       exportErrors: pcbExportErrors,
     };
   }

@@ -119,9 +119,9 @@ test('pure JLC netlist parser, BOM CSV parser, and L4 topology/no-short/BOM chec
   assert.equal(parseBomCsv(tsv)[0]?.supplierPart, 'C23186');
 });
 
-test('failure taxonomy, 40-task 6-board 10-category registry, and Claude.app Editorial HTML renderer', () => {
-  assert.equal(TASK_REGISTRY.length, 42);
-  assert.equal(new Set(TASK_REGISTRY.map((t) => t.fixtureName)).size, 6);
+test('failure taxonomy, 46-task 7-board 10-category registry, and Claude.app Editorial HTML renderer', () => {
+  assert.equal(TASK_REGISTRY.length, 46);
+  assert.equal(new Set(TASK_REGISTRY.map((t) => t.fixtureName)).size, 7);
   assert.equal(new Set(TASK_REGISTRY.map((t) => t.category)).size, 10);
 
   const shortReport: JudgeReport = {

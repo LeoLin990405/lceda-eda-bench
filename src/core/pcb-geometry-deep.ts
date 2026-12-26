@@ -97,6 +97,25 @@ export function computeArcLengthMm(
 function extractPourPolygonMm(pathField: unknown): Array<[number, number]> {
   if (!Array.isArray(pathField) || pathField.length === 0) return [];
   const outer = Array.isArray(pathField[0]) ? (pathField[0] as unknown[]) : pathField;
+  // Support JLCEDA Pro rectangle shorthand: ["R", x, y, width, height, cornerRadius?, angle?]
+  if (
+    outer[0] === 'R' &&
+    typeof outer[1] === 'number' &&
+    typeof outer[2] === 'number' &&
+    typeof outer[3] === 'number' &&
+    typeof outer[4] === 'number'
+  ) {
+    const x = outer[1] * MIL_TO_MM;
+    const y = outer[2] * MIL_TO_MM;
+    const w = outer[3] * MIL_TO_MM;
+    const h = outer[4] * MIL_TO_MM;
+    return [
+      [round3(x), round3(y)],
+      [round3(x + w), round3(y)],
+      [round3(x + w), round3(y + h)],
+      [round3(x), round3(y + h)],
+    ];
+  }
   const pts: Array<[number, number]> = [];
   let i = 0;
   while (i < outer.length) {
