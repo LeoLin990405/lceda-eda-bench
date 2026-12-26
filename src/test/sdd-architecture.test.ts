@@ -231,6 +231,7 @@ test('INV-AIDD-2: AGENTS.md, SPEC-01..04, audited dependency allowlist, and modu
     '@tracespace/identify-layers',
     '@tracespace/parser',
     'ai',
+    'chart.js',
     'commander',
     'csv-parse',
     'fflate',

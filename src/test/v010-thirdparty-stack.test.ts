@@ -81,7 +81,7 @@ test('v0.10.0 official @modelcontextprotocol/sdk handleMcpRequest negotiates 202
   const resObj = initRes.result as { protocolVersion: string; serverInfo: { name: string; version: string } };
   assert.equal(resObj.protocolVersion, '2025-11-25');
   assert.equal(resObj.serverInfo.name, 'eda-bench');
-  assert.equal(resObj.serverInfo.version, '0.13.0');
+  assert.equal(resObj.serverInfo.version, '0.14.0');
 });
 
 test('v0.10.0 Vercel AI SDK HttpLlmProvider parses tool calls and isolates HTTP 429 as ProviderInfraError', async () => {

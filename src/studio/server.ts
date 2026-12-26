@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, stat } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, stat } from 'node:fs/promises';
 import type http from 'node:http';
+import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { getRequestListener, serve } from '@hono/node-server';
@@ -8,17 +9,39 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import type { DecisionRule, DecisionTargetType, HardwareDecisionRecord } from '../core/decision-guard.js';
-import type { EdaDriverPort } from '../core/types.js';
+import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
 import { createSandboxCopy } from '../drivers/eprj3-fs.js';
 import { detectCli } from '../drivers/lceda-cli.js';
 import { detectNgspice } from '../drivers/ngspice-driver.js';
+import {
+  parseCrossOsCalibrationJson,
+  parseEddScorecardMarkdown,
+  type CrossOsCalibrationRecord,
+  type ParsedEddScorecard,
+} from '../eval/scorecard-parser.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
 import { appendDecision, loadDecisionLedger, supersedeDecision } from '../ledger/decision-store.js';
 import { verifyEventLedger } from '../ledger/hash-ledger.js';
+import { verifyProjectBomWithLcsc } from '../runners/bom-verifier.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
+import { runDiffJudge } from '../runners/diff-judge.js';
 import { auditProject } from '../runners/project-auditor.js';
 import { findTask, TASK_REGISTRY } from '../tasks/registry.js';
 import { renderStudioHtml } from './studio-ui.js';
+
+const require = createRequire(import.meta.url);
+let cachedChartJsPath: string | null = null;
+function resolveChartJsBundlePath(repoRoot: string): string | null {
+  if (cachedChartJsPath !== null) return cachedChartJsPath || null;
+  try {
+    const pkgJson = require.resolve('chart.js/package.json');
+    cachedChartJsPath = path.join(path.dirname(pkgJson), 'dist', 'chart.umd.min.js');
+    return cachedChartJsPath;
+  } catch {
+    cachedChartJsPath = path.join(repoRoot, 'node_modules', 'chart.js', 'dist', 'chart.umd.min.js');
+    return cachedChartJsPath;
+  }
+}
 
 export interface StudioServerOptions {
   repoRoot: string;
@@ -28,6 +51,7 @@ export interface StudioServerOptions {
   host?: string;
   port?: number;
   driver?: EdaDriverPort;
+  catalogClient?: LcscCatalogPort;
   cliVersionOverride?: string;
 }
 
@@ -48,7 +72,7 @@ type JobListener = (ev: StudioSseEvent) => void;
 
 interface StudioJob {
   id: string;
-  kind: 'audit' | 'oracle' | 'decision-check';
+  kind: 'audit' | 'oracle' | 'decision-check' | 'diff-judge' | 'verify-bom';
   status: 'running' | 'done' | 'error';
   events: StudioSseEvent[];
   listeners: Set<JobListener>;
@@ -77,6 +101,7 @@ const MIME_BY_EXT: Record<string, string> = {
   '.csv': 'text/csv; charset=utf-8',
   '.cir': 'text/plain; charset=utf-8',
   '.jsonl': 'application/x-ndjson; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
 };
 
 const AddDecisionBodySchema = z.object({
@@ -100,6 +125,19 @@ const SupersedeDecisionBodySchema = z.object({
 const AuditBodySchema = z.object({
   projectPath: z.string().trim().min(1),
   includePcb: z.boolean().optional(),
+  verifyLcsc: z.boolean().optional(),
+});
+
+const DiffBodySchema = z.object({
+  basePath: z.string().trim().min(1),
+  headPath: z.string().trim().min(1),
+  includePcb: z.boolean().optional(),
+  immutableDesignators: z.array(z.string().trim().min(1)).optional(),
+});
+
+const VerifyBomBodySchema = z.object({
+  projectPath: z.string().trim().min(1),
+  offline: z.boolean().optional(),
 });
 
 const OracleBodySchema = z.object({
@@ -116,6 +154,15 @@ function isPathWithin(candidate: string, allowedRoots: string[]): boolean {
     const r = path.resolve(root);
     return abs === r || abs.startsWith(`${r}${path.sep}`);
   });
+}
+
+async function fileExists(p: string): Promise<boolean> {
+  try {
+    await access(p);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function discoverProjects(roots: string[], repoRoot: string): Promise<DiscoveredProject[]> {
@@ -146,7 +193,7 @@ async function discoverProjects(roots: string[], repoRoot: string): Promise<Disc
       return;
     }
     for (const e of entries) {
-      if (!e.isDirectory() || e.name.startsWith('.') || e.name === 'node_modules' || e.name === 'dist') continue;
+      if (!e.isDirectory() || e.name.startsWith('.') || e.name === 'node_modules' || e.name === 'dist' || e.name === 'runs') continue;
       await scan(path.join(dir, e.name), depth + 1);
     }
   };
@@ -187,8 +234,39 @@ async function discoverRecentRuns(runsDir: string): Promise<RecentRunItem[]> {
   return items.slice(0, 25);
 }
 
+async function loadStudioAnalytics(repoRoot: string): Promise<{
+  crossOs: CrossOsCalibrationRecord[];
+  calibrationSuites: ParsedEddScorecard[];
+}> {
+  const reportsDir = path.join(repoRoot, 'reports');
+  const crossOs: CrossOsCalibrationRecord[] = [];
+  const calibrationSuites: ParsedEddScorecard[] = [];
+  try {
+    const crossDir = path.join(reportsDir, 'cross-os');
+    const files = (await readdir(crossDir)).filter((f) => f.endsWith('.json')).sort();
+    for (const f of files) {
+      const raw = await readFile(path.join(crossDir, f), 'utf8').catch(() => '');
+      const rec = raw ? parseCrossOsCalibrationJson(raw) : null;
+      if (rec) crossOs.push(rec);
+    }
+  } catch {
+    // Optional reports/cross-os directory
+  }
+  try {
+    const mdFiles = (await readdir(reportsDir)).filter((f) => f.endsWith('edd-scorecard.md')).sort();
+    for (const f of mdFiles) {
+      const raw = await readFile(path.join(reportsDir, f), 'utf8').catch(() => '');
+      const sc = raw ? parseEddScorecardMarkdown(f, raw) : null;
+      if (sc) calibrationSuites.push(sc);
+    }
+  } catch {
+    // Optional reports directory
+  }
+  return { crossOs, calibrationSuites };
+}
+
 /**
- * Builds the `Hono` + `Zod` HTTP & SSE application for `eda-bench studio`.
+ * Builds the `Hono` + `Zod` HTTP & SSE application for `eda-bench studio` (v0.14.0).
  */
 export function createStudioApp(opts: StudioServerOptions): Hono {
   const repoRoot = path.resolve(opts.repoRoot);
@@ -218,14 +296,35 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
     }
   };
 
+  const toRunUrl = (absFile: string): string =>
+    `/runs/${path.relative(runsDir, absFile).split(path.sep).join('/')}`;
+
   const app = new Hono();
 
   app.get('/', (c) =>
     c.html(renderStudioHtml(), 200, { 'cache-control': 'no-store' }),
   );
 
+  // Local offline-first Chart.js UMD bundle (zero external CDN dependency)
+  app.get('/assets/chart.umd.min.js', async (c) => {
+    const bundlePath = resolveChartJsBundlePath(repoRoot);
+    if (!bundlePath) return c.text('// chart.js unavailable', 404);
+    try {
+      const buf = await readFile(bundlePath);
+      return new Response(buf, {
+        status: 200,
+        headers: {
+          'content-type': 'application/javascript; charset=utf-8',
+          'cache-control': 'public, max-age=86400',
+        },
+      });
+    } catch {
+      return c.text('// chart.js read failed', 500);
+    }
+  });
+
   app.get('/api/overview', async (c) => {
-    const [cli, ngspice, projects, recentRuns, decisions] = await Promise.all([
+    const [cli, ngspice, projects, recentRuns, decisions, analytics] = await Promise.all([
       opts.driver
         ? Promise.resolve({
             ok: true,
@@ -242,10 +341,20 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
       discoverProjects([path.join(repoRoot, 'fixtures'), workspaceDir], repoRoot),
       discoverRecentRuns(runsDir),
       loadDecisionLedger(decisionsStorePath),
+      loadStudioAnalytics(repoRoot),
     ]);
+
+    const catMap = new Map<string, number>();
+    for (const t of TASK_REGISTRY) {
+      catMap.set(t.category, (catMap.get(t.category) ?? 0) + 1);
+    }
+    const categoryStats = [...catMap.entries()]
+      .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+      .map(([category, count]) => ({ category, count }));
+
     return c.json(
       {
-        version: '0.13.0',
+        version: '0.14.0',
         repoRoot,
         workspaceDir,
         runsDir,
@@ -254,6 +363,9 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
         projects,
         recentRuns,
         decisions,
+        categoryStats,
+        crossOs: analytics.crossOs,
+        calibrationSuites: analytics.calibrationSuites,
         tasks: TASK_REGISTRY.map((t) => ({
           id: t.id,
           title: t.title,
@@ -264,6 +376,7 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
           hasPcb: Boolean(t.assertions.pcb),
           hasPhysicsSim: Boolean(t.assertions.physicsSim),
           hasBomDerating: Boolean(t.assertions.bomDerating),
+          hasLcscTruth: Boolean(t.assertions.lcscTruth),
         })),
       },
       200,
@@ -349,7 +462,7 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
         403,
       );
     }
-    const { projectPath, includePcb = false } = parsed.data;
+    const { projectPath, includePcb = false, verifyLcsc = false } = parsed.data;
     const jobId = `audit-${randomUUID().slice(0, 8)}`;
     const job: StudioJob = { id: jobId, kind: 'audit', status: 'running', events: [], listeners: new Set() };
     jobs.set(jobId, job);
@@ -360,29 +473,145 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
         await mkdir(outDir, { recursive: true });
         emitJob(job, 'stage', {
           step: 'SANDBOX',
-          message: `Creating isolated sandbox for ${path.basename(projectPath)} (includePcb=${includePcb})`,
+          message: `Creating isolated sandbox for ${path.basename(projectPath)} (includePcb=${includePcb}, verifyLcsc=${verifyLcsc})`,
         });
         emitJob(job, 'stage', {
           step: 'L1_L5',
           message:
-            'Running 5-Layer Deterministic Judge (L1 Format → L2 Layout → L3 DRC → L4 Topology/DFM/SI-PI/NGspice/Derating → L5 Ledger)...',
+            'Running 5-Layer Deterministic Judge (L1 Format -> L2 Layout -> L3 DRC -> L4 Topology/DFM/4L-SI-PI/NGspice/LCSC -> L5 Ledger)...',
         });
         const resAudit = await auditProject({
           projectPath,
           outDir,
           runId: jobId,
           includePcb,
+          verifyLcsc,
           driver: opts.driver,
+          catalogClient: opts.catalogClient,
           cliVersionOverride: opts.cliVersionOverride,
         });
         for (const l of resAudit.report.layers) {
           emitJob(job, 'stage', { step: l.layer, verdict: l.verdict, message: l.summary });
         }
-        const certRel = `/runs/${path.relative(runsDir, resAudit.summary.certificateHtmlPath).split(path.sep).join('/')}`;
+        const artDir = path.join(outDir, 'artifacts');
+        const artifactUrls: Record<string, string> = {};
+        for (const [key, fname] of [
+          ['pcbTopSvg', 'pcb-top.svg'],
+          ['pcbBottomSvg', 'pcb-bottom.svg'],
+          ['waveformSvg', 'waveform.svg'],
+          ['lcscTruthJson', 'lcsc-truth.json'],
+          ['stackupJson', 'stackup.json'],
+          ['schematicPng', 'schematic.png'],
+        ] as const) {
+          const full = path.join(artDir, fname);
+          if (await fileExists(full)) artifactUrls[key] = toRunUrl(full);
+        }
+        let lcscSummary: unknown = null;
+        if (artifactUrls.lcscTruthJson) {
+          lcscSummary = JSON.parse(await readFile(path.join(artDir, 'lcsc-truth.json'), 'utf8').catch(() => 'null'));
+        }
         emitJob(job, 'done', {
           summary: resAudit.summary,
-          certificateUrl: certRel,
+          certificateUrl: toRunUrl(resAudit.summary.certificateHtmlPath),
           layers: resAudit.report.layers,
+          artifactUrls,
+          lcscSummary,
+        });
+      } catch (err) {
+        emitJob(job, 'error', { message: String(err) });
+      }
+    })();
+
+    return c.json({ ok: true, jobId }, 202);
+  });
+
+  app.post('/api/diff-judge', async (c) => {
+    const raw = await c.req.json().catch(() => null);
+    const parsed = DiffBodySchema.safeParse(raw);
+    if (
+      !parsed.success ||
+      !isPathWithin(parsed.data.basePath, allowedProjectRoots) ||
+      !isPathWithin(parsed.data.headPath, allowedProjectRoots)
+    ) {
+      return c.json(
+        { ok: false, error: 'Base or head project path is missing or outside allowed workspace roots.' },
+        403,
+      );
+    }
+    const { basePath, headPath, includePcb = false, immutableDesignators = [] } = parsed.data;
+    const jobId = `diff-${randomUUID().slice(0, 8)}`;
+    const job: StudioJob = { id: jobId, kind: 'diff-judge', status: 'running', events: [], listeners: new Set() };
+    jobs.set(jobId, job);
+
+    void (async () => {
+      try {
+        const outDir = path.join(runsDir, `studio-${jobId}`);
+        await mkdir(outDir, { recursive: true });
+        emitJob(job, 'stage', {
+          step: 'DIFF_START',
+          message: `Comparing Base=${path.basename(basePath)} vs Head=${path.basename(headPath)} (includePcb=${includePcb})...`,
+        });
+        const diffRes = await runDiffJudge({
+          baseProjectPath: basePath,
+          headProjectPath: headPath,
+          outDir,
+          includePcb,
+          immutableDesignators,
+          driver: opts.driver,
+          cliVersionOverride: opts.cliVersionOverride,
+        });
+        emitJob(job, 'stage', {
+          step: 'DIFF_VERDICT',
+          verdict: diffRes.diff.gateVerdict,
+          message: `PR Diff Verdict: ${diffRes.diff.gateVerdict} (base=${diffRes.diff.baseScore} -> head=${diffRes.diff.headScore}, scoreDelta=${diffRes.diff.scoreDelta})`,
+        });
+        emitJob(job, 'done', {
+          diff: diffRes.diff,
+          diffHtmlUrl: toRunUrl(diffRes.diffHtmlPath),
+          diffMdUrl: toRunUrl(diffRes.diffMdPath),
+        });
+      } catch (err) {
+        emitJob(job, 'error', { message: String(err) });
+      }
+    })();
+
+    return c.json({ ok: true, jobId }, 202);
+  });
+
+  app.post('/api/verify-bom', async (c) => {
+    const raw = await c.req.json().catch(() => null);
+    const parsed = VerifyBomBodySchema.safeParse(raw);
+    if (!parsed.success || !isPathWithin(parsed.data.projectPath, allowedProjectRoots)) {
+      return c.json(
+        { ok: false, error: 'Project path is missing or outside allowed workspace roots.' },
+        403,
+      );
+    }
+    const { projectPath, offline = false } = parsed.data;
+    const jobId = `bom-${randomUUID().slice(0, 8)}`;
+    const job: StudioJob = { id: jobId, kind: 'verify-bom', status: 'running', events: [], listeners: new Set() };
+    jobs.set(jobId, job);
+
+    void (async () => {
+      try {
+        const outDir = path.join(runsDir, `studio-${jobId}`);
+        emitJob(job, 'stage', {
+          step: 'LCSC_VERIFY',
+          message: `Exporting netlist & querying LCSC/JLCPCB catalog for ${path.basename(projectPath)} (offline=${offline})...`,
+        });
+        const res = await verifyProjectBomWithLcsc({
+          projectPath,
+          offline,
+          outDir,
+          driver: opts.driver,
+          catalogClient: opts.catalogClient,
+        });
+        emitJob(job, 'done', {
+          projectName: res.projectName,
+          onlineQueried: res.onlineQueried,
+          warnings: res.warnings,
+          truth: res.truth,
+          basicAlternatives: res.basicAlternatives,
         });
       } catch (err) {
         emitJob(job, 'error', { message: String(err) });

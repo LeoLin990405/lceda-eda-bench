@@ -110,10 +110,15 @@ test('v0.7.0 Studio HTTP + SSE server handles overview, SHA-256 decisions, live 
   });
 
   try {
-    // 1. Root HTML
+    // 1. Root HTML + local Chart.js UMD asset
     const rootRes = await fetch(`${handle.url}/`);
     assert.equal(rootRes.status, 200);
-    assert.ok((await rootRes.text()).includes('EDA-Bench Studio'));
+    const rootHtml = await rootRes.text();
+    assert.ok(rootHtml.includes('EDA-Bench Studio'));
+    assert.ok(rootHtml.includes('/assets/chart.umd.min.js'));
+    const chartRes = await fetch(`${handle.url}/assets/chart.umd.min.js`);
+    assert.equal(chartRes.status, 200);
+    assert.ok((await chartRes.text()).length > 10000);
 
     // 2. Overview API
     const ovRes = await fetch(`${handle.url}/api/overview`);
@@ -122,11 +127,15 @@ test('v0.7.0 Studio HTTP + SSE server handles overview, SHA-256 decisions, live 
       version: string;
       tasks: Array<{ id: string }>;
       projects: Array<{ eprj3Path: string }>;
+      categoryStats: Array<{ category: string; count: number }>;
+      crossOs: Array<{ os: string }>;
       cli: { ok: boolean };
     };
-    assert.equal(ov.version, '0.13.0');
+    assert.equal(ov.version, '0.14.0');
     assert.equal(ov.tasks.length, 50);
-    assert.ok(ov.projects.length >= 6);
+    assert.ok(ov.projects.length >= 7);
+    assert.equal(ov.categoryStats.length, 10);
+    assert.equal(ov.crossOs.length, 3);
     assert.equal(ov.cli.ok, true);
 
     // 3. Decision Ledger CRUD (append + list + supersede)
@@ -186,7 +195,30 @@ test('v0.7.0 Studio HTTP + SSE server handles overview, SHA-256 decisions, live 
     assert.equal(certRes.status, 200);
     assert.ok((await certRes.text()).includes('EDA-Bench Audit Certificate'));
 
-    // 5. Security: block path traversal on /runs/* and out-of-workspace projectPath on /api/audit
+    // 4b. Hardware PR Diff endpoint (/api/diff-judge) + SSE stream
+    const diffRes = await fetch(`${handle.url}/api/diff-judge`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ basePath: boardPath, headPath: boardPath, includePcb: false }),
+    });
+    assert.equal(diffRes.status, 202);
+    const { jobId: diffJobId } = (await diffRes.json()) as { jobId: string };
+    const diffSse = await (await fetch(`${handle.url}/api/events/${diffJobId}`)).text();
+    assert.ok(diffSse.includes('event: done'));
+    assert.ok(diffSse.includes('PASS_UNCHANGED'));
+
+    // 4c. Live LCSC BOM Check endpoint (/api/verify-bom offline) + SSE stream
+    const bomRes = await fetch(`${handle.url}/api/verify-bom`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ projectPath: boardPath, offline: true }),
+    });
+    assert.equal(bomRes.status, 202);
+    const { jobId: bomJobId } = (await bomRes.json()) as { jobId: string };
+    const bomSse = await (await fetch(`${handle.url}/api/events/${bomJobId}`)).text();
+    assert.ok(bomSse.includes('event: done'));
+
+    // 5. Security: block path traversal on /runs/* and out-of-workspace projectPath on /api/audit & /api/diff-judge
     const travRes = await fetch(`${handle.url}/runs/..%2F..%2Fpackage.json`);
     assert.equal(travRes.status, 403);
     const badAudit = await fetch(`${handle.url}/api/audit`, {
@@ -195,6 +227,12 @@ test('v0.7.0 Studio HTTP + SSE server handles overview, SHA-256 decisions, live 
       body: JSON.stringify({ projectPath: '/etc/passwd' }),
     });
     assert.equal(badAudit.status, 403);
+    const badDiff = await fetch(`${handle.url}/api/diff-judge`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ basePath: '/etc/passwd', headPath: boardPath }),
+    });
+    assert.equal(badDiff.status, 403);
   } finally {
     await handle.close();
     await rm(tmpDir, { recursive: true, force: true });
