@@ -131,7 +131,7 @@ test('v0.7.0 Studio HTTP + SSE server handles overview, SHA-256 decisions, live 
       crossOs: Array<{ os: string }>;
       cli: { ok: boolean };
     };
-    assert.equal(ov.version, '0.14.0');
+    assert.equal(ov.version, '0.15.0');
     assert.equal(ov.tasks.length, 50);
     assert.ok(ov.projects.length >= 7);
     assert.equal(ov.categoryStats.length, 10);

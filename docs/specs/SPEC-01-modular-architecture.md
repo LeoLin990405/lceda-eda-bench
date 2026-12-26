@@ -1,6 +1,6 @@
 # SPEC-01: Modular Layered Architecture (SDD)
 
-> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.14.0`)
+> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.15.0`)
 > **Method**: Spec-Driven Development (SDD) — every layer boundary, port interface, and public export in this spec is enforced mechanically by `src/test/sdd-architecture.test.ts`.
 
 ---

@@ -81,15 +81,38 @@ test('v0.10.0 official @modelcontextprotocol/sdk handleMcpRequest negotiates 202
   const resObj = initRes.result as { protocolVersion: string; serverInfo: { name: string; version: string } };
   assert.equal(resObj.protocolVersion, '2025-11-25');
   assert.equal(resObj.serverInfo.name, 'eda-bench');
-  assert.equal(resObj.serverInfo.version, '0.14.0');
+  assert.equal(resObj.serverInfo.version, '0.15.0');
 });
 
 test('v0.10.0 Vercel AI SDK HttpLlmProvider parses tool calls and isolates HTTP 429 as ProviderInfraError', async () => {
-  let mode: 'ok' | 'rate_limit' = 'ok';
+  let mode: 'ok' | 'text_fallback' | 'rate_limit' = 'ok';
   const mockServer = http.createServer((_req, res) => {
     if (mode === 'rate_limit') {
       res.writeHead(429, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: { message: 'rate limit exceeded' } }));
+      return;
+    }
+    if (mode === 'text_fallback') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          id: 'chatcmpl-v015-fb',
+          object: 'chat.completion',
+          created: Math.floor(Date.now() / 1000),
+          model: 'llama3.2:3b',
+          choices: [
+            {
+              index: 0,
+              message: {
+                role: 'assistant',
+                content: '{"name":"read_file","path":"sch/P1.esch2"}',
+              },
+              finish_reason: 'stop',
+            },
+          ],
+          usage: { prompt_tokens: 90, completion_tokens: 18, total_tokens: 108 },
+        }),
+      );
       return;
     }
     res.writeHead(200, { 'content-type': 'application/json' });
@@ -163,6 +186,22 @@ test('v0.10.0 Vercel AI SDK HttpLlmProvider parses tool calls and isolates HTTP 
     assert.deepEqual(okRes.toolCalls[0]?.arguments, { path: 'sch/P1.esch2' });
     assert.equal(okRes.inputTokens, 120);
     assert.equal(okRes.outputTokens, 35);
+
+    mode = 'text_fallback';
+    const fbRes = await provider.complete(
+      [{ role: 'user', content: 'Inspect P1' }],
+      [
+        {
+          name: 'read_file',
+          description: 'Read a file in sandbox',
+          parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+        },
+      ],
+      10_000,
+    );
+    assert.equal(fbRes.toolCalls.length, 1);
+    assert.equal(fbRes.toolCalls[0]?.name, 'read_file');
+    assert.deepEqual(fbRes.toolCalls[0]?.arguments, { path: 'sch/P1.esch2' });
 
     mode = 'rate_limit';
     await assert.rejects(

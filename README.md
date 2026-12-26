@@ -1,13 +1,13 @@
 # EDA-Bench · 嘉立创 EDA 专业版硬件 AI 自动化评测基准与四态确定性裁判台
 
 [![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/Release-v0.14.0-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
+[![Version](https://img.shields.io/badge/Release-v0.15.0-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
 [![Unit Tests](https://img.shields.io/badge/Unit_Tests-69%2F69_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
-[![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-113_Trials-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
+[![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-127_Trials_16_Vendors-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
 [![50-Task Catalog](https://img.shields.io/badge/50--Task_Catalog-T1--T10-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
 [![3-OS Oracle Calibration](https://img.shields.io/badge/3--OS_Oracle-240%2F240_PASS-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
-> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v0.14.0`** · **全新 `eda-bench studio` 5 标签交互式硬件工作台（Hono + SSE + `@tracespace/core` + 本地离线 `Chart.js`）**：工作台内直显 5 层裁决卡片、正反面逼真 PCB 叠层渲染、有源 NGspice-47 波形与 20 器件立创实时真值表；新增 **PR 前后可视化 Diff 标签页（`/api/diff-judge`）**、**独立立创 BOM 实时核验（`/api/verify-bom`）** 与 **离线 `Chart.js` 50 题覆盖率 / 3-OS 延迟对比分析面板** · **50 题基准（7 块真板 × 10 大类 `T1`–`T10`）+ 3 OS 240/240 + 4 层 8/8 + LCSC/有源仿真 8/8 校准 + 17 家厂商预设 + 113 轮真机实测 + 69/69 离线单测**）
+> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v0.15.0`** · **16 家独立模型厂商 127 轮真机实测冲榜 + 社区 Skill 评测 + 上游 `kicad-to-easyeda-eprj3` 缺陷贡献包**：通过全新 **Vercel AI SDK v7**（含面向开源小模型的文本 JSON 工具调用兜底解析）与 `run-byo` 完成 **16 家独立模型厂商 + 127 轮** 真机沙箱评测（涵盖全新 4 层板跨分割、有源 NGspice-47 闭环 LDO 纹波与立创幻觉料号新题，呈现清晰前沿 vs 3B–7B 能力梯度）；沉淀官方库 `easyeda/kicad-to-easyeda-eprj3@1.0.9` 4 类 65 个 `.epcb2` Schema 缺陷逐行复现与修复贡献包 [docs/UPSTREAM_KICAD_SCHEMA_FIX.md](docs/UPSTREAM_KICAD_SCHEMA_FIX.md) · **50 题基准（7 块真板 × 10 大类 `T1`–`T10`）+ 3 OS 240/240 + 4 层 8/8 + LCSC/有源仿真 8/8 校准 + 19 家厂商预设 + 69/69 离线单测**）
 
 **EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台**——首个面向嘉立创 EDA 专业版原生引擎（对比现有 KiCad-only 学术基准如 PCBWorld-Bench / Open-Schematics-Eval / HWE-Bench）打通 **原理图 → PCB DRC → 飞线 → 封装同步 → Gerber & SMT 坐标制造门禁** 的全链路评测与审计基础设施。
 
@@ -31,8 +31,8 @@
    - `fixtures/board-usb-power-sensor-pcb`：2 页 20 器件 2 层工业级 USB-C 电源 + USB 差分对 + 双 Qwiic 传感器全布通 PCB（`66.04 × 43.99 mm`、251 条走线、27 过孔、41 钻孔、`2,767 mm²` 底层 `GND` 覆铜、0 DRC、0 飞线）
    - **`fixtures/board-4layer-usb-sensor-hub`（`v0.12.0` 原生 4 层工业板）**：完整 **JLC04161H-7628** 4 层叠层（Top 1oz / Prepreg `0.21mm Er=4.6` / **`Inner1` L15 GND 参考地平面** / Core `1.065mm Er=4.5` / **`Inner2` L16 VDD_3V3 内电层** / Prepreg `0.21mm` / Bottom 1oz，总厚 `1.61mm`），直出 13 层真实 Gerber（含 `Gerber_InnerLayer1.G1`/`G2`），支持 `eda.pcb_Layer.getStackup()` 自动驱动 IPC-2141 阻抗校验与内电层跨分割门禁
    - 覆盖全部 **10 大类**：`T1`–`T9` + **`T10_INDUSTRIAL_SI_PI_EMC`**（IPC-2221B 载流温升、4 层内电层覆铜/跨分割缝、自动叠层 IPC-2141 差分阻抗、锐角酸蚀陷阱、封装碰撞、丝印压焊盘、固件引脚契约、KiCad 迁移 Schema 门禁）。
-3. **17 家全球模型统一适配（覆盖 16+ 独立厂商）+ 长程上下文消融开关（`raw` vs `managed` vs `Conductor-Loop`）**：
-   - 内置 Anthropic / OpenAI / Google / DeepSeek / Alibaba(Qwen) / Moonshot(Kimi) / Zhipu(GLM) / MiniMax / ByteDance(豆包) / StepFun / Xiaomi(MiMo) / xAI(Grok) / Mistral / Cohere / OpenRouter / Muse / Ollama 统一零依赖客户端；社区复现与打榜指南见 [docs/COMMUNITY_EVAL_GUIDE.md](docs/COMMUNITY_EVAL_GUIDE.md)。
+3. **19 家全球模型统一适配（已实测 16 家独立厂商 × 127 轮真机沙箱）+ 长程上下文消融开关（`raw` vs `managed` vs `Conductor-Loop`）**：
+   - 基于 Vercel AI SDK v7（`@ai-sdk/openai` / `@ai-sdk/anthropic` / `@ai-sdk/google` / `@ai-sdk/openai-compatible`）+ 开源小模型文本 JSON 工具调用兜底解析，统一适配 Anthropic / OpenAI / Google / DeepSeek / Alibaba(Qwen) / Moonshot(Kimi) / Zhipu(GLM) / MiniMax / ByteDance(豆包) / StepFun / Xiaomi(MiMo) / xAI(Grok) / Mistral AI / Meta(Llama) / Microsoft(Phi) / Cohere / OpenRouter / Muse / Ollama；社区复现与打榜指南见 [docs/COMMUNITY_EVAL_GUIDE.md](docs/COMMUNITY_EVAL_GUIDE.md)。
    - 支持 `--context-mode raw`（原始长对话直灌）与 `--context-mode managed`（结构化压缩 + 钉选 `[CONSTRAINT_LEDGER]` 硬件约束账本）对照消融实验。
 4. **BYO-Agent 社区生态接入 + Jev Cost-to-Outcome 排行榜**：
    - 任意第三方 CLI Agent 或社区参赛 Skill 可通过 `eda-bench run-byo` 一行接入沙箱跑分。

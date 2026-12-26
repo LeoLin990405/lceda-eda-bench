@@ -84,7 +84,7 @@ export function renderStudioHtml(): string {
   <header>
     <div>
       <div class="sub">#嘉立创EDA AI生态热身赛 · Hono + SSE + @tracespace/core + Chart.js Local Workbench</div>
-      <h1>EDA-Bench Studio <span class="sub" id="verTag">v0.14.0</span></h1>
+      <h1>EDA-Bench Studio <span class="sub" id="verTag">v0.15.0</span></h1>
     </div>
     <div class="pills">
       <span class="pill" id="cliPill">CLI: probing...</span>

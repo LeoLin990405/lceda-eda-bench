@@ -125,6 +125,57 @@ function toAiSdkTools(tools: ToolDef[]): ToolSet | undefined {
   return set;
 }
 
+function extractFallbackToolCalls(text: string, allowedNames: Set<string>): ToolCall[] {
+  if (!text || allowedNames.size === 0) return [];
+  const calls: ToolCall[] = [];
+  const candidates: string[] = [];
+  for (const m of text.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) {
+    if (m[1]?.trim()) candidates.push(m[1].trim());
+  }
+  const trimmed = text.trim();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) candidates.push(trimmed);
+
+  const tryParseObj = (obj: Record<string, unknown>, idx: number): void => {
+    const fnObj =
+      obj.function && typeof obj.function === 'object' ? (obj.function as Record<string, unknown>) : obj;
+    const name = typeof fnObj.name === 'string' ? fnObj.name.trim() : '';
+    if (!name || !allowedNames.has(name)) return;
+    let args: Record<string, unknown> = {};
+    const rawArgs = fnObj.arguments ?? fnObj.parameters;
+    if (typeof rawArgs === 'string') {
+      try {
+        args = safeRecord(JSON.parse(rawArgs));
+      } catch {
+        // ignore
+      }
+    } else if (rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)) {
+      args = safeRecord(rawArgs);
+    } else {
+      for (const [k, v] of Object.entries(fnObj)) {
+        if (k !== 'name' && k !== 'type' && k !== 'description') args[k] = v;
+      }
+    }
+    calls.push({ id: `fallback_call_${idx}`, name, arguments: args });
+  };
+
+  for (const cand of candidates) {
+    try {
+      const parsed = JSON.parse(cand) as unknown;
+      if (Array.isArray(parsed)) {
+        parsed.forEach((item, i) => {
+          if (item && typeof item === 'object') tryParseObj(item as Record<string, unknown>, calls.length + i);
+        });
+      } else if (parsed && typeof parsed === 'object') {
+        tryParseObj(parsed as Record<string, unknown>, calls.length);
+      }
+      if (calls.length > 0) break;
+    } catch {
+      // ignore prose blocks
+    }
+  }
+  return calls;
+}
+
 /**
  * Multi-vendor LLM provider backed by Vercel AI SDK (`ai` + `@ai-sdk/openai`,
  * `@ai-sdk/anthropic`, `@ai-sdk/google`, `@ai-sdk/openai-compatible`), preserving
@@ -165,11 +216,14 @@ export class HttpLlmProvider implements LlmProviderPort {
         abortSignal: controller.signal,
       });
 
-      const toolCalls: ToolCall[] = (result.toolCalls ?? []).map((tc, idx) => ({
+      let toolCalls: ToolCall[] = (result.toolCalls ?? []).map((tc, idx) => ({
         id: tc.toolCallId || `call_${idx}`,
         name: tc.toolName,
         arguments: safeRecord(tc.input),
       }));
+      if (toolCalls.length === 0 && result.text && tools.length > 0) {
+        toolCalls = extractFallbackToolCalls(result.text, new Set(tools.map((t) => t.name)));
+      }
 
       const inputTokens = result.usage?.inputTokens ?? 0;
       const outputTokens = result.usage?.outputTokens ?? 0;
