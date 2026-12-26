@@ -92,6 +92,26 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
       ],
     ],
     ['../core/bom-derating.js', ['parseComponentRatings', 'evaluateBomDeratingAndCost']],
+    [
+      '../core/lcsc-truth.js',
+      [
+        'normalizeLcscCode',
+        'parseJlcSearchPayload',
+        'normalizePackageFamily',
+        'arePackagesCompatible',
+        'evaluateLcscPartTruth',
+      ],
+    ],
+    [
+      '../core/active-spice.js',
+      [
+        'buildActivePowerChainDeck',
+        'parseActivePowerTrace',
+        'simulateActivePowerFallback',
+        'analyzeActivePowerTelemetry',
+        'buildActivePowerWaveformSeries',
+      ],
+    ],
     ['../core/zip-reader.js', ['readZipEntries']],
     ['../core/gerber-parser.js', ['parseGerberOutlineMm', 'parseExcellonDrill', 'parseGerberArchive']],
     [
@@ -145,6 +165,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../ledger/decision-store.js', ['loadDecisionLedger', 'appendDecision', 'supersedeDecision']],
     ['../drivers/lceda-cli.js', ['detectCli', 'LcedaCliDriver']],
     ['../drivers/ngspice-driver.js', ['detectNgspice', 'NgspiceCliDriver']],
+    ['../drivers/lcsc-catalog.js', ['LcscCatalogClient']],
     ['../drivers/eprj3-fs.js', ['discoverEprj3Files', 'createSandboxCopy']],
     [
       '../drivers/esch2-mutator.js',
@@ -152,6 +173,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ],
     ['../judge/five-layer-judge.js', ['judgeProject']],
     ['../judge/sim-runner.js', ['runL4SimAndDerating', 'buildAutoAuditEnhancements']],
+    ['../judge/active-lcsc-runner.js', ['runActivePowerSimChecks', 'runLcscTruthCheck', 'buildAutoActivePowerWaveform']],
     ['../mcp/tools.js', ['MCP_TOOLS', 'executeMcpTool']],
     ['../mcp/stdio-server.js', ['handleMcpRequest', 'createMcpStdioServer']],
     ['../providers/presets.js', ['VENDOR_PRESETS', 'resolveProviderConfig', 'ProviderInfraError']],
@@ -164,6 +186,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../runners/quickstart.js', ['runQuickstartTour']],
     ['../runners/diff-judge.js', ['runDiffJudge']],
     ['../runners/kicad-importer.js', ['importKicadProject']],
+    ['../runners/bom-verifier.js', ['verifyProjectBomWithLcsc']],
     ['../tasks/external-loader.js', ['applyDeclarativeFaultRecipe', 'loadExternalTasksFromDir', 'resolveTaskRegistry', 'buildFuzzedTaskForBoard']],
     ['../tasks/registry.js', ['TASK_REGISTRY', 'findTask']],
     ['../report/audit-certificate.js', ['renderAuditCertificateHtml']],

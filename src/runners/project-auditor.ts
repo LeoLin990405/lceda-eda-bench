@@ -7,12 +7,14 @@ import {
   type BoardViolationMarker,
   type GerberScene,
 } from '../core/gerber-primitives.js';
+import { evaluateLcscPartTruth, normalizeLcscCode, type LcscTruthResult } from '../core/lcsc-truth.js';
 import { parseEpcb2StackupSummary, type PcbStackupSummary } from '../core/pcb-stackup.js';
 import { renderGerberStackupSvgs, type TracespaceStackupResult } from '../core/tracespace-render.js';
 import { discoverEprj3Files } from '../drivers/eprj3-fs.js';
+import { LcscCatalogClient } from '../drivers/lcsc-catalog.js';
 import { parseBomCsv, parseJlcNetlist } from '../core/netlist-parser.js';
 import { classifyFailure } from '../core/taxonomy.js';
-import type { EdaDriverPort, FailureMode, JudgeReport, Verdict } from '../core/types.js';
+import type { EdaDriverPort, FailureMode, JudgeReport, LcscCatalogPort, Verdict } from '../core/types.js';
 import { createSandboxCopy } from '../drivers/eprj3-fs.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
 import { buildAutoAuditEnhancements } from '../judge/sim-runner.js';
@@ -26,8 +28,11 @@ export interface AuditProjectOptions {
   runId?: string;
   /** Enable full-chain PCB DRC, sync, and Gerber/Pick&Place checks */
   includePcb?: boolean;
+  /** Enable live/cached LCSC catalog truth verification during audit (v0.13.0) */
+  verifyLcsc?: boolean;
   /** Optional injected port for deterministic NDD testing (SPEC-03 / INV-NDD-1) */
   driver?: EdaDriverPort;
+  catalogClient?: LcscCatalogPort;
   cliVersionOverride?: string;
 }
 
@@ -116,6 +121,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
 
   let health: AuditHealthSummary | null = null;
   let autoEnhancements: Awaited<ReturnType<typeof buildAutoAuditEnhancements>> | null = null;
+  let lcscTruth: LcscTruthResult | null = null;
   if (report.artifacts.netlistPath) {
     try {
       const nlText = await readFile(report.artifacts.netlistPath, 'utf8');
@@ -133,6 +139,19 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
         `${JSON.stringify(autoEnhancements.derating, null, 2)}\n`,
         'utf8',
       );
+      if (opts.verifyLcsc || opts.catalogClient) {
+        const codes = [...parsedNl.componentsByDesignator.values()]
+          .map((c) => normalizeLcscCode(c.supplierPart))
+          .filter((c): c is string => Boolean(c));
+        const client = opts.catalogClient ?? new LcscCatalogClient();
+        const lookup = await client.lookupParts(codes);
+        lcscTruth = evaluateLcscPartTruth(parsedNl, lookup.parts);
+        await writeFile(
+          path.join(outDir, 'artifacts', 'lcsc-truth.json'),
+          `${JSON.stringify(lcscTruth, null, 2)}\n`,
+          'utf8',
+        );
+      }
     } catch {
       health = null;
       autoEnhancements = null;
@@ -202,6 +221,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     ledger,
     schematicPngBase64,
     derating: autoEnhancements?.derating ?? null,
+    lcscTruth,
     waveformSvg: autoEnhancements?.waveformSvg,
     simEngine: autoEnhancements?.simEngine,
     gerberScene,

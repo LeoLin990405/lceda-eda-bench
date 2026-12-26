@@ -334,7 +334,7 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
         ? mergePcbSyncAndFabIntoL4(baseL4, p, [...parsedNetlist.componentsByDesignator.keys()], pcbSpec, epcb2Text)
         : baseL4;
       const a = options.task?.assertions;
-      if (a?.physicsSim || a?.bomDerating || a?.pinContract || a?.crossSheetPorts) {
+      if (a?.physicsSim || a?.bomDerating || a?.lcscTruth || a?.pinContract || a?.crossSheetPorts) {
         const sheets = a.crossSheetPorts
           ? await Promise.all(
               files.esch2Files.map(async (f) => ({ name: path.basename(f), text: await readFile(f, 'utf8').catch(() => '') })),

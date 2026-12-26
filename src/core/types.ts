@@ -8,8 +8,12 @@
 import type { PcbAssertions } from './pcb-types.js';
 import type {
   AcCutoffAssertion,
+  ActivePowerAssertion,
   BomDeratingSpec,
   CrossSheetPortSpec,
+  LcscCatalogPart,
+  LcscCatalogPort,
+  LcscTruthSpec,
   PinContractBinding,
   PinContractSpec,
   SpiceEnginePort,
@@ -26,8 +30,12 @@ export type {
 } from './pcb-types.js';
 export type {
   AcCutoffAssertion,
+  ActivePowerAssertion,
   BomDeratingSpec,
   CrossSheetPortSpec,
+  LcscCatalogPart,
+  LcscCatalogPort,
+  LcscTruthSpec,
   PinContractBinding,
   PinContractSpec,
   SpiceEnginePort,
@@ -287,6 +295,8 @@ export interface PhysicsSimSpec {
   transientRises?: TransientRiseAssertion[];
   /** v0.5.0 real NGspice (.ac) Bode -3dB cutoff frequency checks with fallback */
   acCutoffs?: AcCutoffAssertion[];
+  /** v0.13.0 active-device NGspice subcircuit (Schottky + LDO + ripple + thermal) checks */
+  activePowerChecks?: ActivePowerAssertion[];
 }
 
 export interface TaskAssertions {
@@ -304,6 +314,8 @@ export interface TaskAssertions {
   physicsSim?: PhysicsSimSpec;
   /** Optional v0.5.0 BOM electrical derating & JLCPCB Basic/Extended SMT cost gate */
   bomDerating?: BomDeratingSpec;
+  /** Optional v0.13.0 real LCSC / JLCPCB component catalog truth verification gate */
+  lcscTruth?: LcscTruthSpec;
   /** Optional v0.8.0 Schematic <-> Embedded Firmware Pin Contract gate */
   pinContract?: PinContractSpec;
   /** Optional v0.8.0 Multi-sheet hierarchical cross-sheet port continuity gate */
@@ -350,6 +362,7 @@ export interface JudgeReport {
     spiceCirPath?: string;
     waveformSvgPath?: string;
     deratingJsonPath?: string;
+    lcscTruthJsonPath?: string;
     reportJsonPath?: string;
     reportMdPath?: string;
   };

@@ -22,6 +22,87 @@ export interface AcCutoffAssertion {
   stopHz?: number;
 }
 
+export interface ActivePowerAssertion {
+  id: string;
+  description: string;
+  /** Input supply nominal DC voltage (V), default 5.0 */
+  vinVolts?: number;
+  /** Input switching ripple peak-to-peak (V), default 0.12 */
+  vinRippleVpp?: number;
+  /** Optional Schottky reverse-polarity diode designator (e.g. D1) */
+  schottkyDesignator?: string;
+  /** LDO regulator designator (e.g. U1) */
+  ldoDesignator: string;
+  /** Target LDO regulated voltage (V), default 3.3 */
+  voutTargetVolts?: number;
+  /** LDO dropout voltage (V), default 1.1 for AMS1117 */
+  dropoutVolts?: number;
+  /** Output bulk capacitor designator (e.g. C2 / C102) whose real capacitance is read from .enet */
+  outputCapDesignator: string;
+  /** Steady-state load current (mA), default 200 */
+  loadCurrentMa?: number;
+  /** Optional real schematic resistor whose current (V_out / R) adds to LDO load (mA) */
+  loadResistorDesignator?: string;
+  /** Transient load-step amplitude (mA), default 150 */
+  loadStepMa?: number;
+  /** Ambient temperature (°C), default 25 */
+  ambientTempC?: number;
+  /** Package junction-to-ambient thermal resistance (°C/W), default 62 (SOT-223) */
+  thetaJaCPerW?: number;
+  minVoutVolts?: number;
+  maxVoutVolts?: number;
+  maxRippleMv?: number;
+  maxLdoPowerMw?: number;
+  maxJunctionTempC?: number;
+}
+
+export interface LcscCatalogPart {
+  lcscCode: string;
+  mfr: string;
+  packageName: string;
+  description: string;
+  stock: number;
+  unitPriceUsd: number | null;
+  isBasic: boolean;
+  isPreferred: boolean;
+  category: string;
+  subcategory: string;
+  inStock: boolean;
+  ratedVoltageV: number | null;
+  ratedPowerMw: number | null;
+  checkedAt?: string;
+  source: 'live-api' | 'disk-cache' | 'embedded-snapshot';
+}
+
+export interface LcscTruthSpec {
+  enabled?: boolean;
+  /** Minimum acceptable stock count (default 1) */
+  minStock?: number;
+  /** Enforce footprint package family match against catalog package (default true) */
+  checkPackageMatch?: boolean;
+  /** Enforce catalog-rated capacitor voltage derating when catalog voltage is known (default true) */
+  checkCatalogVoltageDerating?: boolean;
+  /** Require every C-code to exist in catalog when online or snapshot-backed (default true) */
+  forbidUnknownParts?: boolean;
+  /** Optional inline catalog fixture entries for deterministic offline testing */
+  catalogSnapshot?: Record<string, LcscCatalogPart | null>;
+}
+
+/**
+ * Port interface isolating nondeterministic LCSC / JLCPCB catalog HTTP & disk cache I/O (INV-SDD-2).
+ */
+export interface LcscCatalogPort {
+  lookupParts(
+    lcscCodes: string[],
+    opts?: { offline?: boolean },
+  ): Promise<{
+    parts: Record<string, LcscCatalogPart | null>;
+    onlineQueried: boolean;
+    warnings: string[];
+  }>;
+  findBasicAlternative?(query: string, pkgFamily?: string): Promise<LcscCatalogPart | null>;
+}
+
 export interface BomDeratingSpec {
   enabled?: boolean;
   groundNet?: string;

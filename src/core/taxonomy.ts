@@ -39,7 +39,8 @@ export function classifyFailure(report: JudgeReport): TaxonomyResult {
         else if (
           f.code === 'BOM_CAP_VOLTAGE_DERATING' ||
           f.code === 'BOM_RES_POWER_DERATING' ||
-          f.code === 'BOM_EXTENDED_SMT_LIMIT'
+          f.code === 'BOM_EXTENDED_SMT_LIMIT' ||
+          f.code.startsWith('LCSC_')
         ) {
           add('BOM_DERATING_COST');
         } else if (f.code.startsWith('PIN_CONTRACT_') || f.code.startsWith('HIERARCHY_')) {

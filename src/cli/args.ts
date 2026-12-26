@@ -12,6 +12,7 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
   ['base', 'Base project path for diff-judge'],
   ['base-url', 'Custom provider base URL'],
   ['board', 'Fixture board name'],
+  ['cache', 'Disk cache JSON path for LCSC catalog lookups'],
   ['cmd', 'External BYO agent shell command'],
   ['context-mode', 'Context management mode (raw|managed)'],
   ['contract', 'Firmware pin contract file (.h or .json)'],
@@ -54,7 +55,9 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
 const BOOLEAN_OPTIONS: ReadonlyArray<[string, string]> = [
   ['audit', 'Run 5-layer hardware audit immediately after KiCad import'],
   ['include-pcb', 'Enable PCB DRC, ratlines, Gerber/PnP DFM & SI/PI checks'],
+  ['offline', 'Use local disk cache only without live HTTP catalog calls'],
   ['verify', 'Run live Oracle verification on generated task'],
+  ['verify-lcsc', 'Enrich hardware audit with live/cached LCSC catalog truth'],
 ];
 
 function camelToKebab(key: string): string {

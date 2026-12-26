@@ -1,13 +1,13 @@
 # EDA-Bench · 嘉立创 EDA 专业版硬件 AI 自动化评测基准与四态确定性裁判台
 
 [![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/Release-v0.12.0-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
-[![Unit Tests](https://img.shields.io/badge/Unit_Tests-66%2F66_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/Release-v0.13.0-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
+[![Unit Tests](https://img.shields.io/badge/Unit_Tests-69%2F69_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-113_Trials-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
-[![46-Task Catalog](https://img.shields.io/badge/46--Task_Catalog-T1--T10-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
+[![50-Task Catalog](https://img.shields.io/badge/50--Task_Catalog-T1--T10-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
 [![3-OS Oracle Calibration](https://img.shields.io/badge/3--OS_Oracle-240%2F240_PASS-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
-> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v0.12.0`** · **原生 4 层板实时叠层解析 + 官方 KiCad→`.eprj3` 桥接与 Schema 自修复**：新增真实原生 **4 层板 Board #7**（`Inner1` L15 GND 参考地平面 + `Inner2` L16 VDD_3V3 内电层 + 完整嘉立创 `JLC04161H-7628` 物理叠层 + 13 层真实 `Gerber_InnerLayer1.G1`/`G2`）、接入 `eda.pcb_Layer.getStackup()` 自动驱动 IPC-2141 差分阻抗与审计证书物理叠层表、新增 `eda-bench import-kicad` 桥接官方 `easyeda/kicad-to-easyeda-eprj3` 并将上游样例 65 个 L1 Schema 错误自动修复归零 · **46 题基准目录（7 块真板 × 10 大类 `T1`–`T10`）+ 3 OS 240/240 + 4 层 8/8 校准 + 17 家厂商预设 + 113 轮真机实测 + 66/66 离线单测**）
+> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v0.13.0`** · **立创商城（LCSC）实时目录真值校验 + 有源器件 NGspice-47 闭环电源链与热结温仿真**：新增 `eda-bench verify-bom` 与 `audit --verify-lcsc` 实时对接 JLCPCB/LCSC 目录真值（拦截 AI 幻觉料号、缺货停产、JEDEC 封装错配与实时单板 BOM 成本核算，带 24h 本地磁盘缓存与离线平滑降级）；新增真实 **`.MODEL D_SS34` 肖特基 + 闭环反馈 `.SUBCKT LDO_REG`（AMS1117-3.3）** NGspice-47 瞬态负载阶跃纹波塌陷与 SOT-223 结温热失控仿真 · **50 题基准里程碑（7 块真板 × 10 大类 `T1`–`T10`）+ 3 OS 240/240 + 4 层 8/8 + LCSC/有源仿真 8/8 校准 + 17 家厂商预设 + 113 轮真机实测 + 69/69 离线单测**）
 
 **EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台**——首个面向嘉立创 EDA 专业版原生引擎（对比现有 KiCad-only 学术基准如 PCBWorld-Bench / Open-Schematics-Eval / HWE-Bench）打通 **原理图 → PCB DRC → 飞线 → 封装同步 → Gerber & SMT 坐标制造门禁** 的全链路评测与审计基础设施。
 
@@ -22,7 +22,7 @@
    - **L3 电气 + PCB 物理 DRC 门禁层**：调用 `eda.sch_Drc.check`、以及 `--include-pcb` / `T6` 下的 `eda.pcb_Drc.check` 与 `eda.pcb_Document.getRatlines()`，分级统计原理图错误、PCB 物理间距/短路/断连违规与未布通飞线。
    - **L4 网表拓扑 + 原理图↔PCB 封装同步 + 深度 JLCPCB DFM + 工业级 SI/PI/EMC 引擎 + NGspice-47 波形仿真 & BOM 降额成本审计**：解析 JLCEDA v2.0.0 JSON 网表（`.enet`）与 BOM；零依赖解压真实 `gerber.zip` 校验 RS-274X 板框/钻孔与 UTF-16LE SMT 坐标越界；解析 `.epcb2` `LINE`/`ARC`/`POUR`/`POURED`/封装焊盘/丝印执行 **IPC-2221B 载流、覆铜平面、USB 差分对、封装碰撞、丝印压焊盘** 门禁；接入真实 **NGspice-47**（无本机时透明回退纯 TS 求解器）跑 `.tran` 瞬态上升沿与 `.ac` 波特图 `-3dB` 带宽并直出内联 **SVG 波形图**；自动审计电容耐压降额（$V_{\text{rated}} \ge 1.5\times V_{\text{work}}$）、电阻功耗降额（$P_{\text{diss}} \le 50\% P_{\text{rated}}$）与 **JLCPCB Basic/Extended SMT 换料费与替代建议**。
    - **L5 视觉与防篡改审计层**：自动归档原理图 PNG、Netlist、BOM、Gerber、UTF-8 解码后的 Pick&Place、`report.json`、`report.md`、`waveform.svg` 以及 **SHA-256 哈希链审计账本（`events.jsonl`）**；`audit-certificate.html` 与 `diff-report.html` 内置**零依赖交互式 HTML5 Canvas Gerber 多层预览器**（支持勾选 GTL/GBL/GTS/GBS/GTO/GKO/DRL/PnP、滚轮缩放拖拽平移、点击违规项跳至精确板面坐标，以及 PR 前后红绿叠加 Diff 与器件位移箭头），也支持 `eda-bench render-gerber` 独立一键出图。
-2. **7 块真实在售立创器件 `.eprj3` 工程 × 46 道分级基准任务（覆盖 10 大类 `T1`–`T10`）**：
+2. **7 块真实在售立创器件 `.eprj3` 工程 × 50 道分级基准任务（覆盖 10 大类 `T1`–`T10`）**：
    - `fixtures/board-555-typec`：21 器件 1S 锂电 Type-C + TP4056 + CMOS TLC555 呼吸灯板
    - `fixtures/board-ldo-3v3-power`：11 器件 USB-C + SS34 防反接肖特基 + AMS1117-3.3 1A 电源模块
    - `fixtures/board-i2c-sensor-bus`：9 器件 3.3V I2C 传感器双 Qwiic 集线板（含 4.7kΩ SDA/SCL 上拉）
@@ -64,14 +64,17 @@ node dist/cli.js studio --port 4546
 # 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor
 
-# 2. 运行离线单元测试（66 组 SDD/EDD/NDD/AIDD、4 层叠层与 KiCad 桥接、@tracespace/core 渲染、rbush/polygon-clipping 空间 SI/EMC、NGspice 波形仿真、BOM 降额、决策闸门、闭环自愈、MCP、Cross-OS 与门户测试，无需启动客户端）
+# 2. 运行离线单元测试（69 组 SDD/EDD/NDD/AIDD、立创目录真值与磁盘缓存、有源 NGspice 闭环 LDO/肖特基仿真、4 层叠层与 KiCad 桥接、@tracespace/core 渲染、rbush/polygon-clipping 空间 SI/EMC、决策闸门、闭环自愈、MCP、Cross-OS 与门户测试，无需启动客户端）
 npm test
 
-# 2b. 对任意本地 .eprj3 工程一键体检，输出 L1-L5 报告 + 单文件 HTML 审计证书（加 --include-pcb 开启 PCB DRC + 4 层叠层表 + @tracespace/core 渲染 + Gerber/PnP 门禁）
-node dist/cli.js audit fixtures/board-4layer-usb-sensor-hub --include-pcb --out runs/audit-4layer
+# 2b. 对任意本地 .eprj3 工程一键体检，输出 L1-L5 报告 + 单文件 HTML 审计证书（加 --include-pcb 开启 4 层叠层表 + @tracespace/core 渲染；加 --verify-lcsc 接入实时立创目录真值表）
+node dist/cli.js audit fixtures/board-4layer-usb-sensor-hub --include-pcb --verify-lcsc --out runs/audit-4layer
 
 # 2g. 一键桥接官方 easyeda/kicad-to-easyeda-eprj3 并自动修复上游 .epcb2 Schema 缺损（65 错 → 0 错，可选 --audit 直跑 L1-L5）
 node dist/cli.js import-kicad --kicad <path/to/kicad-project> --out runs/kicad-import --audit
+
+# 2h. 独立立创商城（LCSC）实时 BOM 真值校验（核验库存、封装匹配、单板成本与 Basic 库替代建议，支持 --offline 本地缓存）
+node dist/cli.js verify-bom --project fixtures/board-ldo-3v3-power --out runs/verify-bom
 
 # 2c. 硬件 PR 双版本回归裁判（对比 v1/v2 原理图、BOM、网表、PCB DRC/飞线与禁改区漂移，输出 MD/HTML 评审报告）
 node dist/cli.js diff-judge --base <v1.eprj3|dir> --head <v2.eprj3|dir> --include-pcb --immutable U1,J1 --out runs/diff-pr

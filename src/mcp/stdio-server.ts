@@ -14,7 +14,7 @@ import { executeMcpTool, MCP_TOOLS, type McpServerDeps } from './tools.js';
 export const MCP_SUPPORTED_PROTOCOL_VERSIONS = SUPPORTED_PROTOCOL_VERSIONS;
 export const MCP_SERVER_INFO = {
   name: 'eda-bench',
-  version: '0.12.0',
+  version: '0.13.0',
 } as const;
 
 export interface JsonRpcRequest {

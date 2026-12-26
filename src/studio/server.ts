@@ -245,7 +245,7 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
     ]);
     return c.json(
       {
-        version: '0.12.0',
+        version: '0.13.0',
         repoRoot,
         workspaceDir,
         runsDir,

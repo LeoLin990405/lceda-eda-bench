@@ -19,6 +19,11 @@ import {
   simulateAcBodeFallback,
   simulateTransientFallback,
 } from '../core/waveform-sim.js';
+import {
+  buildAutoActivePowerWaveform,
+  runActivePowerSimChecks,
+  runLcscTruthCheck,
+} from './active-lcsc-runner.js';
 import { detectNgspice, NgspiceCliDriver } from '../drivers/ngspice-driver.js';
 
 type Finding = LayerResult['findings'][number];
@@ -43,9 +48,10 @@ export async function runL4SimAndDerating(
   let l4 = baseL4;
   const simSpec = assertions?.physicsSim;
   const deratingSpec = assertions?.bomDerating;
+  const lcscTruthSpec = assertions?.lcscTruth;
   const pinContractSpec = assertions?.pinContract;
   const crossSheetSpec = assertions?.crossSheetPorts;
-  if (!simSpec && !deratingSpec && !pinContractSpec && !crossSheetSpec) return l4;
+  if (!simSpec && !deratingSpec && !lcscTruthSpec && !pinContractSpec && !crossSheetSpec) return l4;
 
   await mkdir(artDir, { recursive: true });
   const spice = spiceDriverOverride ?? (await getDefaultSpiceDriver());
@@ -204,6 +210,14 @@ export async function runL4SimAndDerating(
       }
     }
 
+    if (simSpec.activePowerChecks && simSpec.activePowerChecks.length > 0) {
+      const actRes = await runActivePowerSimChecks(netlist, simSpec.activePowerChecks, spice, waveforms);
+      findings.push(...actRes.findings);
+      Object.assign(metrics, actRes.metrics);
+      notes.push(...actRes.notes);
+      if (actRes.engineUsed && actRes.engineUsed !== 'pure-ts-fallback') simEngineUsed = actRes.engineUsed;
+    }
+
     metrics.simEngine = simEngineUsed;
     metrics.simPassed = findings.every((f) => f.severity !== 'error');
   }
@@ -212,6 +226,13 @@ export async function runL4SimAndDerating(
     const svg = renderWaveformSvg(waveforms, simEngineUsed);
     artifacts.waveformSvgPath = path.join(artDir, 'waveform.svg');
     await writeFile(artifacts.waveformSvgPath, svg, 'utf8');
+  }
+
+  if (lcscTruthSpec && lcscTruthSpec.enabled !== false) {
+    const lcscRes = await runLcscTruthCheck(netlist, lcscTruthSpec, artDir, artifacts);
+    findings.push(...lcscRes.findings);
+    Object.assign(metrics, lcscRes.metrics);
+    notes.push(...lcscRes.notes);
   }
 
   if (deratingSpec && deratingSpec.enabled !== false) {
@@ -346,5 +367,10 @@ export async function buildAutoAuditEnhancements(
       passed: true,
     },
   ];
+  const activeLdo = await buildAutoActivePowerWaveform(netlist, spice);
+  if (activeLdo.series) {
+    series.push(activeLdo.series);
+    if (activeLdo.engineUsed && activeLdo.engineUsed !== 'pure-ts-fallback') simEngine = activeLdo.engineUsed;
+  }
   return { derating, waveformSvg: renderWaveformSvg(series, simEngine), simEngine };
 }

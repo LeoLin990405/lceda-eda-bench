@@ -1,6 +1,7 @@
 import type { AuditHealthSummary } from '../core/audit-health.js';
 import type { BomDeratingResult } from '../core/bom-derating.js';
 import type { BoardViolationMarker, GerberScene } from '../core/gerber-primitives.js';
+import type { LcscTruthResult } from '../core/lcsc-truth.js';
 import type { PcbStackupSummary } from '../core/pcb-stackup.js';
 import type { TracespaceStackupResult } from '../core/tracespace-render.js';
 import type { JudgeReport } from '../core/types.js';
@@ -23,6 +24,7 @@ export interface AuditCertificateInput {
   ledger: LedgerVerification;
   schematicPngBase64?: string;
   derating?: BomDeratingResult | null;
+  lcscTruth?: LcscTruthResult | null;
   waveformSvg?: string;
   simEngine?: string;
   gerberScene?: GerberScene | null;
@@ -45,6 +47,7 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
     ledger,
     schematicPngBase64,
     derating,
+    lcscTruth,
     waveformSvg,
     simEngine,
     gerberScene,
@@ -180,6 +183,20 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
                      `<li><strong>${esc(e.designator)}</strong> (<code>${esc(e.supplierPart)}</code> · ${esc(e.footprint)})${e.hint ? ` — <span class="sub">${esc(e.hint)}</span>` : ''}</li>`,
                  )
                  .join('')}</ul>`
+            : ''
+        }
+        ${
+          lcscTruth && lcscTruth.rows.some((r) => r.status !== 'UNCHECKED')
+            ? `<h3 style="margin:16px 0 6px;font-size:15px;">LCSC / JLCPCB Live Catalog Truth (${lcscTruth.verifiedCount} verified · Est. BOM $${lcscTruth.estimatedUnitBomUsd}/board)</h3>
+               <p class="sub" style="margin:0 0 8px;">${esc(lcscTruth.summary)}</p>
+               <table><thead><tr><th>Ref</th><th>LCSC</th><th>Footprint</th><th>Catalog Pkg</th><th>Tier</th><th>Stock</th><th>Unit USD</th><th>Status</th></tr></thead>
+               <tbody>${lcscTruth.rows
+                 .filter((r) => r.status !== 'UNCHECKED')
+                 .map(
+                   (r) =>
+                     `<tr><td><strong>${esc(r.designator)}</strong></td><td><code>${esc(r.lcscCode)}</code></td><td class="sub">${esc(r.footprint)}</td><td class="sub">${esc(r.catalogPackage ?? '—')}</td><td>${r.isBasic === true ? '<span class="chip">Basic</span>' : r.isBasic === false ? '<span class="chip">Extended</span>' : '—'}</td><td>${r.stock !== undefined ? r.stock.toLocaleString() : '—'}</td><td>${r.unitPriceUsd !== null && r.unitPriceUsd !== undefined ? `$${r.unitPriceUsd}` : '—'}</td><td><span class="badge ${r.status === 'VERIFIED' ? 'badge-pass' : 'badge-fail'}">${esc(r.status)}</span></td></tr>`,
+                 )
+                 .join('')}</tbody></table>`
             : ''
         }
       </section>`

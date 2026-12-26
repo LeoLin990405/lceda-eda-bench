@@ -26,6 +26,7 @@ import { collectOracleLabeledTrials } from '../report/collector.js';
 import { generateReports } from '../report/html-editorial.js';
 import { renderStandaloneGerberViewerHtml } from '../report/gerber-viewer.js';
 import { buildPortalSite } from '../report/portal-builder.js';
+import { verifyProjectBomWithLcsc } from '../runners/bom-verifier.js';
 import { runByoAgent } from '../runners/byo-agent.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
@@ -40,7 +41,7 @@ import { TASK_REGISTRY } from '../tasks/registry.js';
 import type { ParsedCliArgs } from './args.js';
 
 export function printHelp(): void {
-  console.log(`EDA-Bench CLI v0.12.0 (#嘉立创EDA AI生态热身赛 · SDD/EDD/NDD/AIDD)
+  console.log(`EDA-Bench CLI v0.13.0 (#嘉立创EDA AI生态热身赛 · SDD/EDD/NDD/AIDD)
 
 Usage:
   eda-bench quickstart [--out <dir>]
@@ -62,6 +63,7 @@ Usage:
   eda-bench report --runs-dir <dir> [--out-dir <dir>]
   eda-bench render-gerber --gerber <gerber.zip> [--pnp <pnp.csv>] [--out <viewer.html>]
   eda-bench import-kicad --kicad <kicad-dir> --out <out-dir> [--converter <convert-kicad.js>] [--project-name <name>] [--audit]
+  eda-bench verify-bom --project <path.eprj3|dir> [--offline] [--cache <lcsc-cache.json>] [--out <dir>]
   eda-bench studio [--port 4546] [--workspace <dir>] [--runs-dir <dir>] [--decisions <decisions.jsonl>]
   eda-bench build-portal [--reports-dir <dir>] [--out-dir <dir>]
   eda-bench mcp
@@ -179,6 +181,7 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         projectPath: project,
         outDir,
         includePcb: flags['include-pcb'] === true,
+        verifyLcsc: flags['verify-lcsc'] === true,
       });
       console.log(JSON.stringify(res.summary, null, 2));
       if (res.summary.verdict === 'PASS') return 0;
@@ -658,6 +661,24 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         process.once('SIGTERM', stop);
       });
       return 0;
+    }
+    case 'verify-bom': {
+      const project =
+        typeof flags.project === 'string' && flags.project
+          ? flags.project
+          : (positional[0] ?? '');
+      if (!project) {
+        console.error('Usage: eda-bench verify-bom --project <path.eprj3|dir> [--offline] [--cache <path>] [--out <dir>]');
+        return 2;
+      }
+      const res = await verifyProjectBomWithLcsc({
+        projectPath: project,
+        offline: flags.offline === true,
+        cachePath: typeof flags.cache === 'string' ? path.resolve(flags.cache) : undefined,
+        outDir: typeof flags.out === 'string' ? path.resolve(flags.out) : undefined,
+      });
+      console.log(JSON.stringify(res, null, 2));
+      return res.truth.passed ? 0 : 1;
     }
     case 'mcp': {
       const server = createMcpStdioServer({ deps: { repoRoot } });

@@ -1,6 +1,6 @@
 # SPEC-01: Modular Layered Architecture (SDD)
 
-> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.12.0`)
+> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.13.0`)
 > **Method**: Spec-Driven Development (SDD) — every layer boundary, port interface, and public export in this spec is enforced mechanically by `src/test/sdd-architecture.test.ts`.
 
 ---
@@ -48,6 +48,8 @@
 | `src/core/spice-sim.ts` | `parseEngineeringValue`, `exportSpiceNetlist`, `solveLinearDcMna`, `evaluatePhysicsSimulation` | Pure zero-dep MNA DC linear solver, SPICE `.cir` exporter, I2C rise-time & 555 RC physics gate (`L4-SIM`) |
 | `src/core/waveform-sim.ts` | `buildRcSpiceDeck`, `parseNgspicePrintTable`, `measureRiseTimeNs`, `measureAcCutoffHz`, `simulateTransientFallback`, `simulateAcBodeFallback`, `renderWaveformSvg` | Pure NGspice `.tran`/`.ac` deck generator, stdout table parser, analytical fallback solver & zero-dep inline SVG waveform plotter |
 | `src/core/bom-derating.ts` | `parseComponentRatings`, `evaluateBomDeratingAndCost` | Pure BOM electrical derating (capacitor `V_rated >= 1.5x`, resistor `P_diss <= 50%`) & JLCPCB Basic/Extended SMT feeder cost auditor |
+| `src/core/lcsc-truth.ts` | `normalizeLcscCode`, `parseJlcSearchPayload`, `normalizePackageFamily`, `arePackagesCompatible`, `evaluateLcscPartTruth` | Pure Zod-validated LCSC/JLCPCB catalog truth verifier (existence, stock, JEDEC package match, unit cost, catalog voltage derating) |
+| `src/core/active-spice.ts` | `buildActivePowerChainDeck`, `parseActivePowerTrace`, `simulateActivePowerFallback`, `analyzeActivePowerTelemetry`, `buildActivePowerWaveformSeries` | Pure active-device NGspice `.MODEL`/`.SUBCKT` (SS34 Schottky + closed-loop LDO) ripple, dropout & thermal junction-temp engine |
 | `src/core/zip-reader.ts` | `readZipEntries` | Pure zero-dependency ZIP archive reader (STORED + DEFLATE via `node:zlib`) |
 | `src/core/gerber-parser.ts` | `parseGerberOutlineMm`, `parseExcellonDrill`, `parseGerberArchive` | Pure RS-274X Gerber layer inventory, board outline geometry (mm), and Excellon drill parser |
 | `src/core/gerber-primitives.ts` | `parseGerberLayerPrimitives`, `extractGerberScene`, `mapFindingsToBoardMarkers`, `computeGerberDiffSummary` | Pure RS-274X segments/arcs/flashes/G36-G37 polygons extractor, violation-to-coordinate mapper & physical Gerber diff delta calculator |
