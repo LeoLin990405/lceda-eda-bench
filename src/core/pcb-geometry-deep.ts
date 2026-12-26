@@ -1,15 +1,38 @@
+import {
+  detectBodyCollisionsIndexed,
+  detectSilkscreenOnPadsIndexed,
+} from './pcb-spatial-si.js';
+
 const MIL_TO_MM = 0.0254;
 const OZ_TO_MIL = 1.378;
 
 export interface Box2DMm { minX: number; minY: number; maxX: number; maxY: number; }
+export interface CopperSegmentMm {
+  netName: string;
+  layerId: number;
+  x1Mm: number;
+  y1Mm: number;
+  x2Mm: number;
+  y2Mm: number;
+  widthMm: number;
+}
 export interface PcbArcTrack { netName: string; layerId: number; widthMm: number; lengthMm: number; angleDeg: number; }
-export interface PcbCopperPour { id: string; name: string; netName: string; layerId: number; areaMm2: number; hasPouredResult: boolean; }
+export interface PcbCopperPour {
+  id: string;
+  name: string;
+  netName: string;
+  layerId: number;
+  areaMm2: number;
+  hasPouredResult: boolean;
+  polygonMm: Array<[number, number]>;
+}
 export interface WorldPadMm { designator: string; padNum: string; layerId: number; box: Box2DMm; }
 export interface WorldComponentBodyMm { designator: string; footprintTitle: string; layerId: number; box: Box2DMm; }
 export interface SilkscreenLabelMm { designator: string; layerId: number; box: Box2DMm; }
 export interface BodyCollisionHit { designatorA: string; designatorB: string; layerId: number; overlapWidthMm: number; overlapHeightMm: number; }
 export interface SilkscreenOnPadHit { silkDesignator: string; padDesignator: string; padNum: string; layerId: number; }
 export interface DeepPcbGeometry {
+  segments: CopperSegmentMm[];
   arcs: PcbArcTrack[];
   pours: PcbCopperPour[];
   worldPads: WorldPadMm[];
@@ -71,9 +94,8 @@ export function computeArcLengthMm(
   return round3(radius * theta);
 }
 
-/** Shoelace polygon area (mm^2) for JLCEDA TPcbSinglePolygon / TPcbComplexPolygon path arrays. */
-export function computePourAreaMm2(pathField: unknown): number {
-  if (!Array.isArray(pathField) || pathField.length === 0) return 0;
+function extractPourPolygonMm(pathField: unknown): Array<[number, number]> {
+  if (!Array.isArray(pathField) || pathField.length === 0) return [];
   const outer = Array.isArray(pathField[0]) ? (pathField[0] as unknown[]) : pathField;
   const pts: Array<[number, number]> = [];
   let i = 0;
@@ -85,12 +107,18 @@ export function computePourAreaMm2(pathField: unknown): number {
     }
     const next = outer[i + 1];
     if (typeof v === 'number' && typeof next === 'number' && Number.isFinite(v) && Number.isFinite(next)) {
-      pts.push([v * MIL_TO_MM, next * MIL_TO_MM]);
+      pts.push([round3(v * MIL_TO_MM), round3(next * MIL_TO_MM)]);
       i += 2;
     } else {
       i += 1;
     }
   }
+  return pts;
+}
+
+/** Shoelace polygon area (mm^2) for JLCEDA TPcbSinglePolygon / TPcbComplexPolygon path arrays. */
+export function computePourAreaMm2(pathField: unknown): number {
+  const pts = extractPourPolygonMm(pathField);
   if (pts.length < 3) return 0;
   let twiceArea = 0;
   for (let k = 0; k < pts.length; k++) {
@@ -165,8 +193,16 @@ export function parseEpcb2DeepGeometry(epcb2Text: string): DeepPcbGeometry {
   const desigByComp = new Map<string, string>();
   const fpByComp = new Map<string, string>();
   const rawSilks: Array<{ parentId: string; x: number; y: number; layerId: number; fontSize: number; text: string }> = [];
+  const segments: CopperSegmentMm[] = [];
   const arcs: PcbArcTrack[] = [];
-  const rawPours: Array<{ id: string; name: string; netName: string; layerId: number; areaMm2: number }> = [];
+  const rawPours: Array<{
+    id: string;
+    name: string;
+    netName: string;
+    layerId: number;
+    areaMm2: number;
+    polygonMm: Array<[number, number]>;
+  }> = [];
   const pouredIds = new Set<string>();
 
   for (const line of lines) {
@@ -242,6 +278,21 @@ export function parseEpcb2DeepGeometry(epcb2Text: string): DeepPcbGeometry {
       } else if (body.key === 'Footprint' && typeof body.value === 'string') {
         fpByComp.set(body.parentId, body.value.trim());
       }
+    } else if (type === 'LINE') {
+      const netName = typeof body.netName === 'string' ? body.netName.trim() : '';
+      const widthMil = Number(body.width ?? 0);
+      const layerId = Number(body.layerId ?? 1);
+      if (netName && widthMil > 0 && (layerId === 1 || layerId === 2 || (layerId >= 15 && layerId <= 46))) {
+        segments.push({
+          netName,
+          layerId,
+          x1Mm: round3(Number(body.startX ?? 0) * MIL_TO_MM),
+          y1Mm: round3(Number(body.startY ?? 0) * MIL_TO_MM),
+          x2Mm: round3(Number(body.endX ?? 0) * MIL_TO_MM),
+          y2Mm: round3(Number(body.endY ?? 0) * MIL_TO_MM),
+          widthMm: round3(widthMil * MIL_TO_MM),
+        });
+      }
     } else if (type === 'ARC') {
       const netName = typeof body.netName === 'string' ? body.netName.trim() : '';
       const widthMil = Number(body.width ?? 0);
@@ -262,12 +313,14 @@ export function parseEpcb2DeepGeometry(epcb2Text: string): DeepPcbGeometry {
         });
       }
     } else if (type === 'POUR' && typeof head.id === 'string') {
+      const polygonMm = extractPourPolygonMm(body.path);
       rawPours.push({
         id: head.id,
         name: typeof body.name === 'string' ? body.name : head.id,
         netName: typeof body.netName === 'string' ? body.netName.trim() : '',
         layerId: Number(body.layerId ?? 1),
         areaMm2: computePourAreaMm2(body.path),
+        polygonMm,
       });
     } else if (type === 'POURED' && typeof head.id === 'string') {
       try {
@@ -326,53 +379,18 @@ export function parseEpcb2DeepGeometry(epcb2Text: string): DeepPcbGeometry {
     hasPouredResult: pouredIds.has(p.id),
   }));
 
-  return { arcs, pours, worldPads, componentBodies, silkLabels };
+  return { segments, arcs, pours, worldPads, componentBodies, silkLabels };
 }
 
-/** Detects physical component courtyard/pad-envelope overlaps on the same side of the board. */
+/** Detects physical component courtyard/pad-envelope overlaps via R-tree (`rbush`) + `polygon-clipping`. */
 export function detectBodyCollisions(
   deep: DeepPcbGeometry,
   toleranceMm = 0.05,
 ): BodyCollisionHit[] {
-  const hits: BodyCollisionHit[] = [];
-  const bodies = deep.componentBodies;
-  for (let i = 0; i < bodies.length; i++) {
-    for (let j = i + 1; j < bodies.length; j++) {
-      const a = bodies[i]!;
-      const b = bodies[j]!;
-      if (a.layerId !== b.layerId) continue;
-      const ov = boxesOverlap(a.box, b.box, toleranceMm);
-      if (ov) {
-        hits.push({
-          designatorA: a.designator,
-          designatorB: b.designator,
-          layerId: a.layerId,
-          overlapWidthMm: ov.ox,
-          overlapHeightMm: ov.oy,
-        });
-      }
-    }
-  }
-  return hits;
+  return detectBodyCollisionsIndexed(deep.componentBodies, toleranceMm);
 }
 
-/** Detects visible Designator silkscreen text intersecting exposed copper pads on the same board side. */
+/** Detects visible Designator silkscreen text intersecting exposed copper pads via R-tree (`rbush`). */
 export function detectSilkscreenOnPads(deep: DeepPcbGeometry): SilkscreenOnPadHit[] {
-  const hits: SilkscreenOnPadHit[] = [];
-  for (const label of deep.silkLabels) {
-    const targetCopperLayer = label.layerId === 4 ? 2 : 1;
-    for (const pad of deep.worldPads) {
-      if (pad.layerId !== 12 && pad.layerId !== targetCopperLayer) continue;
-      if (boxesOverlap(label.box, pad.box, 0.05)) {
-        hits.push({
-          silkDesignator: label.designator,
-          padDesignator: pad.designator,
-          padNum: pad.padNum,
-          layerId: label.layerId,
-        });
-        break;
-      }
-    }
-  }
-  return hits;
+  return detectSilkscreenOnPadsIndexed(deep.silkLabels, deep.worldPads, 0.05);
 }

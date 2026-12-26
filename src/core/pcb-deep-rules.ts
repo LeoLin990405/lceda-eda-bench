@@ -6,6 +6,11 @@ import {
   type DeepPcbGeometry,
 } from './pcb-geometry-deep.js';
 import type { PcbNetRoutingStats } from './pcb-layout-quality.js';
+import {
+  computeDiffPairImpedanceOhm,
+  detectAcuteAngleTraps,
+  detectRefPlaneSplitCrossings,
+} from './pcb-spatial-si.js';
 import type { LayerResult, PcbLayoutQualitySpec } from './types.js';
 
 type Finding = LayerResult['findings'][number];
@@ -181,6 +186,87 @@ export function evaluateDeepPcbRules(
           code: 'PCB_DFM_SILKSCREEN_ON_PAD',
           message: `Designator silkscreen "${h.silkDesignator}" overlaps exposed pad ${h.padDesignator}.${h.padNum} (layer ${h.layerId}).`,
           location: `${h.silkDesignator}->${h.padDesignator}.${h.padNum}`,
+        });
+      }
+    }
+  }
+
+  // 6. Reference-plane split crossing EMC check (polygon-clipping, v0.11.0)
+  for (const rule of spec.refPlaneSplitRules ?? []) {
+    rulesChecked += 1;
+    const splitHits = detectRefPlaneSplitCrossings(deep.segments, deep.pours, rule);
+    if (splitHits.length > 0) {
+      rulesFailed += 1;
+      for (const h of splitHits.slice(0, 5)) {
+        findings.push({
+          severity: 'error',
+          code: 'PCB_SI_REF_PLANE_SPLIT_CROSSING',
+          message: `[${rule.id}] ${rule.description}: net "${h.netName}" crosses reference plane (${h.refNet} L${h.refLayerId}) split by ${h.unreferencedLengthMm}mm at (${h.midXMm}, ${h.midYMm})mm.`,
+          location: h.netName,
+        });
+      }
+    }
+  }
+
+  // 7. IPC-2141 / Hammerstad-Jensen differential impedance envelope (v0.11.0)
+  for (const rule of spec.impedanceRules ?? []) {
+    rulesChecked += 1;
+    const pos = tracksByNet[rule.netPos];
+    const neg = tracksByNet[rule.netNeg];
+    if (!pos || !neg) {
+      rulesFailed += 1;
+      findings.push({
+        severity: 'error',
+        code: 'PCB_SI_IMPEDANCE_MISMATCH',
+        message: `[${rule.id}] ${rule.description}: missing routed tracks for ${rule.netPos}/${rule.netNeg}.`,
+        location: `${rule.netPos}/${rule.netNeg}`,
+      });
+      continue;
+    }
+    const worstMinW = Math.min(pos.minWidthMm, neg.minWidthMm);
+    const worstMaxW = Math.max(pos.maxWidthMm, neg.maxWidthMm);
+    const zMinW = computeDiffPairImpedanceOhm({
+      widthMm: worstMinW,
+      spacingMm: rule.spacingMm,
+      dielectricHeightMm: rule.dielectricHeightMm,
+      er: rule.er,
+      copperThicknessMm: rule.copperThicknessMm,
+      mode: rule.mode,
+    });
+    const zMaxW = computeDiffPairImpedanceOhm({
+      widthMm: worstMaxW,
+      spacingMm: rule.spacingMm,
+      dielectricHeightMm: rule.dielectricHeightMm,
+      er: rule.er,
+      copperThicknessMm: rule.copperThicknessMm,
+      mode: rule.mode,
+    });
+    const lo = rule.targetDiffOhm * (1 - rule.tolerancePct / 100);
+    const hi = rule.targetDiffOhm * (1 + rule.tolerancePct / 100);
+    const outOfRange = [zMinW, zMaxW].find((z) => z.zDiffOhm < lo - 1e-2 || z.zDiffOhm > hi + 1e-2);
+    if (outOfRange) {
+      rulesFailed += 1;
+      findings.push({
+        severity: 'error',
+        code: 'PCB_SI_IMPEDANCE_MISMATCH',
+        message: `[${rule.id}] ${rule.description}: computed IPC-2141 ${outOfRange.mode} Z_diff=${outOfRange.zDiffOhm}Ω (Z0=${outOfRange.z0Ohm}Ω, widths ${worstMinW}–${worstMaxW}mm) outside ${rule.targetDiffOhm}Ω ±${rule.tolerancePct}% [${round3(lo)}, ${round3(hi)}]Ω.`,
+        location: `${rule.netPos}/${rule.netNeg}`,
+      });
+    }
+  }
+
+  // 8. Acute-angle acid-trap check (rbush, v0.11.0)
+  if (spec.maxAcuteAngleTraps !== undefined) {
+    rulesChecked += 1;
+    const traps = detectAcuteAngleTraps(deep.segments, 45);
+    if (traps.length > spec.maxAcuteAngleTraps) {
+      rulesFailed += 1;
+      for (const t of traps.slice(0, 5)) {
+        findings.push({
+          severity: 'error',
+          code: 'PCB_DFM_ACUTE_ACID_TRAP',
+          message: `Acute copper junction (${t.angleDeg} deg < 45 deg) on net "${t.netName}" L${t.layerId} at (${t.vertexXMm}, ${t.vertexYMm})mm.`,
+          location: t.netName,
         });
       }
     }

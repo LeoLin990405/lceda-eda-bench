@@ -7,6 +7,7 @@ import {
   type BoardViolationMarker,
   type GerberScene,
 } from '../core/gerber-primitives.js';
+import { renderGerberStackupSvgs, type TracespaceStackupResult } from '../core/tracespace-render.js';
 import { parseBomCsv, parseJlcNetlist } from '../core/netlist-parser.js';
 import { classifyFailure } from '../core/taxonomy.js';
 import type { EdaDriverPort, FailureMode, JudgeReport, Verdict } from '../core/types.js';
@@ -146,6 +147,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
   }
 
   let gerberScene: GerberScene | null = null;
+  let gerberStackup: TracespaceStackupResult | null = null;
   let boardMarkers: BoardViolationMarker[] = [];
   if (report.artifacts.gerberPath) {
     try {
@@ -155,6 +157,15 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
         : null;
       gerberScene = extractGerberScene(zipBuf, pnpBuf);
       boardMarkers = mapFindingsToBoardMarkers(report, gerberScene);
+      try {
+        gerberStackup = renderGerberStackupSvgs(zipBuf);
+        if (gerberStackup) {
+          await writeFile(path.join(outDir, 'artifacts', 'pcb-top.svg'), gerberStackup.topSvg, 'utf8');
+          await writeFile(path.join(outDir, 'artifacts', 'pcb-bottom.svg'), gerberStackup.bottomSvg, 'utf8');
+        }
+      } catch {
+        gerberStackup = null;
+      }
     } catch {
       gerberScene = null;
     }
@@ -173,6 +184,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     waveformSvg: autoEnhancements?.waveformSvg,
     simEngine: autoEnhancements?.simEngine,
     gerberScene,
+    gerberStackup,
     boardMarkers,
     reproCommand,
   });

@@ -65,6 +65,33 @@ export interface PcbLayoutQualitySpec {
   bodyCollisionToleranceMm?: number;
   /** Detect visible Designator silkscreen overlapping exposed copper pads (v0.4.0) */
   forbidSilkscreenOnPad?: boolean;
+  /** High-speed reference plane split-crossing EMC rules powered by polygon-clipping (v0.11.0) */
+  refPlaneSplitRules?: Array<{
+    id: string;
+    description: string;
+    netPattern: string;
+    signalLayerId?: number;
+    refNet: string;
+    refLayerId: number;
+    maxUnreferencedMm?: number;
+    requirePouredResult?: boolean;
+  }>;
+  /** IPC-2141 / Hammerstad-Jensen differential pair impedance envelope rules (v0.11.0) */
+  impedanceRules?: Array<{
+    id: string;
+    description: string;
+    netPos: string;
+    netNeg: string;
+    targetDiffOhm: number;
+    tolerancePct: number;
+    dielectricHeightMm: number;
+    spacingMm: number;
+    er?: number;
+    copperThicknessMm?: number;
+    mode?: 'microstrip' | 'stripline';
+  }>;
+  /** Maximum allowed acute-angle acid-trap trace junctions (<45 deg) via rbush (v0.11.0) */
+  maxAcuteAngleTraps?: number;
 }
 
 export interface PcbAssertions {

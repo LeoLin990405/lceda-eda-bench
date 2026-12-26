@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { DecisionRule, DecisionTargetType } from '../core/decision-guard.js';
 import type { FuzzFaultFamily } from '../core/fuzz-generator.js';
 import { extractGerberScene } from '../core/gerber-primitives.js';
+import { renderGerberStackupSvgs } from '../core/tracespace-render.js';
 import { parseJlcNetlist } from '../core/netlist-parser.js';
 import {
   evaluatePinContract,
@@ -38,7 +39,7 @@ import { TASK_REGISTRY } from '../tasks/registry.js';
 import type { ParsedCliArgs } from './args.js';
 
 export function printHelp(): void {
-  console.log(`EDA-Bench CLI v0.10.0 (#嘉立创EDA AI生态热身赛 · SDD/EDD/NDD/AIDD)
+  console.log(`EDA-Bench CLI v0.11.0 (#嘉立创EDA AI生态热身赛 · SDD/EDD/NDD/AIDD)
 
 Usage:
   eda-bench quickstart [--out <dir>]
@@ -527,9 +528,16 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
       const zipBuf = await readFile(absZip);
       const pnpBuf = pnpPath ? await readFile(pnpPath).catch(() => null) : null;
       const scene = extractGerberScene(zipBuf, pnpBuf);
+      const stackup = (() => {
+        try {
+          return renderGerberStackupSvgs(zipBuf);
+        } catch {
+          return null;
+        }
+      })();
       const title = typeof flags.title === 'string' ? flags.title : path.basename(absZip);
       await mkdir(path.dirname(outHtml), { recursive: true });
-      await writeFile(outHtml, renderStandaloneGerberViewerHtml(title, scene), 'utf8');
+      await writeFile(outHtml, renderStandaloneGerberViewerHtml(title, scene, [], stackup), 'utf8');
       console.log(
         JSON.stringify(
           {
@@ -539,6 +547,8 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
             layers: Object.keys(scene.layers),
             drills: scene.drills.length,
             components: scene.components.length,
+            stackupRendered: Boolean(stackup),
+            stackupLayers: stackup?.layerCount ?? 0,
           },
           null,
           2,

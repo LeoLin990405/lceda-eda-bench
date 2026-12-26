@@ -63,6 +63,18 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
       ],
     ],
     ['../core/pcb-deep-rules.js', ['evaluateDeepPcbRules']],
+    [
+      '../core/pcb-spatial-si.js',
+      [
+        'computeMicrostripImpedanceOhm',
+        'computeDiffPairImpedanceOhm',
+        'detectBodyCollisionsIndexed',
+        'detectSilkscreenOnPadsIndexed',
+        'detectRefPlaneSplitCrossings',
+        'detectAcuteAngleTraps',
+      ],
+    ],
+    ['../core/tracespace-render.js', ['renderGerberStackupSvgs']],
     ['../core/repair-loop.js', ['decideRepairLoopStep', 'computeRepairConvergenceMetrics']],
     ['../core/spice-sim.js', ['parseEngineeringValue', 'exportSpiceNetlist', 'solveLinearDcMna', 'evaluatePhysicsSimulation']],
     [
@@ -155,7 +167,12 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../report/diff-report.js', ['renderHardwareDiffMarkdown', 'renderHardwareDiffHtml']],
     [
       '../report/gerber-viewer.js',
-      ['renderGerberViewerWidget', 'renderGerberDiffViewerWidget', 'renderStandaloneGerberViewerHtml'],
+      [
+        'renderGerberStackupWidget',
+        'renderGerberViewerWidget',
+        'renderGerberDiffViewerWidget',
+        'renderStandaloneGerberViewerHtml',
+      ],
     ],
     ['../report/collector.js', ['collectTrialSummaries', 'collectTrialEvidenceBundle', 'collectOracleLabeledTrials']],
     ['../report/html-editorial.js', ['renderMarkdownLeaderboard', 'renderHtmlLeaderboard', 'generateReports']],
@@ -184,12 +201,17 @@ test('INV-AIDD-2: AGENTS.md, SPEC-01..04, audited dependency allowlist, and modu
     '@ai-sdk/openai-compatible',
     '@hono/node-server',
     '@modelcontextprotocol/sdk',
+    '@tracespace/core',
+    '@tracespace/identify-layers',
+    '@tracespace/parser',
     'ai',
     'commander',
     'csv-parse',
     'fflate',
     'hono',
     'iconv-lite',
+    'polygon-clipping',
+    'rbush',
     'zod',
   ]);
   for (const dep of Object.keys(pkg.dependencies ?? {})) {

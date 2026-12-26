@@ -120,7 +120,7 @@ test('pure JLC netlist parser, BOM CSV parser, and L4 topology/no-short/BOM chec
 });
 
 test('failure taxonomy, 40-task 6-board 10-category registry, and Claude.app Editorial HTML renderer', () => {
-  assert.equal(TASK_REGISTRY.length, 40);
+  assert.equal(TASK_REGISTRY.length, 42);
   assert.equal(new Set(TASK_REGISTRY.map((t) => t.fixtureName)).size, 6);
   assert.equal(new Set(TASK_REGISTRY.map((t) => t.category)).size, 10);
 

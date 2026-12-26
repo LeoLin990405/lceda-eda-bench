@@ -3,6 +3,7 @@ import type {
   GerberDiffSummary,
   GerberScene,
 } from '../core/gerber-primitives.js';
+import type { TracespaceStackupResult } from '../core/tracespace-render.js';
 
 function esc(s: string): string {
   return s
@@ -451,13 +452,38 @@ export function renderGerberDiffViewerWidget(opts: GerberDiffViewerOptions): str
 }
 
 /**
+ * Renders photorealistic Top & Bottom PCB stackup SVG previews produced by `@tracespace/core`.
+ */
+export function renderGerberStackupWidget(stackup: TracespaceStackupResult): string {
+  const layerList = stackup.identifiedLayers
+    .map((l) => `${esc(l.filename)} (${esc(l.side)}/${esc(l.type)})`)
+    .join(' · ');
+  return `<div style="margin-bottom:16px;">
+  <style>.ts-svg-box svg { width:100%; height:auto; max-height:340px; display:block; margin:0 auto; }</style>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;">
+    <div style="border:1px solid var(--border,var(--line,#3A3A36));border-radius:10px;padding:12px;background:#141A16;">
+      <div style="font-size:12px;font-weight:600;color:#B8E0C8;margin-bottom:8px;">Top PCB Stackup (@tracespace/core · SolderMask / Cu / Silk / Drills)</div>
+      <div class="ts-svg-box">${stackup.topSvg}</div>
+    </div>
+    <div style="border:1px solid var(--border,var(--line,#3A3A36));border-radius:10px;padding:12px;background:#141A16;">
+      <div style="font-size:12px;font-weight:600;color:#B8E0C8;margin-bottom:8px;">Bottom PCB Stackup (Mirrored Bottom View · ${stackup.layerCount} Layers)</div>
+      <div class="ts-svg-box">${stackup.bottomSvg}</div>
+    </div>
+  </div>
+  <div class="sub" style="margin-top:6px;font-size:11px;">Identified Gerber/Excellon layers: ${layerList}</div>
+</div>`;
+}
+
+/**
  * Renders a standalone single-file Gerber Layer Viewer HTML page (`eda-bench render-gerber`).
  */
 export function renderStandaloneGerberViewerHtml(
   title: string,
   scene: GerberScene,
   markers: BoardViolationMarker[] = [],
+  stackup?: TracespaceStackupResult | null,
 ): string {
+  const stackupHtml = stackup ? renderGerberStackupWidget(stackup) : '';
   const widget = renderGerberViewerWidget({ widgetId: 'standalone', title, scene, markers });
   return `<!doctype html>
 <html lang="zh-CN">
@@ -479,8 +505,9 @@ export function renderStandaloneGerberViewerHtml(
 </head>
 <body>
 <div class="wrap">
-  <div class="sub">#嘉立创EDA AI生态热身赛 · EDA-Bench Zero-Dependency Interactive Gerber Layer Viewer</div>
+  <div class="sub">#嘉立创EDA AI生态热身赛 · EDA-Bench Industrial Gerber Stackup (@tracespace/core) &amp; Layer Inspector</div>
   <h1>${esc(title)}</h1>
+  ${stackupHtml ? `<div class="panel">${stackupHtml}</div>` : ''}
   <div class="panel">${widget}</div>
 </div>
 </body>

@@ -1,13 +1,13 @@
 # EDA-Bench · 嘉立创 EDA 专业版硬件 AI 自动化评测基准与四态确定性裁判台
 
 [![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/Release-v0.10.0-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
-[![Unit Tests](https://img.shields.io/badge/Unit_Tests-61%2F61_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/Release-v0.11.0-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
+[![Unit Tests](https://img.shields.io/badge/Unit_Tests-64%2F64_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-113_Trials-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
-[![40-Task Catalog](https://img.shields.io/badge/40--Task_Catalog-T1--T10-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
+[![42-Task Catalog](https://img.shields.io/badge/42--Task_Catalog-T1--T10-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
 [![3-OS Oracle Calibration](https://img.shields.io/badge/3--OS_Oracle-240%2F240_PASS-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
-> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v0.10.0`** · **去轮子核心底座升级**：全面采用 `@modelcontextprotocol/sdk`、`hono` + `@hono/node-server`、Vercel `ai` SDK (`@ai-sdk/*`)、`commander`、`zod`、`fflate`、`csv-parse`、`iconv-lite` 替代手写基础设施 · **40 题完整基准目录（6 块真板 × 10 大类 `T1`–`T10`）+ 17 家全球厂商预设 + 113 轮真机实测 + `eda-bench studio` + 7 层 Canvas Gerber 预览器 & 红绿 Diff + 真实 NGspice-47 SVG 波形 + BOM 降额/SMT 成本 + 原理图↔`pins.h` 固件引脚契约** · **61/61 离线单测**）
+> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v0.11.0`** · **工业级 Gerber 叠层渲染 + 4 层高速 SI/EMC 空间几何引擎**：接入 **`@tracespace/core`** 逼真正反面 PCB 阻焊/铜皮/丝印/钻孔 SVG 渲染、**`rbush`** $O(N\log N)$ 空间索引 + **`polygon-clipping`** 精确二维布尔多边形求交、**IPC-2141 / Hammerstad-Jensen** 4 层微带/带状线差分阻抗求解器、**高速走线跨参考平面分割缝检测**与**锐角酸蚀陷阱检测** · **42 题基准目录（6 块真板 × 10 大类 `T1`–`T10`）+ 3 OS 240/240 校准 + 17 家厂商预设 + 113 轮真机实测 + 64/64 离线单测**）
 
 **EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台**——首个面向嘉立创 EDA 专业版原生引擎（对比现有 KiCad-only 学术基准如 PCBWorld-Bench / Open-Schematics-Eval / HWE-Bench）打通 **原理图 → PCB DRC → 飞线 → 封装同步 → Gerber & SMT 坐标制造门禁** 的全链路评测与审计基础设施。
 

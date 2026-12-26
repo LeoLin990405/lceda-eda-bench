@@ -19,7 +19,7 @@ src/cli/       -> Thin argument parser & command dispatcher
 
 - **Specs are source of truth**: Always check `docs/specs/SPEC-01..04.md` before changing exports, verdict semantics, or layer boundaries.
 - **No monolithic files**: Keep core/eval/ledger/driver/judge modules under 420 LOC (`INV-AIDD-2`).
-- **Audited production dependencies**: Prefer mature, battle-tested MIT/Apache-2.0/ISC libraries declared in `sdd-architecture.test.ts`'s `AUDITED_RUNTIME_DEPS` allowlist (`fflate`, `csv-parse`, `iconv-lite`, `zod`, `commander`, `hono`, `@hono/node-server`, `@modelcontextprotocol/sdk`, Vercel `ai` + `@ai-sdk/*`) over hand-rolled parsers/servers, while keeping `src/core/` and `src/eval/` 100% pure zero-I/O (`INV-SDD-1`).
+- **Audited production dependencies**: Prefer mature, battle-tested MIT/Apache-2.0/ISC libraries declared in `sdd-architecture.test.ts`'s `AUDITED_RUNTIME_DEPS` allowlist (`fflate`, `csv-parse`, `iconv-lite`, `zod`, `commander`, `hono`, `@hono/node-server`, `@modelcontextprotocol/sdk`, Vercel `ai` + `@ai-sdk/*`, `@tracespace/core`, `@tracespace/parser`, `@tracespace/identify-layers`, `rbush`, `polygon-clipping`) over hand-rolled parsers/servers, while keeping `src/core/` and `src/eval/` 100% pure zero-I/O (`INV-SDD-1`).
 
 ## 2. Verified JLCEDA Pro (`v4.1.128`) `.eprj3` Ground Truth
 

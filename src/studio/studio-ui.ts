@@ -67,7 +67,7 @@ export function renderStudioHtml(): string {
   <header>
     <div>
       <div class="sub">#嘉立创EDA AI生态热身赛 · Local Loopback Workbench (Zero Runtime Dependencies)</div>
-      <h1>EDA-Bench Studio <span class="sub" id="verTag">v0.10.0</span></h1>
+      <h1>EDA-Bench Studio <span class="sub" id="verTag">v0.11.0</span></h1>
     </div>
     <div class="pills">
       <span class="pill" id="cliPill">CLI: probing...</span>
@@ -79,7 +79,7 @@ export function renderStudioHtml(): string {
 
   <nav class="tabs" id="navTabs">
     <button class="tab active" data-tab="audit" type="button">1. Live Audit &amp; Gerber</button>
-    <button class="tab" data-tab="oracle" type="button">2. 40-Task Oracle Runner</button>
+    <button class="tab" data-tab="oracle" type="button">2. 42-Task Oracle Runner</button>
     <button class="tab" data-tab="decisions" type="button">3. memfw Decision Ledger</button>
     <button class="tab" data-tab="history" type="button">4. Recent Runs</button>
   </nav>
@@ -103,7 +103,7 @@ export function renderStudioHtml(): string {
 
   <section id="tab-oracle" class="hidden">
     <div class="panel">
-      <h2>40-Task Benchmark &amp; Live Oracle Calibration</h2>
+      <h2>42-Task Benchmark &amp; Live Oracle Calibration</h2>
       <div class="row" style="margin-bottom:10px;">
         <select id="oracleCatFilter"><option value="ALL">All Categories (T1–T10)</option></select>
         <input type="text" id="oracleSearch" placeholder="Filter by task ID or title..." style="min-width:240px;" />

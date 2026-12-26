@@ -1,6 +1,6 @@
 # SPEC-01: Modular Layered Architecture (SDD)
 
-> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.10.0`)
+> **Status**: Active · **Scope**: `lceda-eda-bench` (`v0.11.0`)
 > **Method**: Spec-Driven Development (SDD) — every layer boundary, port interface, and public export in this spec is enforced mechanically by `src/test/sdd-architecture.test.ts`.
 
 ---
@@ -39,7 +39,9 @@
 | `src/core/pcb-evaluator.ts` | `isBenignUpstreamEpcb2Error`, `evaluatePcbDrc`, `evaluatePcbSyncAndFab` | Pure PCB DRC, unrouted ratline, Schematic↔PCB footprint sync, and Gerber/Pick&Place gate |
 | `src/core/pcb-layout-quality.ts` | `parseEpcb2Geometry`, `evaluatePcbLayoutQuality` | Pure `.epcb2` geometry parser & physical SI/PI/EMC layout quality gate |
 | `src/core/pcb-geometry-deep.ts` | `computeIpc2221Ampacity`, `computeIpc2221MinWidthMm`, `computeArcLengthMm`, `computePourAreaMm2`, `parseEpcb2DeepGeometry`, `detectBodyCollisions`, `detectSilkscreenOnPads` | Pure IPC-2221B ampacity, ARC length, POUR polygon area, embedded footprint courtyard & silkscreen-on-pad geometry engine |
-| `src/core/pcb-deep-rules.ts` | `evaluateDeepPcbRules` | Pure industrial PCB rule evaluator (IPC-2221B ampacity, copper pour plane, differential pair symmetry, body collision, silk-on-pad) |
+| `src/core/pcb-deep-rules.ts` | `evaluateDeepPcbRules` |
+| `src/core/pcb-spatial-si.ts` | `computeMicrostripImpedanceOhm`, `computeDiffPairImpedanceOhm`, `detectBodyCollisionsIndexed`, `detectSilkscreenOnPadsIndexed`, `detectRefPlaneSplitCrossings`, `detectAcuteAngleTraps` |
+| `src/core/tracespace-render.ts` | `renderGerberStackupSvgs` | Pure industrial PCB rule evaluator (IPC-2221B ampacity, copper pour plane, differential pair symmetry, body collision, silk-on-pad) |
 | `src/core/repair-loop.ts` | `decideRepairLoopStep`, `computeRepairConvergenceMetrics` | Pure `Conductor`-inspired closed-loop convergence, regression rollback decision & `pass@1` telemetry |
 | `src/core/spice-sim.ts` | `parseEngineeringValue`, `exportSpiceNetlist`, `solveLinearDcMna`, `evaluatePhysicsSimulation` | Pure zero-dep MNA DC linear solver, SPICE `.cir` exporter, I2C rise-time & 555 RC physics gate (`L4-SIM`) |
 | `src/core/waveform-sim.ts` | `buildRcSpiceDeck`, `parseNgspicePrintTable`, `measureRiseTimeNs`, `measureAcCutoffHz`, `simulateTransientFallback`, `simulateAcBodeFallback`, `renderWaveformSvg` | Pure NGspice `.tran`/`.ac` deck generator, stdout table parser, analytical fallback solver & zero-dep inline SVG waveform plotter |

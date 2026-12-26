@@ -436,4 +436,102 @@ export const BOARD_INDUSTRIAL_USB_PCB_TASKS: TaskSpec[] = [
       },
     },
   },
+  {
+    id: 'T10-ind-usb-ref-plane-split-crossing',
+    title: '高速 USB 差分对跨底层 GND 参考平面分割缝（polygon-clipping EMC 回流路径断裂门禁）',
+    category: 'T10_INDUSTRIAL_SI_PI_EMC',
+    difficulty: 'hard',
+    fixtureName: 'board-usb-power-sensor-pcb',
+    eprj3Filename: 'USB_Power_Sensor_Industrial.eprj3',
+    prompt:
+      '高速 EMC 规范要求顶层（Layer 1）USB_DP / USB_DM 差分走线下方必须保持连续的底层（Layer 2）GND 参考地平面（无参考悬空段 ≤ 1.0mm）。当前底层 GND 覆铜左边界被误缩至 X=650mil，虽然整板覆铜总面积仍达 2089mm²（>1500mm²）且 0 DRC / 0 飞线，但 USB 差分线已完全悬空跨过参考地平面缺口。请恢复底层 GND 覆铜左边界至 X=25mil 以完整覆盖 USB 差分区域。',
+    assertions: {
+      ...BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS,
+      pcb: {
+        ...BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS.pcb!,
+        layoutQuality: {
+          ...BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS.pcb!.layoutQuality!,
+          refPlaneSplitRules: [
+            {
+              id: 'ind-usb-gnd-ref-plane',
+              description: 'Top-layer USB_DP/USB_DM must route continuously over Bottom-layer GND pour (max overhang 1.0mm)',
+              netPattern: '^USB_D[PM]$',
+              signalLayerId: 1,
+              refNet: 'GND',
+              refLayerId: 2,
+              maxUnreferencedMm: 1.0,
+              requirePouredResult: true,
+            },
+          ],
+        },
+      },
+    },
+    faultInjection: {
+      id: 'inject-ind-split-gnd-pour-under-usb',
+      description: 'Retract Bottom GND POUR left boundary from X=25mil to X=650mil leaving 2089mm^2 pour (>1500mm^2) while exposing USB_DP/USB_DM over unreferenced void',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        const epcb2 = path.join(sandboxDir, 'pcb', 'PCB1.epcb2');
+        const txt = await readFile(epcb2, 'utf8');
+        const mutated = txt.replace(
+          '[[25,25,"L",25,1707,2575,1707,2575,25,25,25]]',
+          '[[650,25,"L",650,1707,2575,1707,2575,25,650,25]]',
+        );
+        await writeFile(epcb2, mutated, 'utf8');
+      },
+    },
+  },
+  {
+    id: 'T10-ind-usb-ipc2141-impedance-violation',
+    title: 'IPC-2141 / Hammerstad-Jensen 4 层板 USB 90Ω 差分阻抗失配门禁',
+    category: 'T10_INDUSTRIAL_SI_PI_EMC',
+    difficulty: 'hard',
+    fixtureName: 'board-usb-power-sensor-pcb',
+    eprj3Filename: 'USB_Power_Sensor_Industrial.eprj3',
+    prompt:
+      '按嘉立创 JLC04161H-7628 4 层叠层参数（H=0.21mm, Er=4.6, T=0.035mm, 差分间距 S=0.15mm），要求 USB_DP / USB_DM 的 IPC-2141 微带差分阻抗严格落在 90Ω ±15%（76.5Ω–103.5Ω）内。当前 USB_DP 走线被误改宽至 16mil（0.406mm），导致实时计算的差分阻抗跌破 65Ω 引起严重信号反射。请将 USB_DP 线宽恢复至 8mil（0.203mm）使差分阻抗回到 90Ω 目标窗口内。',
+    assertions: {
+      ...BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS,
+      pcb: {
+        ...BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS.pcb!,
+        layoutQuality: {
+          ...BOARD_INDUSTRIAL_USB_PCB_ASSERTIONS.pcb!.layoutQuality!,
+          diffPairRules: [],
+          impedanceRules: [
+            {
+              id: 'ind-usb-ipc2141-90ohm',
+              description: 'USB_DP/USB_DM edge-coupled microstrip Z_diff must stay within 90Ω ±15% (JLC04161H-7628)',
+              netPos: 'USB_DP',
+              netNeg: 'USB_DM',
+              targetDiffOhm: 90,
+              tolerancePct: 15,
+              dielectricHeightMm: 0.21,
+              spacingMm: 0.15,
+              er: 4.6,
+              copperThicknessMm: 0.035,
+              mode: 'microstrip',
+            },
+          ],
+        },
+      },
+    },
+    faultInjection: {
+      id: 'inject-ind-usb-dp-16mil-impedance-drop',
+      description: 'Widen USB_DP trace from 8mil (0.203mm, ~91Ω Z_diff) to 16mil (0.406mm, ~62Ω Z_diff < 76.5Ω floor)',
+      expectedFailingLayer: 'L4_TOPOLOGY_BOM',
+      apply: async (sandboxDir) => {
+        const epcb2 = path.join(sandboxDir, 'pcb', 'PCB1.epcb2');
+        const lines = (await readFile(epcb2, 'utf8')).split(/\r?\n/);
+        let done = false;
+        const next = lines.map((l) => {
+          if (!done && l.startsWith('{"type":"LINE"') && l.includes('"netName":"USB_DP"')) {
+            done = true;
+            return l.replace(/"width":[+-]?[\d.]+/, '"width":16');
+          }
+          return l;
+        });
+        await writeFile(epcb2, next.join('\n'), 'utf8');
+      },
+    },
+  },
 ];
