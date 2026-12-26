@@ -197,6 +197,18 @@ test('v0.13.0 active-device NGspice subcircuit (SS34 + closed-loop LDO) catches 
   assert.equal(hotAn.passed, false, `Expected heavy-load thermal fail, got ${JSON.stringify(hotAn)}`);
   assert.ok(hotAn.ldoJunctionTempC > 100);
 
+  // Explicitly verify pure-TS fallback parity so hosts without ngspice match ngspice-47 calibration
+  const fbNormal = analyzeActivePowerTelemetry(simulateActivePowerFallback(normalOpts), rippleRule);
+  const fbShrunk = analyzeActivePowerTelemetry(simulateActivePowerFallback(shrunkOpts), rippleRule);
+  const fbHot = analyzeActivePowerTelemetry(simulateActivePowerFallback(hotOpts), {
+    ...rippleRule,
+    maxRippleMv: undefined,
+    maxJunctionTempC: 100,
+  });
+  assert.equal(fbNormal.passed, true, `Expected fallback 10uF pass, got ${JSON.stringify(fbNormal)}`);
+  assert.equal(fbShrunk.passed, false, `Expected fallback 10nF fail, got ${JSON.stringify(fbShrunk)}`);
+  assert.equal(fbHot.passed, false, `Expected fallback heavy-load thermal fail, got ${JSON.stringify(fbHot)}`);
+
   const svg = renderWaveformSvg([buildActivePowerWaveformSeries(rippleRule, normalSamples, normalAn, '10uF')], drv.available ? drv.version : 'pure-ts-fallback');
   assert.ok(svg.includes('<svg') && svg.includes('Active Power Chain'));
 });

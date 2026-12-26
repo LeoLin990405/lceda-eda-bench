@@ -154,9 +154,9 @@ export function simulateActivePowerFallback(opts: {
     const vf = opts.hasSchottky ? 0.145 + iLoad * 0.045 : 0;
     const vPost = Math.max(0, vIn - vf);
     const vReg = Math.min(opts.voutTargetVolts, Math.max(0, vPost - opts.dropoutVolts));
-    // Closed-loop LDO transient undershoot/overshoot scales inversely with output bulk cap C_out
-    const cFactor = 1 / (1 + (cOut / 1.1e-5));
-    const peakSwingV = iStepA * 0.36 * (0.45 + 0.55 * cFactor);
+    // Closed-loop LDO transient undershoot/overshoot calibrated to ngspice-47 (~96mVpp @10uF vs ~174mVpp @10nF)
+    const cFactor = 1 / (1 + cOut / 1.1e-5);
+    const peakSwingV = iStepA * 0.35 * (0.1 + 0.9 * cFactor);
     const dtRise = t - 0.0003;
     const dtFall = t - 0.00048;
     const tauSettle = 3.5e-5;
