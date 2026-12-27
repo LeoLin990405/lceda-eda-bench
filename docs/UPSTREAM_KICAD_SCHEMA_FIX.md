@@ -1,6 +1,7 @@
 # Upstream Contribution Package · `easyeda/kicad-to-easyeda-eprj3` (v1.0.9)
 
-> **#嘉立创EDA AI生态热身赛** · Discovered & verified live via **EDA-Bench (`v0.12.0`–`v0.15.0`)** using official `lceda-pro v4.1.128.eafc08c8 format validate`.
+> **#嘉立创EDA AI生态热身赛** · Discovered & verified live via **EDA-Bench (`v0.12.0`–`v1.0.0-rc1`)** using official `lceda-pro v4.1.128.eafc08c8 format validate`.  
+> **Filed Upstream Issue**: https://github.com/easyeda/kicad-to-easyeda-eprj3/issues/5
 
 ## Summary
 
