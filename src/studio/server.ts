@@ -30,11 +30,13 @@ import { findTask, TASK_REGISTRY } from '../tasks/registry.js';
 import { StudioJobBus } from './job-bus.js';
 import { buildEcosystemIntegrationKit } from './routes-ecosystem.js';
 import { registerUploadAndVisionRoutes } from './routes-vision.js';
+import { registerWorkspaceRoutes } from './routes-workspaces.js';
 import { renderStudioHtml } from './studio-ui.js';
 import { STUDIO_APP_JS } from './ui-app.js';
 import { STUDIO_CSS } from './ui-styles.js';
 import { VISION_CANVAS_JS } from './ui-vision-canvas.js';
 import { getStudioUploadsRoot, listUploadedProjects } from './upload-store.js';
+import { syncAndListWorkspaces } from './workspace-store.js';
 
 const require = createRequire(import.meta.url);
 let cachedChartJsPath: string | null = null;
@@ -363,6 +365,26 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
     jobBus,
     vlmInspector: opts.vlmInspector as never,
     lcscSearchFn: opts.lcscSearchFn,
+  });
+
+  // Unified Board Workspace verification scaffold routes
+  registerWorkspaceRoutes(app, {
+    repoRoot,
+    runsDir,
+    decisionsStorePath,
+    jobBus,
+    driver: opts.driver,
+    catalogClient: opts.catalogClient,
+    cliVersionOverride: opts.cliVersionOverride,
+    vlmInspector: opts.vlmInspector as never,
+    lcscSearchFn: opts.lcscSearchFn,
+    listWorkspacesFn: async () => {
+      const [discovered, uploaded] = await Promise.all([
+        discoverProjects([path.join(repoRoot, 'fixtures'), workspaceDir], repoRoot),
+        listUploadedProjects(runsDir),
+      ]);
+      return syncAndListWorkspaces(runsDir, discovered, uploaded);
+    },
   });
 
   app.get('/api/decisions', async (c) =>

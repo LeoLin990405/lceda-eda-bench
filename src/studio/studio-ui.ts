@@ -1,7 +1,8 @@
 /**
- * Semantic HTML shell for EDA-Bench Studio v2 (Chinese-first hardware workbench).
- * Modular CSS (`/assets/studio.css`), DSLR Optical Canvas (`/assets/vision-canvas.js`),
- * and SPA logic (`/assets/studio-app.js`) are served locally by Hono with zero CDN deps.
+ * Semantic HTML shell for EDA-Bench Studio v2.1 — Unified Board Workspace Verification Scaffold.
+ * Two cohesive top-level modes:
+ *   1. 工程验证脚手架 (Unified Board Workspaces: Left Board Rail + Right All-in-One Pipeline)
+ *   2. 基准评测与生态接入 (50-Task Oracle, 3-OS Calibration Analytics, MCP/Action/BYO Onboarding)
  */
 export function renderStudioHtml(): string {
   return `<!doctype html>
@@ -9,7 +10,7 @@ export function renderStudioHtml(): string {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>EDA-Bench Studio · 嘉立创 EDA 硬件评测与实板视觉工作台</title>
+<title>EDA-Bench Studio · 硬件工程验证脚手架与基准工作台</title>
 <link rel="stylesheet" href="/assets/studio.css" />
 <script src="/assets/chart.umd.min.js"></script>
 </head>
@@ -19,266 +20,258 @@ export function renderStudioHtml(): string {
     <div class="brand">
       <h1>EDA-Bench Studio</h1>
       <span class="ver" id="verTag">v1.0.0-rc1</span>
-      <span class="tag">#嘉立创EDA AI生态热身赛 · 开源硬件确定性裁判与实板视觉工作台</span>
+      <span class="tag">#嘉立创EDA AI生态热身赛 · 单板统一工程验证脚手架（设计 → 改版 → 实板核销）</span>
     </div>
     <div class="status-strip">
       <span class="pill" id="cliPill">检测 CLI 中...</span>
       <span class="pill" id="spicePill">检测仿真器...</span>
       <span class="pill ok" id="taskPill">50 题 · 7 块真板</span>
-      <span class="pill" id="decPill">决策规则: 0</span>
+      <span class="pill" id="decPill">决策锁: 0</span>
       <button class="btn sm" id="themeBtn" type="button">深浅色切换</button>
     </div>
   </header>
 
-  <section class="dropzone" id="universalDropzone">
-    <div>
-      <div class="dropzone-title">拖入你的硬件工程或单反实板照片，零命令行直接开始</div>
-      <div class="dropzone-desc">支持打包的 <code>.eprj3</code> 工程 <code>.zip</code>、Gerber 制造 <code>.zip</code>，或单反拍摄的高清实板照片（<code>.jpg / .png / .webp</code>，最高 50MB，自动识别进入对应工作台）。</div>
-      <div id="universalUploadStatus" class="sub hidden" style="margin-top:6px;color:var(--emerald);font-weight:600;"></div>
-    </div>
-    <div class="row">
-      <label class="btn primary" for="universalFileInput">选择 .zip 或单反照片</label>
-      <input type="file" id="universalFileInput" accept=".zip,.jpg,.jpeg,.png,.webp" class="hidden" />
-      <button class="btn" type="button" onclick="window.__switchStudioTab('vision')">进入实板单反测试台</button>
-      <button class="btn" type="button" onclick="window.__switchStudioTab('ecosystem')">一键接入 MCP / CI</button>
-    </div>
-  </section>
-
-  <nav class="tabs" id="navTabs">
-    <button class="tab active" data-tab="audit" type="button">硬件五层体检</button>
-    <button class="tab" data-tab="vision" type="button">实板单反视觉 AOI</button>
-    <button class="tab" data-tab="diff" type="button">硬件 PR 改版 Diff</button>
-    <button class="tab" data-tab="oracle" type="button">BOM 查价与 50 题基准</button>
-    <button class="tab" data-tab="decisions" type="button">设计决策账本</button>
-    <button class="tab" data-tab="ecosystem" type="button">一键接入与数据看板</button>
+  <nav class="tabs" id="mainModeTabs">
+    <button class="tab active" data-mode="workspace" type="button">工程验证脚手架（以单板为中心）</button>
+    <button class="tab" data-mode="benchmark" type="button">基准评测 · 300/300 校准与一键接入</button>
   </nav>
 
-  <!-- Workspace 1: 5-Layer Hardware Audit -->
-  <section id="tab-audit">
-    <div class="panel">
-      <h2>你是谁？点对应场景直接上手</h2>
-      <div id="personaGrid" class="grid-4" style="margin-top:10px;"></div>
-    </div>
-
-    <div class="panel">
-      <h2>五层四态确定性体检（实时流式输出）</h2>
-      <div class="row" style="margin-top:8px;">
-        <select id="auditProjectSel" style="min-width:340px;flex:1;"></select>
-        <label class="row" style="gap:6px;font-size:13px;"><input type="checkbox" id="auditPcbChk" checked /> 启用 PCB + 4 层叠层 + @tracespace 实景图</label>
-        <label class="row" style="gap:6px;font-size:13px;"><input type="checkbox" id="auditLcscChk" checked /> 实时核验立创商城 LCSC 库存与单价</label>
-        <button class="btn primary" id="runAuditBtn" type="button">开始五层体检</button>
-      </div>
-      <div id="auditLog" class="log-box">已就绪。拖入自己的 .eprj3 压缩包，或选择上方任意板卡，点击「开始五层体检」即可实时查看 L1–L5 报告、正反面 PCB 实景图、有源仿真波形与立创目录真值。</div>
-      <div id="auditResultBar" class="row between hidden" style="margin-top:12px;">
-        <div id="auditVerdictSummary"></div>
-        <div class="row">
-          <button class="btn sm" id="jumpCertBtn" type="button">跳至交互式 Gerber 证书</button>
-          <a id="auditOpenLink" class="btn sm" href="#" target="_blank" rel="noopener">新窗口打开单文件证书</a>
+  <!-- ==================== MODE 1: UNIFIED BOARD WORKSPACE SCAFFOLD ==================== -->
+  <section id="mode-workspace">
+    <div class="workspace-shell">
+      <!-- Left Rail: Board Workspaces + Dropzone + New Contract -->
+      <aside class="ws-sidebar">
+        <div class="ws-drop-mini" id="universalDropzone">
+          <div style="font-weight:700;font-size:13.5px;">拖入工程包或实板单反照片</div>
+          <div class="sub" style="font-size:11.5px;margin:4px 0 8px;"><code>.zip</code> (.eprj3 / Gerber) 建新工作区<br/><code>.jpg/.png/.webp</code> 直接挂到当前板卡核销</div>
+          <label class="btn primary sm" for="universalFileInput">选择文件 / 单反原图</label>
+          <input type="file" id="universalFileInput" accept=".zip,.jpg,.jpeg,.png,.webp" class="hidden" />
+          <div id="universalUploadStatus" class="sub hidden" style="margin-top:6px;color:var(--emerald);font-weight:600;font-size:11.5px;"></div>
         </div>
-      </div>
-      <div id="auditLayers" class="layer-strip hidden"></div>
-      <div id="auditPcbBox" class="pcb-grid hidden"></div>
-      <div id="auditWaveBox" class="wave-box hidden"></div>
-      <div id="auditLcscBox" class="hidden" style="margin-top:12px;"></div>
-      <iframe id="auditCertFrame" class="cert-frame hidden" title="EDA-Bench 审计证书"></iframe>
-    </div>
-  </section>
 
-  <!-- Workspace 2: DSLR Real-Board Optical Inspection -->
-  <section id="tab-vision" class="hidden">
-    <div class="panel">
-      <div class="row between">
-        <div>
-          <h2>单反实板高清光学巡检台（实板丝印盘点 + 设计稿卷帘核验）</h2>
-          <p class="sub">专为 24MP–60MP 单反高密度开发板实拍设计：浏览器原生 1:1 局部 ROI 裁剪防糊字，识别芯片丝印后自动查立创商城库存与价格。</p>
+        <div class="row between" style="margin-top:2px;">
+          <strong style="font-size:13px;">板卡工作区 (<span id="wsCount">0</span>)</strong>
+          <button class="btn sm" id="toggleNewWsBtn" type="button">+ 新建板卡/模块契约</button>
         </div>
-        <div class="row">
-          <label class="btn copper" for="visionFileInput">上传单反实板照片</label>
-          <input type="file" id="visionFileInput" accept=".jpg,.jpeg,.png,.webp" class="hidden" />
+
+        <div id="newWsForm" class="panel hidden" style="padding:10px;margin:0;background:var(--surface-2);">
+          <div style="font-weight:700;font-size:12.5px;margin-bottom:6px;">新建自定义板卡 / 屏幕模块契约</div>
+          <input type="text" id="newWsName" placeholder="名称（如 3.5寸 SPI 屏幕驱动板）" style="width:100%;margin-bottom:6px;" />
+          <input type="text" id="newWsSub" placeholder="规格说明（如 ILI9488 + 3.3V LDO）" style="width:100%;margin-bottom:6px;" />
+          <textarea id="newWsBom" rows="3" placeholder="预期关键器件 BOM，每行一颗：&#10;U1, ILI9488, QFN-48&#10;U2, AMS1117-3.3, SOT-223" style="width:100%;margin-bottom:6px;font-size:12px;"></textarea>
+          <button class="btn primary sm" id="createWsBtn" type="button" style="width:100%;justify-content:center;">创建工作区</button>
         </div>
-      </div>
 
-      <div id="boardProfileGrid" class="grid-3" style="margin-top:12px;"></div>
+        <div class="ws-list" id="wsList"></div>
+      </aside>
 
-      <div class="row" style="margin-top:12px;">
-        <input type="text" id="photoBoardLabelInput" placeholder="板卡标签（如 Raspberry Pi Pico 2 W / 小宝 NAS RK3566 / RK3568）" style="min-width:280px;flex:1;" />
-        <select id="photoSideSel">
-          <option value="top">正面 (Top)</option>
-          <option value="bottom">背面 (Bottom)</option>
-          <option value="detail">局部微距特写</option>
-        </select>
-        <select id="visionPhotoSel" style="min-width:300px;flex:1;"></select>
-      </div>
-    </div>
-
-    <div class="vision-layout">
-      <div class="panel" style="margin-bottom:0;">
-        <div class="row between" style="margin-bottom:10px;">
-          <div class="row" style="gap:6px;">
-            <button class="btn sm active-tool" id="toolPanBtn" type="button">拖拽平移</button>
-            <button class="btn sm" id="toolRoiBtn" type="button">框选 1:1 高清 ROI</button>
-            <button class="btn sm" id="toolCornerBtn" type="button">4 点板角标定</button>
-            <button class="btn sm" id="toolFitBtn" type="button">适配画布</button>
-            <button class="btn sm" id="tool1to1Btn" type="button">1:1 原像素</button>
-            <button class="btn sm" id="toolClearRoiBtn" type="button">清除框选</button>
+      <!-- Right Stage: Selected Board's Unified Engineering Pipeline -->
+      <main style="min-width:0;">
+        <!-- Unified Board Header + 5-Stage Engineering Scorecard -->
+        <div class="panel" id="wsHeaderPanel">
+          <div class="row between">
+            <div>
+              <div class="row" style="gap:8px;">
+                <h2 id="wsTitle" style="margin:0;">请选择左侧一块硬件板卡</h2>
+                <span id="wsGateBadge"></span>
+                <span class="chip" id="wsKindChip">-</span>
+              </div>
+              <p class="sub" id="wsSubtitle" style="margin-top:4px;">所有设计验证、立创 BOM、决策锁、改版 Diff 与实板照片核销均共享当前板卡的同一份真值底座。</p>
+            </div>
+            <div class="row">
+              <button class="btn primary" id="wsRunDesignBtn" type="button">① 一键跑设计验证 + 抽真值</button>
+              <button class="btn sm" id="wsCopyFixBtn" type="button">复制 AI 修复任务包</button>
+            </div>
           </div>
-          <div class="row" style="gap:6px;">
-            <select id="visionRefSel" style="max-width:200px;"></select>
-            <select id="visionOverlayModeSel">
-              <option value="none">纯实拍图</option>
-              <option value="curtain">卷帘对比</option>
-              <option value="blend">半透明叠图</option>
-            </select>
-            <input type="range" id="visionOverlayRange" min="5" max="95" value="50" style="width:90px;" />
+
+          <div id="wsStageBar" class="stage-bar"></div>
+
+          <div class="subtabs" id="wsStageTabs">
+            <button class="subtab active" data-stage="design" type="button">① 板级真值与设计验证</button>
+            <button class="subtab" data-stage="reconcile" type="button">② 单反实板照片逐件核销（自动调本板 BOM）</button>
+            <button class="subtab" data-stage="change" type="button">③ 决策锁护栏与改版 PR Diff</button>
+            <button class="subtab" data-stage="scorecard" type="button">④ 统一验收总表 &amp; AI 修复包</button>
+          </div>
+
+          <!-- Stage 1: Design Verification & Extracted Board Truth -->
+          <div id="stage-design">
+            <div class="row" style="margin-bottom:10px;">
+              <label class="row" style="gap:6px;font-size:13px;"><input type="checkbox" id="wsIncludePcbChk" checked /> PCB + 4 层叠层 + @tracespace 实景图</label>
+              <label class="row" style="gap:6px;font-size:13px;"><input type="checkbox" id="wsVerifyLcscChk" checked /> 联动核验立创商城库存与成本</label>
+              <label class="row" style="gap:6px;font-size:13px;"><input type="checkbox" id="wsDecisionChk" checked /> 同步校验 memfw 决策锁</label>
+              <a id="wsOpenCertLink" class="btn sm hidden" href="#" target="_blank" rel="noopener">新窗口打开单文件证书</a>
+            </div>
+            <div id="wsDesignLog" class="log-box">已选中工作区。点击右上角「① 一键跑设计验证 + 抽真值」即可提取全板 BOM/网表/实景图/立创真值并自动喂给后续所有核销环节。</div>
+            <div id="wsAuditLayers" class="layer-strip hidden"></div>
+            <div id="wsPcbBox" class="pcb-grid hidden"></div>
+            <div id="wsWaveBox" class="wave-box hidden"></div>
+
+            <div style="margin-top:14px;">
+              <div class="row between">
+                <h3>当前板卡真值 BOM（已被阶段 ② 实板核销与阶段 ③ 决策锁自动共享）</h3>
+                <span class="sub" id="wsBomCountText">0 颗器件</span>
+              </div>
+              <div style="overflow-x:auto;margin-top:8px;">
+                <table>
+                  <thead><tr><th>位号</th><th>器件值 / 预期型号</th><th>封装</th><th>立创编号</th><th>预期丝印</th><th>防误改保护</th></tr></thead>
+                  <tbody id="wsTruthBomBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div id="wsLcscBox" class="hidden" style="margin-top:14px;"></div>
+            <iframe id="wsCertFrame" class="cert-frame hidden" title="EDA-Bench 审计证书"></iframe>
+          </div>
+
+          <!-- Stage 2: Real-Board DSLR Photo Reconciliation (AUTO-BOUND TO THIS WORKSPACE'S BOM!) -->
+          <div id="stage-reconcile" class="hidden">
+            <div class="row between" style="margin-bottom:10px;">
+              <div>
+                <h3 style="margin:0;">把实板单反照片拖进本工作区，自动拿本板 <span id="wsBomRefCount">0</span> 颗真值 BOM 逐件核销</h3>
+                <p class="sub" id="wsTipsText">框选主控/PMIC 等局部 1:1 高清 ROI 切片后点击核销，避免单反大图压缩糊字，并自动把核销框回标到实板图上。</p>
+              </div>
+              <div class="row">
+                <select id="wsPhotoSideSel">
+                  <option value="top">正面 (Top)</option>
+                  <option value="bottom">背面 (Bottom)</option>
+                  <option value="detail">局部微距</option>
+                </select>
+                <label class="btn copper sm" for="wsPhotoUploadInput">上传本板单反照片</label>
+                <input type="file" id="wsPhotoUploadInput" accept=".jpg,.jpeg,.png,.webp" class="hidden" />
+              </div>
+            </div>
+
+            <div class="row" style="margin-bottom:10px;">
+              <select id="wsPhotoSel" style="min-width:280px;flex:1;"></select>
+              <select id="wsVisionVendorSel" style="min-width:240px;"></select>
+              <label class="row" style="gap:5px;font-size:12.5px;"><input type="checkbox" id="wsVisionLcscChk" checked /> 同步查立创库存/替代</label>
+              <button class="btn primary" id="wsReconcileBtn" type="button">按本板 BOM 逐件核销</button>
+            </div>
+
+            <div class="vision-layout">
+              <div>
+                <div class="row between" style="margin-bottom:8px;">
+                  <div class="row" style="gap:5px;">
+                    <button class="btn sm active-tool" id="toolPanBtn" type="button">拖拽平移</button>
+                    <button class="btn sm" id="toolRoiBtn" type="button">框选 1:1 高清 ROI</button>
+                    <button class="btn sm" id="toolCornerBtn" type="button">4 点板角标定</button>
+                    <button class="btn sm" id="toolFitBtn" type="button">适配画布</button>
+                    <button class="btn sm" id="tool1to1Btn" type="button">1:1 原像素</button>
+                    <button class="btn sm" id="toolClearRoiBtn" type="button">清除框选</button>
+                  </div>
+                  <div class="row" style="gap:5px;">
+                    <select id="wsRefOverlaySel" style="max-width:170px;"></select>
+                    <select id="wsOverlayModeSel">
+                      <option value="none">纯实拍图</option>
+                      <option value="curtain">卷帘对比</option>
+                      <option value="blend">半透明叠图</option>
+                    </select>
+                    <input type="range" id="wsOverlayRange" min="5" max="95" value="50" style="width:76px;" />
+                  </div>
+                </div>
+                <div class="canvas-stage">
+                  <canvas id="visionCanvas"></canvas>
+                  <div class="canvas-hud">
+                    <span class="hud-chip" id="visionHudLeft">等待上传本板单反照片</span>
+                    <span class="hud-chip" id="visionHudRight">未框选 ROI</span>
+                  </div>
+                </div>
+                <div id="roiPreviewBox" class="roi-preview-box hidden">
+                  <img id="roiPreviewImg" alt="ROI 1:1 高清切片" />
+                  <div>
+                    <div style="font-weight:700;font-size:12.5px;">已就绪：1:1 无损局部高清切片</div>
+                    <div id="roiPreviewMeta" class="sub" style="font-size:11.5px;"></div>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div id="wsVisionLog" class="log-box" style="margin-top:0;">上传单反照片后，点击「按本板 BOM 逐件核销」，系统将自动把本工作区的 BOM 清单和设计参考图喂给多模态核验器，输出逐件核销矩阵。</div>
+                <div id="wsReconcileBox" style="margin-top:10px;"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Stage 3: Decision Guard & PR Diff bound to THIS Workspace -->
+          <div id="stage-change" class="hidden">
+            <div class="grid-2">
+              <div class="panel" style="margin:0;background:var(--surface-2);">
+                <div class="row between">
+                  <h3>改版 PR 回归对比（对比当前板卡 vs 历史基线）</h3>
+                </div>
+                <div class="row" style="margin-top:8px;">
+                  <select id="wsDiffBaseSel" style="width:100%;"></select>
+                  <input type="text" id="wsDiffImmInput" placeholder="禁改位号（如 U1,J1）" style="flex:1;" />
+                  <label class="row" style="gap:5px;font-size:12.5px;"><input type="checkbox" id="wsDiffPcbChk" checked /> 含 PCB 红绿叠加</label>
+                  <button class="btn primary sm" id="wsRunDiffBtn" type="button">对比当前工作区</button>
+                </div>
+                <div id="wsDiffLog" class="log-box">选择旧版基线板卡，自动计算相对当前工作区的网表、BOM、PCB DRC 与禁改区漂移。</div>
+                <div id="wsDiffLinkBox" class="hidden" style="margin-top:8px;"></div>
+              </div>
+
+              <div class="panel" style="margin:0;background:var(--surface-2);">
+                <div class="row between">
+                  <h3>memfw 设计决策防误改账本</h3>
+                  <span class="pill" id="decHashPill">检查账本...</span>
+                </div>
+                <div class="row" style="margin-top:8px;">
+                  <input type="text" id="decTarget" placeholder="位号/网络（如 R1）" style="width:120px;" />
+                  <select id="decRuleKind" style="flex:1;">
+                    <option value="lock_component">完全锁定器件</option>
+                    <option value="require_attr_pattern">属性正则约束</option>
+                    <option value="forbid_token_edit">禁止改动关键字</option>
+                  </select>
+                  <input type="text" id="decPattern" placeholder="正则/值（如 4.7k）" style="width:130px;" />
+                </div>
+                <div class="row" style="margin-top:6px;">
+                  <input type="text" id="decRationale" placeholder="工程理由" style="flex:1;" />
+                  <input type="text" id="decQuote" placeholder="原话溯源" style="flex:1;" />
+                  <button class="btn primary sm" id="addDecBtn" type="button">锁定</button>
+                </div>
+                <div style="overflow-x:auto;margin-top:10px;max-height:220px;">
+                  <table>
+                    <thead><tr><th>目标</th><th>规则</th><th>理由</th><th>操作</th></tr></thead>
+                    <tbody id="decTableBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+            <iframe id="wsDiffFrame" class="cert-frame hidden" title="EDA-Bench PR Diff 报告"></iframe>
+          </div>
+
+          <!-- Stage 4: Unified Engineering Scorecard & AI Agent Fix Brief -->
+          <div id="stage-scorecard" class="hidden">
+            <div class="row between">
+              <h3>统一工程验收总表 &amp; 结构化 AI 修复任务包</h3>
+              <button class="btn primary sm" id="copyAgentFixBtn" type="button">一键复制给 Claude Code / Cursor 修复</button>
+            </div>
+            <p class="sub" style="margin:4px 0 10px;">将设计验证、立创真值、决策锁、改版 Diff、实板核销全部汇总成一份可执行修复简报，AI 按此改板后再扔回工作区闭环复测。</p>
+            <pre class="code-box" id="wsAgentFixPre" style="max-height:420px;"></pre>
           </div>
         </div>
-        <div class="canvas-stage">
-          <canvas id="visionCanvas"></canvas>
-          <div class="canvas-hud">
-            <span class="hud-chip" id="visionHudLeft">等待上传实板单反照片</span>
-            <span class="hud-chip" id="visionHudRight">未框选 ROI</span>
-          </div>
-        </div>
-        <div id="roiPreviewBox" class="roi-preview-box hidden">
-          <img id="roiPreviewImg" alt="ROI 1:1 高清切片" />
-          <div>
-            <div style="font-weight:700;font-size:13px;">已就绪：1:1 无损局部高清切片</div>
-            <div id="roiPreviewMeta" class="sub" style="font-size:12px;"></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="panel" style="margin-bottom:0;">
-        <h3>多模态 AOI 丝印读数与立创联查</h3>
-        <div class="row" style="margin-top:8px;">
-          <select id="visionModeSel" style="width:100%;">
-            <option value="inventory_silkscreen">模式 A：仅实板单反图 · 芯片丝印逆向盘点 + 查立创商城</option>
-            <option value="design_vs_pcba">模式 B：设计稿 vs 实板 · 漏件/错件/极性/连锡 AOI 核验</option>
-          </select>
-          <select id="visionVendorSel" style="width:100%;"></select>
-          <label class="row" style="gap:6px;font-size:13px;"><input type="checkbox" id="visionLcscChk" checked /> 识别丝印后自动联查立创商城（库存/价格/Basic）</label>
-          <button class="btn primary" id="runVisionInspectBtn" type="button" style="width:100%;justify-content:center;">开始实板光学分析（优先用框选 ROI）</button>
-        </div>
-        <div id="visionLog" class="log-box">提示：拍完 Pico 2 W / 小宝 NAS RK3566 / RK3568 后直接拖进来。建议先点「框选 1:1 高清 ROI」框住主控/PMIC 区域再点分析，细小激光丝印清晰度远超整图压缩。</div>
-        <div id="visionResultBox" class="hidden" style="margin-top:12px;"></div>
-      </div>
+      </main>
     </div>
   </section>
 
-  <!-- Workspace 3: Hardware PR Visual Diff -->
-  <section id="tab-diff" class="hidden">
+  <!-- ==================== MODE 2: BENCHMARK & ECOSYSTEM ONBOARDING ==================== -->
+  <section id="mode-benchmark" class="hidden">
     <div class="panel">
-      <h2>硬件 PR 双版本语义与红绿叠加 Diff</h2>
-      <div class="row" style="margin-top:8px;">
-        <label>旧版本 Base:</label>
-        <select id="diffBaseSel" style="min-width:260px;flex:1;"></select>
-        <label>新版本 Head:</label>
-        <select id="diffHeadSel" style="min-width:260px;flex:1;"></select>
-      </div>
-      <div class="row" style="margin-top:10px;">
-        <input type="text" id="diffImmutableInput" placeholder="禁改位号（逗号分隔，如 U1,J1）" style="min-width:240px;" />
-        <label class="row" style="gap:6px;font-size:13px;"><input type="checkbox" id="diffPcbChk" checked /> 包含 PCB Gerber 红绿叠加与器件位移箭头</label>
-        <button class="btn primary" id="runDiffBtn" type="button">运行 PR Diff 对比</button>
-      </div>
-      <div id="diffLog" class="log-box">选择两个版本的 .eprj3（支持自己上传的压缩包或内置样板），即可对比网表、BOM、PCB DRC 与禁改区漂移。</div>
-      <div id="diffResultBar" class="row between hidden" style="margin-top:12px;">
-        <div id="diffSummary"></div>
-        <a id="diffOpenLink" class="btn sm" href="#" target="_blank" rel="noopener">新窗口打开 Diff 报告</a>
-      </div>
-      <iframe id="diffFrame" class="cert-frame hidden" title="EDA-Bench Diff 报告"></iframe>
-    </div>
-  </section>
-
-  <!-- Workspace 4: BOM & 50-Task Oracle -->
-  <section id="tab-oracle" class="hidden">
-    <div class="panel">
-      <h2>实时立创商城（LCSC）BOM 真值核验与省钱替代</h2>
-      <div class="row" style="margin-top:8px;">
-        <select id="bomProjectSel" style="min-width:340px;flex:1;"></select>
-        <label class="row" style="gap:6px;font-size:13px;"><input type="checkbox" id="bomOfflineChk" /> 离线模式（仅查本地 24h 缓存）</label>
-        <button class="btn primary" id="runBomBtn" type="button">核验 BOM 真值与成本</button>
-      </div>
-      <div id="bomLog" class="log-box">逐一核验 BOM 中每个 C-Code 的真实在售状态、封装兼容性、单价与 Basic/Extended 换料成本。</div>
-      <div id="bomTableBox" class="hidden" style="margin-top:12px;"></div>
-    </div>
-
-    <div class="panel">
-      <h2>50 题基准目录单题真机 Oracle 验证</h2>
-      <div class="row" style="margin-top:8px;">
-        <select id="oracleTaskSel" style="min-width:380px;flex:1;"></select>
-        <button class="btn primary" id="runOracleBtn" type="button">运行黄金解 + 故障注入验证</button>
-      </div>
-      <div id="oracleLog" class="log-box">任意挑选 T1–T10 中的一题，在真实无头沙箱中验证“黄金解必过、故障态必抓”。</div>
-    </div>
-
-    <div class="panel">
-      <h3>50 道真实硬件基准题总览（7 块真实 .eprj3 硬件板 × T1–T10）</h3>
-      <div style="overflow-x:auto;">
-        <table>
-          <thead><tr><th>题目 ID</th><th>类别</th><th>难度</th><th>硬件板 Fixture</th><th>能力覆盖</th></tr></thead>
-          <tbody id="taskTableBody"></tbody>
-        </table>
-      </div>
-    </div>
-  </section>
-
-  <!-- Workspace 5: memfw Decision Ledger -->
-  <section id="tab-decisions" class="hidden">
-    <div class="panel">
-      <div class="row between">
-        <h2>硬件设计决策防误改账本（SHA-256 哈希链）</h2>
-        <span class="pill" id="decHashPill">检查账本中...</span>
-      </div>
-      <p class="sub" style="margin-bottom:10px;">锁定关键设计决策（例如电容耐压、上拉阻值、接口位号），在外部 AI Agent 改板前自动拦截“修 B 破 A”。</p>
-      <div class="row">
-        <input type="text" id="decTarget" placeholder="目标位号或网络（如 R1 / I2C_SDA）" style="width:200px;" />
-        <select id="decRuleKind">
-          <option value="lock_component">lock_component（完全锁定器件）</option>
-          <option value="require_attr_pattern">require_attr_pattern（属性正则约束）</option>
-          <option value="forbid_token_edit">forbid_token_edit（禁止改动关键字）</option>
-        </select>
-        <input type="text" id="decPattern" placeholder="正则或禁止词（如 4\\.7k）" style="width:170px;" />
-        <input type="text" id="decRationale" placeholder="工程理由（如 400kHz I2C 规格）" style="flex:1;min-width:190px;" />
-        <input type="text" id="decQuote" placeholder="原话溯源（如 Human: R1 必须保持 4.7k）" style="flex:1;min-width:210px;" />
-        <button class="btn primary" id="addDecBtn" type="button">追加锁定规则</button>
-      </div>
-      <div style="overflow-x:auto;margin-top:12px;">
-        <table>
-          <thead><tr><th>ID</th><th>目标</th><th>规则</th><th>理由</th><th>原话溯源</th><th>操作</th></tr></thead>
-          <tbody id="decTableBody"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="panel">
-      <h3>针对指定工程执行改前决策门禁检查</h3>
-      <div class="row">
-        <select id="decCheckProjectSel" style="min-width:340px;flex:1;"></select>
-        <button class="btn primary" id="runDecCheckBtn" type="button">运行决策门禁校验</button>
-      </div>
-      <div id="decCheckLog" class="log-box">选择工程后点击运行，核验网表与器件属性是否触发任何已锁定规则。</div>
-    </div>
-  </section>
-
-  <!-- Workspace 6: Ecosystem Onboarding & Analytics -->
-  <section id="tab-ecosystem" class="hidden">
-    <div class="panel">
-      <h2>30 秒接入你的 AI Agent / GitHub PR / 命令行（已自动填入本机真实路径）</h2>
-      <div class="grid-2" style="margin-top:12px;">
+      <h2>把这套工程验证脚手架一键挂到你的 AI Agent / GitHub PR / 命令行</h2>
+      <div class="grid-2" style="margin-top:10px;">
         <div>
           <div class="row between"><h3>Claude Code / Cursor / Codex / Antigravity MCP 配置</h3><button class="btn sm" id="copyMcpBtn" type="button">一键复制 JSON</button></div>
           <pre class="code-box" id="ecoMcpPre"></pre>
         </div>
         <div>
-          <div class="row between"><h3>GitHub PR 硬件门禁 Action（.github/workflows/hardware-pr-gate.yml）</h3><button class="btn sm" id="copyActionBtn" type="button">一键复制 YAML</button></div>
+          <div class="row between"><h3>GitHub PR 硬件门禁 Action</h3><button class="btn sm" id="copyActionBtn" type="button">一键复制 YAML</button></div>
           <pre class="code-box" id="ecoActionPre"></pre>
         </div>
         <div>
-          <div class="row between"><h3>第三方画板 Skill / Agent 接入跑分（BYO-Agent）</h3><button class="btn sm" id="copyByoBtn" type="button">一键复制命令</button></div>
+          <div class="row between"><h3>第三方画板 Skill 评测（BYO-Agent）</h3><button class="btn sm" id="copyByoBtn" type="button">一键复制命令</button></div>
           <pre class="code-box" id="ecoByoPre"></pre>
         </div>
         <div>
-          <div class="row between"><h3>高频 CLI 速查命令</h3><button class="btn sm" id="copyCliBtn" type="button">一键复制全部</button></div>
+          <div class="row between"><h3>高频 CLI 速查</h3><button class="btn sm" id="copyCliBtn" type="button">一键复制全部</button></div>
           <pre class="code-box" id="ecoCliPre"></pre>
         </div>
       </div>
@@ -286,7 +279,7 @@ export function renderStudioHtml(): string {
 
     <div class="grid-2">
       <div class="panel">
-        <h3>50 题基准目录分类分布（离线本地 Chart.js）</h3>
+        <h3>50 题基准目录分类分布（离线 Chart.js）</h3>
         <div class="chart-wrap"><canvas id="catChart"></canvas></div>
       </div>
       <div class="panel">
@@ -296,10 +289,25 @@ export function renderStudioHtml(): string {
     </div>
 
     <div class="panel">
-      <h3>本机近期生成的审计证书与 Diff 报告</h3>
+      <h3>50 题基准单题真机 Oracle 验证</h3>
+      <div class="row" style="margin-top:8px;">
+        <select id="oracleTaskSel" style="min-width:360px;flex:1;"></select>
+        <button class="btn primary" id="runOracleBtn" type="button">运行黄金解 + 故障注入验证</button>
+      </div>
+      <div id="oracleLog" class="log-box">选择 50 题中的任意一题，在隔离无头沙箱中验证“黄金解必过、故障态必抓”。</div>
+      <div style="overflow-x:auto;margin-top:12px;max-height:320px;">
+        <table>
+          <thead><tr><th>题目 ID</th><th>类别</th><th>难度</th><th>硬件板</th><th>覆盖维度</th></tr></thead>
+          <tbody id="taskTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>历史生成的审计证书与 PR Diff 报告</h3>
       <div style="overflow-x:auto;">
         <table>
-          <thead><tr><th>目录名</th><th>类型</th><th>生成时间</th><th>报告</th></tr></thead>
+          <thead><tr><th>运行目录</th><th>类型</th><th>生成时间</th><th>报告</th></tr></thead>
           <tbody id="recentTableBody"></tbody>
         </table>
       </div>

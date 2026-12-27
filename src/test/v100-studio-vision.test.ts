@@ -13,6 +13,11 @@ import {
   parseBoardVisionJson,
   planHighResTileGrid,
 } from '../core/board-vision.js';
+import {
+  computeUnifiedBoardScorecard,
+  reconcileBomWithVision,
+  REFERENCE_BOARD_CONTRACTS,
+} from '../core/bom-reconcile.js';
 import type { EdaDriverPort } from '../core/types.js';
 import { verifyEventLedger } from '../ledger/hash-ledger.js';
 import { startStudioServer } from '../studio/server.js';
@@ -290,8 +295,129 @@ test('v1.0.0 Studio v2 handles project ZIP upload, Zip-Slip rejection, DSLR phot
     assert.ok(donePayload.payload.result.lcscMatches.some((m) => m.searchQuery === 'RK809-5' && m.matches[0]?.lcscCode === 'C2875244'));
     const ledgerCheck = await verifyEventLedger(donePayload.payload.result.ledgerPath);
     assert.equal(ledgerCheck.ok, true);
+
+    // 5. Unified Board Workspace full closed-loop:
+    //    seeded Reference Board Contracts + custom screen contract + design truth extraction + BOM-bound photo reconciliation
+    const wsListRes = await fetch(`${handle.url}/api/workspaces`);
+    assert.equal(wsListRes.status, 200);
+    const wsList = (await wsListRes.json()) as {
+      workspaces: Array<{ workspace: { id: string; name: string; kind: string; truth: { bom: unknown[] } } }>;
+    };
+    const rkWs = wsList.workspaces.find((w) => w.workspace.id === 'ws-ref-xiaobao-rk3566');
+    assert.ok(rkWs, 'Expected built-in 小宝 NAS RK3566 Reference Contract workspace');
+    assert.ok(rkWs.workspace.truth.bom.length >= 6);
+
+    // Create custom screen module contract
+    const screenRes = await fetch(`${handle.url}/api/workspaces`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: '3.5寸 SPI 屏幕驱动板',
+        subtitle: 'ILI9488 + AMS1117-3.3',
+        expectedBom: [
+          { designator: 'U1', value: 'ILI9488', footprint: 'QFN-48' },
+          { designator: 'U2', value: 'AMS1117-3.3', footprint: 'SOT-223' },
+        ],
+      }),
+    });
+    assert.equal(screenRes.status, 201);
+
+    // Verify design on an .eprj3 workspace -> auto-extracts BOM + locks component
+    const eprjWs = wsList.workspaces.find((w) => w.workspace.kind === 'eprj3');
+    assert.ok(eprjWs);
+    const vdRes = await fetch(`${handle.url}/api/workspaces/${eprjWs.workspace.id}/verify-design`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ includePcb: false, verifyLcsc: false, runDecisionCheck: true }),
+    });
+    assert.equal(vdRes.status, 202);
+    const { jobId: vdJobId } = (await vdRes.json()) as { jobId: string };
+    const vdSse = await (await fetch(`${handle.url}/api/events/${vdJobId}`)).text();
+    assert.ok(vdSse.includes('event: done'));
+
+    const lockRes = await fetch(`${handle.url}/api/workspaces/${eprjWs.workspace.id}/lock-component`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ designator: 'R1', expectedValue: '4.7k', rationale: '锁定测试上拉' }),
+    });
+    assert.equal(lockRes.status, 201);
+
+    // Attach DSLR photo directly to 小宝 NAS RK3566 workspace & reconcile against its real BOM contract!
+    const wsPhotoForm = new FormData();
+    wsPhotoForm.append('file', new Blob([TINY_PNG_BYTES], { type: 'image/png' }), 'xiaobao_rk3566_dslr.png');
+    wsPhotoForm.append('side', 'top');
+    const attachRes = await fetch(`${handle.url}/api/workspaces/ws-ref-xiaobao-rk3566/photos`, {
+      method: 'POST',
+      body: wsPhotoForm,
+    });
+    assert.equal(attachRes.status, 201);
+    const attached = (await attachRes.json()) as { photo: { id: string } };
+
+    const recRes = await fetch(`${handle.url}/api/workspaces/ws-ref-xiaobao-rk3566/reconcile-photo`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        photoId: attached.photo.id,
+        vendorId: 'google',
+        regionLabel: '主控+PMIC ROI',
+        roiDataUrl: `data:image/png;base64,${TINY_PNG_BYTES.toString('base64')}`,
+        lookupLcsc: true,
+      }),
+    });
+    assert.equal(recRes.status, 202);
+    const { jobId: recJobId } = (await recRes.json()) as { jobId: string };
+    const recSse = await (await fetch(`${handle.url}/api/events/${recJobId}`)).text();
+    assert.ok(recSse.includes('event: done'));
+    const recDoneMatch = recSse.match(/event: done\ndata: (.+)\n/);
+    assert.ok(recDoneMatch?.[1]);
+    const recPayload = JSON.parse(recDoneMatch[1]) as {
+      payload: {
+        reconciliation: { matchedCount: number; totalExpected: number };
+        scorecard: { overallGate: string; agentFixPrompt: string };
+      };
+    };
+    assert.equal(recPayload.payload.reconciliation.matchedCount, 2);
+    assert.ok(recPayload.payload.reconciliation.totalExpected >= 6);
+    assert.equal(recPayload.payload.scorecard.overallGate, 'READY');
+    assert.ok(recPayload.payload.scorecard.agentFixPrompt.includes('小宝 NAS RK3566'));
   } finally {
     await handle.close();
     await rm(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('v1.0.0 pure BOM-to-Vision reconciliation detects MATCHED, MISMATCH, UNVERIFIED, EXTRA and builds Unified Scorecard', () => {
+  const rkContract = REFERENCE_BOARD_CONTRACTS.find((c) => c.id === 'ws-ref-xiaobao-rk3566')!;
+  const report = reconcileBomWithVision(
+    rkContract.expectedBom,
+    {
+      boardIdentityGuess: '小宝 NAS RK3566',
+      estimatedComplexity: '6-layer',
+      detectedComponents: [
+        { designatorGuess: 'U1', silkscreenMarking: 'RK3566 2345A', category: 'mcu_soc', packageGuess: 'BGA', confidence: 0.97, notes: '' },
+        { designatorGuess: 'U2', silkscreenMarking: 'WRONG_IC_999', category: 'pmic_power', packageGuess: 'QFN', confidence: 0.85, notes: '' },
+        { designatorGuess: 'U99', silkscreenMarking: 'CH340C', category: 'interface_phy', packageGuess: 'SOP-16', confidence: 0.9, notes: 'Extra debug chip' },
+      ],
+      suspectedDefects: [
+        { kind: 'solder_bridge', severity: 'error', locationLabel: 'U2 pin 4-5', rationale: 'Bridge observed' },
+      ],
+      powerAndInterfaces: ['GbE'],
+      overallNotes: 'Test',
+    },
+    [],
+  );
+  assert.equal(report.matchedCount, 1);
+  assert.equal(report.mismatchCount, 1);
+  assert.equal(report.extraObservedCount, 1);
+  assert.equal(report.unverifiedCount, rkContract.expectedBom.length - 2);
+
+  const scorecard = computeUnifiedBoardScorecard({
+    workspaceId: rkContract.id,
+    boardName: rkContract.name,
+    kind: 'real_board_contract',
+    realBoardReconcile: report,
+  });
+  assert.equal(scorecard.overallGate, 'ACTION_REQUIRED');
+  assert.ok(scorecard.blockingIssues.some((b) => b.includes('疑似错件=1')));
+  assert.ok(scorecard.agentFixPrompt.includes('需要立即修复的阻塞项'));
 });

@@ -1,16 +1,16 @@
 /**
- * Chinese-first client application script for EDA-Bench Studio v2.
- * Served locally at `/assets/studio-app.js` (zero CDN dependencies, validated by `node:vm` in unit tests).
+ * Unified Board Workspace client application for EDA-Bench Studio v2.1.
+ * Every stage (Design Verification, LCSC BOM Truth, Real-Board DSLR Reconciliation,
+ * Decision Locks, PR Diff, AI Fix Brief) shares ONE selected BoardWorkspace truth model.
  */
 export const STUDIO_APP_JS = `
 (function() {
   var state = {
     overview: null,
     ecosystem: null,
-    photos: [],
-    profiles: [],
+    workspaces: [],
+    activeWsId: null,
     visionVendors: [],
-    activePhotoId: null,
     activeRoiCrop: null,
     charts: { cat: null, os: null },
     visionCanvas: null,
@@ -23,9 +23,9 @@ export const STUDIO_APP_JS = `
   }
   function badge(v) {
     var u = String(v || '').toUpperCase();
-    var cls = (u === 'PASS' || u === 'PASS_UNCHANGED' || u === 'IMPROVED' || u === 'OK' || u === 'VALID')
+    var cls = (u === 'PASS' || u === 'READY' || u === 'MATCHED' || u === 'VERIFIED' || u === 'PASS_UNCHANGED' || u === 'IMPROVED' || u === 'VALID')
       ? 'badge-pass'
-      : (u === 'FAIL' || u === 'REGRESSION' || u === 'ERROR' || u === 'NOT_FOUND' || u === 'OUT_OF_STOCK' || u === 'PACKAGE_MISMATCH')
+      : (u === 'FAIL' || u === 'ACTION_REQUIRED' || u === 'MISMATCH' || u === 'REGRESSION' || u === 'ERROR' || u === 'NOT_FOUND' || u === 'OUT_OF_STOCK' || u === 'PACKAGE_MISMATCH')
         ? 'badge-fail'
         : 'badge-warn';
     return '<span class="badge ' + cls + '">' + esc(v) + '</span>';
@@ -41,41 +41,52 @@ export const STUDIO_APP_JS = `
     applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
   });
 
-  function switchTab(tab) {
-    document.querySelectorAll('#navTabs .tab').forEach(function(b) {
-      b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+  function switchMainMode(mode) {
+    document.querySelectorAll('#mainModeTabs .tab').forEach(function(b) {
+      b.classList.toggle('active', b.getAttribute('data-mode') === mode);
     });
-    ['audit', 'vision', 'diff', 'oracle', 'decisions', 'ecosystem'].forEach(function(k) {
-      var el = $('tab-' + k);
-      if (el) el.classList.toggle('hidden', k !== tab);
-    });
-    if (tab === 'ecosystem' && state.overview) {
+    $('mode-workspace').classList.toggle('hidden', mode !== 'workspace');
+    $('mode-benchmark').classList.toggle('hidden', mode !== 'benchmark');
+    if (mode === 'benchmark' && state.overview) {
       setTimeout(function() { renderAnalyticsCharts(state.overview); }, 40);
     }
-    if (tab === 'vision' && state.visionCanvas) {
+  }
+  $('mainModeTabs').addEventListener('click', function(e) {
+    var btn = e.target.closest('.tab');
+    if (btn) switchMainMode(btn.getAttribute('data-mode'));
+  });
+
+  function switchStage(stage) {
+    document.querySelectorAll('#wsStageTabs .subtab').forEach(function(b) {
+      b.classList.toggle('active', b.getAttribute('data-stage') === stage);
+    });
+    ['design', 'reconcile', 'change', 'scorecard'].forEach(function(k) {
+      var el = $('stage-' + k);
+      if (el) el.classList.toggle('hidden', k !== stage);
+    });
+    if (stage === 'reconcile' && state.visionCanvas) {
       setTimeout(function() { window.dispatchEvent(new Event('resize')); }, 30);
     }
   }
-  window.__switchStudioTab = switchTab;
-
-  $('navTabs').addEventListener('click', function(e) {
-    var btn = e.target.closest('.tab');
-    if (!btn) return;
-    switchTab(btn.getAttribute('data-tab'));
+  $('wsStageTabs').addEventListener('click', function(e) {
+    var btn = e.target.closest('.subtab');
+    if (btn) switchStage(btn.getAttribute('data-stage'));
   });
 
+  function copyText(text, btn) {
+    if (!navigator.clipboard || !navigator.clipboard.writeText) return;
+    navigator.clipboard.writeText(text).then(function() {
+      if (!btn) return;
+      var orig = btn.textContent;
+      btn.textContent = '已复制';
+      setTimeout(function() { btn.textContent = orig; }, 1400);
+    });
+  }
   function bindCopy(btnId, sourceId) {
     var btn = $(btnId);
     if (!btn) return;
     btn.addEventListener('click', function() {
-      var text = $(sourceId) ? $(sourceId).textContent : '';
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function() {
-          var orig = btn.textContent;
-          btn.textContent = '已复制';
-          setTimeout(function() { btn.textContent = orig; }, 1400);
-        });
-      }
+      copyText($(sourceId) ? $(sourceId).textContent : '', btn);
     });
   }
 
@@ -95,105 +106,263 @@ export const STUDIO_APP_JS = `
     });
     es.addEventListener('error', function(ev) {
       es.close();
-      var msg = 'SSE 流连接中断或任务失败';
+      var msg = 'SSE 流中断或执行失败';
       try { msg = JSON.parse(ev.data).payload.message || msg; } catch (e) {}
       logEl.textContent += '[ERROR] ' + msg + '\\n';
       if (onErr) onErr(msg);
     });
   }
 
-  function renderLcscTable(container, truth, alts) {
-    if (!truth || !truth.parts) { container.classList.add('hidden'); return; }
-    container.classList.remove('hidden');
-    var rows = truth.parts.map(function(p) {
-      var alt = (alts && alts[p.designator])
-        ? '<br><span class="sub">省钱 Basic 替代: <code>' + esc(alts[p.designator].lcscCode) + '</code> ($' + Number(alts[p.designator].unitPriceUsd || 0).toFixed(4) + ')</span>'
-        : '';
-      return '<tr><td><code>' + esc(p.designator) + '</code></td>' +
-        '<td><code>' + esc(p.lcscCode || '-') + '</code></td>' +
-        '<td>' + esc(p.schematicPackage || '-') + (p.catalogPackage ? ' -> <code>' + esc(p.catalogPackage) + '</code>' : '') + '</td>' +
-        '<td>' + (p.stock != null ? p.stock.toLocaleString() : '-') + '</td>' +
-        '<td>' + (p.unitPriceUsd != null ? ('$' + Number(p.unitPriceUsd).toFixed(4)) : '-') + '</td>' +
-        '<td>' + (p.isBasic === true ? '<span class="badge badge-pass">Basic</span>' : (p.isBasic === false ? '<span class="badge badge-warn">Extended</span>' : '-')) + '</td>' +
-        '<td>' + badge(p.status) + (p.reason ? '<div class="sub">' + esc(p.reason) + '</div>' : '') + alt + '</td></tr>';
-    }).join('');
-    container.innerHTML =
-      '<div class="kpis">' +
-        '<div class="kpi"><div class="lbl">立创校验器件</div><div class="val">' + truth.verifiedCount + ' / ' + truth.totalWithLcsc + '</div></div>' +
-        '<div class="kpi"><div class="lbl">Basic / Extended</div><div class="val">' + truth.basicCount + ' / ' + truth.extendedCount + '</div></div>' +
-        '<div class="kpi"><div class="lbl">缺货 / 不存在</div><div class="val">' + truth.outOfStockCount + ' / ' + truth.notFoundCount + '</div></div>' +
-        '<div class="kpi"><div class="lbl">封装失配</div><div class="val">' + truth.packageMismatchCount + '</div></div>' +
-        '<div class="kpi"><div class="lbl">预估单板 BOM 成本</div><div class="val">$' + Number(truth.estimatedBoardBomUsd || 0).toFixed(4) + '</div></div>' +
-      '</div>' +
-      '<table><thead><tr><th>位号</th><th>立创编号</th><th>封装匹配</th><th>实时库存</th><th>单价</th><th>库类别</th><th>核验状态</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  function getActiveEntry() {
+    return state.workspaces.find(function(x) { return x.workspace.id === state.activeWsId; }) || state.workspaces[0] || null;
   }
 
-  function renderAnalyticsCharts(ov) {
-    if (typeof Chart === 'undefined') return;
-    var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    var ink = isDark ? '#B0BDB6' : '#4B5751';
-    var grid = isDark ? '#28352F' : '#DCE2DD';
-    var catCanvas = $('catChart');
-    if (catCanvas && ov.categoryStats && ov.categoryStats.length) {
-      if (state.charts.cat) state.charts.cat.destroy();
-      state.charts.cat = new Chart(catCanvas.getContext('2d'), {
-        type: 'bar',
-        data: {
-          labels: ov.categoryStats.map(function(c) { return c.category.split('_')[0]; }),
-          datasets: [{
-            label: '基准题数',
-            data: ov.categoryStats.map(function(c) { return c.count; }),
-            backgroundColor: isDark ? '#22A074' : '#0F5C43',
-            borderRadius: 5,
-          }],
-        },
-        options: {
-          responsive: true, maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: {
-            x: { ticks: { color: ink }, grid: { color: grid } },
-            y: { beginAtZero: true, ticks: { color: ink, stepSize: 2 }, grid: { color: grid } },
-          },
-        },
+  function renderLcscTable(container, truth) {
+    var items = truth ? (truth.rows || truth.parts || null) : null;
+    if (!truth || !items) { container.classList.add('hidden'); return; }
+    container.classList.remove('hidden');
+    var totalCount = truth.totalWithLcsc || items.length || truth.verifiedCount || 0;
+    var basicCnt = truth.catalogBasicUniqueParts != null ? truth.catalogBasicUniqueParts : (truth.basicCount || 0);
+    var extCnt = truth.catalogExtendedUniqueParts != null ? truth.catalogExtendedUniqueParts : (truth.extendedCount || 0);
+    var estUsd = truth.estimatedUnitBomUsd != null ? truth.estimatedUnitBomUsd : (truth.estimatedBoardBomUsd || 0);
+    var rows = items.map(function(p) {
+      var fp = p.footprint || p.schematicPackage || '-';
+      return '<tr><td><code>' + esc(p.designator) + '</code></td>' +
+        '<td><code>' + esc(p.lcscCode || '-') + '</code></td>' +
+        '<td>' + esc(fp) + (p.catalogPackage ? ' -> <code>' + esc(p.catalogPackage) + '</code>' : '') + '</td>' +
+        '<td>' + (p.stock != null ? p.stock.toLocaleString() : '-') + '</td>' +
+        '<td>' + (p.unitPriceUsd != null ? ('$' + Number(p.unitPriceUsd).toFixed(4)) : '-') + '</td>' +
+        '<td>' + (p.isBasic === true ? '<span class="badge badge-pass">Basic</span>' : (p.isBasic === false ? '<span class="badge badge-warn">Ext</span>' : '-')) + '</td>' +
+        '<td>' + badge(p.status) + '</td></tr>';
+    }).join('');
+    container.innerHTML =
+      '<h3>立创商城（LCSC）实时目录核验明细</h3>' +
+      '<div class="kpis" style="margin-top:8px;">' +
+        '<div class="kpi"><div class="lbl">在售核验</div><div class="val">' + truth.verifiedCount + '/' + totalCount + '</div></div>' +
+        '<div class="kpi"><div class="lbl">Basic / Ext 种类</div><div class="val">' + basicCnt + '/' + extCnt + '</div></div>' +
+        '<div class="kpi"><div class="lbl">缺货 / 不存在</div><div class="val">' + truth.outOfStockCount + '/' + truth.notFoundCount + '</div></div>' +
+        '<div class="kpi"><div class="lbl">单板 BOM 预估</div><div class="val">$' + Number(estUsd).toFixed(4) + '</div></div>' +
+      '</div>' +
+      '<table><thead><tr><th>位号</th><th>立创编号</th><th>封装</th><th>库存</th><th>单价</th><th>库类</th><th>状态</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  }
+
+  function renderReconciliationTable(container, rec, defects) {
+    if (!rec) {
+      container.innerHTML = '<div class="sub">尚未执行实板照片逐件核销。上传单反照片并点击「按本板 BOM 逐件核销」即可生成逐件对账矩阵。</div>';
+      return;
+    }
+    var rows = (rec.items || []).map(function(it) {
+      var lcscStr = it.lcscMatch
+        ? '<code>' + esc(it.lcscMatch.lcscCode) + '</code> 库存 ' + Number(it.lcscMatch.stock || 0).toLocaleString() + (it.lcscMatch.unitPriceUsd != null ? ' · $' + Number(it.lcscMatch.unitPriceUsd).toFixed(4) : '')
+        : (it.expectedLcsc ? '<code>' + esc(it.expectedLcsc) + '</code>' : '-');
+      return '<tr><td><code>' + esc(it.designator) + '</code></td>' +
+        '<td>' + esc(it.expectedValue) + '<div class="sub" style="font-size:11px;">' + esc(it.expectedFootprint) + '</div></td>' +
+        '<td>' + (it.observedMarking ? '<strong>' + esc(it.observedMarking) + '</strong>' : '<span class="sub">未识别</span>') + '</td>' +
+        '<td>' + badge(it.status) + '<div class="sub" style="font-size:11px;">' + esc(it.note) + '</div></td>' +
+        '<td>' + lcscStr + '</td></tr>';
+    }).join('');
+    var defHtml = (defects && defects.length)
+      ? '<div style="margin-top:10px;"><strong>疑似工艺/焊接异常：</strong><ul style="margin:4px 0 0 18px;padding:0;">' +
+        defects.map(function(d){ return '<li>' + badge(d.severity) + ' ' + esc(d.locationLabel) + ' (' + esc(d.kind) + '): ' + esc(d.rationale) + '</li>'; }).join('') +
+        '</ul></div>'
+      : '';
+    container.innerHTML =
+      '<div class="kpis">' +
+        '<div class="kpi"><div class="lbl">BOM 核销率</div><div class="val">' + rec.matchedCount + '/' + rec.totalExpected + ' (' + rec.coveragePct + '%)</div></div>' +
+        '<div class="kpi"><div class="lbl">疑似错件</div><div class="val">' + rec.mismatchCount + '</div></div>' +
+        '<div class="kpi"><div class="lbl">待核验</div><div class="val">' + rec.unverifiedCount + '</div></div>' +
+        '<div class="kpi"><div class="lbl">额外发现</div><div class="val">' + rec.extraObservedCount + '</div></div>' +
+      '</div>' +
+      '<div style="overflow-x:auto;max-height:360px;"><table><thead><tr><th>位号</th><th>设计/契约预期</th><th>实拍读取丝印</th><th>逐件核销结论</th><th>立创匹配</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      defHtml;
+  }
+
+  function renderWorkspaceList() {
+    $('wsCount').textContent = String(state.workspaces.length);
+    var listEl = $('wsList');
+    listEl.innerHTML = state.workspaces.map(function(entry) {
+      var ws = entry.workspace;
+      var sc = entry.scorecard;
+      var active = ws.id === state.activeWsId;
+      var kindLbl = ws.kind === 'real_board_contract' ? '实板契约' : (ws.kind === 'gerber' ? 'Gerber' : (ws.hasPcb ? '.eprj3+PCB' : '.eprj3'));
+      return '<button type="button" class="ws-item' + (active ? ' active' : '') + '" data-ws-id="' + esc(ws.id) + '">' +
+        '<div class="ws-name"><span>' + esc(ws.name) + '</span>' + badge(sc.overallGate) + '</div>' +
+        '<div class="ws-sub">' + esc(kindLbl) + ' · BOM ' + (ws.truth.bom ? ws.truth.bom.length : 0) + ' · 实拍 ' + (ws.photos ? ws.photos.length : 0) + ' 张 · 完成 ' + sc.completedStages + '/' + sc.totalStages + '</div>' +
+      '</button>';
+    }).join('');
+    listEl.querySelectorAll('.ws-item').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        selectWorkspace(btn.getAttribute('data-ws-id'));
+      });
+    });
+  }
+
+  function renderActiveWorkspace() {
+    var entry = getActiveEntry();
+    if (!entry) return;
+    var ws = entry.workspace;
+    var sc = entry.scorecard;
+    state.activeWsId = ws.id;
+    renderWorkspaceList();
+
+    $('wsTitle').textContent = ws.name;
+    $('wsSubtitle').textContent = ws.subtitle || '';
+    $('wsGateBadge').innerHTML = badge(sc.overallGate);
+    $('wsKindChip').textContent = ws.kind === 'real_board_contract' ? '实板契约模式（单反核销）' : (ws.hasPcb ? '.eprj3 原理图 + PCB' : '.eprj3 原理图');
+    $('wsRunDesignBtn').disabled = !ws.eprj3Path;
+    $('wsRunDesignBtn').textContent = ws.eprj3Path ? '① 一键跑设计验证 + 抽真值' : '纯实板契约（请切到 ② 上传单反照片）';
+    $('wsIncludePcbChk').checked = Boolean(ws.hasPcb);
+
+    // Unified 5-stage progress cards (clickable to jump to stage!)
+    var stageJump = { design_audit: 'design', lcsc_truth: 'design', decision_guard: 'change', pr_diff: 'change', real_board_aoi: 'reconcile' };
+    $('wsStageBar').innerHTML = sc.stages.map(function(st) {
+      var cls = st.status === 'PASS' ? 'st-pass' : (st.status === 'FAIL' ? 'st-fail' : (st.status === 'WARN' ? 'st-warn' : ''));
+      return '<button type="button" class="stage-card ' + cls + '" data-jump-stage="' + esc(stageJump[st.stage] || 'design') + '">' +
+        '<div class="st-lbl">' + esc(st.label) + '</div>' +
+        '<div class="st-val">' + esc(st.headline) + '</div>' +
+        '<div class="st-det">' + esc(st.detail) + '</div>' +
+      '</button>';
+    }).join('');
+    $('wsStageBar').querySelectorAll('.stage-card').forEach(function(c) {
+      c.addEventListener('click', function() { switchStage(c.getAttribute('data-jump-stage')); });
+    });
+
+    // Stage 1: Design audit + Truth BOM table
+    if (ws.latestAudit && ws.latestAudit.layers && ws.latestAudit.layers.length) {
+      $('wsAuditLayers').classList.remove('hidden');
+      $('wsAuditLayers').innerHTML = ws.latestAudit.layers.map(function(l) {
+        return '<div class="layer-card"><div><strong>' + esc(l.layer) + '</strong> ' + badge(l.verdict) + '</div><div class="sub" style="font-size:11.5px;margin-top:3px;">' + esc(l.summary) + '</div></div>';
+      }).join('');
+      $('wsOpenCertLink').href = ws.latestAudit.certificateUrl;
+      $('wsOpenCertLink').classList.remove('hidden');
+      $('wsCertFrame').src = ws.latestAudit.certificateUrl;
+      $('wsCertFrame').classList.remove('hidden');
+    } else {
+      $('wsAuditLayers').classList.add('hidden');
+      $('wsOpenCertLink').classList.add('hidden');
+      $('wsCertFrame').classList.add('hidden');
+    }
+
+    if (ws.truth.topSvgUrl || ws.truth.bottomSvgUrl) {
+      $('wsPcbBox').classList.remove('hidden');
+      $('wsPcbBox').innerHTML =
+        (ws.truth.topSvgUrl ? '<div class="pcb-box"><div class="sub" style="color:#b7d4c6;">正面实景图 (@tracespace/core · 已自动共享给阶段 ② 卷帘对比)</div><img src="' + esc(ws.truth.topSvgUrl) + '" alt="Top" /></div>' : '') +
+        (ws.truth.bottomSvgUrl ? '<div class="pcb-box"><div class="sub" style="color:#b7d4c6;">背面实景图 (@tracespace/core)</div><img src="' + esc(ws.truth.bottomSvgUrl) + '" alt="Bottom" /></div>' : '');
+    } else {
+      $('wsPcbBox').classList.add('hidden');
+    }
+
+    if (ws.truth.waveformSvgUrl) {
+      $('wsWaveBox').classList.remove('hidden');
+      $('wsWaveBox').innerHTML = '<div class="sub" style="margin-bottom:6px;">NGspice 物理仿真波形</div><img src="' + esc(ws.truth.waveformSvgUrl) + '" alt="Waveform" />';
+    } else {
+      $('wsWaveBox').classList.add('hidden');
+    }
+
+    var bom = ws.truth.bom || [];
+    $('wsBomCountText').textContent = bom.length + ' 颗器件';
+    $('wsBomRefCount').textContent = String(bom.length);
+    if (!bom.length) {
+      $('wsTruthBomBody').innerHTML = '<tr><td colspan="6" class="sub">尚未抽取该板 BOM。点击右上角「① 一键跑设计验证 + 抽真值」即可自动填充。</td></tr>';
+    } else {
+      $('wsTruthBomBody').innerHTML = bom.map(function(c) {
+        return '<tr><td><code>' + esc(c.designator) + '</code></td>' +
+          '<td><strong>' + esc(c.value) + '</strong></td>' +
+          '<td>' + esc(c.footprint) + '</td>' +
+          '<td><code>' + esc(c.lcscCode || '-') + '</code></td>' +
+          '<td class="sub" style="font-size:12px;">' + esc((c.expectedMarkings || []).join(' / ') || '-') + '</td>' +
+          '<td><button class="btn sm" data-lock-des="' + esc(c.designator) + '" data-lock-val="' + esc(c.value) + '" type="button">锁定防误改</button></td></tr>';
+      }).join('');
+      $('wsTruthBomBody').querySelectorAll('button[data-lock-des]').forEach(function(btn) {
+        btn.addEventListener('click', async function() {
+          var des = btn.getAttribute('data-lock-des');
+          var val = btn.getAttribute('data-lock-val');
+          var r = await fetch('/api/workspaces/' + encodeURIComponent(ws.id) + '/lock-component', {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ designator: des, expectedValue: val, rationale: '在工作区真值 BOM 一键锁定关键器件规格' }),
+          });
+          var j = await r.json();
+          if (r.ok && j.snapshot) {
+            btn.textContent = '已锁定';
+            btn.disabled = true;
+            renderDecisions(j.snapshot);
+          }
+        });
       });
     }
-    var osCanvas = $('osChart');
-    if (osCanvas && ov.crossOs && ov.crossOs.length) {
-      if (state.charts.os) state.charts.os.destroy();
-      state.charts.os = new Chart(osCanvas.getContext('2d'), {
-        type: 'bar',
-        data: {
-          labels: ov.crossOs.map(function(r) { return r.os + ' (' + r.tasksVerified + '题)'; }),
-          datasets: [
-            { label: 'P50 时延 (s)', data: ov.crossOs.map(function(r) { return Number((r.latencyP50Ms / 1000).toFixed(2)); }), backgroundColor: isDark ? '#22A074' : '#0F5C43', borderRadius: 5 },
-            { label: 'P95 时延 (s)', data: ov.crossOs.map(function(r) { return Number((r.latencyP95Ms / 1000).toFixed(2)); }), backgroundColor: isDark ? '#E59A3C' : '#B45309', borderRadius: 5 },
-          ],
-        },
-        options: {
-          responsive: true, maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: ink } } },
-          scales: {
-            x: { ticks: { color: ink }, grid: { color: grid } },
-            y: { beginAtZero: true, ticks: { color: ink }, grid: { color: grid } },
-          },
-        },
-      });
+
+    renderLcscTable($('wsLcscBox'), ws.latestLcsc ? ws.latestLcsc.rawTruth : null);
+
+    // Stage 2: Photos & Reference overlay bound to THIS Workspace
+    $('wsTipsText').textContent = ws.tips || '框选主控/PMIC 等局部 1:1 高清 ROI 切片后点击「按本板 BOM 逐件核销」，系统会自动注入上方真值 BOM 逐件比对。';
+    var photoSel = $('wsPhotoSel');
+    if (!ws.photos || !ws.photos.length) {
+      photoSel.innerHTML = '<option value="">该板卡暂未上传单反照片 — 请点右侧「上传本板单反照片」或直接拖图进左侧</option>';
+    } else {
+      photoSel.innerHTML = ws.photos.map(function(p) {
+        return '<option value="' + esc(p.photoId) + '">' + esc(p.filename) + ' [' + esc(p.side) + '] · ' + (p.bytes / 1024 / 1024).toFixed(2) + ' MB</option>';
+      }).join('');
+      loadWorkspacePhotoOnCanvas(ws.photos[0]);
+    }
+
+    var refSel = $('wsRefOverlaySel');
+    var refOpts = ['<option value="">不叠加设计参考图</option>'];
+    if (ws.truth.topSvgUrl) refOpts.push('<option value="' + esc(ws.truth.topSvgUrl) + '">本板正面设计图 (@tracespace)</option>');
+    if (ws.truth.bottomSvgUrl) refOpts.push('<option value="' + esc(ws.truth.bottomSvgUrl) + '">本板背面设计图 (@tracespace)</option>');
+    refSel.innerHTML = refOpts.join('');
+
+    renderReconciliationTable(
+      $('wsReconcileBox'),
+      ws.latestVisionReconcile ? ws.latestVisionReconcile.reconciliation : null,
+      ws.latestVisionReconcile ? ws.latestVisionReconcile.analysis.suspectedDefects : null,
+    );
+
+    // Stage 3: PR Diff baseline options
+    $('wsRunDiffBtn').disabled = !ws.eprj3Path;
+    if (ws.latestDiff) {
+      $('wsDiffLinkBox').classList.remove('hidden');
+      $('wsDiffLinkBox').innerHTML = badge(ws.latestDiff.gateVerdict) + ' ' + esc(ws.latestDiff.summary) + ' <a class="btn sm" href="' + esc(ws.latestDiff.diffHtmlUrl) + '" target="_blank" rel="noopener">新窗口打开 Diff</a>';
+      $('wsDiffFrame').src = ws.latestDiff.diffHtmlUrl;
+      $('wsDiffFrame').classList.remove('hidden');
+    } else {
+      $('wsDiffLinkBox').classList.add('hidden');
+      $('wsDiffFrame').classList.add('hidden');
+    }
+
+    // Stage 4: Unified AI Fix Brief
+    $('wsAgentFixPre').textContent = sc.agentFixPrompt || '';
+  }
+
+  async function selectWorkspace(id) {
+    state.activeWsId = id;
+    renderActiveWorkspace();
+    var entry = getActiveEntry();
+    if (entry && entry.workspace.kind === 'real_board_contract') {
+      switchStage('reconcile');
+    }
+  }
+
+  async function loadWorkspacePhotoOnCanvas(photoRef) {
+    if (!photoRef || !state.visionCanvas) return;
+    try {
+      var dims = await state.visionCanvas.loadPhotoUrl(photoRef.url);
+      $('wsVisionLog').textContent = '已加载本板高清原图：' + photoRef.filename + ' (' + dims.width + ' × ' + dims.height + ' px)。建议切换「框选 1:1 高清 ROI」后点击核销。\\n';
+    } catch (err) {
+      $('wsVisionLog').textContent = '图片加载失败：' + String(err);
     }
   }
 
   function renderDecisions(snap) {
-    $('decPill').textContent = '决策规则: ' + (snap.activeDecisions ? snap.activeDecisions.length : 0);
-    $('decHashPill').textContent = snap.ok ? ('SHA-256 账本完好 · 共 ' + snap.totalRecords + ' 条记录') : ('账本异常: ' + (snap.error || ''));
+    $('decPill').textContent = '决策锁: ' + (snap.activeDecisions ? snap.activeDecisions.length : 0);
+    $('decHashPill').textContent = snap.ok ? ('SHA-256 完好 · ' + snap.totalRecords + ' 条') : ('异常: ' + (snap.error || ''));
     $('decHashPill').className = 'pill ' + (snap.ok ? 'ok' : 'err');
     var tb = $('decTableBody');
-    if (!snap.activeDecisions || snap.activeDecisions.length === 0) {
-      tb.innerHTML = '<tr><td colspan="6" class="sub">当前暂无生效的防误改规则。可在上方添加例如“锁定 R1=4.7k”等硬件约束。</td></tr>';
+    if (!snap.activeDecisions || !snap.activeDecisions.length) {
+      tb.innerHTML = '<tr><td colspan="4" class="sub">暂无生效锁定规则（可在阶段 ① BOM 表直接点「锁定防误改」）。</td></tr>';
       return;
     }
     tb.innerHTML = snap.activeDecisions.map(function(d) {
-      return '<tr><td><code>' + esc(d.id) + '</code></td><td><code>' + esc(d.targetId) + '</code></td>' +
-        '<td><code>' + esc(JSON.stringify(d.rule)) + '</code></td><td>' + esc(d.rationale) + '</td>' +
-        '<td><em>' + esc(d.sourceQuote) + '</em></td>' +
+      return '<tr><td><code>' + esc(d.targetId) + '</code></td><td><code>' + esc(d.rule.kind) + '</code></td><td>' + esc(d.rationale) + '</td>' +
         '<td><button class="btn sm" data-sup="' + esc(d.id) + '" type="button">废止</button></td></tr>';
     }).join('');
     tb.querySelectorAll('button[data-sup]').forEach(function(btn) {
@@ -208,200 +377,67 @@ export const STUDIO_APP_JS = `
     });
   }
 
-  function populateProjectSelectors(ov) {
-    var allProjects = [];
-    (ov.uploadedProjects || []).forEach(function(u) {
-      if (u.kind === 'eprj3' && u.eprj3Path) {
-        allProjects.push({ name: '[已上传] ' + u.name, relPath: u.relPath || u.originalFilename, eprj3Path: u.eprj3Path, hasPcb: !!u.hasPcb });
-      }
-    });
-    (ov.projects || []).forEach(function(p) {
-      allProjects.push({ name: p.name, relPath: p.relPath, eprj3Path: p.eprj3Path, hasPcb: !!p.hasPcb });
-    });
-    var projOpts = allProjects.map(function(p) {
-      return '<option value="' + esc(p.eprj3Path) + '">' + esc(p.name) + (p.hasPcb ? ' [含PCB]' : '') + ' · ' + esc(p.relPath) + '</option>';
+  function renderAnalyticsCharts(ov) {
+    if (typeof Chart === 'undefined') return;
+    var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    var ink = isDark ? '#B0BDB6' : '#4B5751';
+    var grid = isDark ? '#28352F' : '#DCE2DD';
+    var catCanvas = $('catChart');
+    if (catCanvas && ov.categoryStats && ov.categoryStats.length) {
+      if (state.charts.cat) state.charts.cat.destroy();
+      state.charts.cat = new Chart(catCanvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: ov.categoryStats.map(function(c) { return c.category.split('_')[0]; }),
+          datasets: [{ label: '基准题数', data: ov.categoryStats.map(function(c) { return c.count; }), backgroundColor: isDark ? '#22A074' : '#0F5C43', borderRadius: 5 }],
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: ink }, grid: { color: grid } }, y: { beginAtZero: true, ticks: { color: ink, stepSize: 2 }, grid: { color: grid } } } },
+      });
+    }
+    var osCanvas = $('osChart');
+    if (osCanvas && ov.crossOs && ov.crossOs.length) {
+      if (state.charts.os) state.charts.os.destroy();
+      state.charts.os = new Chart(osCanvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: ov.crossOs.map(function(r) { return r.os + ' (' + r.tasksVerified + '题)'; }),
+          datasets: [
+            { label: 'P50 时延 (s)', data: ov.crossOs.map(function(r) { return Number((r.latencyP50Ms / 1000).toFixed(2)); }), backgroundColor: isDark ? '#22A074' : '#0F5C43', borderRadius: 5 },
+            { label: 'P95 时延 (s)', data: ov.crossOs.map(function(r) { return Number((r.latencyP95Ms / 1000).toFixed(2)); }), backgroundColor: isDark ? '#E59A3C' : '#B45309', borderRadius: 5 },
+          ],
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: ink } } }, scales: { x: { ticks: { color: ink }, grid: { color: grid } }, y: { beginAtZero: true, ticks: { color: ink }, grid: { color: grid } } } },
+      });
+    }
+  }
+
+  async function refreshAll(preferredWsId) {
+    // Load Workspaces + Vision vendors FIRST (<50ms) so left rail renders immediately without waiting for CLI probe
+    var [wsRes, phRes] = await Promise.all([
+      fetch('/api/workspaces'),
+      fetch('/api/uploads/board-photos'),
+    ]);
+    var wsData = await wsRes.json();
+    var phData = await phRes.json();
+    state.workspaces = wsData.workspaces || [];
+    state.visionVendors = phData.visionVendors || [];
+    if (preferredWsId) state.activeWsId = preferredWsId;
+    if (!state.activeWsId && state.workspaces.length) {
+      var fourL = state.workspaces.find(function(x) { return x.workspace.name.toLowerCase().indexOf('4layer') >= 0; });
+      state.activeWsId = fourL ? fourL.workspace.id : state.workspaces[0].workspace.id;
+    }
+    var vsel = $('wsVisionVendorSel');
+    vsel.innerHTML = state.visionVendors.map(function(v) {
+      return '<option value="' + esc(v.id) + '">' + esc(v.displayName) + ' · ' + esc(v.model) + (v.configured ? ' [就绪]' : ' [需 ' + esc(v.envKeyHint) + ']') + '</option>';
     }).join('');
-    ['auditProjectSel', 'diffBaseSel', 'diffHeadSel', 'bomProjectSel', 'decCheckProjectSel'].forEach(function(id) {
-      var sel = $(id);
-      if (sel) sel.innerHTML = projOpts;
-    });
-    // Prefer 4-layer board by default if no uploaded project
-    var uploadedFirst = allProjects[0];
-    if (uploadedFirst && uploadedFirst.name.indexOf('[已上传]') === 0) {
-      $('auditProjectSel').value = uploadedFirst.eprj3Path;
-    } else {
-      var fourL = allProjects.find(function(p) { return p.relPath.indexOf('4layer') >= 0; });
-      if (fourL) $('auditProjectSel').value = fourL.eprj3Path;
-    }
-    var refOpts = ['<option value="">不叠加参考设计图（纯实板模式）</option>'];
-    (ov.uploadedProjects || []).forEach(function(u) {
-      if (u.topSvgUrl) refOpts.push('<option value="' + esc(u.topSvgUrl) + '">已上传 Gerber 正面: ' + esc(u.name) + '</option>');
-      if (u.bottomSvgUrl) refOpts.push('<option value="' + esc(u.bottomSvgUrl) + '">已上传 Gerber 背面: ' + esc(u.name) + '</option>');
-    });
-    if (state.lastAuditTopSvg) refOpts.push('<option value="' + esc(state.lastAuditTopSvg) + '">最近体检 @tracespace 正面图</option>');
-    if (state.lastAuditBottomSvg) refOpts.push('<option value="' + esc(state.lastAuditBottomSvg) + '">最近体检 @tracespace 背面图</option>');
-    if ($('visionRefSel')) $('visionRefSel').innerHTML = refOpts.join('');
-  }
+    var readyV = state.visionVendors.find(function(v) { return v.configured && v.id !== 'ollama'; }) || state.visionVendors.find(function(v) { return v.configured; });
+    if (readyV) vsel.value = readyV.id;
+    renderActiveWorkspace();
 
-  function renderEcosystem(kit) {
-    if (!kit) return;
-    $('ecoMcpPre').textContent = kit.mcpConfigJson || '';
-    $('ecoActionPre').textContent = kit.githubActionYaml || '';
-    $('ecoByoPre').textContent = kit.byoAgentCommand || '';
-    $('ecoCliPre').textContent = [
-      '# 1. 一键体验五层体检与决策闸门',
-      kit.quickstartCommand,
-      '# 2. 4层板完整体检 + 实时立创 LCSC 真值核验',
-      kit.auditCommand,
-      '# 3. 独立 BOM 立创查价与 Basic 省钱替代',
-      kit.verifyBomCommand,
-      '# 4. 双版本硬件 PR 改版红绿 Diff',
-      kit.diffJudgeCommand,
-    ].join('\\n');
-
-    var pGrid = $('personaGrid');
-    if (pGrid && kit.personas) {
-      pGrid.innerHTML = kit.personas.map(function(p) {
-        return '<button type="button" class="persona-card" data-jump="' + esc(p.actionTab) + '">' +
-          '<div class="p-title">' + esc(p.title) + '</div>' +
-          '<div class="p-who">' + esc(p.who) + '</div>' +
-          '<div class="p-desc">' + esc(p.summary) + '</div>' +
-        '</button>';
-      }).join('');
-      pGrid.querySelectorAll('button[data-jump]').forEach(function(b) {
-        b.addEventListener('click', function() { switchTab(b.getAttribute('data-jump')); });
-      });
-    }
-  }
-
-  function renderVisionList() {
-    var profEl = $('boardProfileGrid');
-    if (profEl && state.profiles.length) {
-      profEl.innerHTML = state.profiles.map(function(p) {
-        return '<div class="profile-card" data-prof-name="' + esc(p.name) + '" data-prof-mode="' + esc(p.recommendedMode) + '">' +
-          '<div style="font-weight:700;font-size:13px;">' + esc(p.name) + '</div>' +
-          '<div class="sub" style="font-size:12px;">' + esc(p.subtitle) + '</div>' +
-          '<div class="sub" style="font-size:11.5px;margin-top:4px;color:var(--emerald);">' + esc(p.tips) + '</div>' +
-        '</div>';
-      }).join('');
-      profEl.querySelectorAll('.profile-card').forEach(function(card) {
-        card.addEventListener('click', function() {
-          profEl.querySelectorAll('.profile-card').forEach(function(c) { c.classList.remove('selected'); });
-          card.classList.add('selected');
-          $('photoBoardLabelInput').value = card.getAttribute('data-prof-name') || '';
-        });
-      });
-    }
-
-    var sel = $('visionPhotoSel');
-    if (sel) {
-      if (!state.photos.length) {
-        sel.innerHTML = '<option value="">尚未上传单反实板照片 — 请先上传 JPG/PNG/WEBP</option>';
-      } else {
-        sel.innerHTML = state.photos.map(function(p) {
-          var mb = (p.bytes / 1024 / 1024).toFixed(2);
-          return '<option value="' + esc(p.id) + '">' + esc(p.boardLabel) + ' [' + esc(p.side) + '] · ' + esc(p.filename) + ' (' + mb + ' MB)</option>';
-        }).join('');
-        if (state.activePhotoId) sel.value = state.activePhotoId;
-      }
-    }
-
-    var vsel = $('visionVendorSel');
-    if (vsel && state.visionVendors.length) {
-      vsel.innerHTML = state.visionVendors.map(function(v) {
-        return '<option value="' + esc(v.id) + '">' + esc(v.displayName) + ' · ' + esc(v.model) + (v.configured ? ' [已就绪]' : ' [需配置 ' + esc(v.envKeyHint) + ']') + '</option>';
-      }).join('');
-      var ready = state.visionVendors.find(function(v) { return v.configured && v.id !== 'ollama'; }) || state.visionVendors.find(function(v) { return v.configured; });
-      if (ready) vsel.value = ready.id;
-    }
-  }
-
-  async function selectVisionPhoto(photoId) {
-    var photo = state.photos.find(function(p) { return p.id === photoId; });
-    if (!photo || !state.visionCanvas) return;
-    state.activePhotoId = photo.id;
-    $('visionPhotoSel').value = photo.id;
-    $('visionLog').textContent = '正在加载原图 ' + photo.filename + ' (' + (photo.bytes / 1024 / 1024).toFixed(2) + ' MB)...\\n';
-    try {
-      var dims = await state.visionCanvas.loadPhotoUrl(photo.url);
-      $('visionLog').textContent += '已加载高清原图：' + dims.width + ' × ' + dims.height + ' px（可直接滚轮缩放或切换“框选 ROI”做 1:1 无损切片）。\\n';
-    } catch (err) {
-      $('visionLog').textContent += '加载失败：' + String(err) + '\\n';
-    }
-  }
-
-  async function handleUniversalFile(file) {
-    if (!file) return;
-    var name = file.name.toLowerCase();
-    var statusEl = $('universalUploadStatus');
-    statusEl.classList.remove('hidden');
-    if (/\\.(jpg|jpeg|png|webp)$/.test(name)) {
-      statusEl.textContent = '正在上传单反实板照片：' + file.name + ' ...';
-      var fd = new FormData();
-      fd.append('file', file);
-      fd.append('boardLabel', ($('photoBoardLabelInput') && $('photoBoardLabelInput').value.trim()) || file.name.replace(/\\.[^.]+$/, ''));
-      fd.append('side', ($('photoSideSel') && $('photoSideSel').value) || 'top');
-      var res = await fetch('/api/uploads/board-photo', { method: 'POST', body: fd });
-      var j = await res.json();
-      if (!res.ok || !j.ok) {
-        statusEl.textContent = '上传失败：' + (j.error || res.status);
-        return;
-      }
-      statusEl.textContent = '已上传实板照片：' + j.photo.boardLabel + '（' + (j.photo.bytes / 1024 / 1024).toFixed(2) + ' MB），已自动切换到「实板视觉 AOI」工作台。';
-      await loadVisionData();
-      switchTab('vision');
-      await selectVisionPhoto(j.photo.id);
-      return;
-    }
-
-    if (name.endsWith('.zip')) {
-      statusEl.textContent = '正在安全解压并校验压缩包：' + file.name + ' ...';
-      var zfd = new FormData();
-      zfd.append('file', file);
-      var zres = await fetch('/api/uploads/project', { method: 'POST', body: zfd });
-      var zj = await zres.json();
-      if (!zres.ok || !zj.ok) {
-        statusEl.textContent = '上传失败：' + (zj.error || zres.status);
-        return;
-      }
-      await loadOverview();
-      if (zj.upload.kind === 'eprj3') {
-        statusEl.textContent = '已导入 .eprj3 工程：' + zj.upload.name + '，已自动选中，点击下方「开始五层体检」即可运行。';
-        $('auditProjectSel').value = zj.upload.eprj3Path;
-        switchTab('audit');
-      } else {
-        statusEl.textContent = '已渲染 Gerber 制造包：' + zj.upload.name + '（识别 ' + (zj.upload.layerCount || 0) + ' 层），已展示 @tracespace 正反面图，并可在「实板视觉 AOI」中作为设计稿叠加对比。';
-        renderUploadedGerberPreview(zj.upload);
-        switchTab('audit');
-      }
-      return;
-    }
-
-    statusEl.textContent = '暂不支持该文件格式，请拖入 .zip（.eprj3 工程包或 Gerber 包）或 .jpg/.png/.webp 单反实板照片。';
-  }
-
-  function renderUploadedGerberPreview(upload) {
-    var box = $('auditPcbBox');
-    var items = [];
-    if (upload.topSvgUrl) items.push('<div class="pcb-box"><div class="sub" style="color:#b7d4c6;">已上传 Gerber 正面 (@tracespace/core)</div><img src="' + esc(upload.topSvgUrl) + '" alt="Gerber Top" /></div>');
-    if (upload.bottomSvgUrl) items.push('<div class="pcb-box"><div class="sub" style="color:#b7d4c6;">已上传 Gerber 背面 (@tracespace/core)</div><img src="' + esc(upload.bottomSvgUrl) + '" alt="Gerber Bottom" /></div>');
-    if (items.length) {
-      box.classList.remove('hidden');
-      box.innerHTML = items.join('');
-    }
-  }
-
-  async function loadVisionData() {
-    var res = await fetch('/api/uploads/board-photos');
-    var data = await res.json();
-    state.photos = data.photos || [];
-    state.profiles = data.profiles || [];
-    state.visionVendors = data.visionVendors || [];
-    renderVisionList();
-  }
-
-  async function loadOverview() {
-    var [ovRes, ecoRes] = await Promise.all([fetch('/api/overview'), fetch('/api/ecosystem')]);
+    var [ovRes, ecoRes] = await Promise.all([
+      fetch('/api/overview'),
+      fetch('/api/ecosystem'),
+    ]);
     var ov = await ovRes.json();
     var eco = await ecoRes.json();
     state.overview = ov;
@@ -415,9 +451,20 @@ export const STUDIO_APP_JS = `
     $('spicePill').className = 'pill ' + (hasSpice ? 'ok' : 'copper');
     $('taskPill').textContent = ov.tasks.length + ' 题 · ' + ov.projects.length + ' 板';
 
-    populateProjectSelectors(ov);
-    renderEcosystem(eco);
-    renderDecisions(ov.decisions);
+    // Diff baseline options
+    var diffOpts = (ov.projects || []).map(function(p) {
+      return '<option value="' + esc(p.eprj3Path) + '">' + esc(p.name) + ' · ' + esc(p.relPath) + '</option>';
+    });
+    (ov.uploadedProjects || []).forEach(function(u) {
+      if (u.kind === 'eprj3' && u.eprj3Path) diffOpts.unshift('<option value="' + esc(u.eprj3Path) + '">[已上传] ' + esc(u.name) + '</option>');
+    });
+    $('wsDiffBaseSel').innerHTML = diffOpts.join('');
+
+    // Ecosystem & Benchmark tab
+    $('ecoMcpPre').textContent = eco.mcpConfigJson || '';
+    $('ecoActionPre').textContent = eco.githubActionYaml || '';
+    $('ecoByoPre').textContent = eco.byoAgentCommand || '';
+    $('ecoCliPre').textContent = [eco.quickstartCommand, eco.auditCommand, eco.verifyBomCommand, eco.diffJudgeCommand].join('\\n');
 
     $('oracleTaskSel').innerHTML = ov.tasks.map(function(t) {
       return '<option value="' + esc(t.id) + '">[' + esc(t.difficulty) + '] ' + esc(t.id) + ' · ' + esc(t.title) + '</option>';
@@ -430,302 +477,254 @@ export const STUDIO_APP_JS = `
       if (t.hasLcscTruth) tags.push('LCSC');
       return '<tr><td><code>' + esc(t.id) + '</code></td><td>' + esc(t.category) + '</td><td>' + esc(t.difficulty) + '</td><td>' + esc(t.fixtureName) + '</td><td>' + tags.map(function(x){ return '<span class="chip">' + x + '</span>'; }).join('') + '</td></tr>';
     }).join('');
+    $('recentTableBody').innerHTML = (ov.recentRuns && ov.recentRuns.length)
+      ? ov.recentRuns.map(function(r) { return '<tr><td><code>' + esc(r.name) + '</code></td><td>' + (r.kind === 'diff' ? 'PR Diff' : '五层体检') + '</td><td>' + esc(r.mtimeIso) + '</td><td><a class="btn sm" href="' + esc(r.relUrl) + '" target="_blank" rel="noopener">打开报告</a></td></tr>'; }).join('')
+      : '<tr><td colspan="4" class="sub">暂无历史运行记录。</td></tr>';
 
-    var recentBody = $('recentTableBody');
-    if (!ov.recentRuns || !ov.recentRuns.length) {
-      recentBody.innerHTML = '<tr><td colspan="4" class="sub">暂无历史运行记录，请先在「硬件体检」或「改版 Diff」运行一次。</td></tr>';
-    } else {
-      recentBody.innerHTML = ov.recentRuns.map(function(r) {
-        return '<tr><td><code>' + esc(r.name) + '</code></td><td>' + (r.kind === 'diff' ? 'PR Diff' : '五层体检') + '</td><td>' + esc(r.mtimeIso) + '</td><td><a class="btn sm" href="' + esc(r.relUrl) + '" target="_blank" rel="noopener">打开报告</a></td></tr>';
-      }).join('');
-    }
+    renderDecisions(ov.decisions);
+    renderActiveWorkspace();
     renderAnalyticsCharts(ov);
   }
 
-  // Bind universal dropzone & file pickers
+  // Handle universal drag-drop: .zip -> new Workspace, image -> attach photo directly to ACTIVE Workspace!
+  async function handleDroppedFile(file, explicitSide) {
+    if (!file) return;
+    var name = file.name.toLowerCase();
+    var st = $('universalUploadStatus');
+    st.classList.remove('hidden');
+
+    if (/\\.(jpg|jpeg|png|webp)$/.test(name)) {
+      var active = getActiveEntry();
+      if (!active) { st.textContent = '请先选择一个板卡工作区。'; return; }
+      st.textContent = '正在挂载单反照片到「' + active.workspace.name + '」...';
+      var fd = new FormData();
+      fd.append('file', file);
+      fd.append('side', explicitSide || $('wsPhotoSideSel').value || 'top');
+      var res = await fetch('/api/workspaces/' + encodeURIComponent(active.workspace.id) + '/photos', { method: 'POST', body: fd });
+      var j = await res.json();
+      if (!res.ok || !j.ok) { st.textContent = '上传失败：' + (j.error || res.status); return; }
+      st.textContent = '已挂载到「' + active.workspace.name + '」，自动进入 ② 逐件核销。';
+      await refreshAll(active.workspace.id);
+      switchStage('reconcile');
+      return;
+    }
+
+    if (name.endsWith('.zip')) {
+      st.textContent = '正在解压并创建板卡工作区：' + file.name + ' ...';
+      var zfd = new FormData();
+      zfd.append('file', file);
+      var zres = await fetch('/api/uploads/project', { method: 'POST', body: zfd });
+      var zj = await zres.json();
+      if (!zres.ok || !zj.ok) { st.textContent = '导入失败：' + (zj.error || zres.status); return; }
+      var newWsId = 'ws-up-' + zj.upload.id;
+      st.textContent = '已创建工作区：' + zj.upload.name + '，点击 ① 即可抽真值。';
+      await refreshAll(newWsId);
+      switchStage('design');
+      return;
+    }
+    st.textContent = '请拖入 .zip（.eprj3/Gerber）或单反照片（.jpg/.png/.webp）。';
+  }
+
   var dz = $('universalDropzone');
-  ['dragenter', 'dragover'].forEach(function(ev) {
-    dz.addEventListener(ev, function(e) { e.preventDefault(); dz.classList.add('dragover'); });
-  });
-  ['dragleave', 'drop'].forEach(function(ev) {
-    dz.addEventListener(ev, function(e) { e.preventDefault(); dz.classList.remove('dragover'); });
-  });
+  ['dragenter', 'dragover'].forEach(function(ev) { dz.addEventListener(ev, function(e) { e.preventDefault(); dz.classList.add('dragover'); }); });
+  ['dragleave', 'drop'].forEach(function(ev) { dz.addEventListener(ev, function(e) { e.preventDefault(); dz.classList.remove('dragover'); }); });
   dz.addEventListener('drop', function(e) {
     var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-    if (f) handleUniversalFile(f);
+    if (f) handleDroppedFile(f);
   });
   $('universalFileInput').addEventListener('change', function(e) {
-    if (e.target.files && e.target.files[0]) handleUniversalFile(e.target.files[0]);
+    if (e.target.files && e.target.files[0]) handleDroppedFile(e.target.files[0]);
     e.target.value = '';
   });
-  $('visionFileInput').addEventListener('change', function(e) {
-    if (e.target.files && e.target.files[0]) handleUniversalFile(e.target.files[0]);
+  $('wsPhotoUploadInput').addEventListener('change', function(e) {
+    if (e.target.files && e.target.files[0]) handleDroppedFile(e.target.files[0], $('wsPhotoSideSel').value);
     e.target.value = '';
   });
 
-  // Tab 1: Live Audit
-  $('runAuditBtn').addEventListener('click', async function() {
-    var btn = $('runAuditBtn');
+  // Create custom board / screen module contract workspace
+  $('toggleNewWsBtn').addEventListener('click', function() { $('newWsForm').classList.toggle('hidden'); });
+  $('createWsBtn').addEventListener('click', async function() {
+    var name = $('newWsName').value.trim();
+    if (!name) return;
+    var lines = $('newWsBom').value.split(/\\r?\\n/).map(function(l) { return l.trim(); }).filter(Boolean);
+    var expectedBom = lines.map(function(l, idx) {
+      var parts = l.split(/[,，]/).map(function(x) { return x.trim(); });
+      return { designator: parts[0] || ('U' + (idx + 1)), value: parts[1] || parts[0], footprint: parts[2] || '-' };
+    });
+    var r = await fetch('/api/workspaces', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: name, subtitle: $('newWsSub').value.trim(), expectedBom: expectedBom }),
+    });
+    var j = await r.json();
+    if (r.ok && j.workspace) {
+      $('newWsForm').classList.add('hidden');
+      $('newWsName').value = ''; $('newWsSub').value = ''; $('newWsBom').value = '';
+      await refreshAll(j.workspace.id);
+      switchStage('reconcile');
+    }
+  });
+
+  // Stage 1: Unified Design Verification + Truth Extraction
+  $('wsRunDesignBtn').addEventListener('click', async function() {
+    var active = getActiveEntry();
+    if (!active || !active.workspace.eprj3Path) return;
+    var btn = $('wsRunDesignBtn');
     btn.disabled = true;
-    $('auditLog').textContent = '正在启动隔离沙箱五层体检...\\n';
-    $('auditResultBar').classList.add('hidden');
-    $('auditLayers').classList.add('hidden');
-    $('auditPcbBox').classList.add('hidden');
-    $('auditWaveBox').classList.add('hidden');
-    $('auditLcscBox').classList.add('hidden');
-    $('auditCertFrame').classList.add('hidden');
+    switchStage('design');
+    $('wsDesignLog').textContent = '正在运行全套工程验证并抽取板级真值...\\n';
     try {
-      var res = await fetch('/api/audit', {
+      var res = await fetch('/api/workspaces/' + encodeURIComponent(active.workspace.id) + '/verify-design', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          projectPath: $('auditProjectSel').value,
-          includePcb: $('auditPcbChk').checked,
-          verifyLcsc: $('auditLcscChk').checked,
+          includePcb: $('wsIncludePcbChk').checked,
+          verifyLcsc: $('wsVerifyLcscChk').checked,
+          runDecisionCheck: $('wsDecisionChk').checked,
         }),
       });
       var j = await res.json();
       if (!res.ok) throw new Error(j.error || ('HTTP ' + res.status));
-      streamJob(j.jobId, $('auditLog'), function(payload) {
+      streamJob(j.jobId, $('wsDesignLog'), async function() {
         btn.disabled = false;
-        $('auditResultBar').classList.remove('hidden');
-        $('auditVerdictSummary').innerHTML = badge(payload.summary.verdict) +
-          ' <strong>' + payload.summary.score + '/100</strong> · 器件 ' + payload.summary.componentCount +
-          ' · 网络 ' + payload.summary.netCount + ' · SHA-256 账本 ' + (payload.summary.ledgerVerified ? '已验签' : '异常');
-        $('auditOpenLink').href = payload.certificateUrl;
-        $('auditCertFrame').src = payload.certificateUrl;
-        $('auditCertFrame').classList.remove('hidden');
-
-        if (payload.layers && payload.layers.length) {
-          $('auditLayers').classList.remove('hidden');
-          $('auditLayers').innerHTML = payload.layers.map(function(l) {
-            return '<div class="layer-card"><div><strong>' + esc(l.layer) + '</strong> ' + badge(l.verdict) + '</div>' +
-              '<div class="sub" style="margin-top:4px;font-size:12px;">' + esc(l.summary) + '</div></div>';
-          }).join('');
-        }
-        var arts = payload.artifactUrls || {};
-        if (arts.pcbTopSvg) state.lastAuditTopSvg = arts.pcbTopSvg;
-        if (arts.pcbBottomSvg) state.lastAuditBottomSvg = arts.pcbBottomSvg;
-        if (arts.pcbTopSvg || arts.pcbBottomSvg) {
-          $('auditPcbBox').classList.remove('hidden');
-          $('auditPcbBox').innerHTML =
-            (arts.pcbTopSvg ? '<div class="pcb-box"><div class="sub" style="color:#b7d4c6;">正面实景叠层 (@tracespace/core)</div><img src="' + esc(arts.pcbTopSvg) + '" alt="PCB Top" /></div>' : '') +
-            (arts.pcbBottomSvg ? '<div class="pcb-box"><div class="sub" style="color:#b7d4c6;">背面实景叠层 (@tracespace/core)</div><img src="' + esc(arts.pcbBottomSvg) + '" alt="PCB Bottom" /></div>' : '');
-        }
-        if (arts.waveformSvg) {
-          $('auditWaveBox').classList.remove('hidden');
-          $('auditWaveBox').innerHTML = '<div class="sub" style="margin-bottom:6px;">有源/无源 NGspice 仿真波形</div><img src="' + esc(arts.waveformSvg) + '" alt="Waveform" />';
-        }
-        if (payload.lcscSummary) {
-          renderLcscTable($('auditLcscBox'), payload.lcscSummary, null);
-        }
-        loadOverview();
+        await refreshAll(active.workspace.id);
       }, function() { btn.disabled = false; });
     } catch (err) {
-      $('auditLog').textContent += '[ERROR] ' + String(err) + '\\n';
+      $('wsDesignLog').textContent += '[ERROR] ' + String(err) + '\\n';
       btn.disabled = false;
     }
   });
-  $('jumpCertBtn').addEventListener('click', function() {
-    $('auditCertFrame').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
 
-  // Tab 2: DSLR Real-Board Vision AOI Canvas
+  // Stage 2: DSLR Optical Canvas + BOM Reconciliation
   state.visionCanvas = window.createEdaVisionCanvas($('visionCanvas'), {
     onHud: function(info) {
       $('visionHudLeft').textContent = info.hasImage
         ? (info.imgW + ' × ' + info.imgH + ' px · 缩放 ' + Math.round(info.scale * 100) + '% · 工具: ' + info.tool)
-        : '等待上传实板单反照片';
+        : '等待上传本板单反照片';
       $('visionHudRight').textContent = info.roiRect
-        ? ('ROI 切片: ' + Math.round(info.roiRect.w) + ' × ' + Math.round(info.roiRect.h) + ' px')
-        : (info.cornersCount ? ('已标定角点: ' + info.cornersCount + '/4') : '未框选 ROI（将分析整图）');
+        ? ('ROI 1:1 切片: ' + Math.round(info.roiRect.w) + ' × ' + Math.round(info.roiRect.h) + ' px')
+        : (info.cornersCount ? ('板角标定: ' + info.cornersCount + '/4') : '未框选 ROI（将核销整图）');
     },
     onRoiChange: function(crop) {
       state.activeRoiCrop = crop;
       var box = $('roiPreviewBox');
-      if (!crop) {
-        box.classList.add('hidden');
-        return;
-      }
+      if (!crop) { box.classList.add('hidden'); return; }
       box.classList.remove('hidden');
       $('roiPreviewImg').src = crop.dataUrl;
-      $('roiPreviewMeta').textContent = '原图 1:1 裁剪区：' + crop.srcW + ' × ' + crop.srcH + ' px -> 送检尺寸 ' + crop.outW + ' × ' + crop.outH + ' px（无损保留芯片激光丝印）';
-    },
-    onCorners: function(pts) {
-      if (pts.length === 4) {
-        $('visionLog').textContent += '[4-POINT] 已标定 4 个板角坐标，已可调用后端单应性矩阵校验。\\n';
-      }
+      $('roiPreviewMeta').textContent = '原图 1:1 区域 ' + crop.srcW + ' × ' + crop.srcH + ' px -> 送检 ' + crop.outW + ' × ' + crop.outH + ' px';
     },
   });
-
-  function setActiveCanvasTool(t) {
+  function setCanvasTool(t) {
     state.visionCanvas.setTool(t);
     ['toolPanBtn', 'toolRoiBtn', 'toolCornerBtn'].forEach(function(id) { $(id).classList.remove('active-tool'); });
-    var map = { pan: 'toolPanBtn', roi: 'toolRoiBtn', corners: 'toolCornerBtn' };
-    if (map[t]) $(map[t]).classList.add('active-tool');
+    var m = { pan: 'toolPanBtn', roi: 'toolRoiBtn', corners: 'toolCornerBtn' };
+    if (m[t]) $(m[t]).classList.add('active-tool');
   }
-  $('toolPanBtn').addEventListener('click', function() { setActiveCanvasTool('pan'); });
-  $('toolRoiBtn').addEventListener('click', function() { setActiveCanvasTool('roi'); });
-  $('toolCornerBtn').addEventListener('click', function() { setActiveCanvasTool('corners'); });
+  $('toolPanBtn').addEventListener('click', function() { setCanvasTool('pan'); });
+  $('toolRoiBtn').addEventListener('click', function() { setCanvasTool('roi'); });
+  $('toolCornerBtn').addEventListener('click', function() { setCanvasTool('corners'); });
   $('toolFitBtn').addEventListener('click', function() { state.visionCanvas.fitToView(); });
   $('tool1to1Btn').addEventListener('click', function() { state.visionCanvas.zoomOneToOne(); });
   $('toolClearRoiBtn').addEventListener('click', function() { state.visionCanvas.clearRoi(); });
-  $('visionPhotoSel').addEventListener('change', function() { selectVisionPhoto($('visionPhotoSel').value); });
-  $('visionRefSel').addEventListener('change', function() {
-    state.visionCanvas.loadReferenceUrl($('visionRefSel').value);
+  $('wsPhotoSel').addEventListener('change', function() {
+    var active = getActiveEntry();
+    if (!active) return;
+    var p = (active.workspace.photos || []).find(function(x) { return x.photoId === $('wsPhotoSel').value; });
+    if (p) loadWorkspacePhotoOnCanvas(p);
   });
-  $('visionOverlayModeSel').addEventListener('change', function() {
-    state.visionCanvas.setOverlay($('visionOverlayModeSel').value, Number($('visionOverlayRange').value) / 100);
-  });
-  $('visionOverlayRange').addEventListener('input', function() {
-    state.visionCanvas.setOverlay($('visionOverlayModeSel').value, Number($('visionOverlayRange').value) / 100);
-  });
+  $('wsRefOverlaySel').addEventListener('change', function() { state.visionCanvas.loadReferenceUrl($('wsRefOverlaySel').value); });
+  $('wsOverlayModeSel').addEventListener('change', function() { state.visionCanvas.setOverlay($('wsOverlayModeSel').value, Number($('wsOverlayRange').value) / 100); });
+  $('wsOverlayRange').addEventListener('input', function() { state.visionCanvas.setOverlay($('wsOverlayModeSel').value, Number($('wsOverlayRange').value) / 100); });
 
-  $('runVisionInspectBtn').addEventListener('click', async function() {
-    var photoId = $('visionPhotoSel').value;
-    if (!photoId) {
-      $('visionLog').textContent = '请先上传一张实板单反照片（JPG / PNG / WEBP）。\\n';
-      return;
-    }
-    var btn = $('runVisionInspectBtn');
+  $('wsReconcileBtn').addEventListener('click', async function() {
+    var active = getActiveEntry();
+    var photoId = $('wsPhotoSel').value;
+    if (!active || !photoId) { $('wsVisionLog').textContent = '请先为当前工作区上传一张单反实板照片。\\n'; return; }
+    var btn = $('wsReconcileBtn');
     btn.disabled = true;
-    $('visionLog').textContent = '正在准备实板视觉核验...\\n';
-    $('visionResultBox').classList.add('hidden');
+    $('wsVisionLog').textContent = '正在注入本工作区真值 BOM 并执行实板核销...\\n';
     try {
-      var mode = $('visionModeSel').value;
-      var refUrl = $('visionRefSel').value ? state.visionCanvas.exportReferenceDataUrl() : undefined;
-      var body = {
-        photoId: photoId,
-        mode: mode,
-        vendorId: $('visionVendorSel').value,
-        boardLabel: $('photoBoardLabelInput').value.trim() || undefined,
-        regionLabel: state.activeRoiCrop ? ('ROI ' + state.activeRoiCrop.srcW + 'x' + state.activeRoiCrop.srcH + 'px') : '整板视角',
-        lookupLcsc: $('visionLcscChk').checked,
-        roiDataUrl: state.activeRoiCrop ? state.activeRoiCrop.dataUrl : undefined,
-        referenceDataUrl: refUrl || undefined,
-      };
-      var res = await fetch('/api/vision/inspect', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      var j = await res.json();
-      if (!res.ok) throw new Error(j.error || ('HTTP ' + res.status));
-      streamJob(j.jobId, $('visionLog'), function(payload) {
-        btn.disabled = false;
-        var r = payload.result;
-        var an = r.analysis || {};
-        $('visionResultBox').classList.remove('hidden');
-
-        // Map bounding boxes back onto full image coordinates if ROI crop was inspected
-        var roiNorm = state.activeRoiCrop ? state.activeRoiCrop.normBox : [0, 0, 1, 1];
-        function mapBox(b) {
-          if (!b || b.length !== 4) return null;
-          var rx1 = roiNorm[0], ry1 = roiNorm[1], rw = roiNorm[2] - roiNorm[0], rh = roiNorm[3] - roiNorm[1];
-          return [rx1 + b[0] * rw, ry1 + b[1] * rh, rx1 + b[2] * rw, ry1 + b[3] * rh];
-        }
-        var overlays = [];
-        (an.detectedComponents || []).forEach(function(c) {
-          var mb = mapBox(c.bboxNorm);
-          if (mb) overlays.push({ kind: 'comp', label: c.silkscreenMarking, bboxNorm: mb });
-        });
-        (an.suspectedDefects || []).forEach(function(d) {
-          var mb = mapBox(d.bboxNorm);
-          if (mb) overlays.push({ kind: 'defect', label: d.locationLabel + ':' + d.kind, bboxNorm: mb });
-        });
-        state.visionCanvas.setDetections(overlays);
-
-        var lcscByMark = {};
-        (r.lcscMatches || []).forEach(function(m) { lcscByMark[m.silkscreenMarking] = m.matches || []; });
-        var compRows = (an.detectedComponents || []).map(function(c) {
-          var hits = lcscByMark[c.silkscreenMarking] || [];
-          var hitHtml = hits.length
-            ? hits.slice(0, 2).map(function(h) {
-                return '<code>' + esc(h.lcscCode) + '</code> ' + (h.isBasic ? '<span class="badge badge-pass">Basic</span>' : '<span class="badge badge-warn">Ext</span>') + ' 库存 ' + h.stock.toLocaleString() + ' · $' + Number(h.unitPriceUsd || 0).toFixed(4);
-              }).join('<br>')
-            : '<span class="sub">无直接立创匹配 / 专用主控</span>';
-          return '<tr><td><code>' + esc(c.designatorGuess || '-') + '</code></td><td><strong>' + esc(c.silkscreenMarking) + '</strong></td><td>' + esc(c.packageGuess || '-') + '</td><td>' + Math.round((c.confidence || 0) * 100) + '%</td><td>' + hitHtml + '</td></tr>';
-        }).join('') || '<tr><td colspan="5" class="sub">未识别出可读丝印（建议框选更小 ROI 局部放大重测）。</td></tr>';
-
-        var defRows = (an.suspectedDefects || []).map(function(d) {
-          return '<li>' + badge(d.severity) + ' <strong>' + esc(d.locationLabel) + '</strong> (' + esc(d.kind) + '): ' + esc(d.rationale) + '</li>';
-        }).join('') || '<li class="sub">当前视角未发现明显焊接/错漏件异常。</li>';
-
-        $('visionResultBox').innerHTML =
-          '<div class="kpis">' +
-            '<div class="kpi"><div class="lbl">识别模型</div><div class="val" style="font-size:14px;">' + esc(r.vendorId + ' / ' + r.model) + '</div></div>' +
-            '<div class="kpi"><div class="lbl">耗时</div><div class="val">' + (r.durationMs / 1000).toFixed(1) + 's</div></div>' +
-            '<div class="kpi"><div class="lbl">识别器件数</div><div class="val">' + (an.detectedComponents || []).length + '</div></div>' +
-            '<div class="kpi"><div class="lbl">疑似异常</div><div class="val">' + (an.suspectedDefects || []).length + '</div></div>' +
-          '</div>' +
-          (an.boardIdentityGuess ? '<p style="margin:6px 0;"><strong>板卡研判：</strong>' + esc(an.boardIdentityGuess) + (an.overallNotes ? ' — ' + esc(an.overallNotes) : '') + '</p>' : '') +
-          '<h3>识别器件与立创商城（LCSC）实时联动</h3>' +
-          '<table><thead><tr><th>推测位号</th><th>读取丝印</th><th>封装</th><th>置信度</th><th>立创实时匹配</th></tr></thead><tbody>' + compRows + '</tbody></table>' +
-          '<h3 style="margin-top:12px;">疑似 AOI 缺陷与工艺观察</h3><ul style="margin:6px 0 0 18px;padding:0;">' + defRows + '</ul>';
-      }, function() { btn.disabled = false; });
-    } catch (err) {
-      $('visionLog').textContent += '[ERROR] ' + String(err) + '\\n';
-      btn.disabled = false;
-    }
-  });
-
-  // Tab 3: PR Diff
-  $('runDiffBtn').addEventListener('click', async function() {
-    var btn = $('runDiffBtn');
-    btn.disabled = true;
-    $('diffLog').textContent = '正在执行双版本隔离沙箱对比...\\n';
-    $('diffResultBar').classList.add('hidden');
-    $('diffFrame').classList.add('hidden');
-    var imm = $('diffImmutableInput').value.split(',').map(function(s) { return s.trim(); }).filter(Boolean);
-    try {
-      var res = await fetch('/api/diff-judge', {
+      var refDataUrl = $('wsRefOverlaySel').value ? state.visionCanvas.exportReferenceDataUrl() : undefined;
+      var res = await fetch('/api/workspaces/' + encodeURIComponent(active.workspace.id) + '/reconcile-photo', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          basePath: $('diffBaseSel').value,
-          headPath: $('diffHeadSel').value,
-          includePcb: $('diffPcbChk').checked,
-          immutableDesignators: imm,
+          photoId: photoId,
+          vendorId: $('wsVisionVendorSel').value,
+          regionLabel: state.activeRoiCrop ? ('ROI ' + state.activeRoiCrop.srcW + 'x' + state.activeRoiCrop.srcH + 'px') : '整板视角',
+          lookupLcsc: $('wsVisionLcscChk').checked,
+          roiDataUrl: state.activeRoiCrop ? state.activeRoiCrop.dataUrl : undefined,
+          referenceDataUrl: refDataUrl || undefined,
         }),
       });
       var j = await res.json();
       if (!res.ok) throw new Error(j.error || ('HTTP ' + res.status));
-      streamJob(j.jobId, $('diffLog'), function(payload) {
+      streamJob(j.jobId, $('wsVisionLog'), async function(payload) {
         btn.disabled = false;
-        $('diffResultBar').classList.remove('hidden');
-        $('diffSummary').innerHTML = badge(payload.diff.gateVerdict) +
-          ' 评分 ' + payload.diff.baseScore + ' -> ' + payload.diff.headScore +
-          ' (变化 ' + (payload.diff.scoreDelta >= 0 ? '+' : '') + payload.diff.scoreDelta + ')';
-        $('diffOpenLink').href = payload.diffHtmlUrl;
-        $('diffFrame').src = payload.diffHtmlUrl;
-        $('diffFrame').classList.remove('hidden');
-        loadOverview();
+        var roiNorm = state.activeRoiCrop ? state.activeRoiCrop.normBox : [0, 0, 1, 1];
+        function mapBox(b) {
+          if (!b || b.length !== 4) return null;
+          return [roiNorm[0] + b[0] * (roiNorm[2] - roiNorm[0]), roiNorm[1] + b[1] * (roiNorm[3] - roiNorm[1]), roiNorm[0] + b[2] * (roiNorm[2] - roiNorm[0]), roiNorm[1] + b[3] * (roiNorm[3] - roiNorm[1])];
+        }
+        var overlays = [];
+        ((payload.reconciliation && payload.reconciliation.items) || []).forEach(function(it) {
+          var mb = mapBox(it.bboxNorm);
+          if (mb) overlays.push({ kind: it.status === 'MISMATCH' ? 'defect' : 'comp', label: it.designator + ':' + (it.observedMarking || ''), bboxNorm: mb });
+        });
+        state.visionCanvas.setDetections(overlays);
+        await refreshAll(active.workspace.id);
       }, function() { btn.disabled = false; });
     } catch (err) {
-      $('diffLog').textContent += '[ERROR] ' + String(err) + '\\n';
+      $('wsVisionLog').textContent += '[ERROR] ' + String(err) + '\\n';
       btn.disabled = false;
     }
   });
 
-  // Tab 4: BOM & Oracle
-  $('runBomBtn').addEventListener('click', async function() {
-    var btn = $('runBomBtn');
+  // Stage 3: Workspace PR Diff & Decision Ledger
+  $('wsRunDiffBtn').addEventListener('click', async function() {
+    var active = getActiveEntry();
+    if (!active || !active.workspace.eprj3Path) return;
+    var btn = $('wsRunDiffBtn');
     btn.disabled = true;
-    $('bomLog').textContent = '正在导出网表并向立创商城目录核验...\\n';
-    $('bomTableBox').classList.add('hidden');
+    $('wsDiffLog').textContent = '正在执行当前工作区改版 PR Diff...\\n';
     try {
-      var res = await fetch('/api/verify-bom', {
+      var imm = $('wsDiffImmInput').value.split(',').map(function(s) { return s.trim(); }).filter(Boolean);
+      var res = await fetch('/api/workspaces/' + encodeURIComponent(active.workspace.id) + '/diff', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ projectPath: $('bomProjectSel').value, offline: $('bomOfflineChk').checked }),
+        body: JSON.stringify({ compareAgainstPath: $('wsDiffBaseSel').value, includePcb: $('wsDiffPcbChk').checked, immutableDesignators: imm }),
       });
       var j = await res.json();
       if (!res.ok) throw new Error(j.error || ('HTTP ' + res.status));
-      streamJob(j.jobId, $('bomLog'), function(payload) {
+      streamJob(j.jobId, $('wsDiffLog'), async function() {
         btn.disabled = false;
-        renderLcscTable($('bomTableBox'), payload.truth, payload.basicAlternatives);
+        await refreshAll(active.workspace.id);
       }, function() { btn.disabled = false; });
     } catch (err) {
-      $('bomLog').textContent += '[ERROR] ' + String(err) + '\\n';
+      $('wsDiffLog').textContent += '[ERROR] ' + String(err) + '\\n';
       btn.disabled = false;
     }
   });
+
+  $('addDecBtn').addEventListener('click', async function() {
+    var r = await fetch('/api/decisions', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        targetId: $('decTarget').value.trim(),
+        ruleKind: $('decRuleKind').value,
+        key: 'Value',
+        pattern: $('decPattern').value.trim() || undefined,
+        rationale: $('decRationale').value.trim() || '工作区锁定关键硬件决策',
+        sourceQuote: $('decQuote').value.trim() || 'Human locked rule in EDA-Bench Studio',
+      }),
+    });
+    var j = await r.json();
+    if (r.ok && j.snapshot) renderDecisions(j.snapshot);
+  });
+
+  // Stage 4 + Mode 2 copy buttons & Oracle
+  $('wsCopyFixBtn').addEventListener('click', function() { copyText($('wsAgentFixPre').textContent, $('wsCopyFixBtn')); });
+  bindCopy('copyAgentFixBtn', 'wsAgentFixPre');
+  bindCopy('copyMcpBtn', 'ecoMcpPre');
+  bindCopy('copyActionBtn', 'ecoActionPre');
+  bindCopy('copyByoBtn', 'ecoByoPre');
+  bindCopy('copyCliBtn', 'ecoCliPre');
 
   $('runOracleBtn').addEventListener('click', async function() {
     var btn = $('runOracleBtn');
@@ -740,10 +739,7 @@ export const STUDIO_APP_JS = `
       if (!res.ok) throw new Error(j.error || ('HTTP ' + res.status));
       streamJob(j.jobId, $('oracleLog'), function(p) {
         btn.disabled = false;
-        $('oracleLog').textContent += 'Oracle 结果: ' + (p.oracleOk ? 'PASS' : 'FAIL') +
-          ' | 黄金解=' + p.goldenVerdict + ' (' + p.goldenScore + '/100)' +
-          ' | 故障态=' + p.faultedVerdict + ' (命中层: ' + (p.actualFaultLayers || []).join(',') + ')' +
-          ' | 账本验签=' + p.ledgerVerified + '\\n';
+        $('oracleLog').textContent += 'Oracle=' + (p.oracleOk ? 'PASS' : 'FAIL') + ' | 黄金解=' + p.goldenVerdict + ' (' + p.goldenScore + '/100) | 故障态=' + p.faultedVerdict + '\\n';
       }, function() { btn.disabled = false; });
     } catch (err) {
       $('oracleLog').textContent += '[ERROR] ' + String(err) + '\\n';
@@ -751,53 +747,8 @@ export const STUDIO_APP_JS = `
     }
   });
 
-  // Tab 5: Decision Ledger
-  $('addDecBtn').addEventListener('click', async function() {
-    var r = await fetch('/api/decisions', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        targetId: $('decTarget').value.trim(),
-        ruleKind: $('decRuleKind').value,
-        key: 'Value',
-        pattern: $('decPattern').value.trim() || undefined,
-        rationale: $('decRationale').value.trim(),
-        sourceQuote: $('decQuote').value.trim(),
-      }),
-    });
-    var j = await r.json();
-    if (!r.ok) { $('decCheckLog').textContent = '[ERROR] ' + (j.error || '添加失败'); return; }
-    if (j.snapshot) renderDecisions(j.snapshot);
-    $('decCheckLog').textContent = '已写入防篡改规则 ' + j.entry.record.id + '（SHA-256: ' + j.entry.hash.slice(0, 16) + '...）';
-  });
-
-  $('runDecCheckBtn').addEventListener('click', async function() {
-    var btn = $('runDecCheckBtn');
-    btn.disabled = true;
-    $('decCheckLog').textContent = '正在核验当前工程是否触犯已锁定决策...\\n';
-    try {
-      var res = await fetch('/api/decision-check', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ projectPath: $('decCheckProjectSel').value }),
-      });
-      var j = await res.json();
-      if (!res.ok) throw new Error(j.error || ('HTTP ' + res.status));
-      streamJob(j.jobId, $('decCheckLog'), function(p) {
-        btn.disabled = false;
-        $('decCheckLog').textContent += JSON.stringify(p, null, 2) + '\\n';
-      }, function() { btn.disabled = false; });
-    } catch (err) {
-      $('decCheckLog').textContent += '[ERROR] ' + String(err) + '\\n';
-      btn.disabled = false;
-    }
-  });
-
-  bindCopy('copyMcpBtn', 'ecoMcpPre');
-  bindCopy('copyActionBtn', 'ecoActionPre');
-  bindCopy('copyByoBtn', 'ecoByoPre');
-  bindCopy('copyCliBtn', 'ecoCliPre');
-
-  Promise.all([loadOverview(), loadVisionData()]).catch(function(err) {
-    $('auditLog').textContent = '初始化加载失败：' + String(err);
+  refreshAll().catch(function(err) {
+    $('wsDesignLog').textContent = '初始化加载失败：' + String(err);
   });
 })();
 `;

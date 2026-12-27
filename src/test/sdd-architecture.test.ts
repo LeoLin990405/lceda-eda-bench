@@ -88,6 +88,15 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
         'parseBoardVisionJson',
       ],
     ],
+    [
+      '../core/bom-reconcile.js',
+      [
+        'REFERENCE_BOARD_CONTRACTS',
+        'formatExpectedBomForVisionPrompt',
+        'reconcileBomWithVision',
+        'computeUnifiedBoardScorecard',
+      ],
+    ],
     ['../core/repair-loop.js', ['decideRepairLoopStep', 'computeRepairConvergenceMetrics']],
     ['../core/spice-sim.js', ['parseEngineeringValue', 'exportSpiceNetlist', 'solveLinearDcMna', 'evaluatePhysicsSimulation']],
     [
@@ -221,6 +230,8 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../studio/upload-store.js', ['saveUploadedProjectZip', 'saveUploadedBoardPhoto', 'listUploadedBoardPhotos']],
     ['../studio/routes-ecosystem.js', ['buildEcosystemIntegrationKit']],
     ['../studio/routes-vision.js', ['registerUploadAndVisionRoutes']],
+    ['../studio/workspace-store.js', ['syncAndListWorkspaces', 'loadWorkspace', 'saveWorkspace', 'computeWorkspaceScorecard']],
+    ['../studio/routes-workspaces.js', ['registerWorkspaceRoutes']],
     ['../providers/vision-inspector.js', ['listVisionVendors', 'inspectBoardImagesWithVlm']],
     ['../runners/board-photo-runner.js', ['runBoardPhotoInspection']],
   ];
