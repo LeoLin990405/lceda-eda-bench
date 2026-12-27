@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { access, mkdir, readdir, readFile, stat } from 'node:fs/promises';
 import type http from 'node:http';
 import { createRequire } from 'node:module';
@@ -6,9 +5,9 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { getRequestListener, serve } from '@hono/node-server';
 import { Hono } from 'hono';
-import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import type { DecisionRule, DecisionTargetType, HardwareDecisionRecord } from '../core/decision-guard.js';
+import type { LcscCatalogPart } from '../core/sim-types.js';
 import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
 import { createSandboxCopy } from '../drivers/eprj3-fs.js';
 import { detectCli } from '../drivers/lceda-cli.js';
@@ -22,12 +21,20 @@ import {
 import { judgeProject } from '../judge/five-layer-judge.js';
 import { appendDecision, loadDecisionLedger, supersedeDecision } from '../ledger/decision-store.js';
 import { verifyEventLedger } from '../ledger/hash-ledger.js';
+import type { VisionInspectResponse } from '../providers/vision-inspector.js';
 import { verifyProjectBomWithLcsc } from '../runners/bom-verifier.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
 import { auditProject } from '../runners/project-auditor.js';
 import { findTask, TASK_REGISTRY } from '../tasks/registry.js';
+import { StudioJobBus } from './job-bus.js';
+import { buildEcosystemIntegrationKit } from './routes-ecosystem.js';
+import { registerUploadAndVisionRoutes } from './routes-vision.js';
 import { renderStudioHtml } from './studio-ui.js';
+import { STUDIO_APP_JS } from './ui-app.js';
+import { STUDIO_CSS } from './ui-styles.js';
+import { VISION_CANVAS_JS } from './ui-vision-canvas.js';
+import { getStudioUploadsRoot, listUploadedProjects } from './upload-store.js';
 
 const require = createRequire(import.meta.url);
 let cachedChartJsPath: string | null = null;
@@ -53,6 +60,8 @@ export interface StudioServerOptions {
   driver?: EdaDriverPort;
   catalogClient?: LcscCatalogPort;
   cliVersionOverride?: string;
+  vlmInspector?: (req: unknown) => Promise<VisionInspectResponse>;
+  lcscSearchFn?: (query: string) => Promise<LcscCatalogPart[]>;
 }
 
 export interface StudioServerHandle {
@@ -60,22 +69,6 @@ export interface StudioServerHandle {
   host: string;
   port: number;
   close(): Promise<void>;
-}
-
-interface StudioSseEvent {
-  type: 'stage' | 'log' | 'done' | 'error';
-  ts: string;
-  payload: Record<string, unknown>;
-}
-
-type JobListener = (ev: StudioSseEvent) => void;
-
-interface StudioJob {
-  id: string;
-  kind: 'audit' | 'oracle' | 'decision-check' | 'diff-judge' | 'verify-bom';
-  status: 'running' | 'done' | 'error';
-  events: StudioSseEvent[];
-  listeners: Set<JobListener>;
 }
 
 interface DiscoveredProject {
@@ -97,11 +90,15 @@ const MIME_BY_EXT: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml; charset=utf-8',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
   '.md': 'text/markdown; charset=utf-8',
   '.csv': 'text/csv; charset=utf-8',
   '.cir': 'text/plain; charset=utf-8',
   '.jsonl': 'application/x-ndjson; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
 };
 
 const AddDecisionBodySchema = z.object({
@@ -140,13 +137,8 @@ const VerifyBomBodySchema = z.object({
   offline: z.boolean().optional(),
 });
 
-const OracleBodySchema = z.object({
-  taskId: z.string().trim().min(1),
-});
-
-const DecisionCheckBodySchema = z.object({
-  projectPath: z.string().trim().min(1),
-});
+const OracleBodySchema = z.object({ taskId: z.string().trim().min(1) });
+const DecisionCheckBodySchema = z.object({ projectPath: z.string().trim().min(1) });
 
 function isPathWithin(candidate: string, allowedRoots: string[]): boolean {
   const abs = path.resolve(candidate);
@@ -168,7 +160,6 @@ async function fileExists(p: string): Promise<boolean> {
 async function discoverProjects(roots: string[], repoRoot: string): Promise<DiscoveredProject[]> {
   const seen = new Set<string>();
   const out: DiscoveredProject[] = [];
-
   const scan = async (dir: string, depth: number): Promise<void> => {
     if (depth > 3) return;
     let entries;
@@ -182,12 +173,11 @@ async function discoverProjects(roots: string[], repoRoot: string): Promise<Disc
       const full = path.join(dir, eprj3.name);
       if (!seen.has(full)) {
         seen.add(full);
-        const hasPcb = entries.some((e) => e.isDirectory() && e.name === 'pcb');
         out.push({
           name: path.basename(eprj3.name, '.eprj3'),
           eprj3Path: full,
           relPath: path.relative(repoRoot, full) || full,
-          hasPcb,
+          hasPcb: entries.some((e) => e.isDirectory() && e.name === 'pcb'),
         });
       }
       return;
@@ -197,7 +187,6 @@ async function discoverProjects(roots: string[], repoRoot: string): Promise<Disc
       await scan(path.join(dir, e.name), depth + 1);
     }
   };
-
   for (const r of roots) await scan(r, 0);
   out.sort((a, b) => a.relPath.localeCompare(b.relPath));
   return out;
@@ -224,7 +213,7 @@ async function discoverRecentRuns(runsDir: string): Promise<RecentRunItem[]> {
           kind: e.name === 'diff-report.html' ? 'diff' : 'audit',
           mtimeIso: st ? st.mtime.toISOString() : new Date(0).toISOString(),
         });
-      } else if (e.isDirectory() && !e.name.startsWith('.')) {
+      } else if (e.isDirectory() && !e.name.startsWith('.') && e.name !== 'studio-uploads') {
         await scan(full, depth + 1);
       }
     }
@@ -243,69 +232,52 @@ async function loadStudioAnalytics(repoRoot: string): Promise<{
   const calibrationSuites: ParsedEddScorecard[] = [];
   try {
     const crossDir = path.join(reportsDir, 'cross-os');
-    const files = (await readdir(crossDir)).filter((f) => f.endsWith('.json')).sort();
-    for (const f of files) {
+    for (const f of (await readdir(crossDir)).filter((n) => n.endsWith('.json')).sort()) {
       const raw = await readFile(path.join(crossDir, f), 'utf8').catch(() => '');
       const rec = raw ? parseCrossOsCalibrationJson(raw) : null;
       if (rec) crossOs.push(rec);
     }
-  } catch {
-    // Optional reports/cross-os directory
-  }
+  } catch { /* optional */ }
   try {
-    const mdFiles = (await readdir(reportsDir)).filter((f) => f.endsWith('edd-scorecard.md')).sort();
-    for (const f of mdFiles) {
+    for (const f of (await readdir(reportsDir)).filter((n) => n.endsWith('edd-scorecard.md')).sort()) {
       const raw = await readFile(path.join(reportsDir, f), 'utf8').catch(() => '');
       const sc = raw ? parseEddScorecardMarkdown(f, raw) : null;
       if (sc) calibrationSuites.push(sc);
     }
-  } catch {
-    // Optional reports directory
-  }
+  } catch { /* optional */ }
   return { crossOs, calibrationSuites };
 }
 
 /**
- * Builds the `Hono` + `Zod` HTTP & SSE application for `eda-bench studio` (v0.14.0).
+ * Builds the modular `Hono` + `Zod` HTTP & SSE application for `eda-bench studio`.
  */
 export function createStudioApp(opts: StudioServerOptions): Hono {
   const repoRoot = path.resolve(opts.repoRoot);
   const workspaceDir = path.resolve(opts.workspaceDir ?? repoRoot);
   const runsDir = path.resolve(opts.runsDir ?? path.join(repoRoot, 'runs'));
+  const uploadsRoot = getStudioUploadsRoot(runsDir);
   const decisionsStorePath = path.resolve(
     opts.decisionsStorePath ?? path.join(workspaceDir, '.eda-bench', 'decisions.jsonl'),
   );
-  const allowedProjectRoots = [...new Set([repoRoot, workspaceDir, path.join(repoRoot, 'fixtures')])];
-  const jobs = new Map<string, StudioJob>();
-
-  const emitJob = (job: StudioJob, type: StudioSseEvent['type'], payload: Record<string, unknown>): void => {
-    const ev: StudioSseEvent = { type, ts: new Date().toISOString(), payload };
-    job.events.push(ev);
-    if (type === 'done' || type === 'error') {
-      job.status = type;
-    }
-    for (const listener of [...job.listeners]) {
-      try {
-        listener(ev);
-      } catch {
-        job.listeners.delete(listener);
-      }
-    }
-    if (type === 'done' || type === 'error') {
-      job.listeners.clear();
-    }
-  };
+  const allowedProjectRoots = [...new Set([repoRoot, workspaceDir, path.join(repoRoot, 'fixtures'), uploadsRoot])];
+  const jobBus = new StudioJobBus();
 
   const toRunUrl = (absFile: string): string =>
     `/runs/${path.relative(runsDir, absFile).split(path.sep).join('/')}`;
 
   const app = new Hono();
 
-  app.get('/', (c) =>
-    c.html(renderStudioHtml(), 200, { 'cache-control': 'no-store' }),
+  // Modular frontend assets (100% local, zero CDN)
+  app.get('/', (c) => c.html(renderStudioHtml(), 200, { 'cache-control': 'no-store' }));
+  app.get('/assets/studio.css', (c) =>
+    new Response(STUDIO_CSS, { status: 200, headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' } }),
   );
-
-  // Local offline-first Chart.js UMD bundle (zero external CDN dependency)
+  app.get('/assets/vision-canvas.js', (c) =>
+    new Response(VISION_CANVAS_JS, { status: 200, headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-store' } }),
+  );
+  app.get('/assets/studio-app.js', (c) =>
+    new Response(STUDIO_APP_JS, { status: 200, headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-store' } }),
+  );
   app.get('/assets/chart.umd.min.js', async (c) => {
     const bundlePath = resolveChartJsBundlePath(repoRoot);
     if (!bundlePath) return c.text('// chart.js unavailable', 404);
@@ -313,18 +285,19 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
       const buf = await readFile(bundlePath);
       return new Response(buf, {
         status: 200,
-        headers: {
-          'content-type': 'application/javascript; charset=utf-8',
-          'cache-control': 'public, max-age=86400',
-        },
+        headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=86400' },
       });
     } catch {
       return c.text('// chart.js read failed', 500);
     }
   });
 
+  app.get('/api/ecosystem', (c) =>
+    c.json(buildEcosystemIntegrationKit(repoRoot), 200, { 'cache-control': 'no-store' }),
+  );
+
   app.get('/api/overview', async (c) => {
-    const [cli, ngspice, projects, recentRuns, decisions, analytics] = await Promise.all([
+    const [cli, ngspice, projects, uploadedProjects, recentRuns, decisions, analytics] = await Promise.all([
       opts.driver
         ? Promise.resolve({
             ok: true,
@@ -339,15 +312,14 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
         : detectCli(),
       detectNgspice(),
       discoverProjects([path.join(repoRoot, 'fixtures'), workspaceDir], repoRoot),
+      listUploadedProjects(runsDir),
       discoverRecentRuns(runsDir),
       loadDecisionLedger(decisionsStorePath),
       loadStudioAnalytics(repoRoot),
     ]);
 
     const catMap = new Map<string, number>();
-    for (const t of TASK_REGISTRY) {
-      catMap.set(t.category, (catMap.get(t.category) ?? 0) + 1);
-    }
+    for (const t of TASK_REGISTRY) catMap.set(t.category, (catMap.get(t.category) ?? 0) + 1);
     const categoryStats = [...catMap.entries()]
       .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
       .map(([category, count]) => ({ category, count }));
@@ -361,6 +333,7 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
         cli,
         ngspice,
         projects,
+        uploadedProjects,
         recentRuns,
         decisions,
         categoryStats,
@@ -384,45 +357,38 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
     );
   });
 
-  app.get('/api/decisions', async (c) => {
-    const snap = await loadDecisionLedger(decisionsStorePath);
-    return c.json(snap, 200, { 'cache-control': 'no-store' });
+  // Upload sandbox + DSLR real-board optical inspection routes
+  registerUploadAndVisionRoutes(app, {
+    runsDir,
+    jobBus,
+    vlmInspector: opts.vlmInspector as never,
+    lcscSearchFn: opts.lcscSearchFn,
   });
 
+  app.get('/api/decisions', async (c) =>
+    c.json(await loadDecisionLedger(decisionsStorePath), 200, { 'cache-control': 'no-store' }),
+  );
+
   app.post('/api/decisions', async (c) => {
-    const raw = await c.req.json().catch(() => null);
-    const parsed = AddDecisionBodySchema.safeParse(raw);
-    if (!parsed.success) {
-      return c.json({ ok: false, error: parsed.error.issues.map((i) => i.message).join('; ') }, 400);
-    }
+    const parsed = AddDecisionBodySchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ ok: false, error: parsed.error.issues.map((i) => i.message).join('; ') }, 400);
     const b = parsed.data;
     const targetId = (b.targetId || b.target || '').trim();
-    if (!targetId) {
-      return c.json({ ok: false, error: 'targetId, rationale, and sourceQuote are required.' }, 400);
-    }
-    const id = b.id ?? `DEC-${Date.now()}`;
+    if (!targetId) return c.json({ ok: false, error: 'targetId, rationale, and sourceQuote are required.' }, 400);
     const targetType: DecisionTargetType = b.targetType ?? 'component';
-    const ruleKind = b.ruleKind ?? 'lock_component';
     let rule: DecisionRule;
-    if (ruleKind === 'require_attr_pattern') {
-      rule = {
-        kind: 'require_attr_pattern',
-        key: b.key ?? 'Value',
-        pattern: b.pattern ?? '.+',
-      };
-    } else if (ruleKind === 'forbid_token_edit') {
+    if (b.ruleKind === 'require_attr_pattern') {
+      rule = { kind: 'require_attr_pattern', key: b.key ?? 'Value', pattern: b.pattern ?? '.+' };
+    } else if (b.ruleKind === 'forbid_token_edit') {
       rule = {
         kind: 'forbid_token_edit',
-        forbiddenTokens: (b.pattern ?? targetId)
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
+        forbiddenTokens: (b.pattern ?? targetId).split(',').map((s) => s.trim()).filter(Boolean),
       };
     } else {
       rule = { kind: 'lock_component' };
     }
     const record: HardwareDecisionRecord = {
-      id,
+      id: b.id ?? `DEC-${Date.now()}`,
       createdAt: new Date().toISOString(),
       author: 'human',
       status: 'active',
@@ -433,57 +399,40 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
       sourceQuote: b.sourceQuote,
     };
     const entry = await appendDecision(decisionsStorePath, record);
-    const snapshot = await loadDecisionLedger(decisionsStorePath);
-    return c.json({ ok: true, entry, snapshot }, 201);
+    return c.json({ ok: true, entry, snapshot: await loadDecisionLedger(decisionsStorePath) }, 201);
   });
 
   app.post('/api/decisions/supersede', async (c) => {
-    const raw = await c.req.json().catch(() => null);
-    const parsed = SupersedeDecisionBodySchema.safeParse(raw);
-    if (!parsed.success) {
-      return c.json({ ok: false, error: 'id is required.' }, 400);
-    }
+    const parsed = SupersedeDecisionBodySchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ ok: false, error: 'id is required.' }, 400);
     const entry = await supersedeDecision(
       decisionsStorePath,
       parsed.data.id,
       parsed.data.rationale ?? 'Superseded in Studio',
       parsed.data.sourceQuote ?? 'User superseded rule in EDA-Bench Studio',
     );
-    const snapshot = await loadDecisionLedger(decisionsStorePath);
-    return c.json({ ok: true, entry, snapshot }, 200);
+    return c.json({ ok: true, entry, snapshot: await loadDecisionLedger(decisionsStorePath) }, 200);
   });
 
   app.post('/api/audit', async (c) => {
-    const raw = await c.req.json().catch(() => null);
-    const parsed = AuditBodySchema.safeParse(raw);
+    const parsed = AuditBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success || !isPathWithin(parsed.data.projectPath, allowedProjectRoots)) {
-      return c.json(
-        { ok: false, error: 'Project path is missing or outside allowed workspace roots.' },
-        403,
-      );
+      return c.json({ ok: false, error: 'Project path is missing or outside allowed workspace roots.' }, 403);
     }
     const { projectPath, includePcb = false, verifyLcsc = false } = parsed.data;
-    const jobId = `audit-${randomUUID().slice(0, 8)}`;
-    const job: StudioJob = { id: jobId, kind: 'audit', status: 'running', events: [], listeners: new Set() };
-    jobs.set(jobId, job);
-
+    const job = jobBus.create('audit', 'audit');
     void (async () => {
       try {
-        const outDir = path.join(runsDir, `studio-${jobId}`);
+        const outDir = path.join(runsDir, `studio-${job.id}`);
         await mkdir(outDir, { recursive: true });
-        emitJob(job, 'stage', {
+        jobBus.emit(job, 'stage', {
           step: 'SANDBOX',
-          message: `Creating isolated sandbox for ${path.basename(projectPath)} (includePcb=${includePcb}, verifyLcsc=${verifyLcsc})`,
-        });
-        emitJob(job, 'stage', {
-          step: 'L1_L5',
-          message:
-            'Running 5-Layer Deterministic Judge (L1 Format -> L2 Layout -> L3 DRC -> L4 Topology/DFM/4L-SI-PI/NGspice/LCSC -> L5 Ledger)...',
+          message: `创建隔离沙箱：${path.basename(projectPath)} (PCB=${includePcb}, LCSC=${verifyLcsc})`,
         });
         const resAudit = await auditProject({
           projectPath,
           outDir,
-          runId: jobId,
+          runId: job.id,
           includePcb,
           verifyLcsc,
           driver: opts.driver,
@@ -491,7 +440,7 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
           cliVersionOverride: opts.cliVersionOverride,
         });
         for (const l of resAudit.report.layers) {
-          emitJob(job, 'stage', { step: l.layer, verdict: l.verdict, message: l.summary });
+          jobBus.emit(job, 'stage', { step: l.layer, verdict: l.verdict, message: l.summary });
         }
         const artDir = path.join(outDir, 'artifacts');
         const artifactUrls: Record<string, string> = {};
@@ -506,11 +455,10 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
           const full = path.join(artDir, fname);
           if (await fileExists(full)) artifactUrls[key] = toRunUrl(full);
         }
-        let lcscSummary: unknown = null;
-        if (artifactUrls.lcscTruthJson) {
-          lcscSummary = JSON.parse(await readFile(path.join(artDir, 'lcsc-truth.json'), 'utf8').catch(() => 'null'));
-        }
-        emitJob(job, 'done', {
+        const lcscSummary = artifactUrls.lcscTruthJson
+          ? JSON.parse(await readFile(path.join(artDir, 'lcsc-truth.json'), 'utf8').catch(() => 'null'))
+          : null;
+        jobBus.emit(job, 'done', {
           summary: resAudit.summary,
           certificateUrl: toRunUrl(resAudit.summary.certificateHtmlPath),
           layers: resAudit.report.layers,
@@ -518,39 +466,28 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
           lcscSummary,
         });
       } catch (err) {
-        emitJob(job, 'error', { message: String(err) });
+        jobBus.emit(job, 'error', { message: String(err) });
       }
     })();
-
-    return c.json({ ok: true, jobId }, 202);
+    return c.json({ ok: true, jobId: job.id }, 202);
   });
 
   app.post('/api/diff-judge', async (c) => {
-    const raw = await c.req.json().catch(() => null);
-    const parsed = DiffBodySchema.safeParse(raw);
+    const parsed = DiffBodySchema.safeParse(await c.req.json().catch(() => null));
     if (
       !parsed.success ||
       !isPathWithin(parsed.data.basePath, allowedProjectRoots) ||
       !isPathWithin(parsed.data.headPath, allowedProjectRoots)
     ) {
-      return c.json(
-        { ok: false, error: 'Base or head project path is missing or outside allowed workspace roots.' },
-        403,
-      );
+      return c.json({ ok: false, error: 'Base or head project path is missing or outside allowed workspace roots.' }, 403);
     }
     const { basePath, headPath, includePcb = false, immutableDesignators = [] } = parsed.data;
-    const jobId = `diff-${randomUUID().slice(0, 8)}`;
-    const job: StudioJob = { id: jobId, kind: 'diff-judge', status: 'running', events: [], listeners: new Set() };
-    jobs.set(jobId, job);
-
+    const job = jobBus.create('diff-judge', 'diff');
     void (async () => {
       try {
-        const outDir = path.join(runsDir, `studio-${jobId}`);
+        const outDir = path.join(runsDir, `studio-${job.id}`);
         await mkdir(outDir, { recursive: true });
-        emitJob(job, 'stage', {
-          step: 'DIFF_START',
-          message: `Comparing Base=${path.basename(basePath)} vs Head=${path.basename(headPath)} (includePcb=${includePcb})...`,
-        });
+        jobBus.emit(job, 'stage', { step: 'DIFF_START', message: `正在对比 ${path.basename(basePath)} -> ${path.basename(headPath)}...` });
         const diffRes = await runDiffJudge({
           baseProjectPath: basePath,
           headProjectPath: headPath,
@@ -560,53 +497,37 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
           driver: opts.driver,
           cliVersionOverride: opts.cliVersionOverride,
         });
-        emitJob(job, 'stage', {
-          step: 'DIFF_VERDICT',
-          verdict: diffRes.diff.gateVerdict,
-          message: `PR Diff Verdict: ${diffRes.diff.gateVerdict} (base=${diffRes.diff.baseScore} -> head=${diffRes.diff.headScore}, scoreDelta=${diffRes.diff.scoreDelta})`,
-        });
-        emitJob(job, 'done', {
+        jobBus.emit(job, 'stage', { step: 'DIFF_VERDICT', verdict: diffRes.diff.gateVerdict, message: `PR 裁决: ${diffRes.diff.gateVerdict}` });
+        jobBus.emit(job, 'done', {
           diff: diffRes.diff,
           diffHtmlUrl: toRunUrl(diffRes.diffHtmlPath),
           diffMdUrl: toRunUrl(diffRes.diffMdPath),
         });
       } catch (err) {
-        emitJob(job, 'error', { message: String(err) });
+        jobBus.emit(job, 'error', { message: String(err) });
       }
     })();
-
-    return c.json({ ok: true, jobId }, 202);
+    return c.json({ ok: true, jobId: job.id }, 202);
   });
 
   app.post('/api/verify-bom', async (c) => {
-    const raw = await c.req.json().catch(() => null);
-    const parsed = VerifyBomBodySchema.safeParse(raw);
+    const parsed = VerifyBomBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success || !isPathWithin(parsed.data.projectPath, allowedProjectRoots)) {
-      return c.json(
-        { ok: false, error: 'Project path is missing or outside allowed workspace roots.' },
-        403,
-      );
+      return c.json({ ok: false, error: 'Project path is missing or outside allowed workspace roots.' }, 403);
     }
     const { projectPath, offline = false } = parsed.data;
-    const jobId = `bom-${randomUUID().slice(0, 8)}`;
-    const job: StudioJob = { id: jobId, kind: 'verify-bom', status: 'running', events: [], listeners: new Set() };
-    jobs.set(jobId, job);
-
+    const job = jobBus.create('verify-bom', 'bom');
     void (async () => {
       try {
-        const outDir = path.join(runsDir, `studio-${jobId}`);
-        emitJob(job, 'stage', {
-          step: 'LCSC_VERIFY',
-          message: `Exporting netlist & querying LCSC/JLCPCB catalog for ${path.basename(projectPath)} (offline=${offline})...`,
-        });
+        jobBus.emit(job, 'stage', { step: 'LCSC_VERIFY', message: `正在核验 ${path.basename(projectPath)} 立创商城目录真值...` });
         const res = await verifyProjectBomWithLcsc({
           projectPath,
           offline,
-          outDir,
+          outDir: path.join(runsDir, `studio-${job.id}`),
           driver: opts.driver,
           catalogClient: opts.catalogClient,
         });
-        emitJob(job, 'done', {
+        jobBus.emit(job, 'done', {
           projectName: res.projectName,
           onlineQueried: res.onlineQueried,
           warnings: res.warnings,
@@ -614,30 +535,23 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
           basicAlternatives: res.basicAlternatives,
         });
       } catch (err) {
-        emitJob(job, 'error', { message: String(err) });
+        jobBus.emit(job, 'error', { message: String(err) });
       }
     })();
-
-    return c.json({ ok: true, jobId }, 202);
+    return c.json({ ok: true, jobId: job.id }, 202);
   });
 
   app.post('/api/verify-oracle', async (c) => {
-    const raw = await c.req.json().catch(() => null);
-    const parsed = OracleBodySchema.safeParse(raw);
+    const parsed = OracleBodySchema.safeParse(await c.req.json().catch(() => null));
     const task = parsed.success ? findTask(parsed.data.taskId) : undefined;
-    if (!task) {
-      return c.json({ ok: false, error: `Unknown taskId: ${parsed.success ? parsed.data.taskId : ''}` }, 404);
-    }
-    const jobId = `oracle-${randomUUID().slice(0, 8)}`;
-    const job: StudioJob = { id: jobId, kind: 'oracle', status: 'running', events: [], listeners: new Set() };
-    jobs.set(jobId, job);
-
+    if (!task) return c.json({ ok: false, error: `Unknown taskId: ${parsed.success ? parsed.data.taskId : ''}` }, 404);
+    const job = jobBus.create('oracle', 'oracle');
     void (async () => {
       try {
-        const outBase = path.join(runsDir, `studio-${jobId}`, task.id);
+        const outBase = path.join(runsDir, `studio-${job.id}`, task.id);
         const fixtureDir = path.join(repoRoot, 'fixtures', task.fixtureName);
-        emitJob(job, 'stage', { step: 'GOLDEN', message: `Judging clean golden board for ${task.id}...` });
-        const gSb = await createSandboxCopy(fixtureDir, task.eprj3Filename, `${jobId}-golden`);
+        jobBus.emit(job, 'stage', { step: 'GOLDEN', message: `验证黄金解: ${task.id}` });
+        const gSb = await createSandboxCopy(fixtureDir, task.eprj3Filename, `${job.id}-golden`);
         let goldenReport;
         try {
           goldenReport = await judgeProject({
@@ -652,22 +566,13 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
           await gSb.cleanup();
         }
         const gLedger = await verifyEventLedger(path.join(outBase, 'golden', 'events.jsonl'));
-        emitJob(job, 'stage', {
-          step: 'GOLDEN_DONE',
-          verdict: goldenReport.verdict,
-          message: `Golden verdict: ${goldenReport.verdict} (${goldenReport.score}/100)`,
-        });
-
         let faultedVerdict = 'SKIPPED';
         let faultOk = true;
         let faultLedgerOk = true;
         let actualFaultLayers: string[] = [];
         if (task.faultInjection) {
-          emitJob(job, 'stage', {
-            step: 'FAULT_INJECT',
-            message: `Injecting deterministic fault: ${task.faultInjection.description}`,
-          });
-          const fSb = await createSandboxCopy(fixtureDir, task.eprj3Filename, `${jobId}-fault`);
+          jobBus.emit(job, 'stage', { step: 'FAULT_INJECT', message: `注入故障: ${task.faultInjection.description}` });
+          const fSb = await createSandboxCopy(fixtureDir, task.eprj3Filename, `${job.id}-fault`);
           try {
             await task.faultInjection.apply(fSb.sandboxDir);
             const faultReport = await judgeProject({
@@ -680,16 +585,13 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
             });
             faultedVerdict = faultReport.verdict;
             actualFaultLayers = faultReport.layers.filter((l) => l.verdict === 'FAIL').map((l) => l.layer);
-            faultOk =
-              faultReport.verdict === 'FAIL' &&
-              actualFaultLayers.includes(task.faultInjection.expectedFailingLayer);
+            faultOk = faultReport.verdict === 'FAIL' && actualFaultLayers.includes(task.faultInjection.expectedFailingLayer);
             faultLedgerOk = (await verifyEventLedger(path.join(outBase, 'fault', 'events.jsonl'))).ok;
           } finally {
             await fSb.cleanup();
           }
         }
-        const oracleOk = goldenReport.verdict === 'PASS' && faultOk && gLedger.ok && faultLedgerOk;
-        emitJob(job, 'done', {
+        jobBus.emit(job, 'done', {
           taskId: task.id,
           goldenVerdict: goldenReport.verdict,
           goldenScore: goldenReport.score,
@@ -697,90 +599,40 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
           expectedFaultLayer: task.faultInjection?.expectedFailingLayer ?? 'NONE',
           actualFaultLayers,
           ledgerVerified: gLedger.ok && faultLedgerOk,
-          oracleOk,
+          oracleOk: goldenReport.verdict === 'PASS' && faultOk && gLedger.ok && faultLedgerOk,
         });
       } catch (err) {
-        emitJob(job, 'error', { message: String(err) });
+        jobBus.emit(job, 'error', { message: String(err) });
       }
     })();
-
-    return c.json({ ok: true, jobId }, 202);
+    return c.json({ ok: true, jobId: job.id }, 202);
   });
 
   app.post('/api/decision-check', async (c) => {
-    const raw = await c.req.json().catch(() => null);
-    const parsed = DecisionCheckBodySchema.safeParse(raw);
+    const parsed = DecisionCheckBodySchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success || !isPathWithin(parsed.data.projectPath, allowedProjectRoots)) {
-      return c.json(
-        { ok: false, error: 'Project path is missing or outside allowed workspace roots.' },
-        403,
-      );
+      return c.json({ ok: false, error: 'Project path is missing or outside allowed workspace roots.' }, 403);
     }
-    const { projectPath } = parsed.data;
-    const jobId = `decchk-${randomUUID().slice(0, 8)}`;
-    const job: StudioJob = { id: jobId, kind: 'decision-check', status: 'running', events: [], listeners: new Set() };
-    jobs.set(jobId, job);
-
+    const job = jobBus.create('decision-check', 'decchk');
     void (async () => {
       try {
-        emitJob(job, 'stage', {
-          step: 'DECISION_CHECK',
-          message: `Checking ${path.basename(projectPath)} against SHA-256 decision ledger...`,
-        });
+        jobBus.emit(job, 'stage', { step: 'DECISION_CHECK', message: `核验 ${path.basename(parsed.data.projectPath)} 决策约束...` });
         const resChk = await checkProjectAgainstDecisions({
-          projectPath,
+          projectPath: parsed.data.projectPath,
           storePath: decisionsStorePath,
-          outDir: path.join(runsDir, `studio-${jobId}`),
+          outDir: path.join(runsDir, `studio-${job.id}`),
           driver: opts.driver,
           cliVersionOverride: opts.cliVersionOverride,
         });
-        emitJob(job, 'done', resChk as unknown as Record<string, unknown>);
+        jobBus.emit(job, 'done', resChk as unknown as Record<string, unknown>);
       } catch (err) {
-        emitJob(job, 'error', { message: String(err) });
+        jobBus.emit(job, 'error', { message: String(err) });
       }
     })();
-
-    return c.json({ ok: true, jobId }, 202);
+    return c.json({ ok: true, jobId: job.id }, 202);
   });
 
-  app.get('/api/events/:jobId', (c) => {
-    const jobId = c.req.param('jobId');
-    const job = jobs.get(jobId);
-    if (!job) {
-      return c.json({ ok: false, error: `Unknown jobId: ${jobId}` }, 404);
-    }
-    return streamSSE(c, async (stream) => {
-      const sentCount = job.events.length;
-      for (let i = 0; i < sentCount; i++) {
-        const ev = job.events[i]!;
-        await stream.writeSSE({ event: ev.type, data: JSON.stringify(ev) });
-      }
-      if (job.status !== 'running') return;
-
-      await new Promise<void>((resolve) => {
-        let chain = Promise.resolve();
-        const listener: JobListener = (ev) => {
-          chain = chain
-            .then(() => stream.writeSSE({ event: ev.type, data: JSON.stringify(ev) }))
-            .then(() => {
-              if (ev.type === 'done' || ev.type === 'error') {
-                job.listeners.delete(listener);
-                resolve();
-              }
-            })
-            .catch(() => {
-              job.listeners.delete(listener);
-              resolve();
-            });
-        };
-        job.listeners.add(listener);
-        stream.onAbort(() => {
-          job.listeners.delete(listener);
-          resolve();
-        });
-      });
-    });
-  });
+  app.get('/api/events/:jobId', (c) => jobBus.stream(c, c.req.param('jobId')));
 
   app.get('/runs/*', async (c) => {
     const rawPathname = decodeURIComponent(new URL(c.req.url).pathname);
@@ -794,10 +646,7 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
       const ext = path.extname(full).toLowerCase();
       return new Response(buf, {
         status: 200,
-        headers: {
-          'content-type': MIME_BY_EXT[ext] ?? 'application/octet-stream',
-          'cache-control': 'no-store',
-        },
+        headers: { 'content-type': MIME_BY_EXT[ext] ?? 'application/octet-stream', 'cache-control': 'no-store' },
       });
     } catch {
       return c.json({ ok: false, error: 'Artifact not found.' }, 404);
@@ -810,17 +659,10 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
   return app;
 }
 
-/**
- * Node `http.RequestListener` adapter backed by `Hono` + `@hono/node-server`.
- */
 export function createStudioHandler(opts: StudioServerOptions): http.RequestListener {
   return getRequestListener(createStudioApp(opts).fetch);
 }
 
-/**
- * Starts the local loopback-only EDA-Bench Studio Web Workbench (`127.0.0.1`)
- * powered by `Hono` + `@hono/node-server`.
- */
 export async function startStudioServer(opts: StudioServerOptions): Promise<StudioServerHandle> {
   const host = opts.host ?? '127.0.0.1';
   const port = opts.port ?? 4546;

@@ -163,4 +163,25 @@ export class LcscCatalogClient implements LcscCatalogPort {
       clearTimeout(timer);
     }
   }
+
+  async searchByKeyword(query: string, limit = 3): Promise<LcscCatalogPart[]> {
+    const clean = query.trim();
+    if (!clean) return [];
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    try {
+      const url = `${this.baseUrl}?search=${encodeURIComponent(clean)}&limit=${Math.max(1, Math.min(10, limit))}`;
+      const res = await this.fetchImpl(url, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+      if (!res.ok) return [];
+      return parseJlcSearchPayload(await res.json(), 'live-api');
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 }

@@ -77,6 +77,17 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../core/pcb-stackup.js', ['parseEpcb2StackupSummary']],
     ['../core/kicad-bridge.js', ['normalizeConvertedEpcb2']],
     ['../core/tracespace-render.js', ['renderGerberStackupSvgs']],
+    [
+      '../core/board-vision.js',
+      [
+        'planHighResTileGrid',
+        'computeHomography3x3',
+        'applyHomography',
+        'normalizeSilkscreenQuery',
+        'buildBoardVisionPrompt',
+        'parseBoardVisionJson',
+      ],
+    ],
     ['../core/repair-loop.js', ['decideRepairLoopStep', 'computeRepairConvergenceMetrics']],
     ['../core/spice-sim.js', ['parseEngineeringValue', 'exportSpiceNetlist', 'solveLinearDcMna', 'evaluatePhysicsSimulation']],
     [
@@ -206,6 +217,12 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../report/portal-builder.js', ['buildPortalSite']],
     ['../studio/server.js', ['createStudioHandler', 'startStudioServer']],
     ['../studio/studio-ui.js', ['renderStudioHtml']],
+    ['../studio/job-bus.js', ['StudioJobBus']],
+    ['../studio/upload-store.js', ['saveUploadedProjectZip', 'saveUploadedBoardPhoto', 'listUploadedBoardPhotos']],
+    ['../studio/routes-ecosystem.js', ['buildEcosystemIntegrationKit']],
+    ['../studio/routes-vision.js', ['registerUploadAndVisionRoutes']],
+    ['../providers/vision-inspector.js', ['listVisionVendors', 'inspectBoardImagesWithVlm']],
+    ['../runners/board-photo-runner.js', ['runBoardPhotoInspection']],
   ];
 
   for (const [modPath, symbols] of expectedExports) {
