@@ -56,7 +56,7 @@ const VISION_VENDOR_DEFAULTS: Array<{ id: string; visionModel?: string }> = [
   { id: 'doubao' },
   { id: 'kimi' },
   { id: 'glm', visionModel: 'glm-4v-plus' },
-  { id: 'ollama', visionModel: 'gemma4:26b' },
+  { id: 'ollama', visionModel: 'qwen3.5:9b' },
 ];
 
 export function listVisionVendors(env: NodeJS.ProcessEnv = process.env): VisionVendorStatus[] {
@@ -115,7 +115,7 @@ export async function inspectBoardImagesWithVlm(
 
   const userContent: Array<
     | { type: 'text'; text: string }
-    | { type: 'image'; image: Uint8Array; mediaType: string }
+    | { type: 'file'; data: Uint8Array; mediaType: string }
   > = [{ type: 'text', text: prompts.user }];
 
   for (const img of req.images) {
@@ -123,21 +123,22 @@ export async function inspectBoardImagesWithVlm(
       userContent.push({ type: 'text', text: `Attached image: ${img.label}` });
     }
     userContent.push({
-      type: 'image',
-      image: new Uint8Array(img.bytes),
+      type: 'file',
+      data: new Uint8Array(img.bytes),
       mediaType: img.mediaType,
     });
   }
 
+  const isLocal = cfg.vendorId === 'ollama' || /^https?:\/\/(127\.0\.0\.1|localhost)/i.test(cfg.baseUrl);
   const t0 = Date.now();
   const result = await generateText({
     model,
     system: prompts.system,
     messages: [{ role: 'user', content: userContent }],
     temperature: 0.1,
-    maxOutputTokens: 2048,
+    maxOutputTokens: 8192,
     maxRetries: 1,
-    abortSignal: AbortSignal.timeout(req.timeoutMs ?? 90_000),
+    abortSignal: AbortSignal.timeout(req.timeoutMs ?? (isLocal ? 180_000 : 90_000)),
   });
   const durationMs = Date.now() - t0;
 

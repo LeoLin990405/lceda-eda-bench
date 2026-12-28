@@ -27,6 +27,7 @@ import { generateReports } from '../report/html-editorial.js';
 import { renderStandaloneGerberViewerHtml } from '../report/gerber-viewer.js';
 import { buildPortalSite } from '../report/portal-builder.js';
 import { verifyProjectBomWithLcsc } from '../runners/bom-verifier.js';
+import { verifyBoardUnified } from '../runners/board-photo-runner.js';
 import { runByoAgent } from '../runners/byo-agent.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
@@ -64,6 +65,8 @@ Usage:
   eda-bench render-gerber --gerber <gerber.zip> [--pnp <pnp.csv>] [--out <viewer.html>]
   eda-bench import-kicad --kicad <kicad-dir> --out <out-dir> [--converter <convert-kicad.js>] [--project-name <name>] [--audit]
   eda-bench verify-bom --project <path.eprj3|dir> [--offline] [--cache <lcsc-cache.json>] [--out <dir>]
+  eda-bench verify-board --project <path.eprj3|dir> [--include-pcb] [--verify-lcsc] [--store <decisions.jsonl>] [--photo <dslr.jpg>] [--vendor ollama|google] [--model <name>] [--out <dir>]
+  eda-bench inspect-photo --photo <dslr.jpg|png> [--project <path.eprj3|dir> | --contract pico-2w|xiaobao-rk3566|rk3568] [--vendor ollama|google] [--model <name>] [--out <dir>]
   eda-bench studio [--port 4546] [--workspace <dir>] [--runs-dir <dir>] [--decisions <decisions.jsonl>]
   eda-bench build-portal [--reports-dir <dir>] [--out-dir <dir>]
   eda-bench mcp
@@ -679,6 +682,53 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
       });
       console.log(JSON.stringify(res, null, 2));
       return res.truth.passed ? 0 : 1;
+    }
+    case 'verify-board': {
+      const project = typeof flags.project === 'string' ? flags.project : positional[0];
+      const contractId = typeof flags.contract === 'string' ? flags.contract : undefined;
+      if (!project && !contractId) {
+        console.error('Usage: eda-bench verify-board --project <path.eprj3|dir> [--include-pcb] [--verify-lcsc] [--store <decisions.jsonl>] [--photo <dslr.jpg>] [--out <dir>]');
+        return 2;
+      }
+      const outDir =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(repoRoot, 'runs', `verify-board-${Date.now()}`);
+      const res = await verifyBoardUnified({
+        projectPath: project ? path.resolve(project) : undefined,
+        contractId,
+        photoPath: typeof flags.photo === 'string' ? path.resolve(flags.photo) : undefined,
+        vendorId: typeof flags.vendor === 'string' ? flags.vendor : undefined,
+        modelOverride: typeof flags.model === 'string' ? flags.model : undefined,
+        includePcb: flags['include-pcb'] === true,
+        verifyLcsc: flags['verify-lcsc'] !== false,
+        decisionsStorePath: typeof flags.store === 'string' ? path.resolve(flags.store) : undefined,
+        outDir,
+      });
+      console.log(JSON.stringify(res, null, 2));
+      return res.scorecard.overallGate === 'ACTION_REQUIRED' ? 1 : 0;
+    }
+    case 'inspect-photo': {
+      const photoPath = typeof flags.photo === 'string' ? flags.photo : positional[0];
+      if (!photoPath) {
+        console.error('Usage: eda-bench inspect-photo --photo <dslr.jpg|png> [--project <path.eprj3|dir> | --contract pico-2w|xiaobao-rk3566|rk3568] [--vendor ollama|google] [--model <name>] [--out <dir>]');
+        return 2;
+      }
+      const outDir =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(repoRoot, 'runs', `inspect-photo-${Date.now()}`);
+      const res = await verifyBoardUnified({
+        projectPath: typeof flags.project === 'string' ? path.resolve(flags.project) : undefined,
+        contractId: typeof flags.contract === 'string' ? flags.contract : undefined,
+        photoPath: path.resolve(photoPath),
+        vendorId: typeof flags.vendor === 'string' ? flags.vendor : 'ollama',
+        modelOverride: typeof flags.model === 'string' ? flags.model : undefined,
+        verifyLcsc: flags.offline !== true,
+        outDir,
+      });
+      console.log(JSON.stringify(res, null, 2));
+      return res.scorecard.overallGate === 'ACTION_REQUIRED' ? 1 : 0;
     }
     case 'mcp': {
       const server = createMcpStdioServer({ deps: { repoRoot } });

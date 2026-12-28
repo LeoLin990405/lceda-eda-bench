@@ -12,6 +12,10 @@ import { judgeProject } from '../judge/five-layer-judge.js';
 import { loadDecisionLedger } from '../ledger/decision-store.js';
 import { verifyEventLedger } from '../ledger/hash-ledger.js';
 import { collectOracleLabeledTrials } from '../report/collector.js';
+import type { LcscCatalogPart } from '../core/sim-types.js';
+import type { VisionInspectRequest, VisionInspectResponse } from '../providers/vision-inspector.js';
+import { verifyBoardUnified } from '../runners/board-photo-runner.js';
+import { verifyProjectBomWithLcsc } from '../runners/bom-verifier.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
 import { auditProject } from '../runners/project-auditor.js';
@@ -38,6 +42,8 @@ export interface McpServerDeps {
   driver?: EdaDriverPort;
   cliVersionOverride?: string;
   detectCliFn?: typeof detectCli;
+  vlmInspector?: (req: VisionInspectRequest) => Promise<VisionInspectResponse>;
+  lcscSearchFn?: (query: string) => Promise<LcscCatalogPart[]>;
 }
 
 export const MCP_TOOLS: McpToolDefinition[] = [
@@ -213,6 +219,66 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         },
       },
       required: ['storePath'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'eda_verify_bom',
+    description:
+      'Verify every LCSC C-Code in a JLCEDA Pro (.eprj3) project against real JLCPCB/LCSC catalog truth (stock, unit price, package compatibility, Basic vs Extended fee & Basic cost-saving alternatives).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectPath: {
+          type: 'string',
+          description: 'Path to .eprj3 file or project directory.',
+        },
+        offline: {
+          type: 'boolean',
+          description: 'When true, uses local 24h disk cache only without live HTTP calls.',
+        },
+        outDir: {
+          type: 'string',
+          description: 'Optional output directory for BOM verification report.',
+        },
+      },
+      required: ['projectPath'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'eda_reconcile_photo',
+    description:
+      'Sim-to-Real Optical BOM Reconciliation: compares a high-res real-board photograph against a .eprj3 project BOM or built-in Reference Board Contract (pico-2w, xiaobao-rk3566, rk3568), returning MATCHED/MISMATCH/UNVERIFIED/EXTRA items, live LCSC matches, and a Unified Engineering Scorecard + AI Fix Brief.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        photoPath: {
+          type: 'string',
+          description: 'Absolute path to real-board photograph (.jpg/.png/.webp).',
+        },
+        projectPath: {
+          type: 'string',
+          description: 'Optional .eprj3 project path to extract ground-truth BOM from.',
+        },
+        contractId: {
+          type: 'string',
+          description: 'Optional built-in Reference Board Contract ID (pico-2w, xiaobao-rk3566, rk3568).',
+        },
+        vendorId: {
+          type: 'string',
+          description: 'Multimodal model vendor ID (default: ollama).',
+        },
+        modelOverride: {
+          type: 'string',
+          description: 'Optional vision model override (e.g. gemma4:26b, gemini-2.5-flash).',
+        },
+        outDir: {
+          type: 'string',
+          description: 'Optional output directory for unified-scorecard.json and agent-fix-prompt.md.',
+        },
+      },
+      required: ['photoPath'],
       additionalProperties: false,
     },
   },
@@ -429,6 +495,43 @@ export async function executeMcpTool(
         return okJson({ mode: 'project-audit', ...res }, !res.gate.allowed);
       }
       return okJson({ mode: 'list', ledger });
+    }
+
+    case 'eda_verify_bom': {
+      const projectPath = typeof args.projectPath === 'string' ? args.projectPath.trim() : '';
+      if (!projectPath) return okJson({ error: 'Missing required argument: projectPath' }, true);
+      const outDir =
+        typeof args.outDir === 'string' && args.outDir.trim()
+          ? path.resolve(args.outDir.trim())
+          : defaultOutDir('verify-bom', deps.repoRoot);
+      const res = await verifyProjectBomWithLcsc({
+        projectPath,
+        offline: args.offline === true,
+        outDir,
+        driver: deps.driver,
+      });
+      return okJson(res, !res.truth.passed);
+    }
+
+    case 'eda_reconcile_photo': {
+      const photoPath = typeof args.photoPath === 'string' ? args.photoPath.trim() : '';
+      if (!photoPath) return okJson({ error: 'Missing required argument: photoPath' }, true);
+      const outDir =
+        typeof args.outDir === 'string' && args.outDir.trim()
+          ? path.resolve(args.outDir.trim())
+          : defaultOutDir('reconcile-photo', deps.repoRoot);
+      const res = await verifyBoardUnified({
+        photoPath,
+        projectPath: typeof args.projectPath === 'string' ? args.projectPath.trim() : undefined,
+        contractId: typeof args.contractId === 'string' ? args.contractId.trim() : undefined,
+        vendorId: typeof args.vendorId === 'string' ? args.vendorId.trim() : 'ollama',
+        modelOverride: typeof args.modelOverride === 'string' ? args.modelOverride.trim() : undefined,
+        outDir,
+        driver: deps.driver,
+        vlmInspector: deps.vlmInspector,
+        lcscSearchFn: deps.lcscSearchFn,
+      });
+      return okJson(res, res.scorecard.overallGate === 'ACTION_REQUIRED');
     }
 
     default:

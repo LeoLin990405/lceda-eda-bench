@@ -339,8 +339,9 @@ export function computeUnifiedBoardScorecard(input: {
   }
 
   const completedStages = stages.filter((s) => s.status !== 'PENDING').length;
+  const passedStages = stages.filter((s) => s.status === 'PASS').length;
   const overallGate: UnifiedBoardScorecard['overallGate'] =
-    blockingIssues.length > 0 ? 'ACTION_REQUIRED' : completedStages >= 1 ? 'READY' : 'IN_PROGRESS';
+    blockingIssues.length > 0 ? 'ACTION_REQUIRED' : passedStages >= 1 ? 'READY' : 'IN_PROGRESS';
 
   const agentFixPrompt = [
     `# EDA-Bench 工程验证修复任务包 · ${input.boardName}`,

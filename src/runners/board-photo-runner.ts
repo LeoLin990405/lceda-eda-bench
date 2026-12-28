@@ -1,18 +1,33 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
+  mergeMultiTileVisionAnalyses,
   normalizeSilkscreenQuery,
   type BoardVisionAnalysis,
   type BoardVisionMode,
 } from '../core/board-vision.js';
+import {
+  computeUnifiedBoardScorecard,
+  formatExpectedBomForVisionPrompt,
+  reconcileBomWithVision,
+  REFERENCE_BOARD_CONTRACTS,
+  type BoardTruthComponent,
+  type BomReconciliationReport,
+  type UnifiedBoardScorecard,
+} from '../core/bom-reconcile.js';
+import { evaluateDecisionsAgainstNetlist } from '../core/decision-guard.js';
+import { parseJlcNetlist } from '../core/netlist-parser.js';
 import type { LcscCatalogPart } from '../core/sim-types.js';
+import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
 import { LcscCatalogClient } from '../drivers/lcsc-catalog.js';
+import { loadDecisionLedger } from '../ledger/decision-store.js';
 import { EventLedger } from '../ledger/hash-ledger.js';
 import {
   inspectBoardImagesWithVlm,
   type VisionImageInput,
   type VisionInspectResponse,
 } from '../providers/vision-inspector.js';
+import { auditProject } from './project-auditor.js';
 
 export interface SilkscreenLcscMatch {
   silkscreenMarking: string;
@@ -133,4 +148,259 @@ export async function runBoardPhotoInspection(opts: RunBoardPhotoOptions): Promi
   await writeFile(reportJsonPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
   await ledger.record('RUN_COMPLETE', { reportJsonPath });
   return payload;
+}
+
+export interface MultiTileInput {
+  tileId: string;
+  normBox: [number, number, number, number];
+  bytes: Buffer;
+  mediaType: string;
+}
+
+export interface MultiTileInspectionOptions {
+  runId: string;
+  outDir: string;
+  vendorId: string;
+  modelOverride?: string;
+  boardLabel: string;
+  expectedBom: BoardTruthComponent[];
+  tiles: MultiTileInput[];
+  lookupLcsc?: boolean;
+  onTileProgress?: (idx: number, total: number, tileId: string) => void;
+  vlmInspector?: (req: Parameters<typeof inspectBoardImagesWithVlm>[0]) => Promise<VisionInspectResponse>;
+  lcscSearchFn?: (query: string) => Promise<LcscCatalogPart[]>;
+}
+
+/**
+ * Multi-tile overlapping DSLR board scanner: inspects each 1:1 high-res tile with VLM,
+ * deduplicates overlapping border detections via `mergeMultiTileVisionAnalyses()`,
+ * queries live LCSC stock/pricing, and reconciles every IC against the board's real BOM.
+ */
+export async function runMultiTileBoardInspection(opts: MultiTileInspectionOptions): Promise<{
+  visionResult: BoardPhotoInspectionResult;
+  reconciliation: BomReconciliationReport;
+}> {
+  await mkdir(opts.outDir, { recursive: true });
+  const ledgerPath = path.join(opts.outDir, 'events.jsonl');
+  const ledger = new EventLedger(opts.runId, ledgerPath);
+  await ledger.record('RUN_START', {
+    stage: 'MULTI_TILE_VISION_START',
+    boardLabel: opts.boardLabel,
+    vendorId: opts.vendorId,
+    tileCount: opts.tiles.length,
+    expectedBomCount: opts.expectedBom.length,
+  });
+
+  const inspector = opts.vlmInspector ?? inspectBoardImagesWithVlm;
+  const expectedBomSummary = formatExpectedBomForVisionPrompt(opts.expectedBom);
+  const tileAnalyses: Array<{ tileId: string; tileNormBox: [number, number, number, number]; analysis: BoardVisionAnalysis }> = [];
+  let totalDurationMs = 0;
+  let totalIn = 0;
+  let totalOut = 0;
+  let resolvedModel = opts.modelOverride ?? '';
+  let resolvedVendor = opts.vendorId;
+
+  for (let i = 0; i < opts.tiles.length; i++) {
+    const t = opts.tiles[i]!;
+    opts.onTileProgress?.(i + 1, opts.tiles.length, t.tileId);
+    const res = await inspector({
+      vendorId: opts.vendorId,
+      modelOverride: opts.modelOverride,
+      mode: 'inventory_silkscreen',
+      images: [{ bytes: t.bytes, mediaType: t.mediaType, label: `${opts.boardLabel} 高清分块 ${t.tileId}` }],
+      boardLabel: opts.boardLabel,
+      regionLabel: `Tile ${t.tileId} (${i + 1}/${opts.tiles.length})`,
+      expectedBomSummary: expectedBomSummary || undefined,
+    });
+    totalDurationMs += res.durationMs;
+    totalIn += res.inputTokens;
+    totalOut += res.outputTokens;
+    resolvedModel = res.model;
+    resolvedVendor = res.vendorId;
+    tileAnalyses.push({ tileId: t.tileId, tileNormBox: t.normBox, analysis: res.analysis });
+    await ledger.record('LAYER_COMPLETE', {
+      stage: `TILE_${t.tileId}`,
+      ok: res.ok,
+      detected: res.analysis.detectedComponents.length,
+      defects: res.analysis.suspectedDefects.length,
+    });
+  }
+
+  const mergedAnalysis = mergeMultiTileVisionAnalyses(tileAnalyses);
+  const lcscMatches: SilkscreenLcscMatch[] = [];
+  if (opts.lookupLcsc !== false && mergedAnalysis.detectedComponents.length > 0) {
+    const client = new LcscCatalogClient();
+    const searchFn = opts.lcscSearchFn ?? ((q: string) => client.searchByKeyword(q, 3));
+    const seen = new Set<string>();
+    for (const comp of mergedAnalysis.detectedComponents.slice(0, 18)) {
+      const q = normalizeSilkscreenQuery(comp.silkscreenMarking);
+      if (!q || q.length < 4 || seen.has(q.toUpperCase())) continue;
+      seen.add(q.toUpperCase());
+      const matches = await searchFn(q).catch(() => []);
+      lcscMatches.push({ silkscreenMarking: comp.silkscreenMarking, searchQuery: q, matches });
+    }
+  }
+
+  const reconciliation = reconcileBomWithVision(opts.expectedBom, mergedAnalysis, lcscMatches);
+  const reportJsonPath = path.join(opts.outDir, 'vision-multi-tile-report.json');
+  const visionResult: BoardPhotoInspectionResult = {
+    runId: opts.runId,
+    mode: 'inventory_silkscreen',
+    vendorId: resolvedVendor,
+    model: resolvedModel,
+    durationMs: totalDurationMs,
+    ok: true,
+    analysis: mergedAnalysis,
+    lcscMatches,
+    inputTokens: totalIn,
+    outputTokens: totalOut,
+    reportJsonPath,
+    ledgerPath,
+  };
+  await writeFile(reportJsonPath, `${JSON.stringify({ visionResult, reconciliation }, null, 2)}\n`, 'utf8');
+  await ledger.record('RUN_COMPLETE', { reportJsonPath, matched: reconciliation.matchedCount, totalExpected: reconciliation.totalExpected });
+  return { visionResult, reconciliation };
+}
+
+export function resolveReferenceContractById(idOrSlug: string): (typeof REFERENCE_BOARD_CONTRACTS)[number] | undefined {
+  const clean = idOrSlug.trim().toLowerCase();
+  return REFERENCE_BOARD_CONTRACTS.find(
+    (c) =>
+      c.id.toLowerCase() === clean ||
+      c.id.toLowerCase().replace(/^ws-ref-/, '') === clean ||
+      c.name.toLowerCase().includes(clean),
+  );
+}
+
+/**
+ * Unified CLI/MCP single-command board verification pipeline (`eda-bench verify-board`):
+ * Design Audit (L1-L5) + Live LCSC Truth + memfw Decision Guard + optional DSLR Photo Reconciliation
+ * -> writes `unified-scorecard.json` and `agent-fix-prompt.md`.
+ */
+export async function verifyBoardUnified(opts: {
+  projectPath?: string;
+  contractId?: string;
+  photoPath?: string;
+  vendorId?: string;
+  modelOverride?: string;
+  includePcb?: boolean;
+  verifyLcsc?: boolean;
+  decisionsStorePath?: string;
+  outDir: string;
+  driver?: EdaDriverPort;
+  catalogClient?: LcscCatalogPort;
+  vlmInspector?: (req: Parameters<typeof inspectBoardImagesWithVlm>[0]) => Promise<VisionInspectResponse>;
+  lcscSearchFn?: (query: string) => Promise<LcscCatalogPart[]>;
+}): Promise<{
+  boardName: string;
+  expectedBom: BoardTruthComponent[];
+  reconciliation?: BomReconciliationReport;
+  scorecard: UnifiedBoardScorecard;
+  scorecardPath: string;
+  fixPromptPath: string;
+}> {
+  await mkdir(opts.outDir, { recursive: true });
+  let boardName = 'Custom Board';
+  let kind: 'eprj3' | 'real_board_contract' = 'real_board_contract';
+  let expectedBom: BoardTruthComponent[] = [];
+  let designAuditSummary: Parameters<typeof computeUnifiedBoardScorecard>[0]['designAudit'];
+  let lcscSummary: Parameters<typeof computeUnifiedBoardScorecard>[0]['lcscTruth'];
+  let decisionSummary: Parameters<typeof computeUnifiedBoardScorecard>[0]['decisionCheck'];
+
+  if (opts.projectPath) {
+    kind = 'eprj3';
+    boardName = path.basename(opts.projectPath, '.eprj3');
+    const auditRes = await auditProject({
+      projectPath: opts.projectPath,
+      outDir: path.join(opts.outDir, 'design-audit'),
+      includePcb: opts.includePcb,
+      verifyLcsc: opts.verifyLcsc,
+      driver: opts.driver,
+      catalogClient: opts.catalogClient,
+    });
+    designAuditSummary = {
+      verdict: auditRes.summary.verdict,
+      score: auditRes.summary.score,
+      componentCount: auditRes.summary.componentCount,
+      netCount: auditRes.summary.netCount,
+      ledgerVerified: auditRes.summary.ledgerVerified,
+      failingLayers: auditRes.report.layers.filter((l) => l.verdict === 'FAIL').map((l) => l.layer),
+    };
+    const artDir = path.join(opts.outDir, 'design-audit', 'artifacts');
+    const netText = await readFile(path.join(artDir, 'netlist.enet'), 'utf8').catch(() => '');
+    if (netText) {
+      const parsedNet = parseJlcNetlist(netText);
+      expectedBom = [...parsedNet.componentsByDesignator.values()].map((c) => ({
+        designator: c.designator,
+        value: c.value || c.deviceName || c.manufacturerPart || '-',
+        footprint: c.footprintName || '-',
+        lcscCode: c.supplierPart || undefined,
+        expectedMarkings: [c.manufacturerPart, c.deviceName, c.value].filter((x): x is string => Boolean(x && x.length >= 2)),
+      }));
+      if (opts.decisionsStorePath) {
+        const snap = await loadDecisionLedger(opts.decisionsStorePath);
+        const gate = evaluateDecisionsAgainstNetlist(snap.activeDecisions, parsedNet);
+        decisionSummary = {
+          blocked: !gate.allowed,
+          activeRules: snap.activeDecisions.length,
+          violationMessages: gate.violations.map((v) => `${v.decisionId} (${v.targetId}): ${v.message}`),
+        };
+      }
+    }
+    const lcscRaw = JSON.parse(await readFile(path.join(artDir, 'lcsc-truth.json'), 'utf8').catch(() => 'null')) as Record<string, unknown> | null;
+    if (lcscRaw) {
+      const rows = Array.isArray(lcscRaw.rows) ? lcscRaw.rows : [];
+      lcscSummary = {
+        verifiedCount: Number(lcscRaw.verifiedCount ?? 0),
+        totalWithLcsc: rows.length || Number(lcscRaw.verifiedCount ?? 0),
+        outOfStockCount: Number(lcscRaw.outOfStockCount ?? 0),
+        notFoundCount: Number(lcscRaw.notFoundCount ?? 0),
+        packageMismatchCount: Number(lcscRaw.packageMismatchCount ?? 0),
+        estimatedBoardBomUsd: Number(lcscRaw.estimatedUnitBomUsd ?? 0),
+      };
+    }
+  } else if (opts.contractId) {
+    const contract = resolveReferenceContractById(opts.contractId);
+    if (!contract) throw new Error(`Unknown reference board contract: ${opts.contractId}`);
+    boardName = contract.name;
+    expectedBom = [...contract.expectedBom];
+  }
+
+  let reconciliation: BomReconciliationReport | undefined;
+  if (opts.photoPath) {
+    const photoBytes = await readFile(opts.photoPath);
+    const ext = path.extname(opts.photoPath).toLowerCase();
+    const mediaType = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+    const vis = await runBoardPhotoInspection({
+      runId: `verify-photo-${Date.now()}`,
+      outDir: path.join(opts.outDir, 'real-board-aoi'),
+      mode: 'inventory_silkscreen',
+      vendorId: opts.vendorId ?? 'ollama',
+      modelOverride: opts.modelOverride,
+      images: [{ bytes: photoBytes, mediaType, label: `${boardName} 实板高清图` }],
+      boardLabel: boardName,
+      expectedBomSummary: formatExpectedBomForVisionPrompt(expectedBom) || undefined,
+      lookupLcsc: opts.verifyLcsc !== false,
+      vlmInspector: opts.vlmInspector,
+      lcscSearchFn: opts.lcscSearchFn,
+    });
+    reconciliation = reconcileBomWithVision(expectedBom, vis.analysis, vis.lcscMatches);
+  }
+
+  const scorecard = computeUnifiedBoardScorecard({
+    workspaceId: opts.contractId ?? `cli-${boardName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+    boardName,
+    kind,
+    designAudit: designAuditSummary,
+    lcscTruth: lcscSummary,
+    decisionCheck: decisionSummary,
+    realBoardReconcile: reconciliation,
+  });
+
+  const scorecardPath = path.join(opts.outDir, 'unified-scorecard.json');
+  const fixPromptPath = path.join(opts.outDir, 'agent-fix-prompt.md');
+  await writeFile(scorecardPath, `${JSON.stringify({ boardName, expectedBom, reconciliation, scorecard }, null, 2)}\n`, 'utf8');
+  await writeFile(fixPromptPath, `${scorecard.agentFixPrompt}\n`, 'utf8');
+
+  return { boardName, expectedBom, reconciliation, scorecard, scorecardPath, fixPromptPath };
 }

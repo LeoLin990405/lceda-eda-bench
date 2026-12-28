@@ -146,6 +146,7 @@ export function renderStudioHtml(): string {
               <select id="wsVisionVendorSel" style="min-width:240px;"></select>
               <label class="row" style="gap:5px;font-size:12.5px;"><input type="checkbox" id="wsVisionLcscChk" checked /> 同步查立创库存/替代</label>
               <button class="btn primary" id="wsReconcileBtn" type="button">按本板 BOM 逐件核销</button>
+              <button class="btn copper" id="wsAutoTileScanBtn" type="button">自动分块全板扫描</button>
             </div>
 
             <div class="vision-layout">

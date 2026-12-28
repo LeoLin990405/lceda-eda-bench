@@ -37,7 +37,7 @@ test('P2-G quickstart degrades gracefully offline and runs full PCB+DFM+Decision
     assert.equal(offlineRes.liveAuditVerdict, 'SKIPPED_OFFLINE');
     assert.equal(offlineRes.decisionGateBlockedDemo, true);
     assert.equal(offlineRes.taskCount, 50);
-    assert.equal(offlineRes.mcpToolCount, 8);
+    assert.equal(offlineRes.mcpToolCount, 10);
     await access(offlineRes.summaryPath);
 
     // 2. Online mode with injected mock driver (full PCB + DFM)

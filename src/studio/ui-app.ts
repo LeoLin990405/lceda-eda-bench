@@ -677,6 +677,56 @@ export const STUDIO_APP_JS = `
     }
   });
 
+  $('wsAutoTileScanBtn').addEventListener('click', async function() {
+    var active = getActiveEntry();
+    var photoId = $('wsPhotoSel').value;
+    var dims = state.visionCanvas ? state.visionCanvas.getImageSize() : { width: 0, height: 0 };
+    if (!active || !photoId || !dims.width) {
+      $('wsVisionLog').textContent = '请先为当前工作区上传并加载单反实板原图。\\n';
+      return;
+    }
+    var btn = $('wsAutoTileScanBtn');
+    btn.disabled = true;
+    $('wsVisionLog').textContent = '正在为 ' + dims.width + ' × ' + dims.height + ' px 原图规划重叠高清分块网格...\\n';
+    try {
+      var targetPx = Math.max(800, Math.round(Math.max(dims.width, dims.height) / 2.2));
+      var planRes = await fetch('/api/vision/plan-tiles', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ width: dims.width, height: dims.height, targetTilePx: targetPx, overlapRatio: 0.18, maxTiles: 6 }),
+      });
+      var plan = await planRes.json();
+      if (!planRes.ok || !plan.tiles) throw new Error(plan.error || '分块规划失败');
+      state.visionCanvas.setTileGrid(plan.tiles);
+      $('wsVisionLog').textContent += '已生成 ' + plan.tiles.length + ' 块重叠 1:1 高清切片，正在本地无损裁剪并推送后端逐块识别合并...\\n';
+      var crops = state.visionCanvas.extractAllTileCrops(plan.tiles, 1280);
+      var scanRes = await fetch('/api/workspaces/' + encodeURIComponent(active.workspace.id) + '/reconcile-tiles', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          photoId: photoId,
+          vendorId: $('wsVisionVendorSel').value,
+          lookupLcsc: $('wsVisionLcscChk').checked,
+          tiles: crops,
+        }),
+      });
+      var j = await scanRes.json();
+      if (!scanRes.ok) throw new Error(j.error || ('HTTP ' + scanRes.status));
+      streamJob(j.jobId, $('wsVisionLog'), async function(payload) {
+        btn.disabled = false;
+        var overlays = [];
+        ((payload.reconciliation && payload.reconciliation.items) || []).forEach(function(it) {
+          if (it.bboxNorm && it.bboxNorm.length === 4) {
+            overlays.push({ kind: it.status === 'MISMATCH' ? 'defect' : 'comp', label: it.designator + ':' + (it.observedMarking || ''), bboxNorm: it.bboxNorm });
+          }
+        });
+        state.visionCanvas.setDetections(overlays);
+        await refreshAll(active.workspace.id);
+      }, function() { btn.disabled = false; });
+    } catch (err) {
+      $('wsVisionLog').textContent += '[ERROR] ' + String(err) + '\\n';
+      btn.disabled = false;
+    }
+  });
+
   // Stage 3: Workspace PR Diff & Decision Ledger
   $('wsRunDiffBtn').addEventListener('click', async function() {
     var active = getActiveEntry();

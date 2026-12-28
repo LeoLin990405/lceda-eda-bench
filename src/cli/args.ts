@@ -30,6 +30,7 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
   ['out', 'Output directory or file path'],
   ['out-dir', 'Output directory'],
   ['pattern', 'Regex pattern for attribute rule'],
+  ['photo', 'Path to real-board DSLR photo (.jpg/.png/.webp) for optical BOM reconciliation'],
   ['pins', 'Pin list specification'],
   ['pnp', 'Pick & Place CSV/TSV path'],
   ['port', 'Local loopback HTTP port'],

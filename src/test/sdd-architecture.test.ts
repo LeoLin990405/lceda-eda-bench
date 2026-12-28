@@ -86,6 +86,8 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
         'normalizeSilkscreenQuery',
         'buildBoardVisionPrompt',
         'parseBoardVisionJson',
+        'mapTileBboxToBoard',
+        'mergeMultiTileVisionAnalyses',
       ],
     ],
     [
@@ -233,7 +235,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../studio/workspace-store.js', ['syncAndListWorkspaces', 'loadWorkspace', 'saveWorkspace', 'computeWorkspaceScorecard']],
     ['../studio/routes-workspaces.js', ['registerWorkspaceRoutes']],
     ['../providers/vision-inspector.js', ['listVisionVendors', 'inspectBoardImagesWithVlm']],
-    ['../runners/board-photo-runner.js', ['runBoardPhotoInspection']],
+    ['../runners/board-photo-runner.js', ['runBoardPhotoInspection', 'runMultiTileBoardInspection', 'verifyBoardUnified']],
   ];
 
   for (const [modPath, symbols] of expectedExports) {

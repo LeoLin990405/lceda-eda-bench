@@ -13,7 +13,7 @@ import type { LcscCatalogPart } from '../core/sim-types.js';
 import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
 import { appendDecision, loadDecisionLedger } from '../ledger/decision-store.js';
 import type { VisionImageInput, VisionInspectRequest, VisionInspectResponse } from '../providers/vision-inspector.js';
-import { runBoardPhotoInspection } from '../runners/board-photo-runner.js';
+import { runBoardPhotoInspection, runMultiTileBoardInspection } from '../runners/board-photo-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
 import { auditProject } from '../runners/project-auditor.js';
 import type { StudioJobBus } from './job-bus.js';
@@ -70,6 +70,23 @@ const ReconcilePhotoBodySchema = z.object({
   lookupLcsc: z.boolean().optional(),
   roiDataUrl: z.string().optional(),
   referenceDataUrl: z.string().optional(),
+});
+
+const ReconcileTilesBodySchema = z.object({
+  photoId: z.string().trim().min(1),
+  vendorId: z.string().trim().min(1),
+  modelOverride: z.string().trim().optional(),
+  lookupLcsc: z.boolean().optional(),
+  tiles: z
+    .array(
+      z.object({
+        tileId: z.string().trim().min(1),
+        normBox: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+        dataUrl: z.string().min(1),
+      }),
+    )
+    .min(1)
+    .max(16),
 });
 
 const LockComponentBodySchema = z.object({
@@ -382,6 +399,72 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           workspace: ws,
           scorecard: computeWorkspaceScorecard(ws),
           visionResult: vlmRes,
+          reconciliation,
+        });
+      } catch (err) {
+        deps.jobBus.emit(job, 'error', { message: err instanceof Error ? err.message : String(err) });
+      }
+    })();
+
+    return c.json({ ok: true, jobId: job.id }, 202);
+  });
+
+  // Stage 2b: Multi-Tile Full-Board DSLR Auto-Scanner (deduplicates across overlapping 1:1 tiles!)
+  app.post('/api/workspaces/:id/reconcile-tiles', async (c) => {
+    await deps.listWorkspacesFn();
+    const ws = await loadWorkspace(deps.runsDir, c.req.param('id'));
+    if (!ws) return c.json({ ok: false, error: 'Workspace not found.' }, 404);
+    const parsed = ReconcileTilesBodySchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ ok: false, error: parsed.error.issues.map((i) => i.message).join('; ') }, 400);
+
+    const req = parsed.data;
+    const job = deps.jobBus.create('vision-inspect', 'ws-tiles');
+    void (async () => {
+      try {
+        const tileInputs = req.tiles.map((t) => {
+          const decoded = decodeImageDataUrl(t.dataUrl);
+          return { tileId: t.tileId, normBox: t.normBox, bytes: decoded.bytes, mediaType: decoded.mediaType };
+        });
+        deps.jobBus.emit(job, 'stage', {
+          step: 'TILES_START',
+          message: `启动全板自动分块高清扫描（共 ${tileInputs.length} 块 1:1 切片，注入本板 ${ws.truth.bom.length} 颗 BOM）...`,
+        });
+        const outDir = path.join(deps.runsDir, `studio-${job.id}`);
+        const { visionResult, reconciliation } = await runMultiTileBoardInspection({
+          runId: job.id,
+          outDir,
+          vendorId: req.vendorId,
+          modelOverride: req.modelOverride,
+          boardLabel: ws.name,
+          expectedBom: ws.truth.bom,
+          tiles: tileInputs,
+          lookupLcsc: req.lookupLcsc !== false,
+          onTileProgress: (idx, total, tileId) => {
+            deps.jobBus.emit(job, 'stage', {
+              step: `TILE_${idx}_${total}`,
+              message: `正在高精度扫描分块 ${idx}/${total} (${tileId})...`,
+            });
+          },
+          vlmInspector: deps.vlmInspector,
+          lcscSearchFn: deps.lcscSearchFn,
+        });
+        ws.latestVisionReconcile = {
+          photoId: req.photoId,
+          vendorId: visionResult.vendorId,
+          model: visionResult.model,
+          durationMs: visionResult.durationMs,
+          regionLabel: `全板自动分块 (${tileInputs.length} 块 1:1 合并)`,
+          analysis: visionResult.analysis,
+          lcscMatches: visionResult.lcscMatches,
+          reconciliation,
+          ranAt: new Date().toISOString(),
+        };
+        await saveWorkspace(deps.runsDir, ws);
+        deps.jobBus.emit(job, 'stage', { step: 'MERGED', message: reconciliation.summary });
+        deps.jobBus.emit(job, 'done', {
+          workspace: ws,
+          scorecard: computeWorkspaceScorecard(ws),
+          visionResult,
           reconciliation,
         });
       } catch (err) {

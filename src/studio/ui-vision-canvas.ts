@@ -30,6 +30,7 @@ export const VISION_CANVAS_JS = `
       dragStart: null,
       roiRect: null, // { x, y, w, h } in native image pixels
       corners: [],   // up to 4 points { x, y } in native image pixels
+      tileGrid: [],  // planned overlapping high-res DSLR scan tiles
       detections: [], // { label, kind, severity, bboxNorm: [x1,y1,x2,y2] }
     };
 
@@ -191,6 +192,22 @@ export const VISION_CANVAS_JS = `
           ctx.drawImage(state.refImg, 0, 0, state.imgW, state.imgH);
           ctx.restore();
         }
+      }
+
+      // Planned auto-tile scan grid overlay
+      for (var t = 0; t < state.tileGrid.length; t++) {
+        var tl = state.tileGrid[t];
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+        ctx.lineWidth = Math.max(1.5 / state.scale, 1);
+        ctx.setLineDash([6 / state.scale, 4 / state.scale]);
+        ctx.strokeRect(tl.x, tl.y, tl.width, tl.height);
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(14, 116, 144, 0.82)';
+        var tf = Math.max(11 / state.scale, 10);
+        ctx.font = '700 ' + tf + 'px ui-monospace, monospace';
+        ctx.fillRect(tl.x + 2 / state.scale, tl.y + 2 / state.scale, 38 / state.scale, tf + 5 / state.scale);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(tl.id, tl.x + 5 / state.scale, tl.y + tf + 2 / state.scale);
       }
 
       // VLM detections & suspected defects overlay
@@ -392,6 +409,36 @@ export const VISION_CANVAS_JS = `
       setDetections: function(list) {
         state.detections = Array.isArray(list) ? list : [];
         render();
+      },
+      setTileGrid: function(tiles) {
+        state.tileGrid = Array.isArray(tiles) ? tiles : [];
+        render();
+      },
+      extractAllTileCrops: function(tiles, maxEdgePx) {
+        if (!state.img || !Array.isArray(tiles)) return [];
+        var cap = maxEdgePx || 1280;
+        var out = [];
+        for (var i = 0; i < tiles.length; i++) {
+          var tl = tiles[i];
+          var rx = clamp(Math.round(tl.x), 0, state.imgW - 1);
+          var ry = clamp(Math.round(tl.y), 0, state.imgH - 1);
+          var rw = clamp(Math.round(tl.width), 16, state.imgW - rx);
+          var rh = clamp(Math.round(tl.height), 16, state.imgH - ry);
+          var ratio = Math.min(1, cap / Math.max(rw, rh));
+          var off = document.createElement('canvas');
+          off.width = Math.max(16, Math.round(rw * ratio));
+          off.height = Math.max(16, Math.round(rh * ratio));
+          var octx = off.getContext('2d');
+          octx.imageSmoothingEnabled = true;
+          octx.imageSmoothingQuality = 'high';
+          octx.drawImage(state.img, rx, ry, rw, rh, 0, 0, off.width, off.height);
+          out.push({
+            tileId: tl.id,
+            normBox: tl.normBox,
+            dataUrl: off.toDataURL('image/png'),
+          });
+        }
+        return out;
       },
       fitToView: fitToView,
       zoomOneToOne: zoomOneToOne,

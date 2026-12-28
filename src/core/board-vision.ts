@@ -287,10 +287,130 @@ export function parseBoardVisionJson(rawText: string): {
       parseWarning: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
     };
   } catch (err) {
+    // Best-effort recovery of complete component objects if a reasoning model hit maxOutputTokens mid-JSON
+    const recovered: VisionComponent[] = [];
+    const compMatches = candidate.matchAll(/\{[^{}]*"silkscreenMarking"\s*:\s*"[^"]+"[^{}]*\}/g);
+    for (const m of compMatches) {
+      try {
+        const obj = VisionComponentSchema.safeParse(JSON.parse(m[0]!));
+        if (obj.success) recovered.push(obj.data);
+      } catch {
+        // ignore incomplete object
+      }
+    }
     return {
-      ok: false,
-      analysis: { ...empty, overallNotes: trimmed.slice(0, 600) },
+      ok: recovered.length > 0,
+      analysis: { ...empty, detectedComponents: recovered, overallNotes: trimmed.slice(0, 600) },
       parseWarning: err instanceof Error ? err.message : String(err),
     };
   }
+}
+
+/**
+ * Remaps a tile-local normalized bounding box [x1,y1,x2,y2] back to full-board [0..1] space.
+ */
+export function mapTileBboxToBoard(
+  bboxNorm: [number, number, number, number] | undefined,
+  tileNormBox: [number, number, number, number],
+): [number, number, number, number] | undefined {
+  if (!bboxNorm || bboxNorm.length !== 4) return undefined;
+  const [tx1, ty1, tx2, ty2] = tileNormBox;
+  const tw = tx2 - tx1;
+  const th = ty2 - ty1;
+  const clamp01 = (v: number): number => Number(Math.max(0, Math.min(1, v)).toFixed(4));
+  return [
+    clamp01(tx1 + bboxNorm[0] * tw),
+    clamp01(ty1 + bboxNorm[1] * th),
+    clamp01(tx1 + bboxNorm[2] * tw),
+    clamp01(ty1 + bboxNorm[3] * th),
+  ];
+}
+
+function boxIou(a?: [number, number, number, number], b?: [number, number, number, number]): number {
+  if (!a || !b) return 0;
+  const ix1 = Math.max(a[0], b[0]);
+  const iy1 = Math.max(a[1], b[1]);
+  const ix2 = Math.min(a[2], b[2]);
+  const iy2 = Math.min(a[3], b[3]);
+  const iw = Math.max(0, ix2 - ix1);
+  const ih = Math.max(0, iy2 - iy1);
+  const inter = iw * ih;
+  if (inter <= 0) return 0;
+  const areaA = Math.max(0, a[2] - a[0]) * Math.max(0, a[3] - a[1]);
+  const areaB = Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]);
+  const union = areaA + areaB - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+function boxCenterDist(a?: [number, number, number, number], b?: [number, number, number, number]): number {
+  if (!a || !b) return 1;
+  const cxA = (a[0] + a[2]) / 2;
+  const cyA = (a[1] + a[3]) / 2;
+  const cxB = (b[0] + b[2]) / 2;
+  const cyB = (b[1] + b[3]) / 2;
+  return Math.hypot(cxA - cxB, cyA - cyB);
+}
+
+/**
+ * Merges and deduplicates multi-tile high-res DSLR inspection results across overlapping
+ * tile borders into one canonical full-board `BoardVisionAnalysis` (pure, zero I/O — INV-SDD-1).
+ */
+export function mergeMultiTileVisionAnalyses(
+  tileResults: Array<{
+    tileId: string;
+    tileNormBox: [number, number, number, number];
+    analysis: BoardVisionAnalysis;
+  }>,
+): BoardVisionAnalysis {
+  const mergedComps: VisionComponent[] = [];
+  const mergedDefects: VisionDefect[] = [];
+  const interfaces = new Set<string>();
+  const identityVotes: string[] = [];
+  const notes: string[] = [];
+
+  for (const tr of tileResults) {
+    if (tr.analysis.boardIdentityGuess) identityVotes.push(tr.analysis.boardIdentityGuess);
+    if (tr.analysis.overallNotes) notes.push(`[${tr.tileId}] ${tr.analysis.overallNotes}`);
+    for (const p of tr.analysis.powerAndInterfaces ?? []) {
+      if (p.trim()) interfaces.add(p.trim());
+    }
+
+    for (const comp of tr.analysis.detectedComponents ?? []) {
+      const fullBox = mapTileBboxToBoard(comp.bboxNorm, tr.tileNormBox);
+      const normKey = normalizeSilkscreenQuery(comp.silkscreenMarking).toUpperCase();
+      const dupIdx = mergedComps.findIndex((existing) => {
+        const exKey = normalizeSilkscreenQuery(existing.silkscreenMarking).toUpperCase();
+        if (!normKey || normKey !== exKey) return false;
+        if (!fullBox || !existing.bboxNorm) return true;
+        return boxIou(existing.bboxNorm, fullBox) >= 0.25 || boxCenterDist(existing.bboxNorm, fullBox) < 0.08;
+      });
+      const candidate: VisionComponent = { ...comp, bboxNorm: fullBox };
+      if (dupIdx >= 0) {
+        if ((candidate.confidence ?? 0) > (mergedComps[dupIdx]!.confidence ?? 0)) {
+          mergedComps[dupIdx] = candidate;
+        }
+      } else {
+        mergedComps.push(candidate);
+      }
+    }
+
+    for (const def of tr.analysis.suspectedDefects ?? []) {
+      const fullBox = mapTileBboxToBoard(def.bboxNorm, tr.tileNormBox);
+      const dup = mergedDefects.some(
+        (ex) =>
+          ex.kind === def.kind &&
+          (boxIou(ex.bboxNorm, fullBox) >= 0.25 || boxCenterDist(ex.bboxNorm, fullBox) < 0.06),
+      );
+      if (!dup) mergedDefects.push({ ...def, bboxNorm: fullBox });
+    }
+  }
+
+  return {
+    boardIdentityGuess: identityVotes[0] ?? '',
+    estimatedComplexity: tileResults.find((t) => t.analysis.estimatedComplexity)?.analysis.estimatedComplexity ?? '',
+    detectedComponents: mergedComps,
+    suspectedDefects: mergedDefects,
+    powerAndInterfaces: [...interfaces],
+    overallNotes: notes.slice(0, 6).join(' '),
+  };
 }

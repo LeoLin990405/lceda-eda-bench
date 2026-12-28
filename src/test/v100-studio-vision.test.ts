@@ -9,6 +9,8 @@ import { zipSync } from 'fflate';
 import {
   applyHomography,
   computeHomography3x3,
+  mapTileBboxToBoard,
+  mergeMultiTileVisionAnalyses,
   normalizeSilkscreenQuery,
   parseBoardVisionJson,
   planHighResTileGrid,
@@ -20,6 +22,7 @@ import {
 } from '../core/bom-reconcile.js';
 import type { EdaDriverPort } from '../core/types.js';
 import { verifyEventLedger } from '../ledger/hash-ledger.js';
+import { executeMcpTool, MCP_TOOLS } from '../mcp/tools.js';
 import { startStudioServer } from '../studio/server.js';
 import { STUDIO_APP_JS } from '../studio/ui-app.js';
 import { VISION_CANVAS_JS } from '../studio/ui-vision-canvas.js';
@@ -380,8 +383,116 @@ test('v1.0.0 Studio v2 handles project ZIP upload, Zip-Slip rejection, DSLR phot
     assert.ok(recPayload.payload.reconciliation.totalExpected >= 6);
     assert.equal(recPayload.payload.scorecard.overallGate, 'READY');
     assert.ok(recPayload.payload.scorecard.agentFixPrompt.includes('小宝 NAS RK3566'));
+
+    // 6. Multi-Tile Auto-Scan SSE endpoint (/api/workspaces/:id/reconcile-tiles)
+    const tileRes = await fetch(`${handle.url}/api/workspaces/ws-ref-xiaobao-rk3566/reconcile-tiles`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        photoId: attached.photo.id,
+        vendorId: 'google',
+        lookupLcsc: true,
+        tiles: [
+          { tileId: 'R1C1', normBox: [0, 0, 0.6, 1], dataUrl: `data:image/png;base64,${TINY_PNG_BYTES.toString('base64')}` },
+          { tileId: 'R1C2', normBox: [0.4, 0, 1, 1], dataUrl: `data:image/png;base64,${TINY_PNG_BYTES.toString('base64')}` },
+        ],
+      }),
+    });
+    assert.equal(tileRes.status, 202);
+    const { jobId: tileJobId } = (await tileRes.json()) as { jobId: string };
+    const tileSse = await (await fetch(`${handle.url}/api/events/${tileJobId}`)).text();
+    assert.ok(tileSse.includes('TILE_1_2'));
+    assert.ok(tileSse.includes('TILE_2_2'));
+    assert.ok(tileSse.includes('event: done'));
   } finally {
     await handle.close();
+    await rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('v1.0.0 pure multi-tile merge deduplicates border overlaps and 10-tool MCP eda_reconcile_photo works end-to-end', async () => {
+  assert.equal(MCP_TOOLS.length, 10);
+  const mapped = mapTileBboxToBoard([0.5, 0.5, 1.0, 1.0], [0, 0, 0.5, 0.5]);
+  assert.deepEqual(mapped, [0.25, 0.25, 0.5, 0.5]);
+
+  // Same RK3566 detected in overlap region of R1C1 and R1C2 -> deduplicated to higher confidence
+  const merged = mergeMultiTileVisionAnalyses([
+    {
+      tileId: 'R1C1',
+      tileNormBox: [0, 0, 0.6, 1],
+      analysis: {
+        boardIdentityGuess: '小宝 NAS RK3566',
+        estimatedComplexity: '6L',
+        detectedComponents: [
+          { designatorGuess: 'U1', silkscreenMarking: 'RK3566', category: 'mcu_soc', packageGuess: 'BGA', confidence: 0.82, bboxNorm: [0.75, 0.4, 0.95, 0.6], notes: '' },
+        ],
+        suspectedDefects: [],
+        powerAndInterfaces: ['GbE'],
+        overallNotes: 'left',
+      },
+    },
+    {
+      tileId: 'R1C2',
+      tileNormBox: [0.4, 0, 1, 1],
+      analysis: {
+        boardIdentityGuess: '小宝 NAS RK3566',
+        estimatedComplexity: '6L',
+        detectedComponents: [
+          { designatorGuess: 'U1', silkscreenMarking: 'RK3566 2345A', category: 'mcu_soc', packageGuess: 'BGA', confidence: 0.96, bboxNorm: [0.08, 0.4, 0.28, 0.6], notes: '' },
+          { designatorGuess: 'U2', silkscreenMarking: 'RK809-5', category: 'pmic_power', packageGuess: 'QFN', confidence: 0.91, bboxNorm: [0.5, 0.3, 0.7, 0.5], notes: '' },
+        ],
+        suspectedDefects: [],
+        powerAndInterfaces: ['SATA', 'GbE'],
+        overallNotes: 'right',
+      },
+    },
+  ]);
+  assert.equal(merged.detectedComponents.length, 2, 'Overlapping RK3566 detections across R1C1/R1C2 must deduplicate');
+  assert.equal(merged.detectedComponents[0]!.confidence, 0.96);
+  assert.deepEqual(merged.powerAndInterfaces.sort(), ['GbE', 'SATA']);
+
+  // End-to-end MCP eda_reconcile_photo tool test
+  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'eda-mcp-vision-'));
+  try {
+    const fakePhoto = path.join(tmpDir, 'pico2w.png');
+    const { writeFile } = await import('node:fs/promises');
+    await writeFile(fakePhoto, TINY_PNG_BYTES);
+    const mcpRes = await executeMcpTool(
+      'eda_reconcile_photo',
+      { photoPath: fakePhoto, contractId: 'pico-2w', vendorId: 'ollama', outDir: path.join(tmpDir, 'out') },
+      {
+        vlmInspector: async () => ({
+          ok: true,
+          vendorId: 'ollama',
+          model: 'gemma4:26b',
+          durationMs: 200,
+          rawText: '{}',
+          inputTokens: 300,
+          outputTokens: 90,
+          analysis: {
+            boardIdentityGuess: 'Raspberry Pi Pico 2 W',
+            estimatedComplexity: '2L',
+            detectedComponents: [
+              { designatorGuess: 'U1', silkscreenMarking: 'RP2350A', category: 'mcu_soc', packageGuess: 'QFN-60', confidence: 0.95, notes: '' },
+            ],
+            suspectedDefects: [],
+            powerAndInterfaces: ['Micro-USB'],
+            overallNotes: 'OK',
+          },
+        }),
+        lcscSearchFn: async () => [],
+      },
+    );
+    assert.ok(!mcpRes.isError);
+    const parsed = JSON.parse(mcpRes.content[0]!.text) as {
+      boardName: string;
+      reconciliation: { matchedCount: number };
+      scorecard: { overallGate: string };
+    };
+    assert.equal(parsed.boardName, 'Raspberry Pi Pico 2 W');
+    assert.equal(parsed.reconciliation.matchedCount, 1);
+    assert.equal(parsed.scorecard.overallGate, 'READY');
+  } finally {
     await rm(tmpDir, { recursive: true, force: true });
   }
 });
