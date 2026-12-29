@@ -34,11 +34,13 @@ export function buildCompanionIframeHtml(opts: CompanionIframeOptions = {}): str
     --ink-2: #4A5D54;
     --line: #D4DFD8;
     --emerald: #0B5E42;
+    --on-emerald: #FFFFFF;
     --emerald-soft: rgba(11, 94, 66, 0.10);
     --copper: #B85D19;
     --copper-soft: rgba(184, 93, 25, 0.12);
     --danger: #B42318;
     --danger-soft: rgba(180, 35, 24, 0.10);
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
   }
@@ -51,6 +53,7 @@ export function buildCompanionIframeHtml(opts: CompanionIframeOptions = {}): str
       --ink-2: #9FB5AA;
       --line: #2B3C35;
       --emerald: #27B882;
+      --on-emerald: #061810;
       --emerald-soft: rgba(39, 184, 130, 0.14);
       --copper: #E89B48;
       --copper-soft: rgba(232, 155, 72, 0.16);
@@ -95,8 +98,11 @@ export function buildCompanionIframeHtml(opts: CompanionIframeOptions = {}): str
     padding: 6px 10px;
     font: 600 12px/1.2 var(--sans);
     cursor: pointer;
+    touch-action: manipulation;
+    transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform 110ms var(--ease-out);
   }
-  .btn.primary { background: var(--emerald); border-color: var(--emerald); color: #FFFFFF; }
+  .btn:active:not(:disabled) { transform: scale(0.97); }
+  .btn.primary { background: var(--emerald); border-color: var(--emerald); color: var(--on-emerald); }
   .btn.copper { background: var(--copper-soft); border-color: var(--copper); color: var(--copper); }
   .btn:disabled { opacity: 0.55; cursor: not-allowed; }
   .pill { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--surface-2); color: var(--ink-2); }

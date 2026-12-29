@@ -137,7 +137,11 @@ export const STUDIO_APP_JS = `
       var orig = btn.getAttribute('data-orig-label') || btn.textContent;
       btn.setAttribute('data-orig-label', orig);
       btn.textContent = '已复制';
-      setTimeout(function() { btn.textContent = orig; }, 1400);
+      btn.classList.add('copied');
+      setTimeout(function() {
+        btn.textContent = orig;
+        btn.classList.remove('copied');
+      }, 1400);
     };
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(onCopied).catch(function() {

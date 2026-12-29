@@ -482,13 +482,16 @@ export function renderCalibrationPortalHtml(
     <div class="builder-tabs" id="wfTabs" role="tablist">
       <button class="active" data-wf="quickstart" type="button">15 秒极速体验</button>
       <button data-wf="studio" type="button">启动本地 Studio</button>
+      <button data-wf="watch" type="button">桌面 Cmd+S 实时伴生</button>
+      <button data-wf="extension" type="button">原生扩展 (.eext)</button>
+      <button data-wf="mfg" type="button">官方库与制造包</button>
       <button data-wf="audit" type="button">单工程一键体检</button>
       <button data-wf="diff" type="button">双版本 PR 回归评审</button>
       <button data-wf="oracle" type="button">Oracle 校准验签</button>
       <button data-wf="fuzz" type="button">反刷题变异题合成</button>
       <button data-wf="decision" type="button">设计决策防误改账本</button>
       <button data-wf="repair" type="button">Conductor 自动回滚修复</button>
-      <button data-wf="mcp" type="button">MCP 接入配置</button>
+      <button data-wf="mcp" type="button">双 MCP 联合配置</button>
       <button data-wf="action" type="button">GitHub Action CI 门禁</button>
     </div>
     <div class="builder-grid">
@@ -539,8 +542,26 @@ function updateCmd() {
       cmd: ['npm ci && npm run build', 'node dist/cli.js quickstart'].join('\\n')
     },
     studio: {
-      hint: '启动本地硬件工程验证脚手架（零 CDN 离线可用）：拖入 .zip 工程或单反实板照片，一站完成设计验真、立创查料与实板逐件核销。',
-      cmd: 'node dist/cli.js studio --port 4321'
+      hint: '启动本地硬件工程验证脚手架（零 CDN 离线可用）：支持实时挂载嘉立创桌面窗口、拖入 .zip 工程或单反实板照片，一站完成设计验真、立创双源查料与实板逐件核销。',
+      cmd: 'node dist/cli.js studio --port 4546'
+    },
+    watch: {
+      hint: '不传 --project 自动吸附当前嘉立创 EDA 桌面 GUI 打开的 .eprj3；每次 Cmd+S 自动触发秒级增量 L1 校验 + 沙箱体检 + memfw 决策锁守卫（绝不关闭用户窗口）。',
+      cmd: 'node dist/cli.js watch --include-pcb --verify-lcsc --out runs/live-watch'
+    },
+    extension: {
+      hint: '一键构建并安装嘉立创 EDA 专业版官方原生扩展 (.eext)，内嵌 sys_IFrame 伴生验收面板、home/sch/pcb 顶栏菜单与 Studio CORS 桥接。',
+      cmd: [
+        'node dist/cli.js extension build --out runs/extension',
+        'node dist/cli.js extension install --studio-url http://127.0.0.1:4546 --out runs/extension'
+      ].join('\\n')
+    },
+    mfg: {
+      hint: '查询嘉立创官方原生器件库（eda.lib_Device + LCSC 双源查料），并执行 .eprj3/.ecfg/.epan2 全家族检查与 9 项制造交付物（含 ODB++/3D STEP/PDF/iBOM）分片导出。',
+      cmd: [
+        'node dist/cli.js search-lib "4.7k 0603 basic" --limit 5',
+        'node dist/cli.js export-mfg --project fixtures/' + board + ' --out runs/mfg-pack'
+      ].join('\\n')
     },
     audit: {
       hint: '对任意 .eprj3 工程或目录做免写任务规约的 5 层体检，并生成带原理图与 SHA-256 哈希链的便携 HTML 证书。',
@@ -573,8 +594,13 @@ function updateCmd() {
       cmd: 'node dist/cli.js repair-loop --vendor ' + vendor + ' --task ' + task + ' --max-attempts 3 --out runs/repair-loop'
     },
     mcp: {
-      hint: '零依赖 stdio MCP Server（11 个确定性工具 + 3 项只读资源 + 3 套工程工作流 Prompts），直接接入 Claude Code / Cursor / Codex / Antigravity。',
-      cmd: JSON.stringify({ mcpServers: { 'eda-bench': { command: 'node', args: ['/ABS/PATH/TO/lceda-eda-bench/dist/cli.js', 'mcp'] } } }, null, 2)
+      hint: '双 MCP 联合协同（官方 lceda-pro --mcp stdio 3 工具画图 + eda-bench mcp 15 工具 · 4 资源 · 4 Prompts 裁判，共 18 工具 0 冲突），可直接运行 dual-mcp --verify 实机验活。',
+      cmd: JSON.stringify({
+        mcpServers: {
+          'lceda-pro': { command: 'lceda-pro', args: ['--mcp', 'stdio'] },
+          'eda-bench': { command: 'node', args: ['/ABS/PATH/TO/lceda-eda-bench/dist/cli.js', 'mcp'] }
+        }
+      }, null, 2)
     },
     action: {
       hint: '复制到你的硬件仓库 .github/workflows/hardware-pr-gate.yml，每次 PR 自动跑 EDA-Bench 体检与回归门禁。',

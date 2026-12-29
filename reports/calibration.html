@@ -17,10 +17,13 @@
     --line-2: #B6C4BC;
     --accent: #0B5E42;
     --accent-bright: #107A56;
+    --on-accent: #FFFFFF;
     --accent-soft: rgba(11, 94, 66, 0.10);
     --accent-border: rgba(11, 94, 66, 0.34);
     --copper: #B85D19;
     --copper-soft: rgba(184, 93, 25, 0.11);
+    --header-glass: rgba(255, 255, 255, 0.88);
+    --bevel-top: rgba(255, 255, 255, 0.72);
     --ok: #0E6B47;
     --ok-soft: #E2F4EC;
     --warn: #9A5508;
@@ -28,7 +31,7 @@
     --danger: #B42318;
     --danger-soft: #FDECEB;
     --shadow-sm: 0 1px 2px rgba(16, 23, 20, 0.05);
-    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
@@ -44,10 +47,13 @@
     --line-2: #31453C;
     --accent: #27B882;
     --accent-bright: #34D399;
+    --on-accent: #061810;
     --accent-soft: rgba(39, 184, 130, 0.14);
     --accent-border: rgba(39, 184, 130, 0.40);
     --copper: #E89B48;
     --copper-soft: rgba(232, 155, 72, 0.15);
+    --header-glass: rgba(18, 26, 23, 0.88);
+    --bevel-top: rgba(255, 255, 255, 0.05);
     --ok: #6EE7B7;
     --ok-soft: rgba(39, 184, 130, 0.15);
     --warn: #FCD34D;
@@ -69,10 +75,13 @@
       --line-2: #31453C;
       --accent: #27B882;
       --accent-bright: #34D399;
+      --on-accent: #061810;
       --accent-soft: rgba(39, 184, 130, 0.14);
       --accent-border: rgba(39, 184, 130, 0.40);
       --copper: #E89B48;
       --copper-soft: rgba(232, 155, 72, 0.15);
+      --header-glass: rgba(18, 26, 23, 0.88);
+      --bevel-top: rgba(255, 255, 255, 0.05);
       --ok: #6EE7B7;
       --ok-soft: rgba(39, 184, 130, 0.15);
       --warn: #FCD34D;
@@ -106,13 +115,18 @@
     outline-offset: 2px;
   }
   header {
-    background: var(--bg-surface);
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: var(--header-glass);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--line-1);
-    padding: 16px 28px;
+    padding: 14px 28px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px 16px;
+    gap: 12px 16px;
     flex-wrap: wrap;
   }
   .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
@@ -125,10 +139,10 @@
     justify-content: center;
     border-radius: 6px;
     background: var(--accent);
-    color: #FFFFFF;
+    color: var(--on-accent);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
   }
-  .brand h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+  .brand h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
   .tag {
     font-family: var(--font-mono);
     font-size: 11.5px;
@@ -142,17 +156,19 @@
   .nav-pill {
     font-size: 12px;
     font-weight: 600;
-    padding: 4px 10px;
+    padding: 5px 10px;
     border-radius: 6px;
     border: 1px solid var(--line-2);
     background: var(--bg-canvas);
     color: var(--ink-2);
     text-decoration: none;
-    transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out), background-color 140ms var(--ease-out);
+    touch-action: manipulation;
+    transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform 110ms var(--ease-out);
   }
+  .nav-pill:active { transform: scale(0.97); }
   .nav-pill-active {
     border-color: var(--accent);
-    color: #FFFFFF;
+    color: var(--on-accent);
     background: var(--accent);
     font-weight: 600;
   }
@@ -170,12 +186,13 @@
     font-weight: 600;
     font-family: inherit;
     cursor: pointer;
-    transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 100ms var(--ease-out);
+    touch-action: manipulation;
+    transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 110ms var(--ease-out);
   }
-  button:active { transform: scale(0.98); }
+  button:active { transform: scale(0.97); }
   button.active, button.primary {
     border-color: var(--accent);
-    color: #FFFFFF;
+    color: var(--on-accent);
     background: var(--accent);
     font-weight: 600;
   }
@@ -193,12 +210,12 @@
   .card {
     background: var(--bg-surface);
     border: 1px solid var(--line-1);
-    border-radius: 8px;
+    border-radius: 10px;
     padding: 16px 18px;
     margin-bottom: 18px;
-    box-shadow: var(--shadow-sm);
+    box-shadow: inset 0 1px 0 var(--bevel-top), var(--shadow-sm);
   }
-  .kpis .card { margin-bottom: 0; padding: 14px 15px; border-top: 2px solid var(--accent-border); min-width: 0; }
+  .kpis .card { margin-bottom: 0; padding: 14px 15px; border-radius: 6px; border-top: 2px solid var(--accent-border); min-width: 0; }
   .kpi-label { font-size: 12px; color: var(--ink-2); font-weight: 600; }
   .kpi-val {
     font-family: var(--font-mono);
@@ -209,8 +226,8 @@
     letter-spacing: -0.025em;
     font-variant-numeric: tabular-nums;
   }
-  h2 { margin: 0 0 12px; font-size: 15.5px; font-weight: 700; letter-spacing: -0.015em; }
-  .sub { font-size: 12px; color: var(--ink-2); }
+  h2 { margin: 0 0 12px; font-size: 15.5px; font-weight: 700; letter-spacing: -0.015em; text-wrap: balance; }
+  .sub { font-size: 12px; color: var(--ink-2); text-wrap: pretty; }
   .chip {
     display: inline-block;
     font-size: 11px;
@@ -343,10 +360,10 @@
 <main>
   <section class="kpis">
     <div class="card"><div class="kpi-label">INV-EDD-4 校准门禁</div><div class="kpi-val" style="color:var(--ok);">ALL READY</div></div>
-    <div class="card"><div class="kpi-label">校准套数 / Oracle 总轮次</div><div class="kpi-val">14 套 / 120 轮</div></div>
-    <div class="card"><div class="kpi-label">TP / TN（零误报零漏报）</div><div class="kpi-val">60 / 60</div></div>
+    <div class="card"><div class="kpi-label">校准套数 / Oracle 总轮次</div><div class="kpi-val">15 套 / 130 轮</div></div>
+    <div class="card"><div class="kpi-label">TP / TN（零误报零漏报）</div><div class="kpi-val">65 / 65</div></div>
     <div class="card"><div class="kpi-label">全局 FPR / FNR</div><div class="kpi-val">0% / 0%</div></div>
-    <div class="card"><div class="kpi-label">基础设施 ERROR 隔离率</div><div class="kpi-val">0 / 120</div></div>
+    <div class="card"><div class="kpi-label">基础设施 ERROR 隔离率</div><div class="kpi-val">0 / 130</div></div>
     <div class="card"><div class="kpi-label">全套最高 P95 延迟</div><div class="kpi-val">22420 ms</div></div>
   </section>
 
@@ -355,13 +372,16 @@
     <div class="builder-tabs" id="wfTabs" role="tablist">
       <button class="active" data-wf="quickstart" type="button">15 秒极速体验</button>
       <button data-wf="studio" type="button">启动本地 Studio</button>
+      <button data-wf="watch" type="button">桌面 Cmd+S 实时伴生</button>
+      <button data-wf="extension" type="button">原生扩展 (.eext)</button>
+      <button data-wf="mfg" type="button">官方库与制造包</button>
       <button data-wf="audit" type="button">单工程一键体检</button>
       <button data-wf="diff" type="button">双版本 PR 回归评审</button>
       <button data-wf="oracle" type="button">Oracle 校准验签</button>
       <button data-wf="fuzz" type="button">反刷题变异题合成</button>
       <button data-wf="decision" type="button">设计决策防误改账本</button>
       <button data-wf="repair" type="button">Conductor 自动回滚修复</button>
-      <button data-wf="mcp" type="button">MCP 接入配置</button>
+      <button data-wf="mcp" type="button">双 MCP 联合配置</button>
       <button data-wf="action" type="button">GitHub Action CI 门禁</button>
     </div>
     <div class="builder-grid">
@@ -546,6 +566,18 @@
           <span class="sub">延迟 P50/P95：16063ms / 22420ms</span>
           <a class="nav-pill" href="v100-expansion-edd-scorecard.md" target="_blank" rel="noopener">原始 Scorecard ↗</a>
         </div>
+      </article>
+<article class="item-card">
+        <div class="row-between">
+          <h3>day6-oracle-v4148</h3>
+          <span class="badge badge-pass">✅ CALIBRATION READY</span>
+        </div>
+        <div class="sub">样本：<strong>10</strong> 轮（TP 5 / TN 5 / FP 0 / FN 0）</div>
+        <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
+        <div class="row-between">
+          <span class="sub">延迟 P50/P95：17787ms / 20618ms</span>
+          <a class="nav-pill" href="v4148-7board-edd-scorecard.md" target="_blank" rel="noopener">原始 Scorecard ↗</a>
+        </div>
       </article></div>
   </section>
 
@@ -649,8 +681,26 @@ function updateCmd() {
       cmd: ['npm ci && npm run build', 'node dist/cli.js quickstart'].join('\n')
     },
     studio: {
-      hint: '启动本地硬件工程验证脚手架（零 CDN 离线可用）：拖入 .zip 工程或单反实板照片，一站完成设计验真、立创查料与实板逐件核销。',
-      cmd: 'node dist/cli.js studio --port 4321'
+      hint: '启动本地硬件工程验证脚手架（零 CDN 离线可用）：支持实时挂载嘉立创桌面窗口、拖入 .zip 工程或单反实板照片，一站完成设计验真、立创双源查料与实板逐件核销。',
+      cmd: 'node dist/cli.js studio --port 4546'
+    },
+    watch: {
+      hint: '不传 --project 自动吸附当前嘉立创 EDA 桌面 GUI 打开的 .eprj3；每次 Cmd+S 自动触发秒级增量 L1 校验 + 沙箱体检 + memfw 决策锁守卫（绝不关闭用户窗口）。',
+      cmd: 'node dist/cli.js watch --include-pcb --verify-lcsc --out runs/live-watch'
+    },
+    extension: {
+      hint: '一键构建并安装嘉立创 EDA 专业版官方原生扩展 (.eext)，内嵌 sys_IFrame 伴生验收面板、home/sch/pcb 顶栏菜单与 Studio CORS 桥接。',
+      cmd: [
+        'node dist/cli.js extension build --out runs/extension',
+        'node dist/cli.js extension install --studio-url http://127.0.0.1:4546 --out runs/extension'
+      ].join('\n')
+    },
+    mfg: {
+      hint: '查询嘉立创官方原生器件库（eda.lib_Device + LCSC 双源查料），并执行 .eprj3/.ecfg/.epan2 全家族检查与 9 项制造交付物（含 ODB++/3D STEP/PDF/iBOM）分片导出。',
+      cmd: [
+        'node dist/cli.js search-lib "4.7k 0603 basic" --limit 5',
+        'node dist/cli.js export-mfg --project fixtures/' + board + ' --out runs/mfg-pack'
+      ].join('\n')
     },
     audit: {
       hint: '对任意 .eprj3 工程或目录做免写任务规约的 5 层体检，并生成带原理图与 SHA-256 哈希链的便携 HTML 证书。',
@@ -683,8 +733,13 @@ function updateCmd() {
       cmd: 'node dist/cli.js repair-loop --vendor ' + vendor + ' --task ' + task + ' --max-attempts 3 --out runs/repair-loop'
     },
     mcp: {
-      hint: '零依赖 stdio MCP Server（11 个确定性工具 + 3 项只读资源 + 3 套工程工作流 Prompts），直接接入 Claude Code / Cursor / Codex / Antigravity。',
-      cmd: JSON.stringify({ mcpServers: { 'eda-bench': { command: 'node', args: ['/ABS/PATH/TO/lceda-eda-bench/dist/cli.js', 'mcp'] } } }, null, 2)
+      hint: '双 MCP 联合协同（官方 lceda-pro --mcp stdio 3 工具画图 + eda-bench mcp 15 工具 · 4 资源 · 4 Prompts 裁判，共 18 工具 0 冲突），可直接运行 dual-mcp --verify 实机验活。',
+      cmd: JSON.stringify({
+        mcpServers: {
+          'lceda-pro': { command: 'lceda-pro', args: ['--mcp', 'stdio'] },
+          'eda-bench': { command: 'node', args: ['/ABS/PATH/TO/lceda-eda-bench/dist/cli.js', 'mcp'] }
+        }
+      }, null, 2)
     },
     action: {
       hint: '复制到你的硬件仓库 .github/workflows/hardware-pr-gate.yml，每次 PR 自动跑 EDA-Bench 体检与回归门禁。',

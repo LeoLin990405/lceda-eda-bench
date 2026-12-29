@@ -28,7 +28,7 @@ export function renderStudioHtml(): string {
       <div class="brand-title-wrap">
         <h1>EDA-Bench Studio</h1>
         <span class="ver" id="verTag">v1.0.0-rc1</span>
-        <span class="tag">#嘉立创EDA AI生态热身赛 · 单板统一工程验证脚手架（设计 → 改版 → 实板核销）</span>
+        <span class="tag">#嘉立创EDA AI生态热身赛 · 单板工程验证脚手架</span>
       </div>
     </div>
     <div class="status-strip">

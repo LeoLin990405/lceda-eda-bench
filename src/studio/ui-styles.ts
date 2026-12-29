@@ -17,9 +17,11 @@ export const STUDIO_CSS = `
   --line-strong: #B6C4BC;
   --emerald: #0B5E42;
   --emerald-bright: #107A56;
+  --on-emerald: #FFFFFF;
   --emerald-soft: rgba(11, 94, 66, 0.10);
   --emerald-border: rgba(11, 94, 66, 0.34);
   --copper: #B85D19;
+  --on-copper: #FFFFFF;
   --copper-soft: rgba(184, 93, 25, 0.11);
   --pass-bg: #E2F4EC;
   --pass-fg: #0E6B47;
@@ -28,9 +30,13 @@ export const STUDIO_CSS = `
   --warn-bg: #FEF4E2;
   --warn-fg: #9A5508;
   --grid-dot: rgba(11, 94, 66, 0.14);
+  --bevel-top: rgba(255, 255, 255, 0.72);
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 10px;
   --shadow-sm: 0 1px 2px rgba(16, 23, 20, 0.05);
   --shadow-toast: 0 10px 28px rgba(16, 23, 20, 0.14);
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
@@ -47,9 +53,11 @@ export const STUDIO_CSS = `
   --line-strong: #31453C;
   --emerald: #27B882;
   --emerald-bright: #34D399;
+  --on-emerald: #061810;
   --emerald-soft: rgba(39, 184, 130, 0.14);
   --emerald-border: rgba(39, 184, 130, 0.40);
   --copper: #E89B48;
+  --on-copper: #1E1104;
   --copper-soft: rgba(232, 155, 72, 0.15);
   --pass-bg: rgba(39, 184, 130, 0.15);
   --pass-fg: #6EE7B7;
@@ -58,6 +66,7 @@ export const STUDIO_CSS = `
   --warn-bg: rgba(251, 191, 36, 0.15);
   --warn-fg: #FCD34D;
   --grid-dot: rgba(39, 184, 130, 0.18);
+  --bevel-top: rgba(255, 255, 255, 0.05);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
   --shadow-toast: 0 12px 32px rgba(0, 0, 0, 0.46);
 }
@@ -75,9 +84,11 @@ export const STUDIO_CSS = `
     --line-strong: #31453C;
     --emerald: #27B882;
     --emerald-bright: #34D399;
+    --on-emerald: #061810;
     --emerald-soft: rgba(39, 184, 130, 0.14);
     --emerald-border: rgba(39, 184, 130, 0.40);
     --copper: #E89B48;
+    --on-copper: #1E1104;
     --copper-soft: rgba(232, 155, 72, 0.15);
     --pass-bg: rgba(39, 184, 130, 0.15);
     --pass-fg: #6EE7B7;
@@ -86,6 +97,7 @@ export const STUDIO_CSS = `
     --warn-bg: rgba(251, 191, 36, 0.15);
     --warn-fg: #FCD34D;
     --grid-dot: rgba(39, 184, 130, 0.18);
+    --bevel-top: rgba(255, 255, 255, 0.05);
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
     --shadow-toast: 0 12px 32px rgba(0, 0, 0, 0.46);
   }
@@ -147,9 +159,9 @@ header.topbar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--emerald);
-  color: #FFFFFF;
+  color: var(--on-emerald);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 .brand-title-wrap {
@@ -233,18 +245,19 @@ nav.tabs {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink-2);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: 7px 14px;
   font-size: 13.5px;
   cursor: pointer;
   font-weight: 600;
   font-family: inherit;
-  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 100ms var(--ease-out);
+  touch-action: manipulation;
+  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 110ms var(--ease-out);
 }
-.tab:active { transform: scale(0.98); }
+.tab:active { transform: scale(0.97); }
 .tab.active {
   background: var(--emerald);
-  color: #FFFFFF;
+  color: var(--on-emerald);
   border-color: var(--emerald);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -259,25 +272,27 @@ nav.tabs {
 .panel {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   padding: 18px;
   margin-bottom: 16px;
   min-width: 0;
-  box-shadow: var(--shadow-sm);
+  box-shadow: inset 0 1px 0 var(--bevel-top), var(--shadow-sm);
 }
 .panel h2 {
   margin: 0 0 6px;
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.015em;
+  text-wrap: balance;
 }
 .panel h3 {
   margin: 0 0 6px;
   font-size: 13.5px;
   font-weight: 700;
   letter-spacing: -0.01em;
+  text-wrap: balance;
 }
-.sub { color: var(--ink-2); font-size: 12.5px; margin: 0; }
+.sub { color: var(--ink-2); font-size: 12.5px; margin: 0; text-wrap: pretty; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .row > * { min-width: 0; max-width: 100%; }
 .between { justify-content: space-between; }
@@ -292,7 +307,7 @@ nav.tabs {
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: 7px 12px;
   cursor: pointer;
   font-size: 13px;
@@ -303,18 +318,24 @@ nav.tabs {
   align-items: center;
   gap: 6px;
   white-space: nowrap;
-  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 100ms var(--ease-out);
+  touch-action: manipulation;
+  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 110ms var(--ease-out);
 }
-.btn:active:not(:disabled) { transform: scale(0.98); }
+.btn:active:not(:disabled) { transform: scale(0.97); }
 .btn.primary {
   background: var(--emerald);
-  color: #FFFFFF;
+  color: var(--on-emerald);
   border-color: var(--emerald);
 }
 .btn.copper {
   background: var(--copper);
-  color: #FFFFFF;
+  color: var(--on-copper);
   border-color: var(--copper);
+}
+.btn.copied {
+  background: var(--pass-bg);
+  color: var(--pass-fg);
+  border-color: var(--emerald-border);
 }
 .btn.sm { padding: 5px 9px; font-size: 12px; }
 .btn.active-tool {
@@ -329,8 +350,8 @@ nav.tabs {
     color: var(--emerald);
     background: var(--emerald-soft);
   }
-  .btn.primary:not(:disabled):hover { background: var(--emerald-bright); border-color: var(--emerald-bright); color: #FFFFFF; }
-  .btn.copper:not(:disabled):hover { filter: brightness(1.07); color: #FFFFFF; }
+  .btn.primary:not(:disabled):hover { background: var(--emerald-bright); border-color: var(--emerald-bright); color: var(--on-emerald); }
+  .btn.copper:not(:disabled):hover { filter: brightness(1.07); color: var(--on-copper); }
 }
 
 select, input[type="text"], input[type="search"], textarea {
@@ -346,6 +367,7 @@ select, input[type="text"], input[type="search"], textarea {
   transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out);
 }
 select { text-overflow: ellipsis; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--emerald); }
 select:focus, input[type="text"]:focus, input[type="search"]:focus, textarea:focus {
   border-color: var(--emerald);
   outline: 2px solid var(--emerald-soft);
@@ -363,7 +385,7 @@ code {
 pre.code-box {
   background: var(--surface-code);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   padding: 12px;
   font-size: 12px;
   line-height: 1.55;
@@ -372,6 +394,8 @@ pre.code-box {
   margin: 8px 0 0;
   max-height: 290px;
   white-space: pre;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 /* KPI Strip */
@@ -505,9 +529,11 @@ pre.code-box {
 .table-scroll {
   overflow-x: auto;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 th, td {
   text-align: left;
   padding: 8px 10px;
@@ -841,17 +867,19 @@ iframe.cert-frame {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink-2);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: 6px 12px;
   font-size: 12.5px;
   cursor: pointer;
   font-weight: 600;
   font-family: inherit;
-  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+  touch-action: manipulation;
+  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 110ms var(--ease-out);
 }
+.subtab:active { transform: scale(0.97); }
 .subtab.active {
   background: var(--emerald);
-  color: #FFFFFF;
+  color: var(--on-emerald);
   border-color: var(--emerald);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -887,6 +915,8 @@ iframe.cert-frame {
   gap: 6px;
   max-height: 290px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
 .mcp-item {
   background: var(--surface);
