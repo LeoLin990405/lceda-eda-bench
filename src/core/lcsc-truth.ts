@@ -35,6 +35,13 @@ export interface LcscPartVerificationRow {
   isBasic?: boolean;
   ratedVoltageV?: number | null;
   ratedPowerMw?: number | null;
+  stockUnknown?: boolean;
+  deviceUuid?: string;
+  symbolUuid?: string;
+  footprintUuid?: string;
+  model3DUuid?: string;
+  model3DName?: string;
+  datasheetUrl?: string;
   source?: LcscCatalogPart['source'];
   note?: string;
 }
@@ -278,7 +285,9 @@ export function evaluateLcscPartTruth(
     let status: LcscPartVerificationRow['status'] = 'VERIFIED';
     const notes: string[] = [];
 
-    if (part.stock < minStock) {
+    if (part.stockUnknown === true) {
+      notes.push('JLCEDA原生官方库已验证(实时库存未查)');
+    } else if (part.stock < minStock) {
       status = 'OUT_OF_STOCK';
       outOfStockCount += 1;
       notes.push(`stock=${part.stock} < min ${minStock}`);
@@ -329,11 +338,18 @@ export function evaluateLcscPartTruth(
       status,
       catalogMfr: part.mfr,
       catalogPackage: part.packageName,
-      stock: part.stock,
+      stock: part.stockUnknown ? undefined : part.stock,
+      stockUnknown: part.stockUnknown,
       unitPriceUsd: part.unitPriceUsd,
       isBasic: part.isBasic,
       ratedVoltageV: part.ratedVoltageV,
       ratedPowerMw: part.ratedPowerMw,
+      deviceUuid: part.deviceUuid,
+      symbolUuid: part.symbolUuid,
+      footprintUuid: part.footprintUuid,
+      model3DUuid: part.model3DUuid,
+      model3DName: part.model3DName,
+      datasheetUrl: part.datasheetUrl,
       source: part.source,
       note: notes.length > 0 ? notes.join('; ') : undefined,
     });
@@ -341,8 +357,10 @@ export function evaluateLcscPartTruth(
 
   const passed = findings.every((f) => f.severity !== 'error');
   const unitUsd = round4(estimatedUnitBomUsd);
+  const nativeVerifiedCount = rows.filter((r) => r.source === 'jlc-native' || r.source === 'jlc-native+mirror').length;
+  const with3dCount = rows.filter((r) => Boolean(r.model3DUuid || r.model3DName)).length;
   const summary = passed
-    ? `LCSC Catalog Truth OK (${verifiedCount} verified, ${uncheckedCount} unchecked, Basic=${basicParts.size}, Extended=${extendedParts.size}, est. BOM $${unitUsd}/board).`
+    ? `LCSC Catalog Truth OK (${verifiedCount} verified, ${nativeVerifiedCount} native-JLC, ${with3dCount} w/3D, ${uncheckedCount} unchecked, Basic=${basicParts.size}, Extended=${extendedParts.size}, est. BOM $${unitUsd}/board).`
     : `LCSC Catalog Truth FAILED (notFound=${notFoundCount}, outOfStock=${outOfStockCount}, pkgMismatch=${packageMismatchCount}).`;
 
   return {
@@ -360,6 +378,8 @@ export function evaluateLcscPartTruth(
     metrics: {
       lcscTruthPassed: passed,
       lcscVerifiedCount: verifiedCount,
+      lcscNativeVerifiedCount: nativeVerifiedCount,
+      lcscWith3dModelCount: with3dCount,
       lcscNotFoundCount: notFoundCount,
       lcscOutOfStockCount: outOfStockCount,
       lcscPackageMismatchCount: packageMismatchCount,

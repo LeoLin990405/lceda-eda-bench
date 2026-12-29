@@ -7,6 +7,7 @@ import {
 import { classifyFailure } from '../core/taxonomy.js';
 import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
 import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
+import { DualSourceLcscCatalogClient } from '../drivers/jlc-native-lib.js';
 import { computeEddConfusionMetrics } from '../eval/edd-metrics.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
 import { loadDecisionLedger } from '../ledger/decision-store.js';
@@ -334,10 +335,34 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'eda_list_gui_sessions',
     description:
-      'Discover live JLCEDA Pro desktop GUI windows (origin="user") currently open on this machine, returning their active .eprj3 paths without ever closing or mutating user sessions.',
+      'Discover live JLCEDA Pro desktop GUI windows (origin="user" or visible CLI windows) currently open on this machine, returning their active .eprj3 paths without ever closing or mutating user sessions.',
     inputSchema: {
       type: 'object',
       properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'eda_search_jlc_library',
+    description:
+      'Search official JLCEDA Pro native System Library (eda.lib_Device.search) fused with live JLCPCB/LCSC stock & pricing, returning official deviceUuid, symbolUuid, footprintUuid, 3D model UUID, Basic/Extended tier, and datasheet URLs.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description: 'Keyword or part number (e.g. "4.7k 0603", "AMS1117-3.3", "RK809-5").',
+        },
+        limit: {
+          type: 'number',
+          description: 'Maximum results to return (1..20, default 6).',
+        },
+        nativeOnly: {
+          type: 'boolean',
+          description: 'When true, query only JLCEDA Pro native eda.lib_Device without mirror HTTP enrichment.',
+        },
+      },
+      required: ['query'],
       additionalProperties: false,
     },
   },
@@ -566,6 +591,7 @@ export async function executeMcpTool(
       const res = await verifyProjectBomWithLcsc({
         projectPath,
         offline: args.offline === true,
+        nativeOnly: args.nativeOnly === true,
         outDir,
         driver: deps.driver,
         catalogClient: deps.catalogClient,
@@ -638,6 +664,29 @@ export async function executeMcpTool(
         detectCliFn: deps.detectCliFn,
       });
       return okJson(gui, !gui.cliOk);
+    }
+
+    case 'eda_search_jlc_library': {
+      const query = typeof args.query === 'string' ? args.query.trim() : '';
+      if (!query) return okJson({ error: 'Missing required argument: query' }, true);
+      const limit = typeof args.limit === 'number' && Number.isFinite(args.limit)
+        ? Math.max(1, Math.min(20, Math.round(args.limit)))
+        : 6;
+      const client =
+        deps.catalogClient && deps.catalogClient.searchByKeyword
+          ? deps.catalogClient
+          : new DualSourceLcscCatalogClient({
+              driver: deps.driver,
+              detectCliFn: deps.detectCliFn,
+              nativeOnly: args.nativeOnly === true,
+            });
+      const items = await client.searchByKeyword!(query, limit);
+      return okJson({
+        query,
+        count: items.length,
+        nativeCount: items.filter((i) => i.source === 'jlc-native' || i.source === 'jlc-native+mirror').length,
+        items,
+      });
     }
 
     default:

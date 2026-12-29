@@ -1,4 +1,4 @@
-# EDA-Bench MCP Server Reference (12 Tools · 3 Resources · 3 Prompts)
+# EDA-Bench MCP Server Reference (13 Tools · 3 Resources · 3 Prompts)
 
 EDA-Bench ships an official `@modelcontextprotocol/sdk` stdio server (`node dist/cli.js mcp`) supporting both **NDJSON** (standard MCP) and **Content-Length** (LSP-style) JSON-RPC 2.0 framing.
 
@@ -34,7 +34,7 @@ args = ["/abs/path/to/lceda-eda-bench/dist/cli.js", "mcp"]
 
 ---
 
-## Tools Reference (12 Tools)
+## Tools Reference (13 Tools)
 
 ### 1. `eda_doctor`
 Detects local `lceda-pro` / `easyeda-pro`, CLI version, bridge mode (`HALF_OFFLINE` / `ONLINE`), and leaked headless CLI sessions.
@@ -133,6 +133,14 @@ Runs **Design Audit (L1–L5) + Live LCSC Truth + `memfw` Decision Guard + optio
 Native read-only discovery of active JLCEDA Pro Desktop GUI windows (`origin: "user"` / `headless: false`) and their watchable `.eprj3` project paths. Never closes or mutates any user window.
 - **Arguments**: `{}` (none)
 - **Key Output Fields**: `ok`, `cliDetected`, `cliVersion`, `executable`, `activeUserGuiSessions[]`, `activeCliSessions[]`, `closedHistoricalCount`, `watchableProjects[]` (`sessionId`, `projectPath`, `projectName`, `title`), `warnings[]`.
+
+### 13. `eda_search_jlc_library`
+Searches JLCEDA Pro's native official System Library (`eda.lib_Device.search`) fused with live JLCPCB/LCSC stock and pricing.
+- **Arguments**:
+  - `query: string` (**required**) — keyword or part number (e.g. `"4.7k 0603"`, `"AMS1117-3.3"`, `"RK809-5"`)
+  - `limit?: number` — `1..20` (default `6`)
+  - `nativeOnly?: boolean` — query only native `eda.lib_Device` without mirror HTTP enrichment
+- **Key Output Fields**: `query`, `count`, `nativeCount`, `items[]` (`lcscCode`, `mfr`, `manufacturerPart`, `packageName`, `isBasic`, `stock`, `unitPriceUsd`, `deviceUuid`, `symbolUuid`, `footprintUuid`, `model3DUuid`, `model3DName`, `datasheetUrl`, `source`).
 
 ---
 

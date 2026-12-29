@@ -31,6 +31,7 @@ export interface EcosystemIntegrationKit {
   quickstartCommand: string;
   auditCommand: string;
   watchCommand: string;
+  searchLibCommand: string;
   verifyBomCommand: string;
   verifyBoardCommand: string;
   inspectPhotoCommand: string;
@@ -91,6 +92,7 @@ export function buildEcosystemIntegrationKit(repoRoot: string): EcosystemIntegra
   const quickstartCommand = `node "${cliEntryPath}" quickstart --out runs/quickstart`;
   const auditCommand = `node "${cliEntryPath}" audit fixtures/board-4layer-usb-sensor-hub --include-pcb --verify-lcsc --out runs/audit-4layer`;
   const watchCommand = `node "${cliEntryPath}" watch --include-pcb --out runs/live-watch`;
+  const searchLibCommand = `node "${cliEntryPath}" search-lib "AMS1117-3.3" --limit 5`;
   const verifyBomCommand = `node "${cliEntryPath}" verify-bom --project fixtures/board-4layer-usb-sensor-hub --out runs/verify-bom`;
   const verifyBoardCommand = `node "${cliEntryPath}" verify-board --project fixtures/board-4layer-usb-sensor-hub --include-pcb --verify-lcsc --out runs/verify-board`;
   const inspectPhotoCommand = `node "${cliEntryPath}" inspect-photo --photo <board-dslr.jpg> --contract xiaobao-rk3566 --vendor ollama --out runs/inspect-photo`;
@@ -135,6 +137,7 @@ export function buildEcosystemIntegrationKit(repoRoot: string): EcosystemIntegra
     quickstartCommand,
     auditCommand,
     watchCommand,
+    searchLibCommand,
     verifyBomCommand,
     verifyBoardCommand,
     inspectPhotoCommand,

@@ -125,6 +125,14 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ],
     ['../core/bom-derating.js', ['parseComponentRatings', 'evaluateBomDeratingAndCost']],
     [
+      '../core/jlc-native-lib.js',
+      [
+        'parseJlcNativeDeviceItems',
+        'mergeNativeAndMirrorCatalogPart',
+        'summarizeNativeLibraryCoverage',
+      ],
+    ],
+    [
       '../core/lcsc-truth.js',
       [
         'normalizeLcscCode',
@@ -198,6 +206,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../drivers/lceda-cli.js', ['detectCli', 'LcedaCliDriver']],
     ['../drivers/ngspice-driver.js', ['detectNgspice', 'NgspiceCliDriver']],
     ['../drivers/lcsc-catalog.js', ['LcscCatalogClient']],
+    ['../drivers/jlc-native-lib.js', ['JlcNativeLibDriver', 'DualSourceLcscCatalogClient']],
     ['../drivers/eprj3-fs.js', ['discoverEprj3Files', 'createSandboxCopy']],
     [
       '../drivers/esch2-mutator.js',

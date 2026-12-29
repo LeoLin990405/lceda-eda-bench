@@ -1,5 +1,5 @@
 import { watch, type FSWatcher } from 'node:fs';
-import { access, mkdir, readdir, readFile } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { evaluateDecisionsAgainstNetlist } from '../core/decision-guard.js';
 import {
@@ -136,9 +136,11 @@ async function resolveProjectDirAndFile(projectPath: string): Promise<{
     eprj3Path = path.join(abs, matches[0]!);
   }
   const discovered = await discoverEprj3Files(eprj3Path);
+  const canonicalProjectDir = await realpath(discovered.projectDir).catch(() => discovered.projectDir);
+  const canonicalEprj3Path = path.join(canonicalProjectDir, path.basename(discovered.eprj3Path));
   return {
-    projectDir: discovered.projectDir,
-    eprj3Path: discovered.eprj3Path,
+    projectDir: canonicalProjectDir,
+    eprj3Path: canonicalEprj3Path,
     hasPcb: discovered.epcb2Files.length > 0,
   };
 }
@@ -352,6 +354,9 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
       await runCycle([], opts.includePcb);
     } finally {
       inFlight = false;
+      if (!stopped && pendingFiles.size > 0) {
+        scheduleDrain();
+      }
     }
   }
 

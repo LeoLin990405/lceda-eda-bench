@@ -79,8 +79,9 @@ node dist/cli.js audit fixtures/board-4layer-usb-sensor-hub --include-pcb --veri
 # 2g. 一键桥接官方 easyeda/kicad-to-easyeda-eprj3 并自动修复上游 .epcb2 Schema 缺损（65 错 → 0 错，可选 --audit 直跑 L1-L5）
 node dist/cli.js import-kicad --kicad <path/to/kicad-project> --out runs/kicad-import --audit
 
-# 2h. 独立立创商城（LCSC）实时 BOM 真值校验（核验库存、封装匹配、单板成本与 Basic 库替代建议，支持 --offline 本地缓存）
+# 2h. 双源官方库 + 立创商城（LCSC）实时 BOM 真值校验（融合嘉立创原生 eda.lib_Device 官方 Symbol/Footprint/3D Model/Datasheet + 立创实时库存单价，支持 --native-only / --offline）
 node dist/cli.js verify-bom --project fixtures/board-ldo-3v3-power --out runs/verify-bom
+node dist/cli.js search-lib "AMS1117-3.3" --limit 5
 
 # 2c. 硬件 PR 双版本回归裁判（对比 v1/v2 原理图、BOM、网表、PCB DRC/飞线与禁改区漂移，输出 MD/HTML 评审报告）
 node dist/cli.js diff-judge --base <v1.eprj3|dir> --head <v2.eprj3|dir> --include-pcb --immutable U1,J1 --out runs/diff-pr
@@ -122,8 +123,8 @@ node dist/cli.js mcp
 
 ### MCP 客户端一键挂载配置（Claude Code / Cursor / Antigravity / Codex）
 
-基于官方 `@modelcontextprotocol/sdk` 实现完整 MCP 能力三元组（**12 Tools + 3 Resources + 3 Prompts**，自动兼容 NDJSON 与 `Content-Length` 两种 stdio 帧格式）：
-- **12 个原生 Tools**：`eda_doctor`、`eda_list_tasks`、`eda_audit_project`、`eda_judge_task`、`eda_diff_judge`、`eda_check_decisions`、`eda_verify_ledger`、`eda_edd_scorecard`、`eda_verify_bom`、`eda_reconcile_photo`、`eda_verify_board`、`eda_list_gui_sessions`
+基于官方 `@modelcontextprotocol/sdk` 实现完整 MCP 能力三元组（**13 Tools + 3 Resources + 3 Prompts**，自动兼容 NDJSON 与 `Content-Length` 两种 stdio 帧格式）：
+- **13 个原生 Tools**：`eda_doctor`、`eda_list_tasks`、`eda_audit_project`、`eda_judge_task`、`eda_diff_judge`、`eda_check_decisions`、`eda_verify_ledger`、`eda_edd_scorecard`、`eda_verify_bom`、`eda_reconcile_photo`、`eda_verify_board`、`eda_list_gui_sessions`、`eda_search_jlc_library`
 - **3 个只读 Resources**：`eda-bench://tasks`（60 题目录）、`eda-bench://contracts`（4 套真板参考契约）、`eda-bench://ecosystem`（本机集成套件）
 - **3 个编排 Prompts**：`audit-and-fix`、`pr-hardware-review`、`real-board-aoi`
 

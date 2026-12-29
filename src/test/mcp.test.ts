@@ -198,9 +198,10 @@ test('F3 MCP stdio server (NDJSON): initialize, tools/list, tools/call audit + v
     assert.deepEqual(byId.get(2)!.result, {});
 
     const toolList = byId.get(3)!.result as { tools: typeof MCP_TOOLS };
-    assert.equal(toolList.tools.length, 12);
+    assert.equal(toolList.tools.length, 13);
     assert.ok(toolList.tools.some((t) => t.name === 'eda_verify_board'));
     assert.ok(toolList.tools.some((t) => t.name === 'eda_list_gui_sessions'));
+    assert.ok(toolList.tools.some((t) => t.name === 'eda_search_jlc_library'));
 
     const doctorPayload = JSON.parse((byId.get(4)!.result as { content: Array<{ text: string }> }).content[0]!.text);
     assert.equal(doctorPayload.ok, true);
@@ -406,7 +407,7 @@ test('MCP full capability triad: resources/list, resources/read, prompts/list, p
       inspectPhotoCommand: string;
       skillInstallCommand: string;
     };
-    assert.equal(ecoJson.mcpCapabilities.counts.tools, 12);
+    assert.equal(ecoJson.mcpCapabilities.counts.tools, 13);
     assert.equal(ecoJson.mcpCapabilities.counts.resources, 3);
     assert.equal(ecoJson.mcpCapabilities.counts.prompts, 3);
     assert.ok(ecoJson.verifyBoardCommand.includes('verify-board'));

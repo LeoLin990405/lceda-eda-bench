@@ -26,6 +26,7 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
   ['immutable', 'Comma-separated immutable designators'],
   ['key', 'Component attribute key'],
   ['kicad', 'Path to KiCad project directory for import-kicad'],
+  ['limit', 'Maximum number of search results to return'],
   ['max-attempts', 'Maximum repair-loop attempts'],
   ['model', 'Model identifier override'],
   ['out', 'Output directory or file path'],
@@ -57,6 +58,8 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
 const BOOLEAN_OPTIONS: ReadonlyArray<[string, string]> = [
   ['audit', 'Run 5-layer hardware audit immediately after KiCad import'],
   ['include-pcb', 'Enable PCB DRC, ratlines, Gerber/PnP DFM & SI/PI checks'],
+  ['native-only', 'Query JLCEDA Pro native eda.lib_Device library only without 3rd-party mirror'],
+  ['no-native-lib', 'Disable JLCEDA Pro native eda.lib_Device query and use mirror/cache only'],
   ['offline', 'Use local disk cache only without live HTTP catalog calls'],
   ['once', 'Run one watch attach + baseline cycle and exit (for scripted verification)'],
   ['verify', 'Run live Oracle verification on generated task'],

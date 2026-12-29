@@ -409,11 +409,26 @@ export const STUDIO_APP_JS = `
       $('wsTruthBomBody').innerHTML = '<tr><td colspan="6" class="sub">没有匹配「' + esc(state.bomQuery) + '」的器件。</td></tr>';
       return;
     }
+    var lcscRows = (ws && ws.latestLcsc && ws.latestLcsc.rawTruth && Array.isArray(ws.latestLcsc.rawTruth.rows)) ? ws.latestLcsc.rawTruth.rows : [];
+    var lcscByDes = {};
+    lcscRows.forEach(function(lr) { if (lr && lr.designator) lcscByDes[lr.designator] = lr; });
+
     $('wsTruthBomBody').innerHTML = filtered.map(function(c) {
+      var lr = lcscByDes[c.designator] || null;
+      var codeText = c.lcscCode || '-';
+      var codeCell = (lr && lr.datasheetUrl && (lr.datasheetUrl.indexOf('https://') === 0 || lr.datasheetUrl.indexOf('http://') === 0))
+        ? '<a href="' + esc(lr.datasheetUrl) + '" target="_blank" rel="noopener" title="打开官方立创规格书" style="color:var(--accent);text-decoration:none;white-space:nowrap;font-weight:600;"><code>' + esc(codeText) + '</code> ↗</a>'
+        : '<code>' + esc(codeText) + '</code>';
+      var nativeTags = [];
+      if (lr && (lr.model3DName || lr.model3DUuid)) nativeTags.push('3D:' + (lr.model3DName || '有'));
+      if (lr && lr.isBasic === true) nativeTags.push('Basic');
+      else if (lr && lr.isBasic === false) nativeTags.push('Ext');
+      if (lr && (lr.source === 'jlc-native' || lr.source === 'jlc-native+mirror')) nativeTags.push('官方库');
+      var subTagHtml = nativeTags.length ? ('<div class="sub" style="font-size:11px;margin-top:2px;">' + esc(nativeTags.join(' · ')) + '</div>') : '';
       return '<tr><td><code>' + esc(c.designator) + '</code></td>' +
         '<td><strong>' + esc(c.value) + '</strong></td>' +
-        '<td>' + esc(c.footprint) + '</td>' +
-        '<td><code>' + esc(c.lcscCode || '-') + '</code></td>' +
+        '<td>' + esc(c.footprint) + subTagHtml + '</td>' +
+        '<td>' + codeCell + '</td>' +
         '<td class="sub" style="font-size:12px;">' + esc((c.expectedMarkings || []).join(' / ') || '-') + '</td>' +
         '<td><button class="btn sm" data-lock-des="' + esc(c.designator) + '" data-lock-val="' + esc(c.value) + '" type="button">锁定防误改</button></td></tr>';
     }).join('');
@@ -618,6 +633,7 @@ export const STUDIO_APP_JS = `
       { name: 'eda_reconcile_photo', description: '单反实板照片多模态 BOM 逐件核销' },
       { name: 'eda_verify_board', description: '单板端到端统一验证 + AI 修复任务包' },
       { name: 'eda_list_gui_sessions', description: '原生发现 JLCEDA Pro 桌面活跃 GUI 窗口' },
+      { name: 'eda_search_jlc_library', description: '检索嘉立创官方系统库（eda.lib_Device）与立创实时库存' },
     ];
     var defaultResources = [
       { uri: 'eda-bench://tasks', description: '全量真实 .eprj3 基准题库与能力维度 JSON' },

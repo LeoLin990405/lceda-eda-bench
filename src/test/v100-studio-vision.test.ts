@@ -410,8 +410,8 @@ test('v1.0.0 Studio v2 handles project ZIP upload, Zip-Slip rejection, DSLR phot
   }
 });
 
-test('v1.0.0 pure multi-tile merge deduplicates border overlaps and 12-tool MCP eda_reconcile_photo works end-to-end', async () => {
-  assert.equal(MCP_TOOLS.length, 12);
+test('v1.0.0 pure multi-tile merge deduplicates border overlaps and 13-tool MCP eda_reconcile_photo works end-to-end', async () => {
+  assert.equal(MCP_TOOLS.length, 13);
   const mapped = mapTileBboxToBoard([0.5, 0.5, 1.0, 1.0], [0, 0, 0.5, 0.5]);
   assert.deepEqual(mapped, [0.25, 0.25, 0.5, 0.5]);
 

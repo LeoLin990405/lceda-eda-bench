@@ -226,6 +226,9 @@ test('Day 1 real filesystem watcher triggers fast L1, sandbox audit, decision gu
       assert.equal(initial.snapshot.decisionBlocked, false);
       assert.equal(initial.delta.severity, 'steady_pass');
 
+      // Allow macOS FSEvents / Linux inotify watcher registration to settle before mutating
+      await new Promise((r) => setTimeout(r, 150));
+
       // Simulate user saving a bad edit in JLCEDA Pro GUI (R1 changed from 4.7k to 100k)
       r1ValueRef.current = '100k';
       const origText = await readFile(esch2Path, 'utf8');

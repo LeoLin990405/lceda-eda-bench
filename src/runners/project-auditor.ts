@@ -11,7 +11,7 @@ import { evaluateLcscPartTruth, normalizeLcscCode, type LcscTruthResult } from '
 import { parseEpcb2StackupSummary, type PcbStackupSummary } from '../core/pcb-stackup.js';
 import { renderGerberStackupSvgs, type TracespaceStackupResult } from '../core/tracespace-render.js';
 import { discoverEprj3Files } from '../drivers/eprj3-fs.js';
-import { LcscCatalogClient } from '../drivers/lcsc-catalog.js';
+import { DualSourceLcscCatalogClient } from '../drivers/jlc-native-lib.js';
 import { parseBomCsv, parseJlcNetlist } from '../core/netlist-parser.js';
 import { classifyFailure } from '../core/taxonomy.js';
 import type { EdaDriverPort, FailureMode, JudgeReport, LcscCatalogPort, Verdict } from '../core/types.js';
@@ -143,7 +143,11 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
         const codes = [...parsedNl.componentsByDesignator.values()]
           .map((c) => normalizeLcscCode(c.supplierPart))
           .filter((c): c is string => Boolean(c));
-        const client = opts.catalogClient ?? new LcscCatalogClient();
+        const client =
+          opts.catalogClient ??
+          new DualSourceLcscCatalogClient({
+            driver: opts.driver,
+          });
         const lookup = await client.lookupParts(codes);
         lcscTruth = evaluateLcscPartTruth(parsedNl, lookup.parts);
         await writeFile(

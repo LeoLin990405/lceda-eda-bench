@@ -71,7 +71,18 @@ export interface LcscCatalogPart {
   ratedVoltageV: number | null;
   ratedPowerMw: number | null;
   checkedAt?: string;
-  source: 'live-api' | 'disk-cache' | 'embedded-snapshot';
+  /** True when live warehouse stock was not returned by the source (e.g. native-only JLCEDA library lookup) */
+  stockUnknown?: boolean;
+  /** Official JLCEDA Pro System Library identifiers & assets (Day 2 native eda.lib_Device) */
+  deviceUuid?: string;
+  libraryUuid?: string;
+  symbolUuid?: string;
+  footprintUuid?: string;
+  model3DUuid?: string;
+  model3DName?: string;
+  datasheetUrl?: string;
+  manufacturerPart?: string;
+  source: 'live-api' | 'disk-cache' | 'embedded-snapshot' | 'jlc-native' | 'jlc-native+mirror';
 }
 
 export interface LcscTruthSpec {
@@ -101,6 +112,7 @@ export interface LcscCatalogPort {
     warnings: string[];
   }>;
   findBasicAlternative?(query: string, pkgFamily?: string): Promise<LcscCatalogPart | null>;
+  searchByKeyword?(query: string, limit?: number): Promise<LcscCatalogPart[]>;
 }
 
 export interface BomDeratingSpec {

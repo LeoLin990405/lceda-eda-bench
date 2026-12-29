@@ -13,6 +13,7 @@ import {
 import { classifyFailure } from '../core/taxonomy.js';
 import type { ContextMode, ProviderProtocol, TaskSpec, TrialSummaryRecord } from '../core/types.js';
 import { createSandboxCopy } from '../drivers/eprj3-fs.js';
+import { DualSourceLcscCatalogClient } from '../drivers/jlc-native-lib.js';
 import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
 import { detectNgspice } from '../drivers/ngspice-driver.js';
 import { computeEddConfusionMetrics } from '../eval/edd-metrics.js';
@@ -673,17 +674,42 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
           ? flags.project
           : (positional[0] ?? '');
       if (!project) {
-        console.error('Usage: eda-bench verify-bom --project <path.eprj3|dir> [--offline] [--cache <path>] [--out <dir>]');
+        console.error('Usage: eda-bench verify-bom --project <path.eprj3|dir> [--offline] [--native-only] [--no-native-lib] [--cache <path>] [--out <dir>]');
         return 2;
       }
       const res = await verifyProjectBomWithLcsc({
         projectPath: project,
         offline: flags.offline === true,
+        nativeOnly: flags['native-only'] === true,
+        useNativeLib: flags['no-native-lib'] !== true,
         cachePath: typeof flags.cache === 'string' ? path.resolve(flags.cache) : undefined,
         outDir: typeof flags.out === 'string' ? path.resolve(flags.out) : undefined,
       });
       console.log(JSON.stringify(res, null, 2));
       return res.truth.passed ? 0 : 1;
+    }
+    case 'search-lib': {
+      const query = positional.join(' ').trim();
+      if (!query) {
+        console.error('Usage: eda-bench search-lib <query> [--limit 8] [--native-only]');
+        return 2;
+      }
+      const limit = typeof flags.limit === 'string' ? Math.max(1, Math.min(20, Number.parseInt(flags.limit, 10) || 8)) : 8;
+      const client = new DualSourceLcscCatalogClient({ nativeOnly: flags['native-only'] === true });
+      const items = await client.searchByKeyword(query, limit);
+      console.log(
+        JSON.stringify(
+          {
+            query,
+            count: items.length,
+            nativeCount: items.filter((i) => i.source === 'jlc-native' || i.source === 'jlc-native+mirror').length,
+            items,
+          },
+          null,
+          2,
+        ),
+      );
+      return 0;
     }
     case 'verify-board': {
       const project = typeof flags.project === 'string' ? flags.project : positional[0];
