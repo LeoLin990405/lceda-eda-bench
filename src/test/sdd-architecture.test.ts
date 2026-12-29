@@ -92,6 +92,15 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ],
     ['../core/board-contracts.js', ['REFERENCE_BOARD_CONTRACTS']],
     [
+      '../core/live-watch.js',
+      [
+        'classifyChangedEprj3File',
+        'planIncrementalWatchActions',
+        'summarizeJlcSessions',
+        'computeWatchDelta',
+      ],
+    ],
+    [
       '../core/bom-reconcile.js',
       [
         'REFERENCE_BOARD_CONTRACTS',
@@ -211,6 +220,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../runners/diff-judge.js', ['runDiffJudge']],
     ['../runners/kicad-importer.js', ['importKicadProject']],
     ['../runners/bom-verifier.js', ['verifyProjectBomWithLcsc']],
+    ['../runners/watch-runner.js', ['discoverActiveJlcGuiProjects', 'startEprj3Watch']],
     ['../tasks/external-loader.js', ['applyDeclarativeFaultRecipe', 'loadExternalTasksFromDir', 'resolveTaskRegistry', 'buildFuzzedTaskForBoard']],
     ['../tasks/t10-ecosystem-tasks.js', ['BOARD_4LAYER_VERIFIED_LCSC_SNAPSHOT', 'T10_ECOSYSTEM_TASKS']],
     ['../tasks/registry.js', ['TASK_REGISTRY', 'findTask']],
@@ -237,6 +247,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../studio/routes-vision.js', ['registerUploadAndVisionRoutes']],
     ['../studio/workspace-store.js', ['syncAndListWorkspaces', 'loadWorkspace', 'saveWorkspace', 'computeWorkspaceScorecard']],
     ['../studio/routes-workspaces.js', ['registerWorkspaceRoutes']],
+    ['../studio/routes-watch.js', ['registerWatchRoutes']],
     ['../providers/vision-inspector.js', ['listVisionVendors', 'inspectBoardImagesWithVlm']],
     ['../runners/board-photo-runner.js', ['runBoardPhotoInspection', 'runMultiTileBoardInspection', 'verifyBoardUnified']],
   ];

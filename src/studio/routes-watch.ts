@@ -1,0 +1,363 @@
+import { access, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import type { Hono } from 'hono';
+import { streamSSE } from 'hono/streaming';
+import { z } from 'zod';
+import type { WatchCycleDelta } from '../core/live-watch.js';
+import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
+import {
+  discoverActiveJlcGuiProjects,
+  startEprj3Watch,
+  type ProjectWatchHandle,
+  type WatchEvent,
+} from '../runners/watch-runner.js';
+import {
+  computeWorkspaceScorecard,
+  extractBoardTruthBomFromArtifacts,
+  loadWorkspace,
+  saveWorkspace,
+  type BoardWorkspaceRecord,
+} from './workspace-store.js';
+
+export interface WatchRouteDeps {
+  runsDir: string;
+  decisionsStorePath: string;
+  driver?: EdaDriverPort;
+  catalogClient?: LcscCatalogPort;
+  cliVersionOverride?: string;
+  listWorkspacesFn: () => Promise<Array<{ workspace: BoardWorkspaceRecord; scorecard: ReturnType<typeof computeWorkspaceScorecard> }>>;
+}
+
+export interface StudioWatchController {
+  stop(): Promise<void>;
+}
+
+interface WatchBroadcastEvent {
+  type: string;
+  ts: string;
+  workspaceId: string;
+  payload: Record<string, unknown>;
+}
+
+const StartWatchBodySchema = z.object({
+  includePcb: z.boolean().optional(),
+  verifyLcsc: z.boolean().optional(),
+  debounceMs: z.number().int().min(100).max(10_000).optional(),
+  runInitialCheck: z.boolean().optional(),
+  asyncInitialCheck: z.boolean().optional(),
+});
+
+const AttachGuiBodySchema = z.object({
+  sessionId: z.string().trim().min(1),
+  startWatch: z.boolean().optional(),
+  includePcb: z.boolean().optional(),
+  verifyLcsc: z.boolean().optional(),
+  asyncInitialCheck: z.boolean().optional(),
+});
+
+async function fileExists(p: string): Promise<boolean> {
+  try {
+    await access(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Registers native JLCEDA Pro desktop companion routes:
+ *  - `GET /api/jlc-sessions`: live user GUI windows (`origin: "user"`) + active watch state
+ *  - `POST /api/jlc-sessions/attach`: securely attach an open JLCEDA Pro desktop board into a Workspace
+ *  - `POST /api/workspaces/:id/watch/start` & `POST /api/watch/stop`
+ *  - `GET /api/watch/events`: live SSE stream firing on every `Cmd+S` save in JLCEDA Pro
+ */
+export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatchController {
+  let activeHandle: ProjectWatchHandle | null = null;
+  let activeWorkspaceId: string | null = null;
+  let activeCycles = 0;
+  let activeLatestDelta: WatchCycleDelta | null = null;
+  const recentEvents: WatchBroadcastEvent[] = [];
+  const listeners = new Set<(ev: WatchBroadcastEvent) => void>();
+
+  const toRunUrl = (absFile: string): string =>
+    `/runs/${path.relative(deps.runsDir, absFile).split(path.sep).join('/')}`;
+
+  const broadcast = (type: string, workspaceId: string, payload: Record<string, unknown>): void => {
+    const ev: WatchBroadcastEvent = { type, ts: new Date().toISOString(), workspaceId, payload };
+    recentEvents.push(ev);
+    if (recentEvents.length > 40) recentEvents.shift();
+    for (const fn of [...listeners]) {
+      try {
+        fn(ev);
+      } catch {
+        listeners.delete(fn);
+      }
+    }
+  };
+
+  const stopActive = async (): Promise<void> => {
+    if (!activeHandle) return;
+    const prevWsId = activeWorkspaceId ?? '';
+    const h = activeHandle;
+    activeHandle = null;
+    activeWorkspaceId = null;
+    await h.stop();
+    broadcast('watch_stopped', prevWsId, { cyclesCompleted: activeCycles });
+  };
+
+  const startWatchForWorkspace = async (
+    ws: BoardWorkspaceRecord,
+    opts: {
+      includePcb?: boolean;
+      verifyLcsc?: boolean;
+      debounceMs?: number;
+      runInitialCheck?: boolean;
+      asyncInitialCheck?: boolean;
+    },
+  ): Promise<void> => {
+    if (!ws.eprj3Path) {
+      throw new Error('该工作区未绑定 .eprj3 工程，无法启动实时文件监控。');
+    }
+    await stopActive();
+    activeWorkspaceId = ws.id;
+    activeCycles = 0;
+    activeLatestDelta = null;
+
+    const outDir = path.join(deps.runsDir, `studio-watch-${ws.id}`);
+    const runSyncInitial = opts.asyncInitialCheck ? false : opts.runInitialCheck !== false;
+    activeHandle = await startEprj3Watch({
+      projectPath: ws.eprj3Path,
+      outDir,
+      includePcb: opts.includePcb ?? Boolean(ws.hasPcb),
+      verifyLcsc: opts.verifyLcsc === true,
+      decisionsStorePath: deps.decisionsStorePath,
+      debounceMs: opts.debounceMs ?? 600,
+      runInitialCheck: runSyncInitial,
+      driver: deps.driver,
+      catalogClient: deps.catalogClient,
+      cliVersionOverride: deps.cliVersionOverride,
+      onEvent: (ev: WatchEvent) => {
+        if (ev.type === 'ready') {
+          broadcast('watch_ready', ws.id, {
+            projectDir: ev.projectDir,
+            eprj3Path: ev.eprj3Path,
+            watchedDirsCount: ev.watchedDirs.length,
+          });
+        } else if (ev.type === 'change_detected') {
+          broadcast('watch_change', ws.id, {
+            changedFiles: ev.changedFiles,
+            reasonSummary: ev.reasonSummary,
+          });
+        } else if (ev.type === 'fast_l1') {
+          broadcast('watch_fast_l1', ws.id, {
+            results: ev.results,
+            totalErrors: ev.totalErrors,
+          });
+        } else if (ev.type === 'cycle_done') {
+          activeCycles = ev.result.snapshot.cycleNumber;
+          activeLatestDelta = ev.result.delta;
+          void (async () => {
+            try {
+              const fresh = (await loadWorkspace(deps.runsDir, ws.id)) ?? ws;
+              const artDir = path.join(path.dirname(ev.result.audit.summary.reportJsonPath), 'artifacts');
+              const extractedBom = await extractBoardTruthBomFromArtifacts(artDir);
+              const topSvg = (await fileExists(path.join(artDir, 'pcb-top.svg')))
+                ? toRunUrl(path.join(artDir, 'pcb-top.svg'))
+                : fresh.truth.topSvgUrl;
+              const botSvg = (await fileExists(path.join(artDir, 'pcb-bottom.svg')))
+                ? toRunUrl(path.join(artDir, 'pcb-bottom.svg'))
+                : fresh.truth.bottomSvgUrl;
+              const waveSvg = (await fileExists(path.join(artDir, 'waveform.svg')))
+                ? toRunUrl(path.join(artDir, 'waveform.svg'))
+                : fresh.truth.waveformSvgUrl;
+              const certUrl = toRunUrl(ev.result.audit.summary.certificateHtmlPath);
+              const lcscRaw = (await fileExists(path.join(artDir, 'lcsc-truth.json')))
+                ? (JSON.parse(await readFile(path.join(artDir, 'lcsc-truth.json'), 'utf8').catch(() => 'null')) as Record<string, unknown> | null)
+                : null;
+              const now = new Date().toISOString();
+              fresh.truth = {
+                bom: extractedBom.length > 0 ? extractedBom : fresh.truth.bom,
+                topSvgUrl: topSvg,
+                bottomSvgUrl: botSvg,
+                waveformSvgUrl: waveSvg,
+                certificateUrl: certUrl,
+                extractedAt: now,
+              };
+              fresh.latestAudit = {
+                verdict: ev.result.audit.summary.verdict,
+                score: ev.result.audit.summary.score,
+                componentCount: ev.result.audit.summary.componentCount,
+                netCount: ev.result.audit.summary.netCount,
+                ledgerVerified: ev.result.audit.summary.ledgerVerified,
+                failingLayers: ev.result.snapshot.failingLayers,
+                layers: ev.result.audit.report.layers.map((l) => ({
+                  layer: l.layer,
+                  verdict: l.verdict,
+                  summary: l.summary,
+                })),
+                lcscSummary: lcscRaw,
+                certificateUrl: certUrl,
+                ranAt: now,
+              };
+              if (lcscRaw) {
+                const rowsArr = Array.isArray(lcscRaw.rows) ? lcscRaw.rows : [];
+                const verifiedCount = Number(lcscRaw.verifiedCount ?? 0);
+                fresh.latestLcsc = {
+                  verifiedCount,
+                  totalWithLcsc: Number(lcscRaw.totalWithLcsc ?? 0) || rowsArr.length || verifiedCount,
+                  outOfStockCount: Number(lcscRaw.outOfStockCount ?? 0),
+                  notFoundCount: Number(lcscRaw.notFoundCount ?? 0),
+                  packageMismatchCount: Number(lcscRaw.packageMismatchCount ?? 0),
+                  estimatedBoardBomUsd: Number(lcscRaw.estimatedUnitBomUsd ?? lcscRaw.estimatedBoardBomUsd ?? 0),
+                  rawTruth: lcscRaw,
+                  ranAt: now,
+                };
+              }
+              fresh.latestDecisionCheck = {
+                blocked: ev.result.snapshot.decisionBlocked,
+                activeRules: fresh.latestDecisionCheck?.activeRules ?? 0,
+                violationMessages: ev.result.snapshot.decisionViolations,
+                ranAt: now,
+              };
+              await saveWorkspace(deps.runsDir, fresh);
+              broadcast('watch_cycle', fresh.id, {
+                snapshot: ev.result.snapshot,
+                delta: ev.result.delta,
+                certificateUrl: certUrl,
+                scorecard: computeWorkspaceScorecard(fresh),
+              });
+            } catch (err) {
+              broadcast('watch_error', ws.id, { message: String(err) });
+            }
+          })();
+        } else if (ev.type === 'error') {
+          broadcast('watch_error', ws.id, { message: ev.message });
+        }
+      },
+    });
+    if (opts.asyncInitialCheck && opts.runInitialCheck !== false && activeHandle) {
+      const handleRef = activeHandle;
+      void handleRef.triggerCheck([]).catch((err) => {
+        broadcast('watch_error', ws.id, { message: err instanceof Error ? err.message : String(err) });
+      });
+    }
+  };
+
+  app.get('/api/jlc-sessions', async (c) => {
+    const gui = await discoverActiveJlcGuiProjects({ driver: deps.driver });
+    return c.json(
+      {
+        ...gui,
+        activeWatch: activeHandle
+          ? {
+              running: true,
+              workspaceId: activeWorkspaceId,
+              projectPath: activeHandle.eprj3Path,
+              watchedDirsCount: activeHandle.watchedDirs.length,
+              cyclesCompleted: activeCycles,
+              latestDelta: activeLatestDelta,
+            }
+          : null,
+      },
+      200,
+      { 'cache-control': 'no-store' },
+    );
+  });
+
+  app.post('/api/jlc-sessions/attach', async (c) => {
+    const parsed = AttachGuiBodySchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ ok: false, error: 'sessionId is required.' }, 400);
+    const gui = await discoverActiveJlcGuiProjects({ driver: deps.driver });
+    const target = gui.summary.watchableProjects.find((p) => p.sessionId === parsed.data.sessionId);
+    if (!target) {
+      return c.json({ ok: false, error: `未找到活跃的 JLCEDA GUI 工程会话：${parsed.data.sessionId}` }, 404);
+    }
+    const existingList = await deps.listWorkspacesFn();
+    let ws = existingList.find((x) => x.workspace.eprj3Path && path.resolve(x.workspace.eprj3Path) === path.resolve(target.projectPath))?.workspace;
+    if (!ws) {
+      const now = new Date().toISOString();
+      const id = `ws-gui-${target.sessionId.replace(/[^a-z0-9]/gi, '').slice(0, 8)}`;
+      const hasPcb = await fileExists(path.join(path.dirname(target.projectPath), 'pcb'));
+      ws = {
+        id,
+        name: `[桌面实时] ${target.projectName}`,
+        subtitle: `JLCEDA Pro GUI 活跃工程 · ${target.projectPath}`,
+        kind: 'eprj3',
+        eprj3Path: target.projectPath,
+        relPath: target.projectPath,
+        hasPcb,
+        createdAt: now,
+        updatedAt: now,
+        truth: { bom: [] },
+        photos: [],
+      };
+      await saveWorkspace(deps.runsDir, ws);
+    }
+    if (parsed.data.startWatch !== false) {
+      await startWatchForWorkspace(ws, {
+        includePcb: parsed.data.includePcb,
+        verifyLcsc: parsed.data.verifyLcsc,
+        asyncInitialCheck: parsed.data.asyncInitialCheck,
+      });
+    }
+    return c.json({ ok: true, workspace: ws, scorecard: computeWorkspaceScorecard(ws) }, 200);
+  });
+
+  app.post('/api/workspaces/:id/watch/start', async (c) => {
+    await deps.listWorkspacesFn();
+    const ws = await loadWorkspace(deps.runsDir, c.req.param('id'));
+    if (!ws) return c.json({ ok: false, error: 'Workspace not found.' }, 404);
+    const parsed = StartWatchBodySchema.safeParse(await c.req.json().catch(() => ({})));
+    try {
+      await startWatchForWorkspace(ws, parsed.success ? parsed.data : {});
+      return c.json(
+        {
+          ok: true,
+          workspaceId: ws.id,
+          projectPath: ws.eprj3Path,
+          watchedDirsCount: activeHandle?.watchedDirs.length ?? 0,
+        },
+        200,
+      );
+    } catch (err) {
+      return c.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  });
+
+  app.post('/api/watch/stop', async (c) => {
+    await stopActive();
+    return c.json({ ok: true, stopped: true }, 200);
+  });
+
+  app.get('/api/watch/events', (c) =>
+    streamSSE(c, async (stream) => {
+      await stream.writeSSE({
+        event: 'watch_status',
+        data: JSON.stringify({
+          running: Boolean(activeHandle),
+          workspaceId: activeWorkspaceId,
+          cyclesCompleted: activeCycles,
+          latestDelta: activeLatestDelta,
+        }),
+      });
+      await new Promise<void>((resolve) => {
+        let chain = Promise.resolve();
+        const fn = (ev: WatchBroadcastEvent): void => {
+          chain = chain
+            .then(() => stream.writeSSE({ event: ev.type, data: JSON.stringify(ev) }))
+            .catch(() => {
+              listeners.delete(fn);
+              resolve();
+            });
+        };
+        listeners.add(fn);
+        stream.onAbort(() => {
+          listeners.delete(fn);
+          resolve();
+        });
+      });
+    }),
+  );
+
+  return { stop: stopActive };
+}

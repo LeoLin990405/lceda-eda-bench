@@ -58,8 +58,11 @@ npm run build
 # 0. 大众评审 / 新手一键 5 步快速体验（自动检测客户端 + 全链路 PCB/DFM 体检 + 决策闸门演示 + 输出 MCP 配置）
 node dist/cli.js quickstart --out runs/quickstart
 
-# 0b. 启动本地 Studio v2.2 统一板卡工作台（默认监听 http://127.0.0.1:4546：实时搜索与快捷过滤、主动提示 Toast、@tracespace/core 正反面实景图、离线 Chart.js、PR 前后 Diff、LCSC BOM 真值、决策账本、4 套内置真板参考契约 [Raspberry Pi Pico 2 W / 小宝 NAS RK3566 / RK3568 开发板 / SPI-I2C 屏幕驱动模组] 与单反高清 ROI/多块自动扫描核销）
+# 0b. 启动本地 Studio v2.2 统一板卡工作台（默认监听 http://127.0.0.1:4546：实时发现桌面上打开的嘉立创 EDA GUI 窗口并一键挂载 Cmd+S 实时伴生监控、实时搜索与快捷过滤、主动提示 Toast、@tracespace/core 正反面实景图、离线 Chart.js、PR 前后 Diff、LCSC BOM 真值、决策账本、4 套内置真板参考契约与单反高清 ROI/多块自动扫描核销）
 node dist/cli.js studio --port 4546
+
+# 0c. 嘉立创 EDA 桌面实时伴生监控（不传 --project 自动吸附当前桌面 GUI 打开的 .eprj3；每次 Cmd+S 秒级增量 L1 校验 + 沙箱审计 + 决策锁守卫，绝不触碰用户窗口）
+node dist/cli.js watch --include-pcb --out runs/live-watch
 
 # 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor
@@ -119,8 +122,8 @@ node dist/cli.js mcp
 
 ### MCP 客户端一键挂载配置（Claude Code / Cursor / Antigravity / Codex）
 
-基于官方 `@modelcontextprotocol/sdk` 实现完整 MCP 能力三元组（**11 Tools + 3 Resources + 3 Prompts**，自动兼容 NDJSON 与 `Content-Length` 两种 stdio 帧格式）：
-- **11 个原生 Tools**：`eda_doctor`、`eda_list_tasks`、`eda_audit_project`、`eda_judge_task`、`eda_diff_judge`、`eda_check_decisions`、`eda_verify_ledger`、`eda_edd_scorecard`、`eda_verify_bom`、`eda_reconcile_photo`、`eda_verify_board`
+基于官方 `@modelcontextprotocol/sdk` 实现完整 MCP 能力三元组（**12 Tools + 3 Resources + 3 Prompts**，自动兼容 NDJSON 与 `Content-Length` 两种 stdio 帧格式）：
+- **12 个原生 Tools**：`eda_doctor`、`eda_list_tasks`、`eda_audit_project`、`eda_judge_task`、`eda_diff_judge`、`eda_check_decisions`、`eda_verify_ledger`、`eda_edd_scorecard`、`eda_verify_bom`、`eda_reconcile_photo`、`eda_verify_board`、`eda_list_gui_sessions`
 - **3 个只读 Resources**：`eda-bench://tasks`（60 题目录）、`eda-bench://contracts`（4 套真板参考契约）、`eda-bench://ecosystem`（本机集成套件）
 - **3 个编排 Prompts**：`audit-and-fix`、`pr-hardware-review`、`real-board-aoi`
 

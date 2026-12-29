@@ -30,6 +30,7 @@ export interface EcosystemIntegrationKit {
   byoAgentCommand: string;
   quickstartCommand: string;
   auditCommand: string;
+  watchCommand: string;
   verifyBomCommand: string;
   verifyBoardCommand: string;
   inspectPhotoCommand: string;
@@ -89,6 +90,7 @@ export function buildEcosystemIntegrationKit(repoRoot: string): EcosystemIntegra
   const byoAgentCommand = `node "${cliEntryPath}" run-byo --agent-name "MyHardwareSkill" --task T10-4L-ref-plane-split-crossing --cmd "your-agent --project {{project}} --prompt {{prompt}}"`;
   const quickstartCommand = `node "${cliEntryPath}" quickstart --out runs/quickstart`;
   const auditCommand = `node "${cliEntryPath}" audit fixtures/board-4layer-usb-sensor-hub --include-pcb --verify-lcsc --out runs/audit-4layer`;
+  const watchCommand = `node "${cliEntryPath}" watch --include-pcb --out runs/live-watch`;
   const verifyBomCommand = `node "${cliEntryPath}" verify-bom --project fixtures/board-4layer-usb-sensor-hub --out runs/verify-bom`;
   const verifyBoardCommand = `node "${cliEntryPath}" verify-board --project fixtures/board-4layer-usb-sensor-hub --include-pcb --verify-lcsc --out runs/verify-board`;
   const inspectPhotoCommand = `node "${cliEntryPath}" inspect-photo --photo <board-dslr.jpg> --contract xiaobao-rk3566 --vendor ollama --out runs/inspect-photo`;
@@ -132,6 +134,7 @@ export function buildEcosystemIntegrationKit(repoRoot: string): EcosystemIntegra
     byoAgentCommand,
     quickstartCommand,
     auditCommand,
+    watchCommand,
     verifyBomCommand,
     verifyBoardCommand,
     inspectPhotoCommand,

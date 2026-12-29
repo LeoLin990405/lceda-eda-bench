@@ -28,6 +28,7 @@ import { renderStandaloneGerberViewerHtml } from '../report/gerber-viewer.js';
 import { buildPortalSite } from '../report/portal-builder.js';
 import { verifyProjectBomWithLcsc } from '../runners/bom-verifier.js';
 import { verifyBoardUnified } from '../runners/board-photo-runner.js';
+import { discoverActiveJlcGuiProjects, startEprj3Watch } from '../runners/watch-runner.js';
 import { runByoAgent } from '../runners/byo-agent.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
@@ -67,6 +68,7 @@ Usage:
   eda-bench verify-bom --project <path.eprj3|dir> [--offline] [--cache <lcsc-cache.json>] [--out <dir>]
   eda-bench verify-board --project <path.eprj3|dir> [--include-pcb] [--verify-lcsc] [--store <decisions.jsonl>] [--photo <dslr.jpg>] [--vendor ollama|google] [--model <name>] [--out <dir>]
   eda-bench inspect-photo --photo <dslr.jpg|png> [--project <path.eprj3|dir> | --contract pico-2w|xiaobao-rk3566|rk3568] [--vendor ollama|google] [--model <name>] [--out <dir>]
+  eda-bench watch [--project <path.eprj3|dir>] [--include-pcb] [--verify-lcsc] [--store <decisions.jsonl>] [--debounce-ms 600] [--once] [--out <dir>]
   eda-bench studio [--port 4546] [--workspace <dir>] [--runs-dir <dir>] [--decisions <decisions.jsonl>]
   eda-bench build-portal [--reports-dir <dir>] [--out-dir <dir>]
   eda-bench mcp
@@ -729,6 +731,77 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
       });
       console.log(JSON.stringify(res, null, 2));
       return res.scorecard.overallGate === 'ACTION_REQUIRED' ? 1 : 0;
+    }
+    case 'watch': {
+      let projectPath = typeof flags.project === 'string' ? flags.project : positional[0];
+      if (!projectPath) {
+        const gui = await discoverActiveJlcGuiProjects();
+        if (gui.summary.watchableProjects.length > 0) {
+          projectPath = gui.summary.watchableProjects[0]!.projectPath;
+          console.error(
+            `[eda-bench watch] Auto-attached to open JLCEDA Pro GUI project: ${projectPath} (session ${gui.summary.watchableProjects[0]!.sessionId})`,
+          );
+        } else {
+          console.error(
+            'No open JLCEDA Pro GUI .eprj3 project detected. Open a .eprj3 project in JLCEDA Pro or pass --project <path.eprj3|dir>.',
+          );
+          return 2;
+        }
+      }
+      const outDir =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(repoRoot, 'runs', `watch-${Date.now()}`);
+      const debounceMs = typeof flags['debounce-ms'] === 'string' ? Number(flags['debounce-ms']) || 600 : 600;
+      const once = flags.once === true;
+      const handle = await startEprj3Watch({
+        projectPath: path.resolve(projectPath),
+        outDir,
+        includePcb: flags['include-pcb'] === true,
+        verifyLcsc: flags['verify-lcsc'] === true,
+        decisionsStorePath: typeof flags.store === 'string' ? path.resolve(flags.store) : undefined,
+        debounceMs,
+        runInitialCheck: true,
+        onEvent: (ev) => {
+          if (ev.type === 'cycle_done') {
+            console.log(
+              JSON.stringify({
+                event: 'watch_cycle',
+                cycle: ev.result.snapshot.cycleNumber,
+                verdict: ev.result.snapshot.verdict,
+                score: ev.result.snapshot.score,
+                severity: ev.result.delta.severity,
+                headline: ev.result.delta.headline,
+                fastL1Errors: ev.result.snapshot.fastL1Errors,
+                decisionBlocked: ev.result.snapshot.decisionBlocked,
+                certificateHtmlPath: ev.result.audit.summary.certificateHtmlPath,
+              }),
+            );
+          } else if (ev.type === 'fast_l1') {
+            console.error(
+              `[eda-bench watch][L1] checked ${ev.results.length} file(s), errors=${ev.totalErrors}`,
+            );
+          } else if (ev.type === 'change_detected') {
+            console.error(`[eda-bench watch] ${ev.reasonSummary}`);
+          } else if (ev.type === 'error') {
+            console.error(`[eda-bench watch][ERROR] ${ev.message}`);
+          }
+        },
+      });
+      if (once) {
+        const latest = handle.getLatest();
+        await handle.stop();
+        return latest && latest.snapshot.verdict === 'PASS' && !latest.snapshot.decisionBlocked ? 0 : 1;
+      }
+      console.error(`[eda-bench watch] Watching ${handle.projectDir} (${handle.watchedDirs.length} dirs). Press Ctrl+C to stop.`);
+      await new Promise<void>((resolve) => {
+        const done = (): void => {
+          void handle.stop().finally(resolve);
+        };
+        process.once('SIGINT', done);
+        process.once('SIGTERM', done);
+      });
+      return 0;
     }
     case 'mcp': {
       const server = createMcpStdioServer({ deps: { repoRoot } });

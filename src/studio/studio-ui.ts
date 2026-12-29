@@ -33,6 +33,7 @@ export function renderStudioHtml(): string {
     </div>
     <div class="status-strip">
       <span class="pill" id="cliPill">检测 CLI 中...</span>
+      <span class="pill" id="guiSessionPill">桌面窗口: 检测中</span>
       <span class="pill" id="spicePill">检测仿真器...</span>
       <span class="pill ok" id="taskPill">基准目录加载中...</span>
       <span class="pill" id="decPill">决策锁: 0</span>
@@ -100,6 +101,7 @@ export function renderStudioHtml(): string {
             </div>
             <div class="row">
               <button class="btn primary" id="wsRunDesignBtn" type="button">运行设计验证与真值抽取</button>
+              <button class="btn sm" id="wsWatchToggleBtn" type="button">开启 Cmd+S 实时伴生监控</button>
               <button class="btn sm" id="wsCopyFixBtn" type="button">复制 AI 修复任务包</button>
             </div>
           </div>

@@ -25,6 +25,9 @@ export const STUDIO_APP_JS = `
     charts: { cat: null, os: null },
     visionCanvas: null,
     loadedPhotoUrl: null,
+    activeWatch: null,
+    guiSessions: [],
+    watchEventSource: null,
   };
 
   function $(id) { return document.getElementById(id); }
@@ -450,6 +453,14 @@ export const STUDIO_APP_JS = `
     $('wsKindChip').textContent = ws.kind === 'real_board_contract' ? '实板契约模式（单反核销）' : (ws.hasPcb ? '.eprj3 原理图 + PCB' : '.eprj3 原理图');
     $('wsRunDesignBtn').disabled = !ws.eprj3Path;
     $('wsRunDesignBtn').textContent = ws.eprj3Path ? '运行设计验证与真值抽取' : '纯实板契约（切至阶段 2 核销）';
+    if ($('wsWatchToggleBtn')) {
+      var isWatchingThis = Boolean(state.activeWatch && state.activeWatch.running && state.activeWatch.workspaceId === ws.id);
+      $('wsWatchToggleBtn').disabled = !ws.eprj3Path;
+      $('wsWatchToggleBtn').classList.toggle('active-tool', isWatchingThis);
+      $('wsWatchToggleBtn').textContent = isWatchingThis
+        ? ('监控中 (第 ' + (state.activeWatch.cyclesCompleted || 0) + ' 轮) · 点击停止')
+        : '开启 Cmd+S 实时伴生监控';
+    }
     $('wsIncludePcbChk').checked = Boolean(ws.hasPcb);
 
     var stageJump = { design_audit: 'design', lcsc_truth: 'design', decision_guard: 'change', pr_diff: 'change', real_board_aoi: 'reconcile' };
@@ -595,17 +606,18 @@ export const STUDIO_APP_JS = `
   function renderMcpCapabilities(eco) {
     var caps = (eco && eco.mcpCapabilities) || null;
     var defaultTools = [
+      { name: 'eda_doctor', description: '检测本地 JLCEDA Pro CLI、桥接状态与残留会话' },
+      { name: 'eda_list_tasks', description: '查询全部 60 道真实硬件基准任务' },
       { name: 'eda_audit_project', description: '5 层硬件工程确定性体检 + 便携证书' },
+      { name: 'eda_judge_task', description: '按基准任务规范执行四态判定' },
+      { name: 'eda_verify_ledger', description: '校验 SHA-256 事件账本防篡改链' },
+      { name: 'eda_edd_scorecard', description: '计算 EDD 裁判校准混淆矩阵' },
       { name: 'eda_diff_judge', description: '双版本 PR 回归评审与禁改区漂移检测' },
+      { name: 'eda_check_decisions', description: 'memfw SHA-256 决策锁改前拦截与全板校验' },
       { name: 'eda_verify_bom', description: '立创商城（LCSC）实时目录/库存/封装核验' },
-      { name: 'eda_check_decisions', description: '校验工程是否违背 memfw SHA-256 决策锁' },
-      { name: 'eda_add_decision', description: '写入防误改硬件工程决策锁' },
-      { name: 'eda_verify_oracle', description: '单题黄金解 + 故障注入双重校准' },
-      { name: 'eda_list_tasks', description: '查询全部基准任务与能力维度' },
-      { name: 'eda_fuzz_task', description: '确定性种子合成防刷题变异基准任务' },
-      { name: 'eda_import_kicad', description: '上游 KiCad 工程导入桥接' },
       { name: 'eda_reconcile_photo', description: '单反实板照片多模态 BOM 逐件核销' },
       { name: 'eda_verify_board', description: '单板端到端统一验证 + AI 修复任务包' },
+      { name: 'eda_list_gui_sessions', description: '原生发现 JLCEDA Pro 桌面活跃 GUI 窗口' },
     ];
     var defaultResources = [
       { uri: 'eda-bench://tasks', description: '全量真实 .eprj3 基准题库与能力维度 JSON' },
@@ -1218,6 +1230,121 @@ export const STUDIO_APP_JS = `
     }
   });
 
+  function ensureWatchEventStream() {
+    if (state.watchEventSource) return;
+    var es = new EventSource('/api/watch/events');
+    state.watchEventSource = es;
+    es.addEventListener('watch_change', function(ev) {
+      try {
+        var d = JSON.parse(ev.data);
+        showToast('检测到保存：' + (d.payload.reasonSummary || '触发增量体检'), 'copper');
+        $('wsDesignLog').textContent += '[WATCH_SAVE] ' + (d.payload.reasonSummary || '') + '\\n';
+      } catch (e) {}
+    });
+    es.addEventListener('watch_fast_l1', function(ev) {
+      try {
+        var d = JSON.parse(ev.data);
+        var errs = Number(d.payload.totalErrors || 0);
+        $('wsDesignLog').textContent += '[WATCH_L1] 快速格式校验完成，错误数=' + errs + '\\n';
+        if (errs > 0) showToast('L1 快速校验拦截 ' + errs + ' 个语法错误', 'err');
+      } catch (e) {}
+    });
+    es.addEventListener('watch_cycle', function(ev) {
+      try {
+        var d = JSON.parse(ev.data);
+        var delta = d.payload.delta || {};
+        if (state.activeWatch) {
+          state.activeWatch.cyclesCompleted = delta.cycleNumber || (state.activeWatch.cyclesCompleted || 0) + 1;
+          state.activeWatch.latestDelta = delta;
+        }
+        $('wsDesignLog').textContent += '[WATCH_DONE] ' + (delta.headline || '完成一轮实时体检') + '\\n';
+        showToast(delta.headline || '实时伴生复验完成', delta.severity === 'regressed' || delta.severity === 'steady_fail' ? 'err' : 'ok');
+        refreshAll(d.workspaceId || state.activeWsId);
+      } catch (e) {}
+    });
+    es.addEventListener('watch_stopped', function() {
+      state.activeWatch = null;
+      renderActiveWorkspace();
+    });
+  }
+
+  async function refreshJlcGuiSessions() {
+    try {
+      var res = await fetch('/api/jlc-sessions');
+      if (!res.ok) return;
+      var data = await res.json();
+      state.activeWatch = data.activeWatch || null;
+      state.guiSessions = (data.summary && data.summary.watchableProjects) ? data.summary.watchableProjects : [];
+      var pill = $('guiSessionPill');
+      if (pill) {
+        if (state.guiSessions.length > 0) {
+          pill.textContent = '桌面已打开: ' + state.guiSessions[0].projectName + (state.guiSessions.length > 1 ? (' +' + (state.guiSessions.length - 1)) : '');
+          pill.className = 'pill ok';
+          pill.title = '点击立即挂载到当前 JLCEDA Pro 桌面窗口';
+          pill.style.cursor = 'pointer';
+        } else {
+          pill.textContent = '桌面窗口: 0 个活跃工程';
+          pill.className = 'pill';
+          pill.style.cursor = 'default';
+        }
+      }
+      if (state.activeWatch && state.activeWatch.running) ensureWatchEventStream();
+      renderActiveWorkspace();
+    } catch (e) {}
+  }
+
+  if ($('guiSessionPill')) {
+    $('guiSessionPill').addEventListener('click', async function() {
+      if (!state.guiSessions.length) return;
+      var target = state.guiSessions[0];
+      var r = await fetch('/api/jlc-sessions/attach', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sessionId: target.sessionId, startWatch: true, asyncInitialCheck: true }),
+      });
+      var j = await r.json();
+      if (r.ok && j.workspace) {
+        ensureWatchEventStream();
+        showToast('已挂载 JLCEDA 桌面窗口并开启实时伴生：' + target.projectName);
+        await refreshAll(j.workspace.id);
+        await refreshJlcGuiSessions();
+      }
+    });
+  }
+
+  if ($('wsWatchToggleBtn')) {
+    $('wsWatchToggleBtn').addEventListener('click', async function() {
+      var active = getActiveEntry();
+      if (!active || !active.workspace.eprj3Path) return;
+      var isWatchingThis = Boolean(state.activeWatch && state.activeWatch.running && state.activeWatch.workspaceId === active.workspace.id);
+      if (isWatchingThis) {
+        await fetch('/api/watch/stop', { method: 'POST' });
+        state.activeWatch = null;
+        showToast('已停止实时伴生监控');
+        renderActiveWorkspace();
+        return;
+      }
+      ensureWatchEventStream();
+      $('wsDesignLog').textContent = '正在为 ' + active.workspace.name + ' 开启 Cmd+S 实时伴生监控（后台基线体检中）...\\n';
+      var r = await fetch('/api/workspaces/' + encodeURIComponent(active.workspace.id) + '/watch/start', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          includePcb: $('wsIncludePcbChk').checked,
+          verifyLcsc: $('wsVerifyLcscChk').checked,
+          asyncInitialCheck: true,
+        }),
+      });
+      var j = await r.json();
+      if (!r.ok || !j.ok) {
+        showToast('开启监控失败：' + (j.error || r.status), 'err');
+        return;
+      }
+      state.activeWatch = { running: true, workspaceId: active.workspace.id, cyclesCompleted: 0 };
+      renderActiveWorkspace();
+      showToast('已开启实时伴生：在 JLCEDA Pro 按 Cmd+S 将自动触发增量复验');
+    });
+  }
+
+  refreshJlcGuiSessions();
   refreshAll().catch(function(err) {
     $('wsDesignLog').textContent = '初始化加载失败：' + String(err);
   });

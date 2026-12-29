@@ -17,6 +17,7 @@ import type { VisionInspectRequest, VisionInspectResponse } from '../providers/v
 import { verifyBoardUnified } from '../runners/board-photo-runner.js';
 import { verifyProjectBomWithLcsc } from '../runners/bom-verifier.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
+import { discoverActiveJlcGuiProjects } from '../runners/watch-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
 import { auditProject } from '../runners/project-auditor.js';
 import { findTask, TASK_REGISTRY } from '../tasks/registry.js';
@@ -330,6 +331,16 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'eda_list_gui_sessions',
+    description:
+      'Discover live JLCEDA Pro desktop GUI windows (origin="user") currently open on this machine, returning their active .eprj3 paths without ever closing or mutating user sessions.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+  },
 ];
 
 function okJson(payload: unknown, isError = false): McpToolCallResult {
@@ -619,6 +630,14 @@ export async function executeMcpTool(
         },
         res.scorecard.overallGate === 'ACTION_REQUIRED',
       );
+    }
+
+    case 'eda_list_gui_sessions': {
+      const gui = await discoverActiveJlcGuiProjects({
+        driver: deps.driver,
+        detectCliFn: deps.detectCliFn,
+      });
+      return okJson(gui, !gui.cliOk);
     }
 
     default:

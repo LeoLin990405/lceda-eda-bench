@@ -17,6 +17,7 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
   ['context-mode', 'Context management mode (raw|managed)'],
   ['contract', 'Firmware pin contract file (.h or .json)'],
   ['converter', 'Path to official kicad-to-easyeda-eprj3 convert-kicad.js script'],
+  ['debounce-ms', 'Debounce interval in milliseconds for eda-bench watch'],
   ['decisions', 'Decision ledger JSONL path'],
   ['family', 'Fuzz fault family (auto|value|format|pcb)'],
   ['gerber', 'Gerber ZIP archive path'],
@@ -57,6 +58,7 @@ const BOOLEAN_OPTIONS: ReadonlyArray<[string, string]> = [
   ['audit', 'Run 5-layer hardware audit immediately after KiCad import'],
   ['include-pcb', 'Enable PCB DRC, ratlines, Gerber/PnP DFM & SI/PI checks'],
   ['offline', 'Use local disk cache only without live HTTP catalog calls'],
+  ['once', 'Run one watch attach + baseline cycle and exit (for scripted verification)'],
   ['verify', 'Run live Oracle verification on generated task'],
   ['verify-lcsc', 'Enrich hardware audit with live/cached LCSC catalog truth'],
 ];

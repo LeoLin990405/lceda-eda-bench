@@ -30,6 +30,7 @@ import { findTask, TASK_REGISTRY } from '../tasks/registry.js';
 import { StudioJobBus } from './job-bus.js';
 import { buildEcosystemIntegrationKit } from './routes-ecosystem.js';
 import { registerUploadAndVisionRoutes } from './routes-vision.js';
+import { registerWatchRoutes, type StudioWatchController } from './routes-watch.js';
 import { registerWorkspaceRoutes } from './routes-workspaces.js';
 import { renderStudioHtml } from './studio-ui.js';
 import { STUDIO_APP_JS } from './ui-app.js';
@@ -253,7 +254,10 @@ async function loadStudioAnalytics(repoRoot: string): Promise<{
 /**
  * Builds the modular `Hono` + `Zod` HTTP & SSE application for `eda-bench studio`.
  */
-export function createStudioApp(opts: StudioServerOptions): Hono {
+export function createStudioApp(
+  opts: StudioServerOptions,
+  watchControllerRef?: { current: StudioWatchController | null },
+): Hono {
   const repoRoot = path.resolve(opts.repoRoot);
   const workspaceDir = path.resolve(opts.workspaceDir ?? repoRoot);
   const runsDir = path.resolve(opts.runsDir ?? path.join(repoRoot, 'runs'));
@@ -367,6 +371,14 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
     lcscSearchFn: opts.lcscSearchFn,
   });
 
+  const listWorkspacesFn = async () => {
+    const [discovered, uploaded] = await Promise.all([
+      discoverProjects([path.join(repoRoot, 'fixtures'), workspaceDir], repoRoot),
+      listUploadedProjects(runsDir),
+    ]);
+    return syncAndListWorkspaces(runsDir, discovered, uploaded);
+  };
+
   // Unified Board Workspace verification scaffold routes
   registerWorkspaceRoutes(app, {
     repoRoot,
@@ -378,14 +390,19 @@ export function createStudioApp(opts: StudioServerOptions): Hono {
     cliVersionOverride: opts.cliVersionOverride,
     vlmInspector: opts.vlmInspector as never,
     lcscSearchFn: opts.lcscSearchFn,
-    listWorkspacesFn: async () => {
-      const [discovered, uploaded] = await Promise.all([
-        discoverProjects([path.join(repoRoot, 'fixtures'), workspaceDir], repoRoot),
-        listUploadedProjects(runsDir),
-      ]);
-      return syncAndListWorkspaces(runsDir, discovered, uploaded);
-    },
+    listWorkspacesFn,
   });
+
+  // Native JLCEDA Pro desktop GUI session sync & live Cmd+S file watch routes
+  const watchCtrl = registerWatchRoutes(app, {
+    runsDir,
+    decisionsStorePath,
+    driver: opts.driver,
+    catalogClient: opts.catalogClient,
+    cliVersionOverride: opts.cliVersionOverride,
+    listWorkspacesFn,
+  });
+  if (watchControllerRef) watchControllerRef.current = watchCtrl;
 
   app.get('/api/decisions', async (c) =>
     c.json(await loadDecisionLedger(decisionsStorePath), 200, { 'cache-control': 'no-store' }),
@@ -688,7 +705,8 @@ export function createStudioHandler(opts: StudioServerOptions): http.RequestList
 export async function startStudioServer(opts: StudioServerOptions): Promise<StudioServerHandle> {
   const host = opts.host ?? '127.0.0.1';
   const port = opts.port ?? 4546;
-  const app = createStudioApp(opts);
+  const watchRef: { current: StudioWatchController | null } = { current: null };
+  const app = createStudioApp(opts, watchRef);
 
   const server = await new Promise<ReturnType<typeof serve>>((resolve, reject) => {
     const srv = serve({ fetch: app.fetch, hostname: host, port }, () => resolve(srv));
@@ -701,9 +719,11 @@ export async function startStudioServer(opts: StudioServerOptions): Promise<Stud
     url: `http://${host}:${actualPort}`,
     host,
     port: actualPort,
-    close: () =>
-      new Promise<void>((resolve, reject) => {
+    close: async () => {
+      await watchRef.current?.stop();
+      await new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()));
-      }),
+      });
+    },
   };
 }
