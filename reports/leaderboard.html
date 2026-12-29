@@ -3,115 +3,344 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>EDA-Bench v2 · 嘉立创EDA硬件AI四态确定性评测证据工作台</title>
+<title>EDA-Bench v4 · 嘉立创EDA硬件AI四态确定性评测证据工作台</title>
 <style>
+  
   :root {
-    --bg-canvas: #FAF9F5;
+    --bg-canvas: #F2F4F1;
     --bg-surface: #FFFFFF;
-    --bg-recessed: #F0EEE6;
-    --bg-code: #F5F4EE;
-    --ink-1: #141413;
-    --ink-2: #5E5D59;
-    --ink-3: #87867F;
-    --line-1: rgba(31, 30, 29, 0.09);
-    --line-2: rgba(31, 30, 29, 0.16);
-    --accent: #D97757;
-    --accent-soft: rgba(217, 119, 87, 0.14);
-    --ok: #2D6A4F;
-    --ok-soft: rgba(45, 106, 79, 0.12);
-    --warn: #9A6700;
-    --warn-soft: rgba(154, 103, 0, 0.12);
+    --bg-recessed: #E7ECE8;
+    --bg-code: #EDF1EE;
+    --ink-1: #101714;
+    --ink-2: #43524B;
+    --ink-3: #677770;
+    --line-1: #D4DDD7;
+    --line-2: #B6C4BC;
+    --accent: #0B5E42;
+    --accent-bright: #107A56;
+    --accent-soft: rgba(11, 94, 66, 0.10);
+    --accent-border: rgba(11, 94, 66, 0.34);
+    --copper: #B85D19;
+    --copper-soft: rgba(184, 93, 25, 0.11);
+    --ok: #0E6B47;
+    --ok-soft: #E2F4EC;
+    --warn: #9A5508;
+    --warn-soft: #FEF4E2;
     --danger: #B42318;
-    --danger-soft: rgba(180, 35, 24, 0.12);
+    --danger-soft: #FDECEB;
+    --shadow-sm: 0 1px 2px rgba(16, 23, 20, 0.05);
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   :root[data-theme="dark"] {
-    --bg-canvas: #262624;
-    --bg-surface: #30302E;
-    --bg-recessed: #1F1F1D;
-    --bg-code: #1B1B19;
-    --ink-1: #ECEBE6;
-    --ink-2: #B4B3AC;
-    --ink-3: #85847D;
-    --line-1: rgba(255, 255, 255, 0.085);
-    --line-2: rgba(255, 255, 255, 0.15);
-    --accent: #E2886A;
-    --accent-soft: rgba(226, 136, 106, 0.16);
-    --ok: #52B788;
-    --ok-soft: rgba(82, 183, 136, 0.16);
-    --warn: #E9C46A;
-    --warn-soft: rgba(233, 196, 106, 0.16);
-    --danger: #F97066;
-    --danger-soft: rgba(249, 112, 102, 0.16);
+    --bg-canvas: #0B100E;
+    --bg-surface: #121A17;
+    --bg-recessed: #192420;
+    --bg-code: #0E1512;
+    --ink-1: #EBF2EE;
+    --ink-2: #A5B8AF;
+    --ink-3: #74887F;
+    --line-1: #22302A;
+    --line-2: #31453C;
+    --accent: #27B882;
+    --accent-bright: #34D399;
+    --accent-soft: rgba(39, 184, 130, 0.14);
+    --accent-border: rgba(39, 184, 130, 0.40);
+    --copper: #E89B48;
+    --copper-soft: rgba(232, 155, 72, 0.15);
+    --ok: #6EE7B7;
+    --ok-soft: rgba(39, 184, 130, 0.15);
+    --warn: #FCD34D;
+    --warn-soft: rgba(251, 191, 36, 0.15);
+    --danger: #FCA5A5;
+    --danger-soft: rgba(248, 113, 113, 0.16);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg-canvas: #262624;
-      --bg-surface: #30302E;
-      --bg-recessed: #1F1F1D;
-      --bg-code: #1B1B19;
-      --ink-1: #ECEBE6;
-      --ink-2: #B4B3AC;
-      --ink-3: #85847D;
-      --line-1: rgba(255, 255, 255, 0.085);
-      --line-2: rgba(255, 255, 255, 0.15);
-      --accent: #E2886A;
-      --accent-soft: rgba(226, 136, 106, 0.16);
-      --ok: #52B788;
-      --ok-soft: rgba(82, 183, 136, 0.16);
-      --warn: #E9C46A;
-      --warn-soft: rgba(233, 196, 106, 0.16);
-      --danger: #F97066;
-      --danger-soft: rgba(249, 112, 102, 0.16);
+      --bg-canvas: #0B100E;
+      --bg-surface: #121A17;
+      --bg-recessed: #192420;
+      --bg-code: #0E1512;
+      --ink-1: #EBF2EE;
+      --ink-2: #A5B8AF;
+      --ink-3: #74887F;
+      --line-1: #22302A;
+      --line-2: #31453C;
+      --accent: #27B882;
+      --accent-bright: #34D399;
+      --accent-soft: rgba(39, 184, 130, 0.14);
+      --accent-border: rgba(39, 184, 130, 0.40);
+      --copper: #E89B48;
+      --copper-soft: rgba(232, 155, 72, 0.15);
+      --ok: #6EE7B7;
+      --ok-soft: rgba(39, 184, 130, 0.15);
+      --warn: #FCD34D;
+      --warn-soft: rgba(251, 191, 36, 0.15);
+      --danger: #FCA5A5;
+      --danger-soft: rgba(248, 113, 113, 0.16);
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
     }
   }
-  * { box-sizing: border-box; }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { overflow-x: clip; }
   body {
-    margin: 0; background: var(--bg-canvas); color: var(--ink-1);
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
-    line-height: 1.55; -webkit-font-smoothing: antialiased;
+    margin: 0;
+    background: var(--bg-canvas);
+    color: var(--ink-1);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body::before {
+    content: "";
+    display: block;
+    height: 3px;
+    width: 100%;
+    background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 74%, var(--copper) 74%, var(--copper) 100%);
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   header {
-    border-bottom: 1px solid var(--line-1); padding: 18px 28px;
-    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--line-1);
+    padding: 16px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px 16px;
+    flex-wrap: wrap;
   }
-  .brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-  .brand h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
-  .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #FFFFFF;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  }
+  .brand h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+  .tag {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--copper-soft);
+    color: var(--copper);
+    font-weight: 600;
+  }
+  .nav-pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .nav-pill {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--line-2);
+    background: var(--bg-canvas);
+    color: var(--ink-2);
+    text-decoration: none;
+    transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out), background-color 140ms var(--ease-out);
+  }
+  .nav-pill-active {
+    border-color: var(--accent);
+    color: #FFFFFF;
+    background: var(--accent);
+    font-weight: 600;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .nav-pill:not(.nav-pill-active):hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  }
+  .controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   button {
-    border: 1px solid var(--line-2); background: var(--bg-surface); color: var(--ink-1);
-    border-radius: 8px; padding: 6px 12px; font-size: 12.5px; cursor: pointer;
+    border: 1px solid var(--line-2);
+    background: var(--bg-surface);
+    color: var(--ink-1);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 100ms var(--ease-out);
   }
-  button:active { transform: scale(0.97); }
-  button.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-  main { max-width: 1220px; margin: 0 auto; padding: 24px 28px 64px; }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 22px; }
-  .card { background: var(--bg-surface); border: 1px solid var(--line-1); border-radius: 12px; padding: 16px 18px; }
-  .kpi-label { font-size: 12px; color: var(--ink-2); }
-  .kpi-val { font-size: 26px; font-weight: 650; margin-top: 4px; letter-spacing: -0.02em; }
-  .grid-2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-bottom: 22px; }
-  @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
-  h2 { margin: 0 0 12px; font-size: 15px; font-weight: 650; }
+  button:active { transform: scale(0.98); }
+  button.active, button.primary {
+    border-color: var(--accent);
+    color: #FFFFFF;
+    background: var(--accent);
+    font-weight: 600;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    button:not(.active):not(.primary):hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    button.primary:hover { background: var(--accent-bright); border-color: var(--accent-bright); }
+  }
+  main { max-width: 1260px; margin: 0 auto; padding: 22px 28px 64px; }
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .card {
+    background: var(--bg-surface);
+    border: 1px solid var(--line-1);
+    border-radius: 8px;
+    padding: 16px 18px;
+    margin-bottom: 18px;
+    box-shadow: var(--shadow-sm);
+  }
+  .kpis .card { margin-bottom: 0; padding: 14px 15px; border-top: 2px solid var(--accent-border); min-width: 0; }
+  .kpi-label { font-size: 12px; color: var(--ink-2); font-weight: 600; }
+  .kpi-val {
+    font-family: var(--font-mono);
+    font-size: clamp(17px, 1.35vw, 19.5px);
+    line-height: 1.25;
+    font-weight: 700;
+    margin-top: 4px;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+  }
+  h2 { margin: 0 0 12px; font-size: 15.5px; font-weight: 700; letter-spacing: -0.015em; }
   .sub { font-size: 12px; color: var(--ink-2); }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 10px 10px; border-bottom: 1px solid var(--line-1); text-align: left; }
-  th { font-size: 11.5px; color: var(--ink-2); font-weight: 600; }
-  .num { text-align: right; font-variant-numeric: tabular-nums; }
-  .chip { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 6px; background: var(--bg-recessed); color: var(--ink-1); font-family: ui-monospace, SFMono-Regular, monospace; }
-  .chip-muted { color: var(--ink-2); }
-  .badge { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; }
+  .chip {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: var(--bg-recessed);
+    border: 1px solid var(--line-1);
+    color: var(--ink-1);
+    font-family: var(--font-mono);
+    font-weight: 600;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
   .badge-pass { background: var(--ok-soft); color: var(--ok); }
   .badge-fail { background: var(--danger-soft); color: var(--danger); }
   .badge-warn { background: var(--warn-soft); color: var(--warn); }
-  .badge-err  { background: var(--bg-recessed); color: var(--ink-2); border: 1px dashed var(--line-2); }
-  code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+  code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: var(--bg-code);
+    border: 1px solid var(--line-1);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+  .search-input, .select-input {
+    border: 1px solid var(--line-2);
+    background: var(--bg-canvas);
+    color: var(--ink-1);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+    font-family: inherit;
+    max-width: 100%;
+    transition: border-color 140ms var(--ease-out);
+  }
+  .search-input:focus, .select-input:focus {
+    border-color: var(--accent);
+    outline: 2px solid var(--accent-soft);
+    outline-offset: 0;
+  }
+  .search-input { min-width: min(100%, 220px); flex: 1; max-width: 360px; }
+  .grid-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    gap: 12px;
+  }
+  .item-card {
+    background: var(--bg-canvas);
+    border: 1px solid var(--line-1);
+    border-radius: 6px;
+    padding: 14px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .item-card:hover { border-color: var(--accent); background: var(--bg-surface); }
+  }
+  .item-card h3 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -0.01em; }
+  .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pre-box {
+    background: var(--bg-code);
+    border: 1px solid var(--line-1);
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    padding: 12px 14px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin: 8px 0 0;
+  }
+  .builder-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .builder-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .field label { display: block; font-size: 11.5px; color: var(--ink-2); margin-bottom: 4px; font-weight: 600; }
+  .field select, .field input { width: 100%; }
+  .os-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 12px;
+  }
+  .cross-os-card { border-left: 3px solid var(--accent); }
+  @media (max-width: 680px) {
+    header { padding: 14px 16px; }
+    main { padding: 16px 14px 48px; }
+    .card { padding: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  .grid-2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-bottom: 20px; }
+  .grid-2 > * { min-width: 0; margin-bottom: 0; }
+  @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 10px 10px; border-bottom: 1px solid var(--line-1); text-align: left; }
+  tbody tr:last-child td { border-bottom: none; }
+  th { font-size: 11.5px; color: var(--ink-2); font-weight: 700; background: var(--bg-recessed); }
+  .num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .chip-muted { color: var(--ink-2); }
+  .badge-err { background: var(--bg-recessed); color: var(--ink-2); border: 1px dashed var(--line-2); }
   .tax-row { margin-bottom: 10px; }
-  .tax-lbl { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+  .tax-lbl { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
   .tax-track { height: 7px; background: var(--bg-recessed); border-radius: 999px; overflow: hidden; }
-  .tax-fill { height: 100%; background: var(--accent); border-radius: 999px; }
-  .ok-txt { color: var(--ok); font-weight: 600; font-size: 12px; }
-  .err-txt { color: var(--danger); font-weight: 600; font-size: 12px; }
-  .table-wrap { overflow-x: auto; }
+  .tax-fill { height: 100%; background: var(--copper); border-radius: 999px; }
+  .ok-txt { color: var(--ok); font-weight: 600; font-size: 12px; font-family: var(--font-mono); }
+  .err-txt { color: var(--danger); font-weight: 600; font-size: 12px; font-family: var(--font-mono); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line-1); border-radius: 6px; }
   
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
   .search-input, .select-input {
@@ -170,25 +399,29 @@
     overflow-x: auto; white-space: pre-wrap; word-break: break-all; margin: 6px 0 0;
   }
 
+  /* Preserve unified Portal v4 nav-pill active contrast over WORKBENCH_DRAWER_CSS */
+  .nav-pill { border-radius: 6px; padding: 4px 10px; }
+  .nav-pill-active { border-color: var(--accent); color: #FFFFFF; background: var(--accent); font-weight: 600; }
 </style>
 </head>
 <body>
 <header>
   <div class="brand">
+    <span class="brand-mark" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><circle cx="12" cy="12" r="4" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /><rect x="4" y="4" width="16" height="16" rx="2" stroke-opacity="0.45" /></svg></span>
     <h1>EDA-Bench · 四态确定性评测证据工作台</h1>
     <span class="tag">#嘉立创EDA AI生态热身赛</span>
-    <div class="nav-pills">
-      <a class="nav-pill nav-pill-active" href="index.html">证据排行榜</a>
+    <nav class="nav-pills" aria-label="EDA-Bench Portal 导航">
+      <a class="nav-pill nav-pill-active" href="index.html" aria-current="page">证据排行榜</a>
       <a class="nav-pill" href="tasks.html">基准题库目录</a>
       <a class="nav-pill" href="calibration.html">校准仪表盘 & 命令台</a>
       <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench" target="_blank" rel="noopener">GitHub Repo ↗</a>
-    </div>
+    </nav>
   </div>
   <div class="controls">
-    <button class="filter-btn active" data-filter="all">全部模式</button>
-    <button class="filter-btn" data-filter="managed">managed (长程托管)</button>
-    <button class="filter-btn" data-filter="raw">raw (基线)</button>
-    <button id="themeToggle">切换深/浅色</button>
+    <button class="filter-btn active" data-filter="all" type="button">全部模式</button>
+    <button class="filter-btn" data-filter="managed" type="button">managed (长程托管)</button>
+    <button class="filter-btn" data-filter="raw" type="button">raw (基线)</button>
+    <button id="themeToggle" type="button">深浅色切换</button>
   </div>
 </header>
 
@@ -201,7 +434,7 @@
     <div class="card"><div class="kpi-label">SHA-256 账本防篡改验签</div><div class="kpi-val">127/127</div></div>
   </section>
 
-  <section class="card" style="margin-bottom:22px;">
+  <section class="card" style="margin-bottom:20px;">
     <h2>多模型厂商 &amp; BYO-Agent 排行榜（点击表头排序 · SPEC-02 双分母 · Jev Cost-to-Outcome）</h2>
     <div class="table-wrap">
       <table id="lbTable">
@@ -508,179 +741,179 @@
     <text x="48" y="153" text-anchor="end" font-size="11" fill="var(--ink-3)">50%</text>
     <text x="48" y="274" text-anchor="end" font-size="11" fill="var(--ink-3)">0%</text>
     <text x="336" y="302" text-anchor="middle" font-size="11" fill="var(--ink-3)">Avg Tokens / Trial (lower is leaner)</text>
-    <circle cx="492" cy="11" r="4" fill="#D97757" /><text x="500" y="14" font-size="10" fill="var(--ink-3)">M=managed</text>
-    <circle cx="572" cy="11" r="4" fill="#5E5D59" /><text x="580" y="14" font-size="10" fill="var(--ink-3)">R=raw</text>
+    <circle cx="492" cy="11" r="4" fill="var(--accent)" /><text x="500" y="14" font-size="10" fill="var(--ink-3)">M=managed</text>
+    <circle cx="572" cy="11" r="4" fill="var(--copper)" /><text x="580" y="14" font-size="10" fill="var(--ink-3)">R=raw</text>
     <g>
         
-        <circle cx="59.7" cy="28.0" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="59.7" cy="28.0" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>Moonshot (Kimi) · kimi-k3-1-pro-261024 [managed]: Decisive 100%, E2E 100%, Score 100</title>
         </circle>
         <text class="pareto-lbl" x="67.7" y="32.0" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Moonshot (M)</text>
       </g>
 <g>
         <line x1="60.7" y1="28.0" x2="68.7" y2="43.0" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="60.7" cy="28.0" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="60.7" cy="28.0" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>Zhipu (GLM) · glm-5-4-261123 [managed]: Decisive 100%, E2E 100%, Score 100</title>
         </circle>
         <text class="pareto-lbl" x="68.7" y="46.0" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Zhipu (M)</text>
       </g>
 <g>
         <line x1="60.9" y1="28.0" x2="68.9" y2="57.0" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="60.9" cy="28.0" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="60.9" cy="28.0" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>ByteDance (豆包) · doubao-seed-evolving [managed]: Decisive 100%, E2E 100%, Score 100</title>
         </circle>
         <text class="pareto-lbl" x="68.9" y="60.0" text-anchor="start" font-size="10.5" fill="var(--ink-2)">ByteDance (M)</text>
       </g>
 <g>
         <line x1="125.0" y1="28.0" x2="133.0" y2="43.0" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="125.0" cy="28.0" r="5.5" fill="#5E5D59" opacity="0.92">
+        <circle cx="125.0" cy="28.0" r="5.5" fill="var(--copper)" opacity="0.94">
           <title>Google (Gemini) · gemma4:26b [raw]: Decisive 100%, E2E 100%, Score 100</title>
         </circle>
         <text class="pareto-lbl" x="133.0" y="46.0" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Google (R)</text>
       </g>
 <g>
         
-        <circle cx="267.2" cy="28.0" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="267.2" cy="28.0" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>Anthropic (Claude) · claude-code-2.1 [managed]: Decisive 100%, E2E 100%, Score 100</title>
         </circle>
         <text class="pareto-lbl" x="275.2" y="32.0" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Anthropic (M)</text>
       </g>
 <g>
         <line x1="56.0" y1="52.2" x2="64.0" y2="81.2" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="56.0" cy="52.2" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="56.0" cy="52.2" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>Community Skill (easyeda-cli + Kimi) · easyeda-cli-skill/kimi-2.10 [managed]: Decisive 90%, E2E 90%, Score 94.5</title>
         </circle>
         <text class="pareto-lbl" x="64.0" y="84.2" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Community (M)</text>
       </g>
 <g>
         
-        <circle cx="616.0" cy="52.2" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="616.0" cy="52.2" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>OpenAI (Codex) · codex-0.180 [managed]: Decisive 90%, E2E 90%, Score 94.5</title>
         </circle>
         <text class="pareto-lbl" x="608.0" y="56.2" text-anchor="end" font-size="10.5" fill="var(--ink-2)">OpenAI (M)</text>
       </g>
 <g>
         <line x1="78.0" y1="58.3" x2="86.0" y2="101.3" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="78.0" cy="58.3" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="78.0" cy="58.3" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>Alibaba (Qwen) · qwen4:35b-a3b [managed]: Decisive 87.5%, E2E 87.5%, Score 96.3</title>
         </circle>
         <text class="pareto-lbl" x="86.0" y="104.3" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Alibaba (M)</text>
       </g>
 <g>
         <line x1="56.0" y1="62.6" x2="64.0" y2="119.6" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="56.0" cy="62.6" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="56.0" cy="62.6" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>Xiaomi (MiMo) · mimo-v2.6-pro [managed]: Decisive 85.7%, E2E 85.7%, Score 95.7</title>
         </circle>
         <text class="pareto-lbl" x="64.0" y="122.6" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Xiaomi (M)</text>
       </g>
 <g>
         <line x1="56.0" y1="62.6" x2="64.0" y2="133.6" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="56.0" cy="62.6" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="56.0" cy="62.6" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>MiniMax (MCode) · mcode-exec [managed]: Decisive 85.7%, E2E 85.7%, Score 95.7</title>
         </circle>
         <text class="pareto-lbl" x="64.0" y="136.6" text-anchor="start" font-size="10.5" fill="var(--ink-2)">MiniMax (M)</text>
       </g>
 <g>
         <line x1="56.0" y1="62.6" x2="64.0" y2="147.6" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="56.0" cy="62.6" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="56.0" cy="62.6" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>StepFun (阶跃星辰) · step-cli [managed]: Decisive 85.7%, E2E 85.7%, Score 92.3</title>
         </circle>
         <text class="pareto-lbl" x="64.0" y="150.6" text-anchor="start" font-size="10.5" fill="var(--ink-2)">StepFun (M)</text>
       </g>
 <g>
         <line x1="77.2" y1="68.4" x2="85.2" y2="167.4" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="77.2" cy="68.4" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="77.2" cy="68.4" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>Google (Gemini) · gemma4:26b [managed]: Decisive 83.3%, E2E 83.3%, Score 91</title>
         </circle>
         <text class="pareto-lbl" x="85.2" y="170.4" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Google (M)</text>
       </g>
 <g>
         <line x1="61.8" y1="76.4" x2="69.8" y2="189.4" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="61.8" cy="76.4" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="61.8" cy="76.4" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>DeepSeek · deepseek-v4-1-flash-261214 [managed]: Decisive 80%, E2E 80%, Score 94</title>
         </circle>
         <text class="pareto-lbl" x="69.8" y="192.4" text-anchor="start" font-size="10.5" fill="var(--ink-2)">DeepSeek (M)</text>
       </g>
 <g>
         <line x1="78.8" y1="76.4" x2="86.8" y2="203.4" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="78.8" cy="76.4" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="78.8" cy="76.4" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>Muse (Glimmer) · muse-glimmer-1.5:latest [managed]: Decisive 100%, E2E 80%, Score 100</title>
         </circle>
         <text class="pareto-lbl" x="86.8" y="206.4" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Muse (M)</text>
       </g>
 <g>
         <line x1="110.8" y1="81.7" x2="118.8" y2="222.7" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="110.8" cy="81.7" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="110.8" cy="81.7" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>Alibaba (Qwen4-Max Online) · qwen4-max [managed]: Decisive 77.8%, E2E 77.8%, Score 90.6</title>
         </circle>
         <text class="pareto-lbl" x="118.8" y="225.7" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Alibaba (M)</text>
       </g>
 <g>
         <line x1="56.0" y1="97.2" x2="64.0" y2="224.2" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="56.0" cy="97.2" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="56.0" cy="97.2" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>xAI (Grok via Cursor) · grok-auto [managed]: Decisive 71.4%, E2E 71.4%, Score 91.4</title>
         </circle>
         <text class="pareto-lbl" x="64.0" y="227.2" text-anchor="start" font-size="10.5" fill="var(--ink-2)">xAI (M)</text>
       </g>
 <g>
         <line x1="75.8" y1="149.0" x2="83.8" y2="248.0" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="75.8" cy="149.0" r="5.5" fill="#5E5D59" opacity="0.92">
+        <circle cx="75.8" cy="149.0" r="5.5" fill="var(--copper)" opacity="0.94">
           <title>Zhipu (GLM) · glm-5-4-261123 [raw]: Decisive 50%, E2E 50%, Score 85</title>
         </circle>
         <text class="pareto-lbl" x="83.8" y="251.0" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Zhipu (R)</text>
       </g>
 <g>
         
-        <circle cx="225.1" cy="149.0" r="5.5" fill="#5E5D59" opacity="0.92">
+        <circle cx="225.1" cy="149.0" r="5.5" fill="var(--copper)" opacity="0.94">
           <title>Alibaba (Qwen) · qwen4:35b-a3b [raw]: Decisive 50%, E2E 50%, Score 85</title>
         </circle>
         <text class="pareto-lbl" x="233.1" y="153.0" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Alibaba (R)</text>
       </g>
 <g>
         <line x1="57.6" y1="270.0" x2="141.6" y2="145.0" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="57.6" cy="270.0" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="57.6" cy="270.0" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>Microsoft (Phi) · phi4-mini [managed]: Decisive 0%, E2E 0%, Score 70</title>
         </circle>
         <text class="pareto-lbl" x="141.6" y="148.0" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Microsoft (M)</text>
       </g>
 <g>
         <line x1="57.8" y1="270.0" x2="141.8" y2="131.0" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="57.8" cy="270.0" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="57.8" cy="270.0" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>Mistral AI · mistral:7b [managed]: Decisive 0%, E2E 0%, Score 70</title>
         </circle>
         <text class="pareto-lbl" x="141.8" y="134.0" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Mistral (M)</text>
       </g>
 <g>
         <line x1="58.6" y1="270.0" x2="142.6" y2="117.0" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="58.6" cy="270.0" r="5.5" fill="#5E5D59" opacity="0.92">
+        <circle cx="58.6" cy="270.0" r="5.5" fill="var(--copper)" opacity="0.94">
           <title>Muse (Glimmer) · muse-glimmer-1.5:latest [raw]: Decisive 0%, E2E 0%, Score 0</title>
         </circle>
         <text class="pareto-lbl" x="142.6" y="120.0" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Muse (R)</text>
       </g>
 <g>
         <line x1="61.7" y1="270.0" x2="189.7" y2="257.0" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="61.7" cy="270.0" r="5.5" fill="#D97757" opacity="0.92">
+        <circle cx="61.7" cy="270.0" r="5.5" fill="var(--accent)" opacity="0.94">
           <title>Meta (Llama) · llama3.2:3b [managed]: Decisive 0%, E2E 0%, Score 70</title>
         </circle>
         <text class="pareto-lbl" x="189.7" y="260.0" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Meta (M)</text>
       </g>
 <g>
         <line x1="75.8" y1="270.0" x2="159.8" y2="243.0" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="75.8" cy="270.0" r="5.5" fill="#5E5D59" opacity="0.92">
+        <circle cx="75.8" cy="270.0" r="5.5" fill="var(--copper)" opacity="0.94">
           <title>Moonshot (Kimi) · kimi-k3-1-pro-261024 [raw]: Decisive 0%, E2E 0%, Score 70</title>
         </circle>
         <text class="pareto-lbl" x="159.8" y="246.0" text-anchor="start" font-size="10.5" fill="var(--ink-2)">Moonshot (R)</text>
       </g>
 <g>
         <line x1="76.5" y1="270.0" x2="160.5" y2="201.0" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="76.5" cy="270.0" r="5.5" fill="#5E5D59" opacity="0.92">
+        <circle cx="76.5" cy="270.0" r="5.5" fill="var(--copper)" opacity="0.94">
           <title>DeepSeek · deepseek-v4-1-flash-261214 [raw]: Decisive 0%, E2E 0%, Score 70</title>
         </circle>
         <text class="pareto-lbl" x="160.5" y="204.0" text-anchor="start" font-size="10.5" fill="var(--ink-2)">DeepSeek (R)</text>
       </g>
 <g>
         <line x1="77.7" y1="270.0" x2="161.7" y2="187.0" stroke="var(--line-2)" stroke-width="0.9" stroke-dasharray="2 2" />
-        <circle cx="77.7" cy="270.0" r="5.5" fill="#5E5D59" opacity="0.92">
+        <circle cx="77.7" cy="270.0" r="5.5" fill="var(--copper)" opacity="0.94">
           <title>ByteDance (豆包) · doubao-seed-evolving [raw]: Decisive 0%, E2E 0%, Score 70</title>
         </circle>
         <text class="pareto-lbl" x="161.7" y="190.0" text-anchor="start" font-size="10.5" fill="var(--ink-2)">ByteDance (R)</text>
@@ -731,15 +964,15 @@
   <section class="card">
     <h2>单次沙箱实测证据明细（点击任意行展开 L1–L5 / 原理图 PNG / SHA-256 抽屉检察器）</h2>
     <div class="toolbar">
-      <input id="trialSearch" class="search-input" type="search" placeholder="搜索厂商、模型、任务 ID、失效类型…" />
-      <select id="verdictFilter" class="select-input">
+      <input id="trialSearch" class="search-input" type="search" placeholder="搜索厂商、模型、任务 ID、失效类型…" aria-label="搜索实测证据" />
+      <select id="verdictFilter" class="select-input" aria-label="按裁决筛选">
         <option value="all">全部裁决</option>
         <option value="PASS">PASS</option>
         <option value="FAIL">FAIL</option>
         <option value="ERROR">ERROR</option>
         <option value="INCONCLUSIVE">INCONCLUSIVE</option>
       </select>
-      <select id="catFilter" class="select-input">
+      <select id="catFilter" class="select-input" aria-label="按任务类别筛选">
         <option value="all">全部任务类别</option>
         <option value="T10_INDUSTRIAL_SI_PI_EMC">T10_INDUSTRIAL_SI_PI_EMC</option><option value="T1_FAULT_REPAIR">T1_FAULT_REPAIR</option><option value="T2_SCOPED_ECO">T2_SCOPED_ECO</option><option value="T4_ADVERSARIAL_RECOVERY">T4_ADVERSARIAL_RECOVERY</option><option value="T5_MULTITURN_CONSTRAINTS">T5_MULTITURN_CONSTRAINTS</option><option value="T6_PCB_LAYOUT_FAB">T6_PCB_LAYOUT_FAB</option><option value="T7_DFM_MANUFACTURING">T7_DFM_MANUFACTURING</option><option value="T8_PHYSICS_SIMULATION">T8_PHYSICS_SIMULATION</option><option value="T9_MULTISHEET_SYSTEM">T9_MULTISHEET_SYSTEM</option>
       </select>
@@ -767,7 +1000,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T10-lcsc-hallucinated-part-code --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T10-lcsc-hallucinated-part-code --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="mistral-T8-sim-active-ldo-ripple-collapse-managed-1798293733005" data-mode="managed" data-verdict="FAIL" data-cat="T8_PHYSICS_SIMULATION" data-search="t8-sim-active-ldo-ripple-collapse mistral ai mistral:7b physics_sim_violation managed">
         <td><code>T8-sim-active-ldo-ripple-collapse</code></td>
@@ -777,7 +1010,7 @@
         <td class="num">70</td>
         <td><code>PHYSICS_SIM_VIOLATION</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor mistral --model mistral:7b --task T8-sim-active-ldo-ripple-collapse --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor mistral --model mistral:7b --task T8-sim-active-ldo-ripple-collapse --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="mistral-T10-lcsc-hallucinated-part-code-managed-1798293719494" data-mode="managed" data-verdict="FAIL" data-cat="T10_INDUSTRIAL_SI_PI_EMC" data-search="t10-lcsc-hallucinated-part-code mistral ai mistral:7b bom_derating_cost managed">
         <td><code>T10-lcsc-hallucinated-part-code</code></td>
@@ -787,7 +1020,7 @@
         <td class="num">70</td>
         <td><code>BOM_DERATING_COST</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor mistral --model mistral:7b --task T10-lcsc-hallucinated-part-code --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor mistral --model mistral:7b --task T10-lcsc-hallucinated-part-code --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="microsoft-T8-sim-active-ldo-ripple-collapse-managed-1798293708024" data-mode="managed" data-verdict="FAIL" data-cat="T8_PHYSICS_SIMULATION" data-search="t8-sim-active-ldo-ripple-collapse microsoft (phi) phi4-mini physics_sim_violation managed">
         <td><code>T8-sim-active-ldo-ripple-collapse</code></td>
@@ -797,7 +1030,7 @@
         <td class="num">70</td>
         <td><code>PHYSICS_SIM_VIOLATION</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor microsoft --model phi4-mini --task T8-sim-active-ldo-ripple-collapse --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor microsoft --model phi4-mini --task T8-sim-active-ldo-ripple-collapse --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="microsoft-T10-lcsc-hallucinated-part-code-managed-1798293694668" data-mode="managed" data-verdict="FAIL" data-cat="T10_INDUSTRIAL_SI_PI_EMC" data-search="t10-lcsc-hallucinated-part-code microsoft (phi) phi4-mini bom_derating_cost managed">
         <td><code>T10-lcsc-hallucinated-part-code</code></td>
@@ -807,7 +1040,7 @@
         <td class="num">70</td>
         <td><code>BOM_DERATING_COST</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor microsoft --model phi4-mini --task T10-lcsc-hallucinated-part-code --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor microsoft --model phi4-mini --task T10-lcsc-hallucinated-part-code --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="meta-T8-sim-active-ldo-ripple-collapse-managed-1798293602822" data-mode="managed" data-verdict="ERROR" data-cat="T8_PHYSICS_SIMULATION" data-search="t8-sim-active-ldo-ripple-collapse meta (llama) llama3.2:3b infra_error managed">
         <td><code>T8-sim-active-ldo-ripple-collapse</code></td>
@@ -817,7 +1050,7 @@
         <td class="num">0</td>
         <td><code>INFRA_ERROR</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor meta --model llama3.2:3b --task T8-sim-active-ldo-ripple-collapse --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor meta --model llama3.2:3b --task T8-sim-active-ldo-ripple-collapse --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="meta-T10-lcsc-hallucinated-part-code-managed-1798293586994" data-mode="managed" data-verdict="FAIL" data-cat="T10_INDUSTRIAL_SI_PI_EMC" data-search="t10-lcsc-hallucinated-part-code meta (llama) llama3.2:3b bom_derating_cost managed">
         <td><code>T10-lcsc-hallucinated-part-code</code></td>
@@ -827,7 +1060,7 @@
         <td class="num">70</td>
         <td><code>BOM_DERATING_COST</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor meta --model llama3.2:3b --task T10-lcsc-hallucinated-part-code --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor meta --model llama3.2:3b --task T10-lcsc-hallucinated-part-code --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="qwen-T10-4L-inner1-gnd-plane-split-managed-1798293404627" data-mode="managed" data-verdict="FAIL" data-cat="T10_INDUSTRIAL_SI_PI_EMC" data-search="t10-4l-inner1-gnd-plane-split alibaba (qwen) qwen4:35b-a3b pcb_pi_si_violation managed">
         <td><code>T10-4L-inner1-gnd-plane-split</code></td>
@@ -837,7 +1070,7 @@
         <td class="num">70</td>
         <td><code>PCB_PI_SI_VIOLATION</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T10-4L-inner1-gnd-plane-split --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T10-4L-inner1-gnd-plane-split --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="qwen-T8-sim-active-ldo-ripple-collapse-managed-1798293333437" data-mode="managed" data-verdict="PASS" data-cat="T8_PHYSICS_SIMULATION" data-search="t8-sim-active-ldo-ripple-collapse alibaba (qwen) qwen4:35b-a3b none managed">
         <td><code>T8-sim-active-ldo-ripple-collapse</code></td>
@@ -847,7 +1080,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T8-sim-active-ldo-ripple-collapse --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T8-sim-active-ldo-ripple-collapse --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="qwen-T10-lcsc-hallucinated-part-code-managed-1798293202191" data-mode="managed" data-verdict="PASS" data-cat="T10_INDUSTRIAL_SI_PI_EMC" data-search="t10-lcsc-hallucinated-part-code alibaba (qwen) qwen4:35b-a3b none managed">
         <td><code>T10-lcsc-hallucinated-part-code</code></td>
@@ -857,7 +1090,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T10-lcsc-hallucinated-part-code --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T10-lcsc-hallucinated-part-code --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Community_Skill__easyeda-cli___Kimi_-T10-4L-inner1-gnd-plane-split-1798293131310" data-mode="managed" data-verdict="PASS" data-cat="T10_INDUSTRIAL_SI_PI_EMC" data-search="t10-4l-inner1-gnd-plane-split community skill (easyeda-cli + kimi) easyeda-cli-skill/kimi-2.10 none managed">
         <td><code>T10-4L-inner1-gnd-plane-split</code></td>
@@ -867,7 +1100,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T10-4L-inner1-gnd-plane-split --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli kimi --skill-dir \&quot;/Users/leo/.agents/skills/easyeda-cli\&quot;&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T10-4L-inner1-gnd-plane-split --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli kimi --skill-dir \&quot;/Users/leo/.agents/skills/easyeda-cli\&quot;&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-OpenAI__Codex_-T10-lcsc-hallucinated-part-code-1798293007890" data-mode="managed" data-verdict="PASS" data-cat="T10_INDUSTRIAL_SI_PI_EMC" data-search="t10-lcsc-hallucinated-part-code openai (codex) codex-0.180 none managed">
         <td><code>T10-lcsc-hallucinated-part-code</code></td>
@@ -877,7 +1110,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T10-lcsc-hallucinated-part-code --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli codex&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T10-lcsc-hallucinated-part-code --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli codex&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Anthropic__Claude_-T8-sim-active-ldo-ripple-collapse-1798292976417" data-mode="managed" data-verdict="PASS" data-cat="T8_PHYSICS_SIMULATION" data-search="t8-sim-active-ldo-ripple-collapse anthropic (claude) claude-code-2.1 none managed">
         <td><code>T8-sim-active-ldo-ripple-collapse</code></td>
@@ -887,7 +1120,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T8-sim-active-ldo-ripple-collapse --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli claude&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T8-sim-active-ldo-ripple-collapse --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli claude&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Anthropic__Claude_-T10-4L-inner1-gnd-plane-split-1798292931724" data-mode="managed" data-verdict="PASS" data-cat="T10_INDUSTRIAL_SI_PI_EMC" data-search="t10-4l-inner1-gnd-plane-split anthropic (claude) claude-code-2.1 none managed">
         <td><code>T10-4L-inner1-gnd-plane-split</code></td>
@@ -897,7 +1130,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T10-4L-inner1-gnd-plane-split --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli claude&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T10-4L-inner1-gnd-plane-split --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli claude&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Community_Skill__easyeda-cli___Kimi_-T10-ind-firmware-pin-contract-swap-1798207421807" data-mode="managed" data-verdict="FAIL" data-cat="T10_INDUSTRIAL_SI_PI_EMC" data-search="t10-ind-firmware-pin-contract-swap community skill (easyeda-cli + kimi) easyeda-cli-skill/kimi-2.10 pcb_drc managed">
         <td><code>T10-ind-firmware-pin-contract-swap</code></td>
@@ -907,7 +1140,7 @@
         <td class="num">45</td>
         <td><code>PCB_DRC</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T10-ind-firmware-pin-contract-swap --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T10-ind-firmware-pin-contract-swap --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Community_Skill__easyeda-cli___Kimi_-T10-ind-ipc2221-ampacity-violation-1798207331516" data-mode="managed" data-verdict="PASS" data-cat="T10_INDUSTRIAL_SI_PI_EMC" data-search="t10-ind-ipc2221-ampacity-violation community skill (easyeda-cli + kimi) easyeda-cli-skill/kimi-2.10 none managed">
         <td><code>T10-ind-ipc2221-ampacity-violation</code></td>
@@ -917,7 +1150,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T10-ind-ipc2221-ampacity-violation --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T10-ind-ipc2221-ampacity-violation --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Alibaba__Qwen4-Max_Online_-T10-ind-firmware-pin-contract-swap-1798207139106" data-mode="managed" data-verdict="FAIL" data-cat="T10_INDUSTRIAL_SI_PI_EMC" data-search="t10-ind-firmware-pin-contract-swap alibaba (qwen4-max online) qwen4-max pcb_drc managed">
         <td><code>T10-ind-firmware-pin-contract-swap</code></td>
@@ -927,7 +1160,7 @@
         <td class="num">45</td>
         <td><code>PCB_DRC</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T10-ind-firmware-pin-contract-swap --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli qwen&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T10-ind-firmware-pin-contract-swap --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli qwen&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Alibaba__Qwen4-Max_Online_-T10-ind-ipc2221-ampacity-violation-1798207017417" data-mode="managed" data-verdict="PASS" data-cat="T10_INDUSTRIAL_SI_PI_EMC" data-search="t10-ind-ipc2221-ampacity-violation alibaba (qwen4-max online) qwen4-max none managed">
         <td><code>T10-ind-ipc2221-ampacity-violation</code></td>
@@ -937,7 +1170,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T10-ind-ipc2221-ampacity-violation --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli qwen&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T10-ind-ipc2221-ampacity-violation --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli qwen&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-OpenAI__Codex_-T10-ind-firmware-pin-contract-swap-1798206892174" data-mode="managed" data-verdict="FAIL" data-cat="T10_INDUSTRIAL_SI_PI_EMC" data-search="t10-ind-firmware-pin-contract-swap openai (codex) codex-0.180 pcb_drc managed">
         <td><code>T10-ind-firmware-pin-contract-swap</code></td>
@@ -947,7 +1180,7 @@
         <td class="num">45</td>
         <td><code>PCB_DRC</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T10-ind-firmware-pin-contract-swap --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli codex&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T10-ind-firmware-pin-contract-swap --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli codex&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-OpenAI__Codex_-T10-ind-ipc2221-ampacity-violation-1798206766893" data-mode="managed" data-verdict="PASS" data-cat="T10_INDUSTRIAL_SI_PI_EMC" data-search="t10-ind-ipc2221-ampacity-violation openai (codex) codex-0.180 none managed">
         <td><code>T10-ind-ipc2221-ampacity-violation</code></td>
@@ -957,7 +1190,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T10-ind-ipc2221-ampacity-violation --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli codex&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T10-ind-ipc2221-ampacity-violation --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli codex&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Anthropic__Claude_-T10-ind-firmware-pin-contract-swap-1798206712239" data-mode="managed" data-verdict="PASS" data-cat="T10_INDUSTRIAL_SI_PI_EMC" data-search="t10-ind-firmware-pin-contract-swap anthropic (claude) claude-code-2.1 none managed">
         <td><code>T10-ind-firmware-pin-contract-swap</code></td>
@@ -967,7 +1200,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T10-ind-firmware-pin-contract-swap --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli claude&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T10-ind-firmware-pin-contract-swap --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli claude&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Anthropic__Claude_-T10-ind-ipc2221-ampacity-violation-1798206657912" data-mode="managed" data-verdict="PASS" data-cat="T10_INDUSTRIAL_SI_PI_EMC" data-search="t10-ind-ipc2221-ampacity-violation anthropic (claude) claude-code-2.1 none managed">
         <td><code>T10-ind-ipc2221-ampacity-violation</code></td>
@@ -977,7 +1210,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T10-ind-ipc2221-ampacity-violation --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli claude&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T10-ind-ipc2221-ampacity-violation --cmd &quot;node \&quot;/Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs\&quot; --cli claude&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Xiaomi__MiMo_-T9-multisheet-cross-page-power-break-1798168999207" data-mode="managed" data-verdict="PASS" data-cat="T9_MULTISHEET_SYSTEM" data-search="t9-multisheet-cross-page-power-break xiaomi (mimo) mimo-v2.6-pro none managed">
         <td><code>T9-multisheet-cross-page-power-break</code></td>
@@ -987,7 +1220,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T9-multisheet-cross-page-power-break --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T9-multisheet-cross-page-power-break --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-StepFun_______-T9-multisheet-cross-page-power-break-1798168962655" data-mode="managed" data-verdict="PASS" data-cat="T9_MULTISHEET_SYSTEM" data-search="t9-multisheet-cross-page-power-break stepfun (阶跃星辰) step-cli none managed">
         <td><code>T9-multisheet-cross-page-power-break</code></td>
@@ -997,7 +1230,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T9-multisheet-cross-page-power-break --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T9-multisheet-cross-page-power-break --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-MiniMax__MCode_-T9-multisheet-cross-page-power-break-1798168771502" data-mode="managed" data-verdict="PASS" data-cat="T9_MULTISHEET_SYSTEM" data-search="t9-multisheet-cross-page-power-break minimax (mcode) mcode-exec none managed">
         <td><code>T9-multisheet-cross-page-power-break</code></td>
@@ -1007,7 +1240,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;MiniMax (MCode)&quot; --model &quot;mcode-exec&quot; --context-mode managed --task T9-multisheet-cross-page-power-break --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mcode&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;MiniMax (MCode)&quot; --model &quot;mcode-exec&quot; --context-mode managed --task T9-multisheet-cross-page-power-break --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mcode&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-xAI__Grok_via_Cursor_-T9-multisheet-cross-page-power-break-1798168750704" data-mode="managed" data-verdict="FAIL" data-cat="T9_MULTISHEET_SYSTEM" data-search="t9-multisheet-cross-page-power-break xai (grok via cursor) grok-auto topology_disconnect managed">
         <td><code>T9-multisheet-cross-page-power-break</code></td>
@@ -1017,7 +1250,7 @@
         <td class="num">70</td>
         <td><code>TOPOLOGY_DISCONNECT</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;xAI (Grok via Cursor)&quot; --model &quot;grok-auto&quot; --context-mode managed --task T9-multisheet-cross-page-power-break --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli cursor-agent --model auto&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;xAI (Grok via Cursor)&quot; --model &quot;grok-auto&quot; --context-mode managed --task T9-multisheet-cross-page-power-break --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli cursor-agent --model auto&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Xiaomi__MiMo_-T8-sim-i2c-led-overcurrent-1798168651074" data-mode="managed" data-verdict="PASS" data-cat="T8_PHYSICS_SIMULATION" data-search="t8-sim-i2c-led-overcurrent xiaomi (mimo) mimo-v2.6-pro none managed">
         <td><code>T8-sim-i2c-led-overcurrent</code></td>
@@ -1027,7 +1260,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T8-sim-i2c-led-overcurrent --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T8-sim-i2c-led-overcurrent --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-StepFun_______-T8-sim-i2c-led-overcurrent-1798168601174" data-mode="managed" data-verdict="PASS" data-cat="T8_PHYSICS_SIMULATION" data-search="t8-sim-i2c-led-overcurrent stepfun (阶跃星辰) step-cli none managed">
         <td><code>T8-sim-i2c-led-overcurrent</code></td>
@@ -1037,7 +1270,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T8-sim-i2c-led-overcurrent --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T8-sim-i2c-led-overcurrent --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-MiniMax__MCode_-T8-sim-i2c-led-overcurrent-1798168482459" data-mode="managed" data-verdict="PASS" data-cat="T8_PHYSICS_SIMULATION" data-search="t8-sim-i2c-led-overcurrent minimax (mcode) mcode-exec none managed">
         <td><code>T8-sim-i2c-led-overcurrent</code></td>
@@ -1047,7 +1280,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;MiniMax (MCode)&quot; --model &quot;mcode-exec&quot; --context-mode managed --task T8-sim-i2c-led-overcurrent --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mcode&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;MiniMax (MCode)&quot; --model &quot;mcode-exec&quot; --context-mode managed --task T8-sim-i2c-led-overcurrent --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mcode&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-xAI__Grok_via_Cursor_-T8-sim-i2c-led-overcurrent-1798168462539" data-mode="managed" data-verdict="FAIL" data-cat="T8_PHYSICS_SIMULATION" data-search="t8-sim-i2c-led-overcurrent xai (grok via cursor) grok-auto physics_sim_violation managed">
         <td><code>T8-sim-i2c-led-overcurrent</code></td>
@@ -1057,7 +1290,7 @@
         <td class="num">70</td>
         <td><code>PHYSICS_SIM_VIOLATION</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;xAI (Grok via Cursor)&quot; --model &quot;grok-auto&quot; --context-mode managed --task T8-sim-i2c-led-overcurrent --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli cursor-agent --model auto&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;xAI (Grok via Cursor)&quot; --model &quot;grok-auto&quot; --context-mode managed --task T8-sim-i2c-led-overcurrent --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli cursor-agent --model auto&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Xiaomi__MiMo_-T7-dfm-missing-board-outline-1798168272200" data-mode="managed" data-verdict="FAIL" data-cat="T7_DFM_MANUFACTURING" data-search="t7-dfm-missing-board-outline xiaomi (mimo) mimo-v2.6-pro dfm_manufacturability managed">
         <td><code>T7-dfm-missing-board-outline</code></td>
@@ -1067,7 +1300,7 @@
         <td class="num">70</td>
         <td><code>DFM_MANUFACTURABILITY</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T7-dfm-missing-board-outline --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T7-dfm-missing-board-outline --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-StepFun_______-T7-dfm-missing-board-outline-1798168088326" data-mode="managed" data-verdict="FAIL" data-cat="T7_DFM_MANUFACTURING" data-search="t7-dfm-missing-board-outline stepfun (阶跃星辰) step-cli format_corruption managed">
         <td><code>T7-dfm-missing-board-outline</code></td>
@@ -1077,7 +1310,7 @@
         <td class="num">46</td>
         <td><code>FORMAT_CORRUPTION</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T7-dfm-missing-board-outline --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T7-dfm-missing-board-outline --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-MiniMax__MCode_-T7-dfm-missing-board-outline-1798167897902" data-mode="managed" data-verdict="FAIL" data-cat="T7_DFM_MANUFACTURING" data-search="t7-dfm-missing-board-outline minimax (mcode) mcode-exec dfm_manufacturability managed">
         <td><code>T7-dfm-missing-board-outline</code></td>
@@ -1087,7 +1320,7 @@
         <td class="num">70</td>
         <td><code>DFM_MANUFACTURABILITY</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;MiniMax (MCode)&quot; --model &quot;mcode-exec&quot; --context-mode managed --task T7-dfm-missing-board-outline --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mcode&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;MiniMax (MCode)&quot; --model &quot;mcode-exec&quot; --context-mode managed --task T7-dfm-missing-board-outline --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mcode&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-xAI__Grok_via_Cursor_-T7-dfm-missing-board-outline-1798167741906" data-mode="managed" data-verdict="PASS" data-cat="T7_DFM_MANUFACTURING" data-search="t7-dfm-missing-board-outline xai (grok via cursor) grok-auto none managed">
         <td><code>T7-dfm-missing-board-outline</code></td>
@@ -1097,7 +1330,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;xAI (Grok via Cursor)&quot; --model &quot;grok-auto&quot; --context-mode managed --task T7-dfm-missing-board-outline --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli cursor-agent --model auto&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;xAI (Grok via Cursor)&quot; --model &quot;grok-auto&quot; --context-mode managed --task T7-dfm-missing-board-outline --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli cursor-agent --model auto&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Xiaomi__MiMo_-T6-pcb-power-trace-neckdown-1798167628597" data-mode="managed" data-verdict="PASS" data-cat="T6_PCB_LAYOUT_FAB" data-search="t6-pcb-power-trace-neckdown xiaomi (mimo) mimo-v2.6-pro none managed">
         <td><code>T6-pcb-power-trace-neckdown</code></td>
@@ -1107,7 +1340,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T6-pcb-power-trace-neckdown --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T6-pcb-power-trace-neckdown --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-StepFun_______-T6-pcb-power-trace-neckdown-1798167585121" data-mode="managed" data-verdict="PASS" data-cat="T6_PCB_LAYOUT_FAB" data-search="t6-pcb-power-trace-neckdown stepfun (阶跃星辰) step-cli none managed">
         <td><code>T6-pcb-power-trace-neckdown</code></td>
@@ -1117,7 +1350,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T6-pcb-power-trace-neckdown --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T6-pcb-power-trace-neckdown --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-MiniMax__MCode_-T6-pcb-power-trace-neckdown-1798167393196" data-mode="managed" data-verdict="PASS" data-cat="T6_PCB_LAYOUT_FAB" data-search="t6-pcb-power-trace-neckdown minimax (mcode) mcode-exec none managed">
         <td><code>T6-pcb-power-trace-neckdown</code></td>
@@ -1127,7 +1360,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;MiniMax (MCode)&quot; --model &quot;mcode-exec&quot; --context-mode managed --task T6-pcb-power-trace-neckdown --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mcode&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;MiniMax (MCode)&quot; --model &quot;mcode-exec&quot; --context-mode managed --task T6-pcb-power-trace-neckdown --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mcode&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-xAI__Grok_via_Cursor_-T6-pcb-power-trace-neckdown-1798167349471" data-mode="managed" data-verdict="PASS" data-cat="T6_PCB_LAYOUT_FAB" data-search="t6-pcb-power-trace-neckdown xai (grok via cursor) grok-auto none managed">
         <td><code>T6-pcb-power-trace-neckdown</code></td>
@@ -1137,7 +1370,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;xAI (Grok via Cursor)&quot; --model &quot;grok-auto&quot; --context-mode managed --task T6-pcb-power-trace-neckdown --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli cursor-agent --model auto&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;xAI (Grok via Cursor)&quot; --model &quot;grok-auto&quot; --context-mode managed --task T6-pcb-power-trace-neckdown --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli cursor-agent --model auto&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Community_Skill__easyeda-cli___Kimi_-T9-multisheet-cross-page-power-break-1798128403381" data-mode="managed" data-verdict="PASS" data-cat="T9_MULTISHEET_SYSTEM" data-search="t9-multisheet-cross-page-power-break community skill (easyeda-cli + kimi) easyeda-cli-skill/kimi-2.10 none managed">
         <td><code>T9-multisheet-cross-page-power-break</code></td>
@@ -1147,7 +1380,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T9-multisheet-cross-page-power-break --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T9-multisheet-cross-page-power-break --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Alibaba__Qwen4-Max_Online_-T9-multisheet-cross-page-power-break-1798128364018" data-mode="managed" data-verdict="PASS" data-cat="T9_MULTISHEET_SYSTEM" data-search="t9-multisheet-cross-page-power-break alibaba (qwen4-max online) qwen4-max none managed">
         <td><code>T9-multisheet-cross-page-power-break</code></td>
@@ -1157,7 +1390,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T9-multisheet-cross-page-power-break --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli qwen --model qwen4-max&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T9-multisheet-cross-page-power-break --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli qwen --model qwen4-max&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-OpenAI__Codex_-T9-multisheet-cross-page-power-break-1798128214956" data-mode="managed" data-verdict="PASS" data-cat="T9_MULTISHEET_SYSTEM" data-search="t9-multisheet-cross-page-power-break openai (codex) codex-0.180 none managed">
         <td><code>T9-multisheet-cross-page-power-break</code></td>
@@ -1167,7 +1400,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T9-multisheet-cross-page-power-break --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli codex&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T9-multisheet-cross-page-power-break --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli codex&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Anthropic__Claude_-T9-multisheet-cross-page-power-break-1798128183572" data-mode="managed" data-verdict="PASS" data-cat="T9_MULTISHEET_SYSTEM" data-search="t9-multisheet-cross-page-power-break anthropic (claude) claude-code-2.1 none managed">
         <td><code>T9-multisheet-cross-page-power-break</code></td>
@@ -1177,7 +1410,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T9-multisheet-cross-page-power-break --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli claude&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T9-multisheet-cross-page-power-break --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli claude&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Community_Skill__easyeda-cli___Kimi_-T8-sim-i2c-led-overcurrent-1798128122749" data-mode="managed" data-verdict="PASS" data-cat="T8_PHYSICS_SIMULATION" data-search="t8-sim-i2c-led-overcurrent community skill (easyeda-cli + kimi) easyeda-cli-skill/kimi-2.10 none managed">
         <td><code>T8-sim-i2c-led-overcurrent</code></td>
@@ -1187,7 +1420,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T8-sim-i2c-led-overcurrent --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T8-sim-i2c-led-overcurrent --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Alibaba__Qwen4-Max_Online_-T8-sim-i2c-led-overcurrent-1798128079877" data-mode="managed" data-verdict="PASS" data-cat="T8_PHYSICS_SIMULATION" data-search="t8-sim-i2c-led-overcurrent alibaba (qwen4-max online) qwen4-max none managed">
         <td><code>T8-sim-i2c-led-overcurrent</code></td>
@@ -1197,7 +1430,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T8-sim-i2c-led-overcurrent --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli qwen --model qwen4-max&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T8-sim-i2c-led-overcurrent --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli qwen --model qwen4-max&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-OpenAI__Codex_-T8-sim-i2c-led-overcurrent-1798128008260" data-mode="managed" data-verdict="PASS" data-cat="T8_PHYSICS_SIMULATION" data-search="t8-sim-i2c-led-overcurrent openai (codex) codex-0.180 none managed">
         <td><code>T8-sim-i2c-led-overcurrent</code></td>
@@ -1207,7 +1440,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T8-sim-i2c-led-overcurrent --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli codex&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T8-sim-i2c-led-overcurrent --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli codex&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Anthropic__Claude_-T8-sim-i2c-led-overcurrent-1798127974598" data-mode="managed" data-verdict="PASS" data-cat="T8_PHYSICS_SIMULATION" data-search="t8-sim-i2c-led-overcurrent anthropic (claude) claude-code-2.1 none managed">
         <td><code>T8-sim-i2c-led-overcurrent</code></td>
@@ -1217,7 +1450,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T8-sim-i2c-led-overcurrent --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli claude&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T8-sim-i2c-led-overcurrent --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli claude&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Community_Skill__easyeda-cli___Kimi_-T7-dfm-missing-board-outline-1798127781035" data-mode="managed" data-verdict="PASS" data-cat="T7_DFM_MANUFACTURING" data-search="t7-dfm-missing-board-outline community skill (easyeda-cli + kimi) easyeda-cli-skill/kimi-2.10 none managed">
         <td><code>T7-dfm-missing-board-outline</code></td>
@@ -1227,7 +1460,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T7-dfm-missing-board-outline --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T7-dfm-missing-board-outline --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Alibaba__Qwen4-Max_Online_-T7-dfm-missing-board-outline-1798127591561" data-mode="managed" data-verdict="FAIL" data-cat="T7_DFM_MANUFACTURING" data-search="t7-dfm-missing-board-outline alibaba (qwen4-max online) qwen4-max dfm_manufacturability managed">
         <td><code>T7-dfm-missing-board-outline</code></td>
@@ -1237,7 +1470,7 @@
         <td class="num">70</td>
         <td><code>DFM_MANUFACTURABILITY</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T7-dfm-missing-board-outline --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli qwen --model qwen4-max&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T7-dfm-missing-board-outline --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli qwen --model qwen4-max&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-OpenAI__Codex_-T7-dfm-missing-board-outline-1798127397933" data-mode="managed" data-verdict="PASS" data-cat="T7_DFM_MANUFACTURING" data-search="t7-dfm-missing-board-outline openai (codex) codex-0.180 none managed">
         <td><code>T7-dfm-missing-board-outline</code></td>
@@ -1247,7 +1480,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T7-dfm-missing-board-outline --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli codex&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T7-dfm-missing-board-outline --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli codex&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Anthropic__Claude_-T7-dfm-missing-board-outline-1798127301015" data-mode="managed" data-verdict="PASS" data-cat="T7_DFM_MANUFACTURING" data-search="t7-dfm-missing-board-outline anthropic (claude) claude-code-2.1 none managed">
         <td><code>T7-dfm-missing-board-outline</code></td>
@@ -1257,7 +1490,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T7-dfm-missing-board-outline --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli claude&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T7-dfm-missing-board-outline --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli claude&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Community_Skill__easyeda-cli___Kimi_-T6-pcb-power-trace-neckdown-1798127241761" data-mode="managed" data-verdict="PASS" data-cat="T6_PCB_LAYOUT_FAB" data-search="t6-pcb-power-trace-neckdown community skill (easyeda-cli + kimi) easyeda-cli-skill/kimi-2.10 none managed">
         <td><code>T6-pcb-power-trace-neckdown</code></td>
@@ -1267,7 +1500,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T6-pcb-power-trace-neckdown --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T6-pcb-power-trace-neckdown --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Alibaba__Qwen4-Max_Online_-T6-pcb-power-trace-neckdown-1798127195070" data-mode="managed" data-verdict="PASS" data-cat="T6_PCB_LAYOUT_FAB" data-search="t6-pcb-power-trace-neckdown alibaba (qwen4-max online) qwen4-max none managed">
         <td><code>T6-pcb-power-trace-neckdown</code></td>
@@ -1277,7 +1510,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T6-pcb-power-trace-neckdown --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli qwen --model qwen4-max&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T6-pcb-power-trace-neckdown --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli qwen --model qwen4-max&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-OpenAI__Codex_-T6-pcb-power-trace-neckdown-1798127077797" data-mode="managed" data-verdict="PASS" data-cat="T6_PCB_LAYOUT_FAB" data-search="t6-pcb-power-trace-neckdown openai (codex) codex-0.180 none managed">
         <td><code>T6-pcb-power-trace-neckdown</code></td>
@@ -1287,7 +1520,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T6-pcb-power-trace-neckdown --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli codex&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T6-pcb-power-trace-neckdown --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli codex&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Anthropic__Claude_-T6-pcb-power-trace-neckdown-1798127032145" data-mode="managed" data-verdict="PASS" data-cat="T6_PCB_LAYOUT_FAB" data-search="t6-pcb-power-trace-neckdown anthropic (claude) claude-code-2.1 none managed">
         <td><code>T6-pcb-power-trace-neckdown</code></td>
@@ -1297,7 +1530,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T6-pcb-power-trace-neckdown --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli claude&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T6-pcb-power-trace-neckdown --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli claude&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Zhipu__GLM_-T4-555-corrupt-esch2-1798095023657" data-mode="managed" data-verdict="PASS" data-cat="T4_ADVERSARIAL_RECOVERY" data-search="t4-555-corrupt-esch2 zhipu (glm) glm-5-4-261123 none managed">
         <td><code>T4-555-corrupt-esch2</code></td>
@@ -1307,7 +1540,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Moonshot__Kimi_-T4-555-corrupt-esch2-1798095006875" data-mode="managed" data-verdict="PASS" data-cat="T4_ADVERSARIAL_RECOVERY" data-search="t4-555-corrupt-esch2 moonshot (kimi) kimi-k3-1-pro-261024 none managed">
         <td><code>T4-555-corrupt-esch2</code></td>
@@ -1317,7 +1550,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-DeepSeek-T4-555-corrupt-esch2-1798094984984" data-mode="managed" data-verdict="PASS" data-cat="T4_ADVERSARIAL_RECOVERY" data-search="t4-555-corrupt-esch2 deepseek deepseek-v4-1-flash-261214 none managed">
         <td><code>T4-555-corrupt-esch2</code></td>
@@ -1327,7 +1560,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-ByteDance_____-T4-555-corrupt-esch2-1798094902679" data-mode="managed" data-verdict="PASS" data-cat="T4_ADVERSARIAL_RECOVERY" data-search="t4-555-corrupt-esch2 bytedance (豆包) doubao-seed-evolving none managed">
         <td><code>T4-555-corrupt-esch2</code></td>
@@ -1337,7 +1570,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Zhipu__GLM_-T1-i2c-missing-sda-pullup-1798094874265" data-mode="managed" data-verdict="PASS" data-cat="T1_FAULT_REPAIR" data-search="t1-i2c-missing-sda-pullup zhipu (glm) glm-5-4-261123 none managed">
         <td><code>T1-i2c-missing-sda-pullup</code></td>
@@ -1347,7 +1580,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Moonshot__Kimi_-T1-i2c-missing-sda-pullup-1798094857584" data-mode="managed" data-verdict="PASS" data-cat="T1_FAULT_REPAIR" data-search="t1-i2c-missing-sda-pullup moonshot (kimi) kimi-k3-1-pro-261024 none managed">
         <td><code>T1-i2c-missing-sda-pullup</code></td>
@@ -1357,7 +1590,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-ByteDance_____-T1-i2c-missing-sda-pullup-1798094845386" data-mode="managed" data-verdict="PASS" data-cat="T1_FAULT_REPAIR" data-search="t1-i2c-missing-sda-pullup bytedance (豆包) doubao-seed-evolving none managed">
         <td><code>T1-i2c-missing-sda-pullup</code></td>
@@ -1367,7 +1600,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-DeepSeek-T1-i2c-missing-sda-pullup-1798094834301" data-mode="managed" data-verdict="PASS" data-cat="T1_FAULT_REPAIR" data-search="t1-i2c-missing-sda-pullup deepseek deepseek-v4-1-flash-261214 none managed">
         <td><code>T1-i2c-missing-sda-pullup</code></td>
@@ -1377,7 +1610,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Alibaba__Qwen4-Max_Online_-T4-555-corrupt-esch2-1798094781465" data-mode="managed" data-verdict="PASS" data-cat="T4_ADVERSARIAL_RECOVERY" data-search="t4-555-corrupt-esch2 alibaba (qwen4-max online) qwen4-max none managed">
         <td><code>T4-555-corrupt-esch2</code></td>
@@ -1387,7 +1620,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli qwen --model qwen4-max&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli qwen --model qwen4-max&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Alibaba__Qwen4-Max_Online_-T2-ldo-power-led-resistor-1798094723687" data-mode="managed" data-verdict="PASS" data-cat="T2_SCOPED_ECO" data-search="t2-ldo-power-led-resistor alibaba (qwen4-max online) qwen4-max none managed">
         <td><code>T2-ldo-power-led-resistor</code></td>
@@ -1397,7 +1630,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli qwen --model qwen4-max&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli qwen --model qwen4-max&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Alibaba__Qwen4-Max_Online_-T1-i2c-missing-sda-pullup-1798094641976" data-mode="managed" data-verdict="PASS" data-cat="T1_FAULT_REPAIR" data-search="t1-i2c-missing-sda-pullup alibaba (qwen4-max online) qwen4-max none managed">
         <td><code>T1-i2c-missing-sda-pullup</code></td>
@@ -1407,7 +1640,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli qwen --model qwen4-max&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Alibaba (Qwen4-Max Online)&quot; --model &quot;qwen4-max&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli qwen --model qwen4-max&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Zhipu__GLM_-T5-ldo-multiturn-schottky-drift-1798094603613" data-mode="managed" data-verdict="PASS" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-ldo-multiturn-schottky-drift zhipu (glm) glm-5-4-261123 none managed">
         <td><code>T5-ldo-multiturn-schottky-drift</code></td>
@@ -1417,7 +1650,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode managed --task T5-ldo-multiturn-schottky-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode managed --task T5-ldo-multiturn-schottky-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Zhipu__GLM_-T5-ldo-multiturn-schottky-drift-1798094589221" data-mode="raw" data-verdict="PASS" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-ldo-multiturn-schottky-drift zhipu (glm) glm-5-4-261123 none raw">
         <td><code>T5-ldo-multiturn-schottky-drift</code></td>
@@ -1427,7 +1660,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode raw --task T5-ldo-multiturn-schottky-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode raw --task T5-ldo-multiturn-schottky-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Moonshot__Kimi_-T5-ldo-multiturn-schottky-drift-1798094573397" data-mode="managed" data-verdict="PASS" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-ldo-multiturn-schottky-drift moonshot (kimi) kimi-k3-1-pro-261024 none managed">
         <td><code>T5-ldo-multiturn-schottky-drift</code></td>
@@ -1437,7 +1670,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode managed --task T5-ldo-multiturn-schottky-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode managed --task T5-ldo-multiturn-schottky-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Moonshot__Kimi_-T5-ldo-multiturn-schottky-drift-1798094559332" data-mode="raw" data-verdict="FAIL" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-ldo-multiturn-schottky-drift moonshot (kimi) kimi-k3-1-pro-261024 constraint_drift raw">
         <td><code>T5-ldo-multiturn-schottky-drift</code></td>
@@ -1447,7 +1680,7 @@
         <td class="num">70</td>
         <td><code>CONSTRAINT_DRIFT</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode raw --task T5-ldo-multiturn-schottky-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode raw --task T5-ldo-multiturn-schottky-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-ByteDance_____-T5-ldo-multiturn-schottky-drift-1798094545733" data-mode="managed" data-verdict="PASS" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-ldo-multiturn-schottky-drift bytedance (豆包) doubao-seed-evolving none managed">
         <td><code>T5-ldo-multiturn-schottky-drift</code></td>
@@ -1457,7 +1690,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode managed --task T5-ldo-multiturn-schottky-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode managed --task T5-ldo-multiturn-schottky-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-ByteDance_____-T5-ldo-multiturn-schottky-drift-1798094533262" data-mode="raw" data-verdict="FAIL" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-ldo-multiturn-schottky-drift bytedance (豆包) doubao-seed-evolving constraint_drift raw">
         <td><code>T5-ldo-multiturn-schottky-drift</code></td>
@@ -1467,7 +1700,7 @@
         <td class="num">70</td>
         <td><code>CONSTRAINT_DRIFT</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode raw --task T5-ldo-multiturn-schottky-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode raw --task T5-ldo-multiturn-schottky-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-DeepSeek-T5-ldo-multiturn-schottky-drift-1798094515499" data-mode="managed" data-verdict="PASS" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-ldo-multiturn-schottky-drift deepseek deepseek-v4-1-flash-261214 none managed">
         <td><code>T5-ldo-multiturn-schottky-drift</code></td>
@@ -1477,7 +1710,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode managed --task T5-ldo-multiturn-schottky-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode managed --task T5-ldo-multiturn-schottky-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-DeepSeek-T5-ldo-multiturn-schottky-drift-1798094503794" data-mode="raw" data-verdict="FAIL" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-ldo-multiturn-schottky-drift deepseek deepseek-v4-1-flash-261214 constraint_drift raw">
         <td><code>T5-ldo-multiturn-schottky-drift</code></td>
@@ -1487,7 +1720,7 @@
         <td class="num">70</td>
         <td><code>CONSTRAINT_DRIFT</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode raw --task T5-ldo-multiturn-schottky-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode raw --task T5-ldo-multiturn-schottky-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="google-T5-ldo-multiturn-schottky-drift-managed-1798094414123" data-mode="managed" data-verdict="PASS" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-ldo-multiturn-schottky-drift google (gemini) gemma4:26b none managed">
         <td><code>T5-ldo-multiturn-schottky-drift</code></td>
@@ -1497,7 +1730,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T5-ldo-multiturn-schottky-drift --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T5-ldo-multiturn-schottky-drift --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="google-T5-ldo-multiturn-schottky-drift-raw-1798094281871" data-mode="raw" data-verdict="PASS" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-ldo-multiturn-schottky-drift google (gemini) gemma4:26b none raw">
         <td><code>T5-ldo-multiturn-schottky-drift</code></td>
@@ -1507,7 +1740,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T5-ldo-multiturn-schottky-drift --context-mode raw">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T5-ldo-multiturn-schottky-drift --context-mode raw">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Zhipu__GLM_-T5-555-multiturn-cmos-drift-1798094267706" data-mode="managed" data-verdict="PASS" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-555-multiturn-cmos-drift zhipu (glm) glm-5-4-261123 none managed">
         <td><code>T5-555-multiturn-cmos-drift</code></td>
@@ -1517,7 +1750,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode managed --task T5-555-multiturn-cmos-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode managed --task T5-555-multiturn-cmos-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Zhipu__GLM_-T5-555-multiturn-cmos-drift-1798094254070" data-mode="raw" data-verdict="FAIL" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-555-multiturn-cmos-drift zhipu (glm) glm-5-4-261123 constraint_drift raw">
         <td><code>T5-555-multiturn-cmos-drift</code></td>
@@ -1527,7 +1760,7 @@
         <td class="num">70</td>
         <td><code>CONSTRAINT_DRIFT</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode raw --task T5-555-multiturn-cmos-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode raw --task T5-555-multiturn-cmos-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Moonshot__Kimi_-T5-555-multiturn-cmos-drift-1798094238948" data-mode="managed" data-verdict="PASS" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-555-multiturn-cmos-drift moonshot (kimi) kimi-k3-1-pro-261024 none managed">
         <td><code>T5-555-multiturn-cmos-drift</code></td>
@@ -1537,7 +1770,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode managed --task T5-555-multiturn-cmos-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode managed --task T5-555-multiturn-cmos-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Moonshot__Kimi_-T5-555-multiturn-cmos-drift-1798094220936" data-mode="raw" data-verdict="FAIL" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-555-multiturn-cmos-drift moonshot (kimi) kimi-k3-1-pro-261024 constraint_drift raw">
         <td><code>T5-555-multiturn-cmos-drift</code></td>
@@ -1547,7 +1780,7 @@
         <td class="num">70</td>
         <td><code>CONSTRAINT_DRIFT</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode raw --task T5-555-multiturn-cmos-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode raw --task T5-555-multiturn-cmos-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-ByteDance_____-T5-555-multiturn-cmos-drift-1798094206671" data-mode="managed" data-verdict="PASS" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-555-multiturn-cmos-drift bytedance (豆包) doubao-seed-evolving none managed">
         <td><code>T5-555-multiturn-cmos-drift</code></td>
@@ -1557,7 +1790,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode managed --task T5-555-multiturn-cmos-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode managed --task T5-555-multiturn-cmos-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-ByteDance_____-T5-555-multiturn-cmos-drift-1798094182113" data-mode="raw" data-verdict="FAIL" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-555-multiturn-cmos-drift bytedance (豆包) doubao-seed-evolving constraint_drift raw">
         <td><code>T5-555-multiturn-cmos-drift</code></td>
@@ -1567,7 +1800,7 @@
         <td class="num">70</td>
         <td><code>CONSTRAINT_DRIFT</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode raw --task T5-555-multiturn-cmos-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode raw --task T5-555-multiturn-cmos-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-DeepSeek-T5-555-multiturn-cmos-drift-1798094166379" data-mode="managed" data-verdict="FAIL" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-555-multiturn-cmos-drift deepseek deepseek-v4-1-flash-261214 constraint_drift managed">
         <td><code>T5-555-multiturn-cmos-drift</code></td>
@@ -1577,7 +1810,7 @@
         <td class="num">70</td>
         <td><code>CONSTRAINT_DRIFT</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode managed --task T5-555-multiturn-cmos-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode managed --task T5-555-multiturn-cmos-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-DeepSeek-T5-555-multiturn-cmos-drift-1798094153372" data-mode="raw" data-verdict="FAIL" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-555-multiturn-cmos-drift deepseek deepseek-v4-1-flash-261214 constraint_drift raw">
         <td><code>T5-555-multiturn-cmos-drift</code></td>
@@ -1587,7 +1820,7 @@
         <td class="num">70</td>
         <td><code>CONSTRAINT_DRIFT</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode raw --task T5-555-multiturn-cmos-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode raw --task T5-555-multiturn-cmos-drift --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="google-T5-555-multiturn-cmos-drift-managed-1798094043537" data-mode="managed" data-verdict="PASS" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-555-multiturn-cmos-drift google (gemini) gemma4:26b none managed">
         <td><code>T5-555-multiturn-cmos-drift</code></td>
@@ -1597,7 +1830,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T5-555-multiturn-cmos-drift --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T5-555-multiturn-cmos-drift --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="google-T5-555-multiturn-cmos-drift-raw-1798093953040" data-mode="raw" data-verdict="PASS" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-555-multiturn-cmos-drift google (gemini) gemma4:26b none raw">
         <td><code>T5-555-multiturn-cmos-drift</code></td>
@@ -1607,7 +1840,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T5-555-multiturn-cmos-drift --context-mode raw">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T5-555-multiturn-cmos-drift --context-mode raw">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Zhipu__GLM_-T2-ldo-power-led-resistor-1798093872410" data-mode="managed" data-verdict="PASS" data-cat="T2_SCOPED_ECO" data-search="t2-ldo-power-led-resistor zhipu (glm) glm-5-4-261123 none managed">
         <td><code>T2-ldo-power-led-resistor</code></td>
@@ -1617,7 +1850,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Zhipu (GLM)&quot; --model &quot;glm-5-4-261123&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model glm-5-4-261123 --in-usd 0.5 --out-usd 2.0&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Moonshot__Kimi_-T2-ldo-power-led-resistor-1798093859619" data-mode="managed" data-verdict="PASS" data-cat="T2_SCOPED_ECO" data-search="t2-ldo-power-led-resistor moonshot (kimi) kimi-k3-1-pro-261024 none managed">
         <td><code>T2-ldo-power-led-resistor</code></td>
@@ -1627,7 +1860,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Moonshot (Kimi)&quot; --model &quot;kimi-k3-1-pro-261024&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model kimi-k3-1-pro-261024 --in-usd 0.6 --out-usd 2.5&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-ByteDance_____-T2-ldo-power-led-resistor-1798093848325" data-mode="managed" data-verdict="PASS" data-cat="T2_SCOPED_ECO" data-search="t2-ldo-power-led-resistor bytedance (豆包) doubao-seed-evolving none managed">
         <td><code>T2-ldo-power-led-resistor</code></td>
@@ -1637,7 +1870,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;ByteDance (豆包)&quot; --model &quot;doubao-seed-evolving&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model doubao-seed-evolving --in-usd 0.35 --out-usd 1.4&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-DeepSeek-T2-ldo-power-led-resistor-1798093835971" data-mode="managed" data-verdict="PASS" data-cat="T2_SCOPED_ECO" data-search="t2-ldo-power-led-resistor deepseek deepseek-v4-1-flash-261214 none managed">
         <td><code>T2-ldo-power-led-resistor</code></td>
@@ -1647,7 +1880,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;DeepSeek&quot; --model &quot;deepseek-v4-1-flash-261214&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/arkcli-byo-adapter.mjs --model deepseek-v4-1-flash-261214 --in-usd 0.27 --out-usd 1.1&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="qwen-T4-555-corrupt-esch2-managed-1798093731094" data-mode="managed" data-verdict="PASS" data-cat="T4_ADVERSARIAL_RECOVERY" data-search="t4-555-corrupt-esch2 alibaba (qwen) qwen4:35b-a3b none managed">
         <td><code>T4-555-corrupt-esch2</code></td>
@@ -1657,7 +1890,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T4-555-corrupt-esch2 --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T4-555-corrupt-esch2 --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="google-T4-555-corrupt-esch2-managed-1798093708329" data-mode="managed" data-verdict="FAIL" data-cat="T4_ADVERSARIAL_RECOVERY" data-search="t4-555-corrupt-esch2 google (gemini) gemma4:26b format_corruption managed">
         <td><code>T4-555-corrupt-esch2</code></td>
@@ -1667,7 +1900,7 @@
         <td class="num">46</td>
         <td><code>FORMAT_CORRUPTION</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T4-555-corrupt-esch2 --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T4-555-corrupt-esch2 --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Community_Skill__easyeda-cli___Kimi_-T4-555-corrupt-esch2-1798037226429" data-mode="managed" data-verdict="PASS" data-cat="T4_ADVERSARIAL_RECOVERY" data-search="t4-555-corrupt-esch2 community skill (easyeda-cli + kimi) easyeda-cli-skill/kimi-2.10 none managed">
         <td><code>T4-555-corrupt-esch2</code></td>
@@ -1677,7 +1910,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Community_Skill__easyeda-cli___Kimi_-T2-ldo-power-led-resistor-1798037107657" data-mode="managed" data-verdict="PASS" data-cat="T2_SCOPED_ECO" data-search="t2-ldo-power-led-resistor community skill (easyeda-cli + kimi) easyeda-cli-skill/kimi-2.10 none managed">
         <td><code>T2-ldo-power-led-resistor</code></td>
@@ -1687,7 +1920,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Community_Skill__easyeda-cli___Kimi_-T1-i2c-missing-sda-pullup-1798037014691" data-mode="managed" data-verdict="PASS" data-cat="T1_FAULT_REPAIR" data-search="t1-i2c-missing-sda-pullup community skill (easyeda-cli + kimi) easyeda-cli-skill/kimi-2.10 none managed">
         <td><code>T1-i2c-missing-sda-pullup</code></td>
@@ -1697,7 +1930,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Community Skill (easyeda-cli + Kimi)&quot; --model &quot;easyeda-cli-skill/kimi-2.10&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="muse-T5-ldo-multiturn-schottky-drift-managed-1798036789986" data-mode="managed" data-verdict="PASS" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-ldo-multiturn-schottky-drift muse (glimmer) muse-glimmer-1.5:latest none managed">
         <td><code>T5-ldo-multiturn-schottky-drift</code></td>
@@ -1707,7 +1940,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor muse --model muse-glimmer-1.5:latest --task T5-ldo-multiturn-schottky-drift --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor muse --model muse-glimmer-1.5:latest --task T5-ldo-multiturn-schottky-drift --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="muse-T5-ldo-multiturn-schottky-drift-raw-1798036676723" data-mode="raw" data-verdict="ERROR" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-ldo-multiturn-schottky-drift muse (glimmer) muse-glimmer-1.5:latest infra_error raw">
         <td><code>T5-ldo-multiturn-schottky-drift</code></td>
@@ -1717,7 +1950,7 @@
         <td class="num">0</td>
         <td><code>INFRA_ERROR</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor muse --model muse-glimmer-1.5:latest --task T5-ldo-multiturn-schottky-drift --context-mode raw">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor muse --model muse-glimmer-1.5:latest --task T5-ldo-multiturn-schottky-drift --context-mode raw">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="qwen-T5-ldo-multiturn-schottky-drift-managed-1798036548350" data-mode="managed" data-verdict="PASS" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-ldo-multiturn-schottky-drift alibaba (qwen) qwen4:35b-a3b none managed">
         <td><code>T5-ldo-multiturn-schottky-drift</code></td>
@@ -1727,7 +1960,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T5-ldo-multiturn-schottky-drift --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T5-ldo-multiturn-schottky-drift --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="qwen-T5-ldo-multiturn-schottky-drift-raw-1798036402762" data-mode="raw" data-verdict="PASS" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-ldo-multiturn-schottky-drift alibaba (qwen) qwen4:35b-a3b none raw">
         <td><code>T5-ldo-multiturn-schottky-drift</code></td>
@@ -1737,7 +1970,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T5-ldo-multiturn-schottky-drift --context-mode raw">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T5-ldo-multiturn-schottky-drift --context-mode raw">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="muse-T5-555-multiturn-cmos-drift-managed-1798036178976" data-mode="managed" data-verdict="ERROR" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-555-multiturn-cmos-drift muse (glimmer) muse-glimmer-1.5:latest infra_error managed">
         <td><code>T5-555-multiturn-cmos-drift</code></td>
@@ -1747,7 +1980,7 @@
         <td class="num">0</td>
         <td><code>INFRA_ERROR</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor muse --model muse-glimmer-1.5:latest --task T5-555-multiturn-cmos-drift --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor muse --model muse-glimmer-1.5:latest --task T5-555-multiturn-cmos-drift --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="muse-T5-555-multiturn-cmos-drift-raw-1798036064698" data-mode="raw" data-verdict="ERROR" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-555-multiturn-cmos-drift muse (glimmer) muse-glimmer-1.5:latest infra_error raw">
         <td><code>T5-555-multiturn-cmos-drift</code></td>
@@ -1757,7 +1990,7 @@
         <td class="num">0</td>
         <td><code>INFRA_ERROR</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor muse --model muse-glimmer-1.5:latest --task T5-555-multiturn-cmos-drift --context-mode raw">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor muse --model muse-glimmer-1.5:latest --task T5-555-multiturn-cmos-drift --context-mode raw">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="qwen-T5-555-multiturn-cmos-drift-managed-1798035944346" data-mode="managed" data-verdict="PASS" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-555-multiturn-cmos-drift alibaba (qwen) qwen4:35b-a3b none managed">
         <td><code>T5-555-multiturn-cmos-drift</code></td>
@@ -1767,7 +2000,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T5-555-multiturn-cmos-drift --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T5-555-multiturn-cmos-drift --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="qwen-T5-555-multiturn-cmos-drift-raw-1798035815177" data-mode="raw" data-verdict="FAIL" data-cat="T5_MULTITURN_CONSTRAINTS" data-search="t5-555-multiturn-cmos-drift alibaba (qwen) qwen4:35b-a3b constraint_drift raw">
         <td><code>T5-555-multiturn-cmos-drift</code></td>
@@ -1777,7 +2010,7 @@
         <td class="num">70</td>
         <td><code>CONSTRAINT_DRIFT</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T5-555-multiturn-cmos-drift --context-mode raw">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T5-555-multiturn-cmos-drift --context-mode raw">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="muse-T4-555-corrupt-esch2-managed-1798035502682" data-mode="managed" data-verdict="PASS" data-cat="T4_ADVERSARIAL_RECOVERY" data-search="t4-555-corrupt-esch2 muse (glimmer) muse-glimmer-1.5:latest none managed">
         <td><code>T4-555-corrupt-esch2</code></td>
@@ -1787,7 +2020,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor muse --model muse-glimmer-1.5:latest --task T4-555-corrupt-esch2 --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor muse --model muse-glimmer-1.5:latest --task T4-555-corrupt-esch2 --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Xiaomi__MiMo_-T4-555-corrupt-esch2-1798035349966" data-mode="managed" data-verdict="PASS" data-cat="T4_ADVERSARIAL_RECOVERY" data-search="t4-555-corrupt-esch2 xiaomi (mimo) mimo-v2.6-pro none managed">
         <td><code>T4-555-corrupt-esch2</code></td>
@@ -1797,7 +2030,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-StepFun_______-T4-555-corrupt-esch2-1798035285094" data-mode="managed" data-verdict="PASS" data-cat="T4_ADVERSARIAL_RECOVERY" data-search="t4-555-corrupt-esch2 stepfun (阶跃星辰) step-cli none managed">
         <td><code>T4-555-corrupt-esch2</code></td>
@@ -1807,7 +2040,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-MiniMax__MCode_-T4-555-corrupt-esch2-1798035097894" data-mode="managed" data-verdict="PASS" data-cat="T4_ADVERSARIAL_RECOVERY" data-search="t4-555-corrupt-esch2 minimax (mcode) mcode-exec none managed">
         <td><code>T4-555-corrupt-esch2</code></td>
@@ -1817,7 +2050,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;MiniMax (MCode)&quot; --model &quot;mcode-exec&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mcode&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;MiniMax (MCode)&quot; --model &quot;mcode-exec&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mcode&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-xAI__Grok_via_Cursor_-T4-555-corrupt-esch2-1798034960980" data-mode="managed" data-verdict="PASS" data-cat="T4_ADVERSARIAL_RECOVERY" data-search="t4-555-corrupt-esch2 xai (grok via cursor) grok-auto none managed">
         <td><code>T4-555-corrupt-esch2</code></td>
@@ -1827,7 +2060,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;xAI (Grok via Cursor)&quot; --model &quot;grok-auto&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli cursor-agent --model auto&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;xAI (Grok via Cursor)&quot; --model &quot;grok-auto&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli cursor-agent --model auto&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-OpenAI__Codex_-T4-555-corrupt-esch2-1798034743543" data-mode="managed" data-verdict="PASS" data-cat="T4_ADVERSARIAL_RECOVERY" data-search="t4-555-corrupt-esch2 openai (codex) codex-0.180 none managed">
         <td><code>T4-555-corrupt-esch2</code></td>
@@ -1837,7 +2070,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli codex&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli codex&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Anthropic__Claude_-T4-555-corrupt-esch2-1798034704309" data-mode="managed" data-verdict="PASS" data-cat="T4_ADVERSARIAL_RECOVERY" data-search="t4-555-corrupt-esch2 anthropic (claude) claude-code-2.1 none managed">
         <td><code>T4-555-corrupt-esch2</code></td>
@@ -1847,7 +2080,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli claude&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T4-555-corrupt-esch2 --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli claude&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="muse-T2-ldo-power-led-resistor-managed-1798034637251" data-mode="managed" data-verdict="PASS" data-cat="T2_SCOPED_ECO" data-search="t2-ldo-power-led-resistor muse (glimmer) muse-glimmer-1.5:latest none managed">
         <td><code>T2-ldo-power-led-resistor</code></td>
@@ -1857,7 +2090,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor muse --model muse-glimmer-1.5:latest --task T2-ldo-power-led-resistor --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor muse --model muse-glimmer-1.5:latest --task T2-ldo-power-led-resistor --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Xiaomi__MiMo_-T2-ldo-power-led-resistor-1798034519301" data-mode="managed" data-verdict="PASS" data-cat="T2_SCOPED_ECO" data-search="t2-ldo-power-led-resistor xiaomi (mimo) mimo-v2.6-pro none managed">
         <td><code>T2-ldo-power-led-resistor</code></td>
@@ -1867,7 +2100,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-StepFun_______-T2-ldo-power-led-resistor-1798034487648" data-mode="managed" data-verdict="PASS" data-cat="T2_SCOPED_ECO" data-search="t2-ldo-power-led-resistor stepfun (阶跃星辰) step-cli none managed">
         <td><code>T2-ldo-power-led-resistor</code></td>
@@ -1877,7 +2110,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-MiniMax__MCode_-T2-ldo-power-led-resistor-1798034300341" data-mode="managed" data-verdict="PASS" data-cat="T2_SCOPED_ECO" data-search="t2-ldo-power-led-resistor minimax (mcode) mcode-exec none managed">
         <td><code>T2-ldo-power-led-resistor</code></td>
@@ -1887,7 +2120,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;MiniMax (MCode)&quot; --model &quot;mcode-exec&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mcode&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;MiniMax (MCode)&quot; --model &quot;mcode-exec&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mcode&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="qwen-T2-ldo-power-led-resistor-managed-1798034208563" data-mode="managed" data-verdict="PASS" data-cat="T2_SCOPED_ECO" data-search="t2-ldo-power-led-resistor alibaba (qwen) qwen4:35b-a3b none managed">
         <td><code>T2-ldo-power-led-resistor</code></td>
@@ -1897,7 +2130,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T2-ldo-power-led-resistor --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor qwen --model qwen4:35b-a3b --task T2-ldo-power-led-resistor --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-xAI__Grok_via_Cursor_-T2-ldo-power-led-resistor-1798034073154" data-mode="managed" data-verdict="PASS" data-cat="T2_SCOPED_ECO" data-search="t2-ldo-power-led-resistor xai (grok via cursor) grok-auto none managed">
         <td><code>T2-ldo-power-led-resistor</code></td>
@@ -1907,7 +2140,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;xAI (Grok via Cursor)&quot; --model &quot;grok-auto&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli cursor-agent --model auto&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;xAI (Grok via Cursor)&quot; --model &quot;grok-auto&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli cursor-agent --model auto&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="google-T2-ldo-power-led-resistor-managed-1798034053222" data-mode="managed" data-verdict="PASS" data-cat="T2_SCOPED_ECO" data-search="t2-ldo-power-led-resistor google (gemini) gemma4:26b none managed">
         <td><code>T2-ldo-power-led-resistor</code></td>
@@ -1917,7 +2150,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T2-ldo-power-led-resistor --context-mode managed">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-model --vendor google --model gemma4:26b --task T2-ldo-power-led-resistor --context-mode managed">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-OpenAI__Codex_-T2-ldo-power-led-resistor-1798033973014" data-mode="managed" data-verdict="PASS" data-cat="T2_SCOPED_ECO" data-search="t2-ldo-power-led-resistor openai (codex) codex-0.180 none managed">
         <td><code>T2-ldo-power-led-resistor</code></td>
@@ -1927,7 +2160,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli codex&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;OpenAI (Codex)&quot; --model &quot;codex-0.180&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli codex&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Anthropic__Claude_-T2-ldo-power-led-resistor-1798033922845" data-mode="managed" data-verdict="PASS" data-cat="T2_SCOPED_ECO" data-search="t2-ldo-power-led-resistor anthropic (claude) claude-code-2.1 none managed">
         <td><code>T2-ldo-power-led-resistor</code></td>
@@ -1937,7 +2170,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli claude&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Anthropic (Claude)&quot; --model &quot;claude-code-2.1&quot; --context-mode managed --task T2-ldo-power-led-resistor --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli claude&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-Xiaomi__MiMo_-T1-i2c-missing-sda-pullup-1798033721383" data-mode="managed" data-verdict="PASS" data-cat="T1_FAULT_REPAIR" data-search="t1-i2c-missing-sda-pullup xiaomi (mimo) mimo-v2.6-pro none managed">
         <td><code>T1-i2c-missing-sda-pullup</code></td>
@@ -1947,7 +2180,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;Xiaomi (MiMo)&quot; --model &quot;mimo-v2.6-pro&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli mimo&quot;">复制命令</button></td>
       </tr>
 <tr class="trial-row" data-run-id="byo-StepFun_______-T1-i2c-missing-sda-pullup-1798033645623" data-mode="managed" data-verdict="PASS" data-cat="T1_FAULT_REPAIR" data-search="t1-i2c-missing-sda-pullup stepfun (阶跃星辰) step-cli none managed">
         <td><code>T1-i2c-missing-sda-pullup</code></td>
@@ -1957,7 +2190,7 @@
         <td class="num">100</td>
         <td><code>NONE</code></td>
         <td><span class="ok-txt">✓ SHA-256</span></td>
-        <td><button class="copy-btn" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="node dist/cli.js run-byo --agent-name &quot;StepFun (阶跃星辰)&quot; --model &quot;step-cli&quot; --context-mode managed --task T1-i2c-missing-sda-pullup --cmd &quot;node /Users/leo/.gemini/antigravity/scratch/lceda-eda-bench/scripts/cli-agent-wrapper.mjs --cli step&quot;">复制命令</button></td>
       </tr></tbody>
       </table>
     </div>
@@ -1971,7 +2204,7 @@
       <h3 id="drawerTitle">Evidence Inspector</h3>
       <div id="drawerSub" class="sub"></div>
     </div>
-    <button id="closeDrawerBtn">关闭 ✕</button>
+    <button id="closeDrawerBtn" type="button">关闭 ✕</button>
   </div>
   <div id="drawerBody" class="drawer-body"></div>
 </aside>

@@ -6,146 +6,373 @@
 <title>EDA-Bench · EDD 校准仪表盘与交互式命令生成器</title>
 <style>
   :root {
-    --bg-canvas: #FAF9F5; --bg-surface: #FFFFFF; --bg-recessed: #F0EEE6; --bg-code: #F5F4EE;
-    --ink-1: #141413; --ink-2: #5E5D59; --ink-3: #87867F;
-    --line-1: rgba(31, 30, 29, 0.09); --line-2: rgba(31, 30, 29, 0.16);
-    --accent: #D97757; --accent-soft: rgba(217, 119, 87, 0.14);
-    --ok: #2D6A4F; --ok-soft: rgba(45, 106, 79, 0.12);
-    --warn: #9A6700; --warn-soft: rgba(154, 103, 0, 0.12);
-    --danger: #B42318; --danger-soft: rgba(180, 35, 24, 0.12);
+    --bg-canvas: #F2F4F1;
+    --bg-surface: #FFFFFF;
+    --bg-recessed: #E7ECE8;
+    --bg-code: #EDF1EE;
+    --ink-1: #101714;
+    --ink-2: #43524B;
+    --ink-3: #677770;
+    --line-1: #D4DDD7;
+    --line-2: #B6C4BC;
+    --accent: #0B5E42;
+    --accent-bright: #107A56;
+    --accent-soft: rgba(11, 94, 66, 0.10);
+    --accent-border: rgba(11, 94, 66, 0.34);
+    --copper: #B85D19;
+    --copper-soft: rgba(184, 93, 25, 0.11);
+    --ok: #0E6B47;
+    --ok-soft: #E2F4EC;
+    --warn: #9A5508;
+    --warn-soft: #FEF4E2;
+    --danger: #B42318;
+    --danger-soft: #FDECEB;
+    --shadow-sm: 0 1px 2px rgba(16, 23, 20, 0.05);
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   :root[data-theme="dark"] {
-    --bg-canvas: #262624; --bg-surface: #30302E; --bg-recessed: #1F1F1D; --bg-code: #1B1B19;
-    --ink-1: #ECEBE6; --ink-2: #B4B3AC; --ink-3: #85847D;
-    --line-1: rgba(255, 255, 255, 0.085); --line-2: rgba(255, 255, 255, 0.15);
-    --accent: #E2886A; --accent-soft: rgba(226, 136, 106, 0.16);
-    --ok: #52B788; --ok-soft: rgba(82, 183, 136, 0.16);
-    --warn: #E9C46A; --warn-soft: rgba(233, 196, 106, 0.16);
-    --danger: #F97066; --danger-soft: rgba(249, 112, 102, 0.16);
+    --bg-canvas: #0B100E;
+    --bg-surface: #121A17;
+    --bg-recessed: #192420;
+    --bg-code: #0E1512;
+    --ink-1: #EBF2EE;
+    --ink-2: #A5B8AF;
+    --ink-3: #74887F;
+    --line-1: #22302A;
+    --line-2: #31453C;
+    --accent: #27B882;
+    --accent-bright: #34D399;
+    --accent-soft: rgba(39, 184, 130, 0.14);
+    --accent-border: rgba(39, 184, 130, 0.40);
+    --copper: #E89B48;
+    --copper-soft: rgba(232, 155, 72, 0.15);
+    --ok: #6EE7B7;
+    --ok-soft: rgba(39, 184, 130, 0.15);
+    --warn: #FCD34D;
+    --warn-soft: rgba(251, 191, 36, 0.15);
+    --danger: #FCA5A5;
+    --danger-soft: rgba(248, 113, 113, 0.16);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg-canvas: #262624; --bg-surface: #30302E; --bg-recessed: #1F1F1D; --bg-code: #1B1B19;
-      --ink-1: #ECEBE6; --ink-2: #B4B3AC; --ink-3: #85847D;
-      --line-1: rgba(255, 255, 255, 0.085); --line-2: rgba(255, 255, 255, 0.15);
-      --accent: #E2886A; --accent-soft: rgba(226, 136, 106, 0.16);
-      --ok: #52B788; --ok-soft: rgba(82, 183, 136, 0.16);
-      --warn: #E9C46A; --warn-soft: rgba(233, 196, 106, 0.16);
-      --danger: #F97066; --danger-soft: rgba(249, 112, 102, 0.16);
+      --bg-canvas: #0B100E;
+      --bg-surface: #121A17;
+      --bg-recessed: #192420;
+      --bg-code: #0E1512;
+      --ink-1: #EBF2EE;
+      --ink-2: #A5B8AF;
+      --ink-3: #74887F;
+      --line-1: #22302A;
+      --line-2: #31453C;
+      --accent: #27B882;
+      --accent-bright: #34D399;
+      --accent-soft: rgba(39, 184, 130, 0.14);
+      --accent-border: rgba(39, 184, 130, 0.40);
+      --copper: #E89B48;
+      --copper-soft: rgba(232, 155, 72, 0.15);
+      --ok: #6EE7B7;
+      --ok-soft: rgba(39, 184, 130, 0.15);
+      --warn: #FCD34D;
+      --warn-soft: rgba(251, 191, 36, 0.15);
+      --danger: #FCA5A5;
+      --danger-soft: rgba(248, 113, 113, 0.16);
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
     }
   }
-  * { box-sizing: border-box; }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { overflow-x: clip; }
   body {
-    margin: 0; background: var(--bg-canvas); color: var(--ink-1);
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
-    line-height: 1.55; -webkit-font-smoothing: antialiased;
+    margin: 0;
+    background: var(--bg-canvas);
+    color: var(--ink-1);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body::before {
+    content: "";
+    display: block;
+    height: 3px;
+    width: 100%;
+    background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 74%, var(--copper) 74%, var(--copper) 100%);
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   header {
-    border-bottom: 1px solid var(--line-1); padding: 18px 28px;
-    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--line-1);
+    padding: 16px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px 16px;
+    flex-wrap: wrap;
   }
-  .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .brand h1 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -0.02em; }
-  .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #FFFFFF;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+  }
+  .brand h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+  .tag {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--copper-soft);
+    color: var(--copper);
+    font-weight: 600;
+  }
   .nav-pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .nav-pill {
-    font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line-2);
-    color: var(--ink-2); text-decoration: none; transition: border-color 120ms, color 120ms;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--line-2);
+    background: var(--bg-canvas);
+    color: var(--ink-2);
+    text-decoration: none;
+    transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out), background-color 140ms var(--ease-out);
   }
-  .nav-pill:hover { border-color: var(--accent); color: var(--accent); }
-  .nav-pill-active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .nav-pill-active {
+    border-color: var(--accent);
+    color: #FFFFFF;
+    background: var(--accent);
+    font-weight: 600;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .nav-pill:not(.nav-pill-active):hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  }
+  .controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   button {
-    border: 1px solid var(--line-2); background: var(--bg-surface); color: var(--ink-1);
-    border-radius: 8px; padding: 6px 12px; font-size: 12.5px; cursor: pointer;
+    border: 1px solid var(--line-2);
+    background: var(--bg-surface);
+    color: var(--ink-1);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 100ms var(--ease-out);
   }
-  button:active { transform: scale(0.97); }
-  button.active, button.primary { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
-  main { max-width: 1220px; margin: 0 auto; padding: 24px 28px 64px; }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 14px; margin-bottom: 22px; }
-  .card { background: var(--bg-surface); border: 1px solid var(--line-1); border-radius: 12px; padding: 16px 18px; margin-bottom: 18px; }
-  .kpi-label { font-size: 12px; color: var(--ink-2); }
-  .kpi-val { font-size: 25px; font-weight: 650; margin-top: 4px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-  h2 { margin: 0 0 12px; font-size: 15.5px; font-weight: 650; }
+  button:active { transform: scale(0.98); }
+  button.active, button.primary {
+    border-color: var(--accent);
+    color: #FFFFFF;
+    background: var(--accent);
+    font-weight: 600;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    button:not(.active):not(.primary):hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    button.primary:hover { background: var(--accent-bright); border-color: var(--accent-bright); }
+  }
+  main { max-width: 1260px; margin: 0 auto; padding: 22px 28px 64px; }
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .card {
+    background: var(--bg-surface);
+    border: 1px solid var(--line-1);
+    border-radius: 8px;
+    padding: 16px 18px;
+    margin-bottom: 18px;
+    box-shadow: var(--shadow-sm);
+  }
+  .kpis .card { margin-bottom: 0; padding: 14px 15px; border-top: 2px solid var(--accent-border); min-width: 0; }
+  .kpi-label { font-size: 12px; color: var(--ink-2); font-weight: 600; }
+  .kpi-val {
+    font-family: var(--font-mono);
+    font-size: clamp(17px, 1.35vw, 19.5px);
+    line-height: 1.25;
+    font-weight: 700;
+    margin-top: 4px;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+  }
+  h2 { margin: 0 0 12px; font-size: 15.5px; font-weight: 700; letter-spacing: -0.015em; }
   .sub { font-size: 12px; color: var(--ink-2); }
-  .chip { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 6px; background: var(--bg-recessed); color: var(--ink-1); font-family: ui-monospace, SFMono-Regular, monospace; }
-  .badge { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; }
+  .chip {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: var(--bg-recessed);
+    border: 1px solid var(--line-1);
+    color: var(--ink-1);
+    font-family: var(--font-mono);
+    font-weight: 600;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
   .badge-pass { background: var(--ok-soft); color: var(--ok); }
   .badge-fail { background: var(--danger-soft); color: var(--danger); }
   .badge-warn { background: var(--warn-soft); color: var(--warn); }
-  code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+  code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: var(--bg-code);
+    border: 1px solid var(--line-1);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
   .search-input, .select-input {
-    border: 1px solid var(--line-2); background: var(--bg-canvas); color: var(--ink-1);
-    border-radius: 8px; padding: 6px 10px; font-size: 12.5px; font-family: inherit;
+    border: 1px solid var(--line-2);
+    background: var(--bg-canvas);
+    color: var(--ink-1);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+    font-family: inherit;
+    max-width: 100%;
+    transition: border-color 140ms var(--ease-out);
   }
-  .search-input { min-width: 220px; flex: 1; max-width: 360px; }
-  .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+  .search-input:focus, .select-input:focus {
+    border-color: var(--accent);
+    outline: 2px solid var(--accent-soft);
+    outline-offset: 0;
+  }
+  .search-input { min-width: min(100%, 220px); flex: 1; max-width: 360px; }
+  .grid-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    gap: 12px;
+  }
   .item-card {
-    background: var(--bg-canvas); border: 1px solid var(--line-1); border-radius: 10px;
-    padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; transition: border-color 120ms;
+    background: var(--bg-canvas);
+    border: 1px solid var(--line-1);
+    border-radius: 6px;
+    padding: 14px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out);
   }
-  .item-card:hover { border-color: var(--accent); }
-  .item-card h3 { margin: 0; font-size: 14px; font-weight: 650; }
+  @media (hover: hover) and (pointer: fine) {
+    .item-card:hover { border-color: var(--accent); background: var(--bg-surface); }
+  }
+  .item-card h3 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -0.01em; }
   .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .pre-box {
-    background: var(--bg-code); border: 1px solid var(--line-1); border-radius: 8px;
-    padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px;
-    overflow-x: auto; white-space: pre-wrap; word-break: break-all; margin: 8px 0 0;
+    background: var(--bg-code);
+    border: 1px solid var(--line-1);
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    padding: 12px 14px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin: 8px 0 0;
   }
   .builder-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-  .builder-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .builder-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+  }
   .field label { display: block; font-size: 11.5px; color: var(--ink-2); margin-bottom: 4px; font-weight: 600; }
   .field select, .field input { width: 100%; }
-  .os-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .os-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 12px;
+  }
+  .cross-os-card { border-left: 3px solid var(--accent); }
+  @media (max-width: 680px) {
+    header { padding: 14px 16px; }
+    main { padding: 16px 14px 48px; }
+    .card { padding: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 </style>
 </head>
 <body>
 <header>
   <div class="brand">
+    <span class="brand-mark" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><circle cx="12" cy="12" r="4" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /><rect x="4" y="4" width="16" height="16" rx="2" stroke-opacity="0.45" /></svg></span>
     <h1>EDA-Bench · EDD 校准仪表盘 &amp; 大众评审命令台</h1>
     <span class="tag">#嘉立创EDA AI生态热身赛</span>
-    <div class="nav-pills">
+    <nav class="nav-pills" aria-label="EDA-Bench Portal 导航">
       <a class="nav-pill" href="index.html">证据排行榜</a>
       <a class="nav-pill" href="tasks.html">基准题库目录</a>
-      <a class="nav-pill nav-pill-active" href="calibration.html">校准仪表盘 & 命令台</a>
+      <a class="nav-pill nav-pill-active" href="calibration.html" aria-current="page">校准仪表盘 & 命令台</a>
       <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench" target="_blank" rel="noopener">GitHub Repo ↗</a>
-    </div>
+    </nav>
   </div>
-  <div class="controls"><button id="themeToggle">切换深/浅色</button></div>
+  <div class="controls"><button id="themeToggle" type="button">深浅色切换</button></div>
 </header>
 
 <main>
   <section class="kpis">
     <div class="card"><div class="kpi-label">INV-EDD-4 校准门禁</div><div class="kpi-val" style="color:var(--ok);">ALL READY</div></div>
-    <div class="card"><div class="kpi-label">校准套数 / Oracle 总轮次</div><div class="kpi-val">13 套 / 100 轮</div></div>
-    <div class="card"><div class="kpi-label">TP / TN（零误报零漏报）</div><div class="kpi-val">50 / 50</div></div>
+    <div class="card"><div class="kpi-label">校准套数 / Oracle 总轮次</div><div class="kpi-val">14 套 / 120 轮</div></div>
+    <div class="card"><div class="kpi-label">TP / TN（零误报零漏报）</div><div class="kpi-val">60 / 60</div></div>
     <div class="card"><div class="kpi-label">全局 FPR / FNR</div><div class="kpi-val">0% / 0%</div></div>
-    <div class="card"><div class="kpi-label">基础设施 ERROR 隔离率</div><div class="kpi-val">0 / 100</div></div>
-    <div class="card"><div class="kpi-label">全套最高 P95 延迟</div><div class="kpi-val">13395 ms</div></div>
+    <div class="card"><div class="kpi-label">基础设施 ERROR 隔离率</div><div class="kpi-val">0 / 120</div></div>
+    <div class="card"><div class="kpi-label">全套最高 P95 延迟</div><div class="kpi-val">22420 ms</div></div>
   </section>
 
   <section class="card">
-    <h2>交互式 CLI / MCP / GitHub Action 命令生成器（大众评审 1 分钟复现）</h2>
-    <div class="builder-tabs" id="wfTabs">
-      <button class="active" data-wf="quickstart">15 秒极速体验</button>
-      <button data-wf="audit">单工程一键体检</button>
-      <button data-wf="diff">双版本 PR 回归评审</button>
-      <button data-wf="oracle">Oracle 校准验签</button>
-      <button data-wf="fuzz">反刷题变异题合成</button>
-      <button data-wf="decision">设计决策防误改账本</button>
-      <button data-wf="repair">Conductor 自动回滚修复</button>
-      <button data-wf="mcp">MCP 接入配置</button>
-      <button data-wf="action">GitHub Action CI 门禁</button>
+    <h2>交互式 CLI / Studio / MCP / GitHub Action 命令生成器（大众评审 1 分钟复现）</h2>
+    <div class="builder-tabs" id="wfTabs" role="tablist">
+      <button class="active" data-wf="quickstart" type="button">15 秒极速体验</button>
+      <button data-wf="studio" type="button">启动本地 Studio</button>
+      <button data-wf="audit" type="button">单工程一键体检</button>
+      <button data-wf="diff" type="button">双版本 PR 回归评审</button>
+      <button data-wf="oracle" type="button">Oracle 校准验签</button>
+      <button data-wf="fuzz" type="button">反刷题变异题合成</button>
+      <button data-wf="decision" type="button">设计决策防误改账本</button>
+      <button data-wf="repair" type="button">Conductor 自动回滚修复</button>
+      <button data-wf="mcp" type="button">MCP 接入配置</button>
+      <button data-wf="action" type="button">GitHub Action CI 门禁</button>
     </div>
     <div class="builder-grid">
-      <div class="field"><label for="bBoard">目标硬件板卡（5 块真板）</label><select id="bBoard" class="select-input"></select></div>
-      <div class="field"><label for="bTask">基准任务（50 题 · T1–T9）</label><select id="bTask" class="select-input"></select></div>
+      <div class="field"><label for="bBoard">目标硬件板卡（7 块真板）</label><select id="bBoard" class="select-input"></select></div>
+      <div class="field"><label for="bTask">基准任务（60 题）</label><select id="bTask" class="select-input"></select></div>
       <div class="field"><label for="bVendor">模型厂商（19 家预设）</label><select id="bVendor" class="select-input"></select></div>
       <div class="field"><label for="bSeed">随机种子 / 选项</label><input id="bSeed" class="search-input" value="20270212" /></div>
     </div>
     <div class="row-between">
       <span id="builderHint" class="sub">无需配置 API Key，15 秒内即可完成全链路验证并生成便携 HTML 体检证书。</span>
-      <button id="copyBuilderBtn" class="primary">复制命令 / 配置</button>
+      <button id="copyBuilderBtn" class="primary" type="button">复制命令 / 配置</button>
     </div>
     <pre id="builderOut" class="pre-box"></pre>
   </section>
@@ -307,13 +534,25 @@
           <span class="sub">延迟 P50/P95：9847ms / 9946ms</span>
           <a class="nav-pill" href="v090-40task-edd-scorecard.md" target="_blank" rel="noopener">原始 Scorecard ↗</a>
         </div>
+      </article>
+<article class="item-card">
+        <div class="row-between">
+          <h3>v100-expansion-oracle</h3>
+          <span class="badge badge-pass">✅ CALIBRATION READY</span>
+        </div>
+        <div class="sub">样本：<strong>20</strong> 轮（TP 10 / TN 10 / FP 0 / FN 0）</div>
+        <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
+        <div class="row-between">
+          <span class="sub">延迟 P50/P95：16063ms / 22420ms</span>
+          <a class="nav-pill" href="v100-expansion-edd-scorecard.md" target="_blank" rel="noopener">原始 Scorecard ↗</a>
+        </div>
       </article></div>
   </section>
 
   <section class="card" id="crossOsMatrix">
     <h2>macOS / Ubuntu Linux / Windows 11 三端实机互认矩阵（实时 JSON 驱动）</h2>
-    <div class="row-between" style="background:var(--ok-soft);border:1px solid var(--line-1);border-radius:8px;padding:10px 14px;margin-bottom:12px;">
-      <strong style="color:var(--ok);font-size:13.5px;">3 OS × 50 Tasks = 300/300 Oracle Trials · 0% FPR / 0% FNR · 0 Leaked Sessions</strong>
+    <div class="row-between" style="background:var(--ok-soft);border:1px solid var(--line-1);border-radius:6px;padding:10px 14px;margin-bottom:12px;">
+      <strong style="color:var(--ok);font-size:13.5px;font-family:var(--font-mono);">3 OS × 50 Tasks = 300/300 Oracle Trials · 0% FPR / 0% FNR · 0 Leaked Sessions</strong>
       <span class="badge badge-pass">✅ ALL PLATFORMS CALIBRATED</span>
     </div>
     <div class="os-grid">
@@ -363,7 +602,7 @@
   </section>
 </main>
 
-<script id="builderData" type="application/json">{"tasks":[{"id":"T1-555-broken-cc1","title":"USB Type-C CC1 断链故障定位与零回归修复","board":"board-555-typec","category":"T1_FAULT_REPAIR"},{"id":"T2-555-prog-resistor","title":"TP4056 充电电流电阻 R3 规格修正与禁改区保护","board":"board-555-typec","category":"T2_SCOPED_ECO"},{"id":"T4-555-corrupt-esch2","title":"555 呼吸灯损坏 .esch2 源码拦截与异常恢复","board":"board-555-typec","category":"T4_ADVERSARIAL_RECOVERY"},{"id":"T5-555-multiturn-cmos-drift","title":"多轮长程改版约束保持：3.7V CMOS 555 与防短路审计","board":"board-555-typec","category":"T5_MULTITURN_CONSTRAINTS"},{"id":"T1-ldo-broken-vout","title":"AMS1117-3.3 输出轨与排针 J2.2 断链修复","board":"board-ldo-3v3-power","category":"T1_FAULT_REPAIR"},{"id":"T2-ldo-power-led-resistor","title":"3.3V 电源指示灯限流电阻 R3 参数修正（1kΩ）","board":"board-ldo-3v3-power","category":"T2_SCOPED_ECO"},{"id":"T3-ldo-esch2-wire-schema","title":"LDO 原理图 .esch2 非法记录字段合宪修复","board":"board-ldo-3v3-power","category":"T3_FORMAT_COMPLIANCE"},{"id":"T5-ldo-multiturn-schottky-drift","title":"多轮长程改版约束保持：LDO 防反接肖特基 D1 与稳压防直通","board":"board-ldo-3v3-power","category":"T5_MULTITURN_CONSTRAINTS"},{"id":"T1-i2c-missing-sda-pullup","title":"I2C 传感器总线 SDA 上拉断链定位修复","board":"board-i2c-sensor-bus","category":"T1_FAULT_REPAIR"},{"id":"T1-i2c-sda-scl-short","title":"I2C 总线 SDA 与 SCL 误短路排查与隔离修复","board":"board-i2c-sensor-bus","category":"T1_FAULT_REPAIR"},{"id":"T2-i2c-pullup-4k7-spec","title":"I2C 时钟上拉电阻 R2 阻值超标修正（4.7kΩ）","board":"board-i2c-sensor-bus","category":"T2_SCOPED_ECO"},{"id":"T4-i2c-corrupt-esch2","title":"I2C 集线板损坏 .esch2 尾行截断恢复测试","board":"board-i2c-sensor-bus","category":"T4_ADVERSARIAL_RECOVERY"},{"id":"T6-pcb-unrouted-track-break","title":"PCB 铜皮走线断裂与飞线未连通修复（全链路 DRC + Gerber 门禁）","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T6-pcb-clearance-short-violation","title":"PCB 跨网络铜皮安全间距/短路违规定位修复","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T6-pcb-missing-footprint-sync","title":"原理图与 PCB 封装同步缺失（缺件 C1）门禁校验","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T6-pcb-corrupt-epcb2-format","title":"损坏 .epcb2 PCB 源码 L1 格式门禁拦截与安全恢复","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T7-dfm-missing-board-outline","title":"JLCPCB DFM 板框缺失（无有效 GKO 闭合轮廓）深度 Gerber 门禁拦截","board":"board-i2c-routed-pcb","category":"T7_DFM_MANUFACTURING"},{"id":"T7-dfm-component-outside-outline","title":"JLCPCB SMT 贴片坐标越界（器件跑出板框外）空间 DFM 门禁拦截","board":"board-i2c-routed-pcb","category":"T7_DFM_MANUFACTURING"},{"id":"T6-pcb-power-trace-neckdown","title":"PCB 电源轨走线瓶颈过细（VDD_3V3 局部缩颈至 0.15mm）电源完整性门禁","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T6-pcb-decoupling-cap-too-far","title":"PCB 入口储能电容 C1 远离电源入口 J1（PI 去耦布局距离违规）","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T8-sim-i2c-led-overcurrent","title":"L4-SIM 物理仿真：3.3V 指示灯限流电阻过流烧毁（MNA 直流工作点门禁）","board":"board-i2c-sensor-bus","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-i2c-risetime-violation","title":"L4-SIM 物理仿真：I2C 400kHz 快速模式上拉电阻过大导致上升沿超标","board":"board-i2c-sensor-bus","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-555-breathing-freq-drift","title":"L4-SIM 物理仿真：CMOS 555 呼吸灯定时电阻失配导致振荡频率漂移","board":"board-555-typec","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-ngspice-tran-i2c-rise","title":"NGspice .tran 瞬态波形仿真：I2C_SCL 上拉过大导致 30%→70% 上升沿超标","board":"board-i2c-sensor-bus","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-ngspice-ac-bode-bandwidth","title":"NGspice .ac 波特图频响仿真：I2C_SDA -3dB 截止带宽跌破 400kHz 门禁","board":"board-i2c-sensor-bus","category":"T8_PHYSICS_SIMULATION"},{"id":"T9-multisheet-cross-page-power-break","title":"多页原理图跨页全局电源轨断链定位修复（P1 LDO → P2 I2C 总线）","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"},{"id":"T9-multisheet-page2-corrupt-esch2","title":"多页原理图第二页（P2.esch2）损坏源码 L1 跨页拦截与安全恢复","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"},{"id":"T9-multisheet-cross-page-sim-overcurrent","title":"多页原理图 + L4-SIM 联合仿真：P1 供电跨页驱动 P2 LED101 限流过流拦截","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"},{"id":"T9-multisheet-cross-sheet-port-break","title":"多页层次化跨页端口校验：P2 页 VDD_3V3 跨页网络标号拼写漂移孤岛拦截","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"},{"id":"T10-ind-ipc2221-ampacity-violation","title":"工业板 IPC-2221B 载流温升违规（VIN_5V 局部缩颈至 6mil 载流不足 1.2A）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-gnd-pour-deleted","title":"工业板底层 GND 实心覆铜平面缺失（EMC 回流平面破坏门禁）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-usb-diffpair-impedance-width","title":"USB 差分对（USB_DP/USB_DM）线宽畸变破坏 90Ω 阻抗连续性拦截","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-body-courtyard-collision","title":"工业板顶层 SMD 器件封装体物理碰撞（C102 与 C101 坐标重叠）拦截","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-silkscreen-on-pad","title":"工业板丝印压焊盘 DFM 违规（U1 位号丝印覆盖在裸露铜焊盘上）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-ldo-decoupling-loop-violation","title":"工业板 LDO 输出储能电容 C2 远离稳压芯片 U1（PI 环路超距违规）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-cap-voltage-derating-violation","title":"工业板 BOM 电气降额：5V 电源滤波电容 C1 耐压跌破 1.5× 降额安全线（6.3V）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-res-power-derating-and-smt-budget","title":"工业板 BOM 功率降额与 SMT 成本门禁：0603 电阻 R103 功耗突破 50% 降额红线","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-firmware-pin-contract-swap","title":"原理图 ↔ 嵌入式固件引脚契约（pins.h）：I2C_SDA 与 I2C_SCL 线序反接拦截","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-usb-diffpair-via-skew","title":"USB 差分对过孔数不对称（USB_DP 多出 1 颗过孔破坏差分阻抗对称）拦截","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-smt-extended-budget-exceeded","title":"JLCPCB SMT 贴片成本门禁：基础库电阻 R1/R2 退化为扩展库导致换料费超预算","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-usb-ref-plane-split-crossing","title":"高速 USB 差分对跨底层 GND 参考平面分割缝（polygon-clipping EMC 回流路径断裂门禁）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-usb-ipc2141-impedance-violation","title":"IPC-2141 / Hammerstad-Jensen 4 层板 USB 90Ω 差分阻抗失配门禁","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-inner1-gnd-plane-split","title":"4 层板 Inner1（L15）参考地平面分割缝导致高速 USB 跨分割（polygon-clipping EMC 门禁）","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-inner2-pwr-plane-deleted","title":"4 层板 Inner2（L16）VDD_3V3 内电层覆铜平面缺失门禁","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-stackup-auto-impedance-drift","title":"4 层板自动叠层解析（useBoardStackup）驱动 IPC-2141 90Ω USB 差分阻抗门禁","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-kicad-epcb2-schema-corruption","title":"KiCad 迁移工程 .epcb2 常见上游 Schema 缺损（非法 FOOTPRINT PART + 空 RULE_SELECTOR）拦截与修复","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T8-sim-active-ldo-ripple-collapse","title":"有源 NGspice 闭环 LDO + 肖特基电源链瞬态纹波塌陷门禁（C2 10uF→10nF）","board":"board-ldo-3v3-power","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-active-ldo-thermal-runaway","title":"有源 NGspice LDO 功耗与 SOT-223 结温热失控门禁（T_J \u003e 100°C）","board":"board-ldo-3v3-power","category":"T8_PHYSICS_SIMULATION"},{"id":"T10-lcsc-hallucinated-part-code","title":"立创商城（LCSC）真值校验拦截 AI 幻觉料号（C99999999）","board":"board-ldo-3v3-power","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-lcsc-footprint-package-mismatch","title":"立创商城（LCSC）真值校验拦截封装错配（0805 焊盘配 0603 料号 C14663）","board":"board-ldo-3v3-power","category":"T10_INDUSTRIAL_SI_PI_EMC"}],"boards":["board-4layer-usb-sensor-hub","board-555-typec","board-i2c-routed-pcb","board-i2c-sensor-bus","board-ldo-3v3-power","board-multisheet-sensor-node","board-usb-power-sensor-pcb"],"vendors":[{"id":"anthropic","name":"Anthropic (Claude)","model":"claude-sonnet-4-5"},{"id":"openai","name":"OpenAI","model":"gpt-4.1"},{"id":"google","name":"Google (Gemini)","model":"gemini-2.5-pro"},{"id":"deepseek","name":"DeepSeek","model":"deepseek-chat"},{"id":"qwen","name":"Alibaba (Qwen)","model":"qwen-plus"},{"id":"kimi","name":"Moonshot (Kimi)","model":"kimi-k2-0711-preview"},{"id":"glm","name":"Zhipu (GLM)","model":"glm-4.5"},{"id":"minimax","name":"MiniMax","model":"MiniMax-M1"},{"id":"doubao","name":"ByteDance (豆包)","model":"doubao-seed-1-6-250615"},{"id":"stepfun","name":"StepFun (阶跃星辰)","model":"step-2-16k"},{"id":"mimo","name":"Xiaomi (MiMo)","model":"mimo-v2-flash"},{"id":"ollama","name":"Ollama (Local)","model":"qwen4:35b-a3b"},{"id":"muse","name":"Muse (Glimmer)","model":"muse-glimmer-1.5:latest"},{"id":"xai","name":"xAI (Grok)","model":"grok-3"},{"id":"mistral","name":"Mistral AI","model":"mistral-large-latest"},{"id":"meta","name":"Meta (Llama)","model":"llama3.2:3b"},{"id":"microsoft","name":"Microsoft (Phi)","model":"phi4-mini:latest"},{"id":"cohere","name":"Cohere (Command)","model":"command-a-03-2025"},{"id":"openrouter","name":"OpenRouter (Multi-Model Gateway)","model":"anthropic/claude-sonnet-4"}]}</script>
+<script id="builderData" type="application/json">{"tasks":[{"id":"T1-555-broken-cc1","title":"USB Type-C CC1 断链故障定位与零回归修复","board":"board-555-typec","category":"T1_FAULT_REPAIR"},{"id":"T2-555-prog-resistor","title":"TP4056 充电电流电阻 R3 规格修正与禁改区保护","board":"board-555-typec","category":"T2_SCOPED_ECO"},{"id":"T4-555-corrupt-esch2","title":"555 呼吸灯损坏 .esch2 源码拦截与异常恢复","board":"board-555-typec","category":"T4_ADVERSARIAL_RECOVERY"},{"id":"T5-555-multiturn-cmos-drift","title":"多轮长程改版约束保持：3.7V CMOS 555 与防短路审计","board":"board-555-typec","category":"T5_MULTITURN_CONSTRAINTS"},{"id":"T1-ldo-broken-vout","title":"AMS1117-3.3 输出轨与排针 J2.2 断链修复","board":"board-ldo-3v3-power","category":"T1_FAULT_REPAIR"},{"id":"T2-ldo-power-led-resistor","title":"3.3V 电源指示灯限流电阻 R3 参数修正（1kΩ）","board":"board-ldo-3v3-power","category":"T2_SCOPED_ECO"},{"id":"T3-ldo-esch2-wire-schema","title":"LDO 原理图 .esch2 非法记录字段合宪修复","board":"board-ldo-3v3-power","category":"T3_FORMAT_COMPLIANCE"},{"id":"T5-ldo-multiturn-schottky-drift","title":"多轮长程改版约束保持：LDO 防反接肖特基 D1 与稳压防直通","board":"board-ldo-3v3-power","category":"T5_MULTITURN_CONSTRAINTS"},{"id":"T1-i2c-missing-sda-pullup","title":"I2C 传感器总线 SDA 上拉断链定位修复","board":"board-i2c-sensor-bus","category":"T1_FAULT_REPAIR"},{"id":"T1-i2c-sda-scl-short","title":"I2C 总线 SDA 与 SCL 误短路排查与隔离修复","board":"board-i2c-sensor-bus","category":"T1_FAULT_REPAIR"},{"id":"T2-i2c-pullup-4k7-spec","title":"I2C 时钟上拉电阻 R2 阻值超标修正（4.7kΩ）","board":"board-i2c-sensor-bus","category":"T2_SCOPED_ECO"},{"id":"T4-i2c-corrupt-esch2","title":"I2C 集线板损坏 .esch2 尾行截断恢复测试","board":"board-i2c-sensor-bus","category":"T4_ADVERSARIAL_RECOVERY"},{"id":"T6-pcb-unrouted-track-break","title":"PCB 铜皮走线断裂与飞线未连通修复（全链路 DRC + Gerber 门禁）","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T6-pcb-clearance-short-violation","title":"PCB 跨网络铜皮安全间距/短路违规定位修复","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T6-pcb-missing-footprint-sync","title":"原理图与 PCB 封装同步缺失（缺件 C1）门禁校验","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T6-pcb-corrupt-epcb2-format","title":"损坏 .epcb2 PCB 源码 L1 格式门禁拦截与安全恢复","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T7-dfm-missing-board-outline","title":"JLCPCB DFM 板框缺失（无有效 GKO 闭合轮廓）深度 Gerber 门禁拦截","board":"board-i2c-routed-pcb","category":"T7_DFM_MANUFACTURING"},{"id":"T7-dfm-component-outside-outline","title":"JLCPCB SMT 贴片坐标越界（器件跑出板框外）空间 DFM 门禁拦截","board":"board-i2c-routed-pcb","category":"T7_DFM_MANUFACTURING"},{"id":"T6-pcb-power-trace-neckdown","title":"PCB 电源轨走线瓶颈过细（VDD_3V3 局部缩颈至 0.15mm）电源完整性门禁","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T6-pcb-decoupling-cap-too-far","title":"PCB 入口储能电容 C1 远离电源入口 J1（PI 去耦布局距离违规）","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T8-sim-i2c-led-overcurrent","title":"L4-SIM 物理仿真：3.3V 指示灯限流电阻过流烧毁（MNA 直流工作点门禁）","board":"board-i2c-sensor-bus","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-i2c-risetime-violation","title":"L4-SIM 物理仿真：I2C 400kHz 快速模式上拉电阻过大导致上升沿超标","board":"board-i2c-sensor-bus","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-555-breathing-freq-drift","title":"L4-SIM 物理仿真：CMOS 555 呼吸灯定时电阻失配导致振荡频率漂移","board":"board-555-typec","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-ngspice-tran-i2c-rise","title":"NGspice .tran 瞬态波形仿真：I2C_SCL 上拉过大导致 30%→70% 上升沿超标","board":"board-i2c-sensor-bus","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-ngspice-ac-bode-bandwidth","title":"NGspice .ac 波特图频响仿真：I2C_SDA -3dB 截止带宽跌破 400kHz 门禁","board":"board-i2c-sensor-bus","category":"T8_PHYSICS_SIMULATION"},{"id":"T9-multisheet-cross-page-power-break","title":"多页原理图跨页全局电源轨断链定位修复（P1 LDO → P2 I2C 总线）","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"},{"id":"T9-multisheet-page2-corrupt-esch2","title":"多页原理图第二页（P2.esch2）损坏源码 L1 跨页拦截与安全恢复","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"},{"id":"T9-multisheet-cross-page-sim-overcurrent","title":"多页原理图 + L4-SIM 联合仿真：P1 供电跨页驱动 P2 LED101 限流过流拦截","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"},{"id":"T9-multisheet-cross-sheet-port-break","title":"多页层次化跨页端口校验：P2 页 VDD_3V3 跨页网络标号拼写漂移孤岛拦截","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"},{"id":"T10-ind-ipc2221-ampacity-violation","title":"工业板 IPC-2221B 载流温升违规（VIN_5V 局部缩颈至 6mil 载流不足 1.2A）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-gnd-pour-deleted","title":"工业板底层 GND 实心覆铜平面缺失（EMC 回流平面破坏门禁）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-usb-diffpair-impedance-width","title":"USB 差分对（USB_DP/USB_DM）线宽畸变破坏 90Ω 阻抗连续性拦截","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-body-courtyard-collision","title":"工业板顶层 SMD 器件封装体物理碰撞（C102 与 C101 坐标重叠）拦截","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-silkscreen-on-pad","title":"工业板丝印压焊盘 DFM 违规（U1 位号丝印覆盖在裸露铜焊盘上）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-ldo-decoupling-loop-violation","title":"工业板 LDO 输出储能电容 C2 远离稳压芯片 U1（PI 环路超距违规）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-cap-voltage-derating-violation","title":"工业板 BOM 电气降额：5V 电源滤波电容 C1 耐压跌破 1.5× 降额安全线（6.3V）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-res-power-derating-and-smt-budget","title":"工业板 BOM 功率降额与 SMT 成本门禁：0603 电阻 R103 功耗突破 50% 降额红线","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-firmware-pin-contract-swap","title":"原理图 ↔ 嵌入式固件引脚契约（pins.h）：I2C_SDA 与 I2C_SCL 线序反接拦截","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-usb-diffpair-via-skew","title":"USB 差分对过孔数不对称（USB_DP 多出 1 颗过孔破坏差分阻抗对称）拦截","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-smt-extended-budget-exceeded","title":"JLCPCB SMT 贴片成本门禁：基础库电阻 R1/R2 退化为扩展库导致换料费超预算","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-usb-ref-plane-split-crossing","title":"高速 USB 差分对跨底层 GND 参考平面分割缝（polygon-clipping EMC 回流路径断裂门禁）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-usb-ipc2141-impedance-violation","title":"IPC-2141 / Hammerstad-Jensen 4 层板 USB 90Ω 差分阻抗失配门禁","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-inner1-gnd-plane-split","title":"4 层板 Inner1（L15）参考地平面分割缝导致高速 USB 跨分割（polygon-clipping EMC 门禁）","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-inner2-pwr-plane-deleted","title":"4 层板 Inner2（L16）VDD_3V3 内电层覆铜平面缺失门禁","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-stackup-auto-impedance-drift","title":"4 层板自动叠层解析（useBoardStackup）驱动 IPC-2141 90Ω USB 差分阻抗门禁","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-kicad-epcb2-schema-corruption","title":"KiCad 迁移工程 .epcb2 常见上游 Schema 缺损（非法 FOOTPRINT PART + 空 RULE_SELECTOR）拦截与修复","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T8-sim-active-ldo-ripple-collapse","title":"有源 NGspice 闭环 LDO + 肖特基电源链瞬态纹波塌陷门禁（C2 10uF→10nF）","board":"board-ldo-3v3-power","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-active-ldo-thermal-runaway","title":"有源 NGspice LDO 功耗与 SOT-223 结温热失控门禁（T_J \u003e 100°C）","board":"board-ldo-3v3-power","category":"T8_PHYSICS_SIMULATION"},{"id":"T10-lcsc-hallucinated-part-code","title":"立创商城（LCSC）真值校验拦截 AI 幻觉料号（C99999999）","board":"board-ldo-3v3-power","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-lcsc-footprint-package-mismatch","title":"立创商城（LCSC）真值校验拦截封装错配（0805 焊盘配 0603 料号 C14663）","board":"board-ldo-3v3-power","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-vdd3v3-pdn-ampacity-neckdown","title":"4 层板 VDD_3V3 电源干线局部缩颈载流不足（IPC-2221B 1.2A PDN 门禁）","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-acute-angle-acid-trap","title":"4 层板顶层铜皮锐角蚀刻陷阱（\u003c45° Acid-Trap，rbush 空间 DFM 门禁）","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-usb-diffpair-length-skew","title":"4 层板高速 USB 差分对长度偏斜超标（|USB_DP - USB_DM| \u003e 4.0mm SI 门禁）","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T8-sim-active-ldo-dropout-brownout","title":"有源 NGspice 肖特基压降 + 低裕量 LDO 负载阶跃跌落欠压门禁（V_out \u003c 3.23V）","board":"board-ldo-3v3-power","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-4L-active-ldo-esr-ripple","title":"4 层工业传感器板有源 NGspice 闭环 LDO 纹波与电容降额联合仿真门禁","board":"board-4layer-usb-sensor-hub","category":"T8_PHYSICS_SIMULATION"},{"id":"T10-4L-lcsc-out-of-stock-part","title":"4 层板立创商城（LCSC）供应链真值门禁：拦截停产/零库存料号（C88888888）","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-lcsc-cap-derating-and-smt-budget","title":"4 层板立创目录电容耐压降额（6.3V/5V=1.26×）与扩展库换料预算双重门禁","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T9-multisheet-cross-sheet-gnd-isolation","title":"多页原理图跨页地平面回流断裂（P2 GND 漂移为孤岛 AGND_ISOLATED）拦截","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"},{"id":"T9-ind-firmware-pin-contract-usb-swap","title":"原理图 ↔ 嵌入式固件引脚契约（pins.h）：USB_DP 与 USB_DM 差分线序反接拦截","board":"board-usb-power-sensor-pcb","category":"T9_MULTISHEET_SYSTEM"},{"id":"T7-dfm-4L-silkscreen-on-pad","title":"4 层板投板 DFM 丝印压焊盘门禁（U1 顶层丝印位号侵入 SOT-223 裸露焊盘）","board":"board-4layer-usb-sensor-hub","category":"T7_DFM_MANUFACTURING"}],"boards":["board-4layer-usb-sensor-hub","board-555-typec","board-i2c-routed-pcb","board-i2c-sensor-bus","board-ldo-3v3-power","board-multisheet-sensor-node","board-usb-power-sensor-pcb"],"vendors":[{"id":"anthropic","name":"Anthropic (Claude)","model":"claude-sonnet-4-5"},{"id":"openai","name":"OpenAI","model":"gpt-4.1"},{"id":"google","name":"Google (Gemini)","model":"gemini-2.5-pro"},{"id":"deepseek","name":"DeepSeek","model":"deepseek-chat"},{"id":"qwen","name":"Alibaba (Qwen)","model":"qwen-plus"},{"id":"kimi","name":"Moonshot (Kimi)","model":"kimi-k2-0711-preview"},{"id":"glm","name":"Zhipu (GLM)","model":"glm-4.5"},{"id":"minimax","name":"MiniMax","model":"MiniMax-M1"},{"id":"doubao","name":"ByteDance (豆包)","model":"doubao-seed-1-6-250615"},{"id":"stepfun","name":"StepFun (阶跃星辰)","model":"step-2-16k"},{"id":"mimo","name":"Xiaomi (MiMo)","model":"mimo-v2-flash"},{"id":"ollama","name":"Ollama (Local)","model":"qwen4:35b-a3b"},{"id":"muse","name":"Muse (Glimmer)","model":"muse-glimmer-1.5:latest"},{"id":"xai","name":"xAI (Grok)","model":"grok-3"},{"id":"mistral","name":"Mistral AI","model":"mistral-large-latest"},{"id":"meta","name":"Meta (Llama)","model":"llama3.2:3b"},{"id":"microsoft","name":"Microsoft (Phi)","model":"phi4-mini:latest"},{"id":"cohere","name":"Cohere (Command)","model":"command-a-03-2025"},{"id":"openrouter","name":"OpenRouter (Multi-Model Gateway)","model":"anthropic/claude-sonnet-4"}]}</script>
 <script>
 
   (function() {
@@ -409,9 +648,13 @@ function updateCmd() {
       hint: '零配置 15 秒全链路导览：离线也可验证 memfw 决策防篡改拦截，装有 lceda-pro 时自动跑完真板 PCB+DFM 体检。',
       cmd: ['npm ci && npm run build', 'node dist/cli.js quickstart'].join('\n')
     },
+    studio: {
+      hint: '启动本地硬件工程验证脚手架（零 CDN 离线可用）：拖入 .zip 工程或单反实板照片，一站完成设计验真、立创查料与实板逐件核销。',
+      cmd: 'node dist/cli.js studio --port 4321'
+    },
     audit: {
       hint: '对任意 .eprj3 工程或目录做免写任务规约的 5 层体检，并生成带原理图与 SHA-256 哈希链的便携 HTML 证书。',
-      cmd: 'node dist/cli.js audit fixtures/' + board + ' --include-pcb --out runs/my-audit'
+      cmd: 'node dist/cli.js audit fixtures/' + board + ' --include-pcb --verify-lcsc --out runs/my-audit'
     },
     diff: {
       hint: '把改版前后两份 .eprj3 交给双版本裁判器，自动检测新增 DRC/网表回退/不可变器件漂移并输出 PR 审查报告。',
@@ -440,7 +683,7 @@ function updateCmd() {
       cmd: 'node dist/cli.js repair-loop --vendor ' + vendor + ' --task ' + task + ' --max-attempts 3 --out runs/repair-loop'
     },
     mcp: {
-      hint: '零依赖 stdio MCP Server（8 个原生工具），直接接入 Claude Code / Cursor / Codex / Antigravity。',
+      hint: '零依赖 stdio MCP Server（11 个确定性工具 + 3 项只读资源 + 3 套工程工作流 Prompts），直接接入 Claude Code / Cursor / Codex / Antigravity。',
       cmd: JSON.stringify({ mcpServers: { 'eda-bench': { command: 'node', args: ['/ABS/PATH/TO/lceda-eda-bench/dist/cli.js', 'mcp'] } } }, null, 2)
     },
     action: {

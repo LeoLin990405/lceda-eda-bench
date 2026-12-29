@@ -2,12 +2,12 @@
 
 [![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/badge/Release-v1.0.0--rc1-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
-[![Unit Tests](https://img.shields.io/badge/Unit_Tests-69%2F69_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
+[![Unit Tests](https://img.shields.io/badge/Unit_Tests-78%2F78_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-127_Trials_16_Vendors-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
-[![50-Task Catalog](https://img.shields.io/badge/50--Task_Catalog-T1--T10-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
-[![3-OS Oracle Calibration](https://img.shields.io/badge/3--OS_Oracle-300%2F300_PASS-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
+[![60-Task Catalog](https://img.shields.io/badge/60--Task_Catalog-T1--T10-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
+[![3-OS Oracle Calibration](https://img.shields.io/badge/3--OS_Oracle-300%2F300_%2B_120_Suites-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
-> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v1.0.0-rc1` 发布候选** · **macOS / Ubuntu Linux / Windows 11 三端 50 题 = 300/300 轮实机零误差校准（`0% FPR / 0% FNR / 0 ERROR / 0 泄漏会话`）+ 16 家独立模型厂商 127 轮真机实测 + 上游官方仓实证缺陷报告 [easyeda/kicad-to-easyeda-eprj3#5](https://github.com/easyeda/kicad-to-easyeda-eprj3/issues/5)** · **7 块真实 `.eprj3` 硬件板（含原生 4 层 JLC04161H-7628）× 50 题（`T1`–`T10`）+ 19 家全球模型预设 + 5 标签 Hono/SSE/`@tracespace/core`/Chart.js Studio 工作台 + 69/69 离线单测**）
+> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v1.0.0-rc1` 发布候选** · **macOS / Ubuntu Linux / Windows 11 三端 50 题 = 300/300 + 14 套里程碑 / 120 轮实机零误差校准（`0% FPR / 0% FNR / 0 ERROR / 0 泄漏会话`）+ 16 家独立模型厂商 127 轮真机实测 + 上游官方仓实证缺陷报告 [easyeda/kicad-to-easyeda-eprj3#5](https://github.com/easyeda/kicad-to-easyeda-eprj3/issues/5)** · **7 块真实 `.eprj3` 硬件板（含原生 4 层 JLC04161H-7628）× 60 题（`T1`–`T10`）+ 11 MCP Tools / 3 Resources / 3 Prompts + Studio v2.2 统一板卡工作台（含 4 套实板参考契约与单反多块自动扫描）+ GitHub Pages Portal v4 + 78/78 离线单测**）
 
 **EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台**——首个面向嘉立创 EDA 专业版原生引擎（对比现有 KiCad-only 学术基准如 PCBWorld-Bench / Open-Schematics-Eval / HWE-Bench）打通 **原理图 → PCB DRC → 飞线 → 封装同步 → Gerber & SMT 坐标制造门禁** 的全链路评测与审计基础设施。
 
@@ -22,7 +22,7 @@
    - **L3 电气 + PCB 物理 DRC 门禁层**：调用 `eda.sch_Drc.check`、以及 `--include-pcb` / `T6` 下的 `eda.pcb_Drc.check` 与 `eda.pcb_Document.getRatlines()`，分级统计原理图错误、PCB 物理间距/短路/断连违规与未布通飞线。
    - **L4 网表拓扑 + 原理图↔PCB 封装同步 + 深度 JLCPCB DFM + 工业级 SI/PI/EMC 引擎 + NGspice-47 波形仿真 & BOM 降额成本审计**：解析 JLCEDA v2.0.0 JSON 网表（`.enet`）与 BOM；零依赖解压真实 `gerber.zip` 校验 RS-274X 板框/钻孔与 UTF-16LE SMT 坐标越界；解析 `.epcb2` `LINE`/`ARC`/`POUR`/`POURED`/封装焊盘/丝印执行 **IPC-2221B 载流、覆铜平面、USB 差分对、封装碰撞、丝印压焊盘** 门禁；接入真实 **NGspice-47**（无本机时透明回退纯 TS 求解器）跑 `.tran` 瞬态上升沿与 `.ac` 波特图 `-3dB` 带宽并直出内联 **SVG 波形图**；自动审计电容耐压降额（$V_{\text{rated}} \ge 1.5\times V_{\text{work}}$）、电阻功耗降额（$P_{\text{diss}} \le 50\% P_{\text{rated}}$）与 **JLCPCB Basic/Extended SMT 换料费与替代建议**。
    - **L5 视觉与防篡改审计层**：自动归档原理图 PNG、Netlist、BOM、Gerber、UTF-8 解码后的 Pick&Place、`report.json`、`report.md`、`waveform.svg` 以及 **SHA-256 哈希链审计账本（`events.jsonl`）**；`audit-certificate.html` 与 `diff-report.html` 内置**零依赖交互式 HTML5 Canvas Gerber 多层预览器**（支持勾选 GTL/GBL/GTS/GBS/GTO/GKO/DRL/PnP、滚轮缩放拖拽平移、点击违规项跳至精确板面坐标，以及 PR 前后红绿叠加 Diff 与器件位移箭头），也支持 `eda-bench render-gerber` 独立一键出图。
-2. **7 块真实在售立创器件 `.eprj3` 工程 × 50 道分级基准任务（覆盖 10 大类 `T1`–`T10`）**：
+2. **7 块真实在售立创器件 `.eprj3` 工程 × 60 道分级基准任务（覆盖 10 大类 `T1`–`T10`）**：
    - `fixtures/board-555-typec`：21 器件 1S 锂电 Type-C + TP4056 + CMOS TLC555 呼吸灯板
    - `fixtures/board-ldo-3v3-power`：11 器件 USB-C + SS34 防反接肖特基 + AMS1117-3.3 1A 电源模块
    - `fixtures/board-i2c-sensor-bus`：9 器件 3.3V I2C 传感器双 Qwiic 集线板（含 4.7kΩ SDA/SCL 上拉）
@@ -58,14 +58,17 @@ npm run build
 # 0. 大众评审 / 新手一键 5 步快速体验（自动检测客户端 + 全链路 PCB/DFM 体检 + 决策闸门演示 + 输出 MCP 配置）
 node dist/cli.js quickstart --out runs/quickstart
 
-# 0b. 启动本地 5 标签可视化 Web 工作台（默认监听 http://127.0.0.1:4546，Hono + SSE + @tracespace/core 正反面 PCB 实景图 + 离线 Chart.js 分析 + PR 前后可视化 Diff + 实时 LCSC BOM 真值 + 决策账本）
+# 0b. 启动本地 Studio v2.2 统一板卡工作台（默认监听 http://127.0.0.1:4546：实时搜索与快捷过滤、主动提示 Toast、@tracespace/core 正反面实景图、离线 Chart.js、PR 前后 Diff、LCSC BOM 真值、决策账本、4 套内置真板参考契约 [Raspberry Pi Pico 2 W / 小宝 NAS RK3566 / RK3568 开发板 / SPI-I2C 屏幕驱动模组] 与单反高清 ROI/多块自动扫描核销）
 node dist/cli.js studio --port 4546
 
 # 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor
 
-# 2. 运行离线单元测试（69 组 SDD/EDD/NDD/AIDD、立创目录真值与磁盘缓存、有源 NGspice 闭环 LDO/肖特基仿真、4 层叠层与 KiCad 桥接、@tracespace/core 渲染、rbush/polygon-clipping 空间 SI/EMC、决策闸门、闭环自愈、MCP、Cross-OS 与门户测试，无需启动客户端）
+# 2. 运行离线单元测试（78 组 SDD/EDD/NDD/AIDD、60 题基准扩展与 4 套实板契约、立创目录真值与磁盘缓存、有源 NGspice 闭环 LDO/肖特基仿真、4 层叠层与 KiCad 桥接、@tracespace/core 渲染、rbush/polygon-clipping 空间 SI/EMC、决策闸门、闭环自愈、MCP 11T+3R+3P、Cross-OS 与 Portal v4 测试，无需启动客户端）
 npm test
+
+# 2a. 统一板卡全链路验证（设计五层审计 + 实时立创 BOM 真值 + 决策护栏 + 可选单反照片核销，直出 Scorecard 与 AI 修复任务包）
+node dist/cli.js verify-board --project fixtures/board-4layer-usb-sensor-hub --include-pcb --verify-lcsc --out runs/verify-4layer
 
 # 2b. 对任意本地 .eprj3 工程一键体检，输出 L1-L5 报告 + 单文件 HTML 审计证书（加 --include-pcb 开启 4 层叠层表 + @tracespace/core 渲染；加 --verify-lcsc 接入实时立创目录真值表）
 node dist/cli.js audit fixtures/board-4layer-usb-sensor-hub --include-pcb --verify-lcsc --out runs/audit-4layer
@@ -90,11 +93,11 @@ node dist/cli.js decision check --store .eda-bench/decisions.jsonl --project fix
 # 2f. 原理图 ↔ 嵌入式固件引脚契约双向对账（支持 C/C++ pins.h 与 JSON 契约，拦截 SDA/SCL 反接与引脚冲突）
 node dist/cli.js check-pins --project fixtures/board-usb-power-sensor-pcb --contract fixtures/board-usb-power-sensor-pcb/firmware/pins.h
 
-# 3. 查看 50 道基准任务（覆盖 T1–T10）与 19 家全球模型厂商预设状态
+# 3. 查看 60 道基准任务（覆盖 T1–T10）与 19 家全球模型厂商预设状态
 node dist/cli.js list-tasks
 node dist/cli.js list-vendors
 
-# 4. 全量 Oracle 自检（7 块真实板 × 50 题 = 100 次无头沙箱验证 + 零会话泄漏核验）
+# 4. 全量 Oracle 自检（7 块真实板 × 60 题 = 120 次无头沙箱验证 + 零会话泄漏核验）
 npm run verify-oracle
 
 # 5. 验证任意运行记录的 SHA-256 哈希链防篡改账本
@@ -116,7 +119,10 @@ node dist/cli.js mcp
 
 ### MCP 客户端一键挂载配置（Claude Code / Cursor / Antigravity / Codex）
 
-基于官方 `@modelcontextprotocol/sdk` 实现 10 个原生 MCP 工具：`eda_doctor`、`eda_list_tasks`、`eda_audit_project`、`eda_judge_task`、`eda_diff_judge`、`eda_check_decisions`、`eda_verify_ledger`、`eda_edd_scorecard`、`eda_verify_bom`、`eda_reconcile_photo`（自动兼容 NDJSON 与 `Content-Length` 两种 stdio 帧格式）：
+基于官方 `@modelcontextprotocol/sdk` 实现完整 MCP 能力三元组（**11 Tools + 3 Resources + 3 Prompts**，自动兼容 NDJSON 与 `Content-Length` 两种 stdio 帧格式）：
+- **11 个原生 Tools**：`eda_doctor`、`eda_list_tasks`、`eda_audit_project`、`eda_judge_task`、`eda_diff_judge`、`eda_check_decisions`、`eda_verify_ledger`、`eda_edd_scorecard`、`eda_verify_bom`、`eda_reconcile_photo`、`eda_verify_board`
+- **3 个只读 Resources**：`eda-bench://tasks`（60 题目录）、`eda-bench://contracts`（4 套真板参考契约）、`eda-bench://ecosystem`（本机集成套件）
+- **3 个编排 Prompts**：`audit-and-fix`、`pr-hardware-review`、`real-board-aoi`
 
 ```json
 {
@@ -131,17 +137,19 @@ node dist/cli.js mcp
 
 ### 社区 Agent 伴生 Skill 与可复用硬件 PR CI Action
 
-- **伴生验证 Skill（Claude Code / Cursor / Codex / Antigravity 通用）**：直接安装 [skills/eda-bench-verify/SKILL.md](skills/eda-bench-verify/SKILL.md)，让任意画板/改板 Agent 获得五层裁判、DFM、PR Diff 与决策防误改闸门。
+- **伴生验证 Skill（Claude Code / Cursor / Codex / Antigravity / OpenClaw 通用）**：直接安装 [skills/eda-bench-verify/SKILL.md](skills/eda-bench-verify/SKILL.md)（附 [references/workflows.md](skills/eda-bench-verify/references/workflows.md)、[references/mcp-tools.md](skills/eda-bench-verify/references/mcp-tools.md)、[references/real-board-aoi.md](skills/eda-bench-verify/references/real-board-aoi.md) 三份深度参考手册），让任意画板/改板 Agent 获得五层裁判、DFM、PR Diff、实时立创 BOM、单反实板核销与决策防误改闸门。
 - **可复用 GitHub Action（`action.yml` + 硬件 PR 门禁模板）**：任何 `.eprj3` 硬件仓均可直接引用本仓库 `uses: LeoLin990405/lceda-eda-bench@main`（详见 [examples/workflows/hardware-pr-gate.yml](examples/workflows/hardware-pr-gate.yml)），在每次 PR 自动跑 `diff-judge` 并把语义差分表评论到 PR。
 
 ---
 
 ## 实测证据与报告索引
 
+- **第三方开源硬件/EDA 基准十维对比与生态调研**：[docs/BENCHMARK_COMPARISON.md](docs/BENCHMARK_COMPARISON.md)（横向对比 PCBWorld-Bench / Open-Schematics-Eval / HWE-Bench / CircuitNet / KiCad Official Demos 与嘉立创官方生态仓库及受审三方依赖白名单）
+- **赛事评审维度全量审计与边界披露**：[docs/COMPETITION_AUDIT.md](docs/COMPETITION_AUDIT.md)（对照 `#嘉立创EDA AI生态热身赛` 六条红线、AI 初审 ≥80%、四大评审维度、多模型加分项与局限性坦诚披露）
 - **16 家独立全球模型厂商（127 轮真机沙箱）实测、对称消融与硬核分化报告**：[docs/MULTI_VENDOR_BENCHMARK_REPORT.md](docs/MULTI_VENDOR_BENCHMARK_REPORT.md) · [reports/leaderboard.md](reports/leaderboard.md)（127/127 SHA-256 账本验签、0 泄漏会话，覆盖基础矩阵、7 厂商对称消融、`T6`–`T10` 工业板分化及 4 层跨分割/有源 LDO/立创料号新题）
-- **在线实时交互式证据工作台（GitHub Pages 数据驱动门户 v3）**：https://leolin990405.github.io/lceda-eda-bench/（支持多维筛选、列排序、点击单条试次展开 L1–L5 裁判明细 / 原理图 PNG / SHA-256 账本抽屉检察器；[50 题目录](https://leolin990405.github.io/lceda-eda-bench/tasks.html) · [300/300 三端校准与命令台](https://leolin990405.github.io/lceda-eda-bench/calibration.html)）
+- **在线实时交互式证据工作台（GitHub Pages 数据驱动门户 v4）**：https://leolin990405.github.io/lceda-eda-bench/（与 Studio v2.2 统一 Precision Hardware Engineering Lab 视觉体系，支持多维筛选、列排序、点击单条试次展开 L1–L5 裁判明细 / 原理图 PNG / SHA-256 账本抽屉检察器；[60 题目录](https://leolin990405.github.io/lceda-eda-bench/tasks.html) · [14 套里程碑 / 120 轮 + 300/300 三端校准与命令台](https://leolin990405.github.io/lceda-eda-bench/calibration.html)）
 - **交互式排行榜本地副本（零外部 CDN 依赖，可直接浏览器打开）**：[reports/leaderboard.html](reports/leaderboard.html) · [reports/leaderboard.md](reports/leaderboard.md)（含 [矩阵分榜](reports/matrix/leaderboard.md) 与 [消融分榜](reports/ablation/leaderboard.md)）
-- **三端跨平台实机验证报告**：[docs/CROSS_PLATFORM_REPORT.md](docs/CROSS_PLATFORM_REPORT.md)（macOS / Ubuntu 26.04 / Windows 11 三端全量 **3 OS × 50 题 = 300/300** 无头实测 `FPR=0% / FNR=0% / 0 ERROR / 0 泄漏`，JSON 实时驱动门户 `calibration.html`）
+- **三端跨平台实机验证报告与 v1.0.0 扩充校准**：[docs/CROSS_PLATFORM_REPORT.md](docs/CROSS_PLATFORM_REPORT.md) · [reports/v100-expansion-edd-scorecard.md](reports/v100-expansion-edd-scorecard.md)（macOS / Ubuntu 26.04 / Windows 11 三端 **3 OS × 50 题 = 300/300** + 14 套里程碑 / **120 轮**全量 `FPR=0% / FNR=0% / 0 ERROR / 0 泄漏`，实时驱动门户 `calibration.html`）
 - **官方上游缺陷贡献包**：[docs/UPSTREAM_KICAD_SCHEMA_FIX.md](docs/UPSTREAM_KICAD_SCHEMA_FIX.md) · 已实名提交官方仓 Issue [easyeda/kicad-to-easyeda-eprj3#5](https://github.com/easyeda/kicad-to-easyeda-eprj3/issues/5)（复现并给出 4 类 65 个 `.epcb2` Schema 错误的精准逐行修复方案）
 - **参赛演示视频与一键实机复现（G5）**：[demo/eda-bench-demo.mp4](demo/eda-bench-demo.mp4)（基线版成片 + 字幕 [demo/eda-bench-demo.srt](demo/eda-bench-demo.srt) + 分镜脚本 [docs/DEMO_VIDEO_SCRIPT.md](docs/DEMO_VIDEO_SCRIPT.md) + 实机复现脚本 `node scripts/run-demo-showcase.mjs`；正式封板 `v1.0.0` 前将同步更新终版 1080p 演示视频）
 - **目标验收表（对齐官方 AI 评审模板）**：[docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)
@@ -149,9 +157,10 @@ node dist/cli.js mcp
 ## 当前进展与现有限制（`v1.0.0-rc1` · G1–G5 全量达标）
 
 - **已完成（G1–G5 全量达标 100%）**：
-  - 跨平台无头沙箱驱动、五层四态裁判器、SHA-256 哈希链事件账本、受审白名单成熟三方工程栈（0 已知漏洞）、SDD/EDD/NDD/AIDD 规范与 **69/69** 自动化架构/仿真/空间几何/目录真值/MCP/Studio/门户守护测试；
-  - **7 块真实 `.eprj3` 硬件板（含原生 4 层 JLC04161H-7628）× 50 道分级任务（`T1`–`T10`）**，macOS / Ubuntu Linux / Windows 11 三端全量 **300/300** 轮无头 Oracle 校准 100% 通过（0% FPR/FNR、0 ERROR、0 泄漏会话）；
-  - **127 轮多厂商与社区 Agent 实测**：**16 家独立全球模型厂商**实机沙箱打榜（19 家内置预设）、**7 厂商 `raw` vs `managed` T5 对称消融**（6 组基线模型 `managed` **全员降本 -43.7% 至 -81.3% Token** 且通过率持平或最高 +100%）、官方 `easyeda-cli` Skill 实测验证；
+  - 跨平台无头沙箱驱动、五层四态裁判器、SHA-256 哈希链事件账本、受审白名单成熟三方工程栈（0 已知漏洞）、SDD/EDD/NDD/AIDD 规范与 **78/78** 自动化架构/仿真/空间几何/目录真值/MCP 11T+3R+3P/Studio v2.2/Portal v4 守护测试；
+  - **7 块真实 `.eprj3` 硬件板（含原生 4 层 JLC04161H-7628）× 60 道分级任务（`T1`–`T10`）**，macOS / Ubuntu Linux / Windows 11 三端 **300/300** + 14 套里程碑 **120/120**（含 v1.0.0 新增 10 题 `20/20`）无头 Oracle 校准 100% 通过（0% FPR/FNR、0 ERROR、0 泄漏会话）；
+  - **127 轮多厂商与社区 Agent 实测**：**16 家独立全球模型厂商**实机沙箱打榜（19 家内置预设）、**7 厂商 `raw` vs `managed` T5 对称消融**（6 组基线模型 `managed` **全员降本 -43.7% 至 -81.3% Token** 且通过率持平或最高 +100%）、官方 `easyeda-cli` Skill 7/7 实测验证；
+  - **Studio v2.2 统一板卡工作台 + GitHub Pages Portal v4**，内置 4 套真实硬件参考板契约（Raspberry Pi Pico 2 W / 小宝 NAS RK3566 / RK3568 开发板 / SPI-I2C 屏幕驱动模组）与单反多块自动扫描光学 BOM 核销；
   - 向上游官方工具 `easyeda/kicad-to-easyeda-eprj3` 提交实证缺陷报告 [#5](https://github.com/easyeda/kicad-to-easyeda-eprj3/issues/5)。
 - **已知范围边界**：
   - 有源 SPICE 仿真当前内置肖特基二极管（`D_SS34`）、NMOS（`AO3400`）与闭环反馈 LDO 宏模型（`LDO_REG`），尚未覆盖高频开关电源（Buck/Boost PWM）环路与厂商加密 SPICE 模型；

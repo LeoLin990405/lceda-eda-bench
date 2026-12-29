@@ -90,6 +90,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
         'mergeMultiTileVisionAnalyses',
       ],
     ],
+    ['../core/board-contracts.js', ['REFERENCE_BOARD_CONTRACTS']],
     [
       '../core/bom-reconcile.js',
       [
@@ -197,6 +198,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../judge/sim-runner.js', ['runL4SimAndDerating', 'buildAutoAuditEnhancements']],
     ['../judge/active-lcsc-runner.js', ['runActivePowerSimChecks', 'runLcscTruthCheck', 'buildAutoActivePowerWaveform']],
     ['../mcp/tools.js', ['MCP_TOOLS', 'executeMcpTool']],
+    ['../mcp/resources-prompts.js', ['MCP_RESOURCES', 'MCP_PROMPTS', 'readMcpResource', 'getMcpPrompt']],
     ['../mcp/stdio-server.js', ['handleMcpRequest', 'createMcpStdioServer']],
     ['../providers/presets.js', ['VENDOR_PRESETS', 'resolveProviderConfig', 'ProviderInfraError']],
     ['../providers/http-client.js', ['HttpLlmProvider', 'ProviderInfraError']],
@@ -210,6 +212,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../runners/kicad-importer.js', ['importKicadProject']],
     ['../runners/bom-verifier.js', ['verifyProjectBomWithLcsc']],
     ['../tasks/external-loader.js', ['applyDeclarativeFaultRecipe', 'loadExternalTasksFromDir', 'resolveTaskRegistry', 'buildFuzzedTaskForBoard']],
+    ['../tasks/t10-ecosystem-tasks.js', ['BOARD_4LAYER_VERIFIED_LCSC_SNAPSHOT', 'T10_ECOSYSTEM_TASKS']],
     ['../tasks/registry.js', ['TASK_REGISTRY', 'findTask']],
     ['../report/audit-certificate.js', ['renderAuditCertificateHtml']],
     ['../report/diff-report.js', ['renderHardwareDiffMarkdown', 'renderHardwareDiffHtml']],

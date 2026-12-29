@@ -2,14 +2,14 @@
   "schemaVersion": "eda-bench.lcsc-cache/v1",
   "entries": {
     "C165948": {
-      "fetchedAt": 1798435073250,
+      "fetchedAt": 1798542393999,
       "part": {
         "lcscCode": "C165948",
         "mfr": "TYPE-C-31-M-12",
         "packageName": "SMD",
         "description": "-30℃~+80℃ 1 10,000 cycles 16P 20V 5A 7.35mm Female Surface Mount, Right Angle Type-C SMD USB Connectors ROHS",
-        "stock": 193486,
-        "unitPriceUsd": 0.1872,
+        "stock": 169011,
+        "unitPriceUsd": 0.1866,
         "isBasic": false,
         "isPreferred": false,
         "category": "Connectors",
@@ -17,17 +17,18 @@
         "inStock": true,
         "ratedVoltageV": 20,
         "ratedPowerMw": null,
+        "checkedAt": "2026-12-29T06:40:27.000Z",
         "source": "live-api"
       }
     },
     "C23186": {
-      "fetchedAt": 1798435073250,
+      "fetchedAt": 1798542393999,
       "part": {
         "lcscCode": "C23186",
         "mfr": "0603WAF5101T5E",
         "packageName": "0603",
         "description": "-55℃~+155℃ 100mW 5.1kΩ 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
-        "stock": 11647917,
+        "stock": 11459604,
         "unitPriceUsd": 0.0015,
         "isBasic": true,
         "isPreferred": false,
@@ -36,12 +37,12 @@
         "inStock": true,
         "ratedVoltageV": 75,
         "ratedPowerMw": 100,
-        "checkedAt": "2026-12-28T04:35:04.000Z",
+        "checkedAt": "2026-12-29T08:32:09.000Z",
         "source": "live-api"
       }
     },
     "C8678": {
-      "fetchedAt": 1798435073250,
+      "fetchedAt": 1798542393999,
       "part": {
         "lcscCode": "C8678",
         "mfr": "SS34",
@@ -60,13 +61,13 @@
       }
     },
     "C15850": {
-      "fetchedAt": 1798435073250,
+      "fetchedAt": 1798542393999,
       "part": {
         "lcscCode": "C15850",
         "mfr": "CL21A106KAYNNNE",
         "packageName": "0805",
         "description": "10uF 25V X5R ±10% 0805 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
-        "stock": 9601317,
+        "stock": 9450301,
         "unitPriceUsd": 0.0221,
         "isBasic": true,
         "isPreferred": false,
@@ -75,18 +76,18 @@
         "inStock": true,
         "ratedVoltageV": 25,
         "ratedPowerMw": null,
-        "checkedAt": "2026-12-28T01:06:14.000Z",
+        "checkedAt": "2026-12-29T01:11:20.000Z",
         "source": "live-api"
       }
     },
     "C6186": {
-      "fetchedAt": 1798435073250,
+      "fetchedAt": 1798542393999,
       "part": {
         "lcscCode": "C6186",
         "mfr": "AMS1117-3.3",
         "packageName": "SOT-223",
         "description": "-40℃~+125℃ 0.003%Vout 1 1.1V@(800mA) 15V 1A 3.3V 5mA 72dB@(120Hz) Fixed Over Current Protection、Short Circuit Protection、Thermal shutdown Positive SOT-223 Voltage Regulators - Linear, Low Drop Out (LDO) Regulators ROHS",
-        "stock": 823705,
+        "stock": 796149,
         "unitPriceUsd": 0.2094,
         "isBasic": true,
         "isPreferred": false,
@@ -99,13 +100,13 @@
       }
     },
     "C14663": {
-      "fetchedAt": 1798435073250,
+      "fetchedAt": 1798542393999,
       "part": {
         "lcscCode": "C14663",
         "mfr": "CC0603KRX7R9BB104",
         "packageName": "0603",
         "description": "100nF 50V X7R ±10% 0603 Multilayer Ceramic Capacitors MLCC - SMD/SMT ROHS",
-        "stock": 31243688,
+        "stock": 34989440,
         "unitPriceUsd": 0.0042,
         "isBasic": true,
         "isPreferred": false,
@@ -114,18 +115,18 @@
         "inStock": true,
         "ratedVoltageV": 50,
         "ratedPowerMw": null,
-        "checkedAt": "2026-12-28T01:06:14.000Z",
+        "checkedAt": "2026-12-29T01:11:20.000Z",
         "source": "live-api"
       }
     },
     "C21190": {
-      "fetchedAt": 1798435073250,
+      "fetchedAt": 1798542393999,
       "part": {
         "lcscCode": "C21190",
         "mfr": "0603WAF1001T5E",
         "packageName": "0603",
         "description": "-55℃~+155℃ 100mW 1kΩ 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
-        "stock": 30389777,
+        "stock": 29144540,
         "unitPriceUsd": 0.0015,
         "isBasic": true,
         "isPreferred": false,
@@ -134,19 +135,19 @@
         "inStock": true,
         "ratedVoltageV": 75,
         "ratedPowerMw": 100,
-        "checkedAt": "2026-12-28T04:34:56.000Z",
+        "checkedAt": "2026-12-29T08:32:01.000Z",
         "source": "live-api"
       }
     },
     "C12624": {
-      "fetchedAt": 1798435073250,
+      "fetchedAt": 1798542393999,
       "part": {
         "lcscCode": "C12624",
         "mfr": "KT-0603G",
         "packageName": "0603",
         "description": "-40℃~+85℃ 1.6mm x 0.8mm square LED 100mW 120° 3.1V 430mcd 513nm~528nm 525nm 5mA Discrete Diode Emerald Green Water Clear 0603 LED Indication - Discrete ROHS",
         "stock": 280325,
-        "unitPriceUsd": 0.0119,
+        "unitPriceUsd": 0.0117,
         "isBasic": false,
         "isPreferred": false,
         "category": "Optoelectronics",
@@ -154,19 +155,18 @@
         "inStock": true,
         "ratedVoltageV": 3.1,
         "ratedPowerMw": 100,
-        "checkedAt": "2026-12-27T23:43:45.000Z",
         "source": "live-api"
       }
     },
     "C124378": {
-      "fetchedAt": 1798435073250,
+      "fetchedAt": 1798542393999,
       "part": {
         "lcscCode": "C124378",
         "mfr": "B-2100S04P-A110",
         "packageName": "插件,P=2.54mm",
         "description": "-40℃~+105℃ 1 1x4P 2.54mm 2.54mm 3A 3mm 4P 6mm Black Brass Pin Header Through Hole 插件,P=2.54mm Pin Headers ROHS",
-        "stock": 58588,
-        "unitPriceUsd": 0.0564,
+        "stock": 56915,
+        "unitPriceUsd": 0.0507,
         "isBasic": false,
         "isPreferred": false,
         "category": "Connectors",
@@ -174,17 +174,18 @@
         "inStock": true,
         "ratedVoltageV": null,
         "ratedPowerMw": null,
+        "checkedAt": "2026-12-28T12:38:33.000Z",
         "source": "live-api"
       }
     },
     "C23162": {
-      "fetchedAt": 1798435073250,
+      "fetchedAt": 1798541720517,
       "part": {
         "lcscCode": "C23162",
         "mfr": "0603WAF4701T5E",
         "packageName": "0603",
         "description": "-55℃~+155℃ 100mW 4.7kΩ 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
-        "stock": 20538087,
+        "stock": 19950292,
         "unitPriceUsd": 0.0014,
         "isBasic": true,
         "isPreferred": false,
@@ -193,18 +194,18 @@
         "inStock": true,
         "ratedVoltageV": 75,
         "ratedPowerMw": 100,
-        "checkedAt": "2026-12-28T04:35:04.000Z",
+        "checkedAt": "2026-12-29T08:32:09.000Z",
         "source": "live-api"
       }
     },
     "C160404": {
-      "fetchedAt": 1798435073250,
+      "fetchedAt": 1798541720517,
       "part": {
         "lcscCode": "C160404",
         "mfr": "SM04B-SRSS-TB(LF)(SN)",
         "packageName": "SMD,P=1mm,卧贴",
         "description": "-25℃~+85℃ 1 1A 1mm 1x4P 2.9mm 4 4.32mm 4P 50V 6mm Auxiliary Solder Pin Copper alloy PA SH Surface Mount, Right Angle Tin UL94V-0 White SMD,P=1mm,卧贴 Wire To Board Connector ROHS",
-        "stock": 69295,
+        "stock": 67166,
         "unitPriceUsd": 0.2272,
         "isBasic": false,
         "isPreferred": false,
@@ -213,18 +214,18 @@
         "inStock": true,
         "ratedVoltageV": 50,
         "ratedPowerMw": null,
-        "checkedAt": "2026-12-27T23:33:10.000Z",
+        "checkedAt": "2026-12-29T06:05:09.000Z",
         "source": "live-api"
       }
     },
     "C22975": {
-      "fetchedAt": 1798435073250,
+      "fetchedAt": 1798541720517,
       "part": {
         "lcscCode": "C22975",
         "mfr": "0603WAF2001T5E",
         "packageName": "0603",
         "description": "-55℃~+155℃ 100mW 2kΩ 75V Thick Film Resistor ±1% ±100ppm/℃ 0603 Chip Resistor - Surface Mount ROHS",
-        "stock": 7774217,
+        "stock": 7190203,
         "unitPriceUsd": 0.0016,
         "isBasic": true,
         "isPreferred": false,
@@ -233,12 +234,12 @@
         "inStock": true,
         "ratedVoltageV": 75,
         "ratedPowerMw": 100,
-        "checkedAt": "2026-12-28T04:35:00.000Z",
+        "checkedAt": "2026-12-29T08:32:05.000Z",
         "source": "live-api"
       }
     },
     "C2286": {
-      "fetchedAt": 1798435073250,
+      "fetchedAt": 1798541720517,
       "part": {
         "lcscCode": "C2286",
         "mfr": "KT-0603R",
@@ -253,7 +254,6 @@
         "inStock": true,
         "ratedVoltageV": null,
         "ratedPowerMw": 40,
-        "checkedAt": "2026-12-27T23:43:45.000Z",
         "source": "live-api"
       }
     }

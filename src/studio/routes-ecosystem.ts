@@ -1,16 +1,40 @@
 import path from 'node:path';
+import { MCP_PROMPTS, MCP_RESOURCES } from '../mcp/resources-prompts.js';
+import { MCP_TOOLS } from '../mcp/tools.js';
+
+export interface EcosystemMcpCapabilities {
+  protocol: string;
+  serverName: string;
+  serverVersion: string;
+  counts: {
+    tools: number;
+    resources: number;
+    prompts: number;
+  };
+  tools: Array<{ name: string; description: string }>;
+  resources: Array<{ uri: string; name: string; description: string; mimeType: string }>;
+  prompts: Array<{
+    name: string;
+    description: string;
+    arguments: Array<{ name: string; description: string; required?: boolean }>;
+  }>;
+}
 
 export interface EcosystemIntegrationKit {
   repoRoot: string;
   cliEntryPath: string;
   skillPath: string;
   mcpConfigJson: string;
+  mcpCapabilities: EcosystemMcpCapabilities;
   githubActionYaml: string;
   byoAgentCommand: string;
   quickstartCommand: string;
   auditCommand: string;
   verifyBomCommand: string;
+  verifyBoardCommand: string;
+  inspectPhotoCommand: string;
   diffJudgeCommand: string;
+  skillInstallCommand: string;
   personas: Array<{
     id: string;
     title: string;
@@ -66,19 +90,53 @@ export function buildEcosystemIntegrationKit(repoRoot: string): EcosystemIntegra
   const quickstartCommand = `node "${cliEntryPath}" quickstart --out runs/quickstart`;
   const auditCommand = `node "${cliEntryPath}" audit fixtures/board-4layer-usb-sensor-hub --include-pcb --verify-lcsc --out runs/audit-4layer`;
   const verifyBomCommand = `node "${cliEntryPath}" verify-bom --project fixtures/board-4layer-usb-sensor-hub --out runs/verify-bom`;
+  const verifyBoardCommand = `node "${cliEntryPath}" verify-board --project fixtures/board-4layer-usb-sensor-hub --include-pcb --verify-lcsc --out runs/verify-board`;
+  const inspectPhotoCommand = `node "${cliEntryPath}" inspect-photo --photo <board-dslr.jpg> --contract xiaobao-rk3566 --vendor ollama --out runs/inspect-photo`;
   const diffJudgeCommand = `node "${cliEntryPath}" diff-judge --base <v1.eprj3> --head <v2.eprj3> --include-pcb --immutable U1,J1 --out runs/diff-pr`;
+  const skillInstallCommand = `mkdir -p ~/.claude/skills && cp -R "${path.join(absRoot, 'skills', 'eda-bench-verify')}" ~/.claude/skills/eda-bench-verify`;
+
+  const mcpCapabilities: EcosystemMcpCapabilities = {
+    protocol: 'Model Context Protocol (@modelcontextprotocol/sdk)',
+    serverName: 'eda-bench',
+    serverVersion: '1.0.0-rc1',
+    counts: {
+      tools: MCP_TOOLS.length,
+      resources: MCP_RESOURCES.length,
+      prompts: MCP_PROMPTS.length,
+    },
+    tools: MCP_TOOLS.map((t) => ({ name: t.name, description: t.description })),
+    resources: MCP_RESOURCES.map((r) => ({
+      uri: r.uri,
+      name: r.name,
+      description: r.description,
+      mimeType: r.mimeType,
+    })),
+    prompts: MCP_PROMPTS.map((p) => ({
+      name: p.name,
+      description: p.description,
+      arguments: p.arguments.map((a) => ({
+        name: a.name,
+        description: a.description,
+        required: a.required,
+      })),
+    })),
+  };
 
   return {
     repoRoot: absRoot,
     cliEntryPath,
     skillPath,
     mcpConfigJson,
+    mcpCapabilities,
     githubActionYaml,
     byoAgentCommand,
     quickstartCommand,
     auditCommand,
     verifyBomCommand,
+    verifyBoardCommand,
+    inspectPhotoCommand,
     diffJudgeCommand,
+    skillInstallCommand,
     personas: [
       {
         id: 'engineer',
@@ -97,9 +155,9 @@ export function buildEcosystemIntegrationKit(repoRoot: string): EcosystemIntegra
       {
         id: 'agent-dev',
         title: 'AI 画板 Skill / Coding Agent 开发者',
-        who: '使用 Claude Code / Cursor / Codex / Antigravity',
+        who: '使用 Claude Code / Cursor / Codex / Antigravity / OpenClaw',
         actionTab: 'ecosystem',
-        summary: '一键复制本机 MCP JSON，挂上 8 工具确定性裁判与 memfw 决策防误改账本，防止 AI 改 B 坏 A。',
+        summary: `一键复制本机 MCP JSON，挂上 ${MCP_TOOLS.length} 工具 + ${MCP_RESOURCES.length} 资源 + ${MCP_PROMPTS.length} Prompt 完整确定性裁判与 memfw 决策防误改账本，防止 AI 改 B 坏 A。`,
       },
       {
         id: 'reviewer',

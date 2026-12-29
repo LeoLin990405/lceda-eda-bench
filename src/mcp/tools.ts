@@ -5,7 +5,7 @@ import {
   type ProposedHardwareMutation,
 } from '../core/decision-guard.js';
 import { classifyFailure } from '../core/taxonomy.js';
-import type { EdaDriverPort } from '../core/types.js';
+import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
 import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
 import { computeEddConfusionMetrics } from '../eval/edd-metrics.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
@@ -40,6 +40,7 @@ export interface McpToolCallResult {
 export interface McpServerDeps {
   repoRoot?: string;
   driver?: EdaDriverPort;
+  catalogClient?: LcscCatalogPort;
   cliVersionOverride?: string;
   detectCliFn?: typeof detectCli;
   vlmInspector?: (req: VisionInspectRequest) => Promise<VisionInspectResponse>;
@@ -60,14 +61,14 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'eda_list_tasks',
     description:
-      'List EDA-Bench hardware benchmark tasks across real .eprj3 boards (T1 fault repair, T2 ECO, T3 format, T4 recovery, T5 multi-turn constraints, T6 PCB layout & Gerber/PnP).',
+      'List EDA-Bench hardware benchmark tasks across real .eprj3 boards (T1 fault repair, T2 ECO, T3 format, T4 recovery, T5 multi-turn constraints, T6 PCB layout & Gerber/PnP, T7-T10 DFM/Physics/Multi-Sheet/4-Layer SI/Active SPICE & LCSC supply chain).',
     inputSchema: {
       type: 'object',
       properties: {
         category: {
           type: 'string',
           description:
-            'Optional category filter: T1_FAULT_REPAIR | T2_SCOPED_ECO | T3_FORMAT_COMPLIANCE | T4_ADVERSARIAL_RECOVERY | T5_MULTITURN_CONSTRAINTS | T6_PCB_LAYOUT_FAB',
+            'Optional category filter (e.g. T1_FAULT_REPAIR, T2_SCOPED_ECO, T3_FORMAT_COMPLIANCE, T4_ADVERSARIAL_RECOVERY, T5_MULTITURN_CONSTRAINTS, T6_PCB_LAYOUT_FAB, T7_DFM_MANUFACTURABILITY, T8_PHYSICS_SIM, T9_MULTISHEET_PIN_CONTRACT, T10_4LAYER_SI_LCSC).',
         },
         difficulty: {
           type: 'string',
@@ -279,6 +280,53 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         },
       },
       required: ['photoPath'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'eda_verify_board',
+    description:
+      'Unified one-call hardware verification pipeline: runs Design Audit (L1-L5) + Live LCSC BOM Truth + memfw Decision Guard + optional DSLR Photo Optical BOM Reconciliation in ONE call, returning UnifiedBoardScorecard (READY | ACTION_REQUIRED | IN_PROGRESS), blockingIssues, and a copy-ready agentFixPrompt.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectPath: {
+          type: 'string',
+          description: 'Optional path to a .eprj3 file or project directory (provide projectPath or contractId).',
+        },
+        contractId: {
+          type: 'string',
+          description: 'Optional built-in Reference Board Contract ID (e.g. pico-2w, xiaobao-rk3566, rk3568) when verifying a real board without .eprj3.',
+        },
+        includePcb: {
+          type: 'boolean',
+          description: 'When true, also runs PCB DRC, unrouted ratlines, Schematic<->PCB sync, Gerber/Pick&Place DFM, and 4-layer SI checks.',
+        },
+        verifyLcsc: {
+          type: 'boolean',
+          description: 'When true (default), verifies BOM LCSC C-Codes against real JLCPCB/LCSC catalog stock, pricing, and package compatibility.',
+        },
+        decisionsStorePath: {
+          type: 'string',
+          description: 'Optional path to SHA-256 hash-chained memfw decisions.jsonl ledger to enforce locked design decisions.',
+        },
+        photoPath: {
+          type: 'string',
+          description: 'Optional absolute path to a real-board DSLR photograph (.jpg/.png/.webp) for Sim-to-Real optical BOM reconciliation.',
+        },
+        vendorId: {
+          type: 'string',
+          description: 'Optional multimodal vision vendor ID when photoPath is provided (default: ollama).',
+        },
+        modelOverride: {
+          type: 'string',
+          description: 'Optional vision model override (e.g. gemma4:26b, gemini-2.5-flash).',
+        },
+        outDir: {
+          type: 'string',
+          description: 'Optional output directory for unified-scorecard.json, agent-fix-prompt.md, and stage artifacts.',
+        },
+      },
       additionalProperties: false,
     },
   },
@@ -509,6 +557,7 @@ export async function executeMcpTool(
         offline: args.offline === true,
         outDir,
         driver: deps.driver,
+        catalogClient: deps.catalogClient,
       });
       return okJson(res, !res.truth.passed);
     }
@@ -528,10 +577,48 @@ export async function executeMcpTool(
         modelOverride: typeof args.modelOverride === 'string' ? args.modelOverride.trim() : undefined,
         outDir,
         driver: deps.driver,
+        catalogClient: deps.catalogClient,
         vlmInspector: deps.vlmInspector,
         lcscSearchFn: deps.lcscSearchFn,
       });
       return okJson(res, res.scorecard.overallGate === 'ACTION_REQUIRED');
+    }
+
+    case 'eda_verify_board': {
+      const projectPath = typeof args.projectPath === 'string' ? args.projectPath.trim() : '';
+      const contractId = typeof args.contractId === 'string' ? args.contractId.trim() : '';
+      if (!projectPath && !contractId) {
+        return okJson({ error: 'Missing required argument: provide projectPath or contractId' }, true);
+      }
+      const outDir =
+        typeof args.outDir === 'string' && args.outDir.trim()
+          ? path.resolve(args.outDir.trim())
+          : defaultOutDir('verify-board', deps.repoRoot);
+      const res = await verifyBoardUnified({
+        projectPath: projectPath || undefined,
+        contractId: contractId || undefined,
+        photoPath: typeof args.photoPath === 'string' && args.photoPath.trim() ? args.photoPath.trim() : undefined,
+        vendorId: typeof args.vendorId === 'string' && args.vendorId.trim() ? args.vendorId.trim() : undefined,
+        modelOverride: typeof args.modelOverride === 'string' && args.modelOverride.trim() ? args.modelOverride.trim() : undefined,
+        includePcb: args.includePcb === true,
+        verifyLcsc: args.verifyLcsc !== false,
+        decisionsStorePath:
+          typeof args.decisionsStorePath === 'string' && args.decisionsStorePath.trim()
+            ? path.resolve(args.decisionsStorePath.trim())
+            : undefined,
+        outDir,
+        driver: deps.driver,
+        catalogClient: deps.catalogClient,
+        vlmInspector: deps.vlmInspector,
+        lcscSearchFn: deps.lcscSearchFn,
+      });
+      return okJson(
+        {
+          ...res,
+          agentFixPrompt: res.scorecard.agentFixPrompt,
+        },
+        res.scorecard.overallGate === 'ACTION_REQUIRED',
+      );
     }
 
     default:

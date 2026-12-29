@@ -1,16 +1,15 @@
 ---
 name: eda-bench-verify
-description: Integrate EDA-Bench's 5-layer 4-state deterministic judge (L1 Format, L2 Layout, L3 SCH/PCB DRC, L4 Netlist/BOM/DFM/L4-SIM Physics, L5 SHA-256 Ledger), Hardware PR Diff Gate, and memfw-style Pre-Write Decision Gate into any JLCEDA Pro (.eprj3) AI Agent workflow via CLI or zero-dependency stdio MCP.
+description: Integrate EDA-Bench's deterministic 5-layer 4-state hardware judge (L1 Format, L2 Layout, L3 SCH/PCB DRC, L4 Netlist/BOM/DFM/SPICE/LCSC, L5 SHA-256 Ledger), memfw Pre-Write Decision Gate, Hardware PR Diff Gate, KiCad bridge, and Sim-to-Real DSLR Optical BOM Reconciliation into Claude Code, Cursor, Codex, Antigravity, or OpenClaw workflows via MCP (11 tools + 3 resources + 3 prompts) or CLI.
 ---
 
-# EDA-Bench Verification & Decision-Guard Skill (`#嘉立创EDA AI生态热身赛`)
+# EDA-Bench Hardware Verification & Decision-Guard Skill (`#嘉立创EDA AI生态热身赛`)
 
-Use this skill whenever an AI Agent creates, edits, routes, or reviews a **JLCEDA Pro / EasyEDA Pro (`.eprj3`)** hardware project and needs **deterministic, engine-grounded verification** instead of guessing whether the schematic or PCB is valid.
+Use this skill whenever an AI Agent creates, modifies, reviews, imports, or optically inspects a **JLCEDA Pro / EasyEDA Pro (`.eprj3`)** hardware project and needs **engine-grounded, deterministic verification** instead of guessing whether a schematic, PCB, BOM, or physical board is valid.
 
-## Quick Setup (Zero Runtime Dependencies)
+## Quick Setup (Claude Code · Cursor · Codex · Antigravity · OpenClaw)
 
-### Option A: Mount as Native MCP Server (8 Tools)
-Add to your Claude Code, Cursor, Codex, or Antigravity MCP configuration:
+Mount EDA-Bench as a native stdio MCP server (`@modelcontextprotocol/sdk`, supports both NDJSON and Content-Length framing):
 
 ```json
 {
@@ -23,36 +22,71 @@ Add to your Claude Code, Cursor, Codex, or Antigravity MCP configuration:
 }
 ```
 
-Available MCP tools:
-1. `eda_doctor` — detect local `lceda-pro`/`easyeda-pro`, bridge mode, and active session leaks
-2. `eda_list_tasks` — list 21 benchmark tasks across `T1`–`T8` (Schematic, PCB, DFM, Physics Sim)
-3. `eda_audit_project` — task-agnostic L1–L5 audit + RS-274X Gerber/Excellon/Pick&Place DFM + HTML certificate (never mutates source)
-4. `eda_judge_task` — judge against a specific benchmark task spec (`PASS | FAIL | INCONCLUSIVE | ERROR`)
-5. `eda_diff_judge` — Hardware PR Regression Gate comparing `base` (v1) vs `head` (v2) with `--immutable` guardrails
-6. `eda_check_decisions` — `memfw`-style SHA-256 decision ledger & instant Pre-Write Intercept Gate
-7. `eda_verify_ledger` — verify SHA-256 tamper-evident `events.jsonl` chain
-8. `eda_edd_scorecard` — compute EDD judge calibration confusion matrix (`FPR`/`FNR`/`calibrationReady`)
+Or run the CLI directly from the repository root (`node dist/cli.js <command>`). Always verify environment health first with `eda_doctor` (or `node dist/cli.js doctor`).
 
-### Option B: Direct CLI Workflow (Any Coding Agent / Shell)
+---
 
-1. **Before editing a board**, check protected design decisions:
-   ```bash
-   node dist/cli.js decision list --store .eda-bench/decisions.jsonl
-   ```
-2. **After editing `.esch2` or `.epcb2`**, run isolated full-chain audit (never modifies your working copy):
-   ```bash
-   node dist/cli.js audit <path/to/project.eprj3> --include-pcb --out runs/audit-check
-   ```
-3. **Before opening a hardware PR**, run semantic regression diff against baseline:
-   ```bash
-   node dist/cli.js diff-judge --base <v1-dir> --head <v2-dir> --include-pcb --immutable U1,J1 --out runs/pr-diff
-   ```
-4. **Verify audit evidence integrity**:
-   ```bash
-   node dist/cli.js verify-ledger runs/audit-check/events.jsonl
-   ```
+## Agent Decision Tree (Pick the Exact Entrypoint)
 
-## Hard Rules for Agents Using This Skill
-- Never interpret `ERROR` (missing CLI, bridge timeout, rate limit) as `FAIL` — fix infrastructure or report `ERROR` cleanly.
-- Never bypass a `BLOCKED_BY_DECISION_GATE` error; quote the `decisionId` and `sourceQuote` back to the user or choose a compliant value.
-- Always confirm `activeHeadlessSessions === 0` after headless verification runs.
+| User / Task Intent | Preferred MCP Call / Prompt | Direct CLI Equivalent | Reference |
+|---|---|---|---|
+| **(a) Full-stack board audit & fix loop** (L1–L5 + LCSC + Decision Locks + optional DSLR photo) | Prompt `audit-and-fix` → Tool `eda_verify_board` (or `eda_audit_project` for L1–L5 only) | `node dist/cli.js verify-board --project <path.eprj3\|dir> --include-pcb --verify-lcsc --out runs/verify-board` | [workflows.md](references/workflows.md) |
+| **(b) Protect locked components/nets BEFORE editing** (`memfw` pre-write guard) | Tool `eda_check_decisions` (`proposedMutation` before edit; `projectPath` after edit) | `node dist/cli.js decision list\|add\|check --store .eda-bench/decisions.jsonl` | [workflows.md](references/workflows.md) |
+| **(c) Hardware PR diff & regression gate** (base v1 vs head v2 + immutable parts) | Prompt `pr-hardware-review` → Tool `eda_diff_judge` | `node dist/cli.js diff-judge --base <v1> --head <v2> --include-pcb --immutable U1,J1 --out runs/pr-diff` | [workflows.md](references/workflows.md) |
+| **(d) Live JLCPCB / LCSC BOM truth check** (stock, price, footprint match, Basic alternatives) | Tool `eda_verify_bom` | `node dist/cli.js verify-bom --project <path.eprj3\|dir> --out runs/verify-bom` | [workflows.md](references/workflows.md) |
+| **(e) Upstream KiCad project import** (`.kicad_sch` / `.kicad_pcb` → JLCEDA `.eprj3` + normalize + audit) | CLI bridge first, then `eda_verify_board` | `node dist/cli.js import-kicad --kicad <kicad-dir> --out runs/kicad-import --audit` | [workflows.md](references/workflows.md) |
+| **(f) Real-board DSLR photo optical BOM reconciliation** (Sim-to-Real AOI + LCSC lookup) | Prompt `real-board-aoi` → Resource `eda-bench://contracts` → Tool `eda_reconcile_photo` or `eda_verify_board` | `node dist/cli.js inspect-photo --photo <dslr.jpg> --contract xiaobao-rk3566 --vendor ollama --out runs/inspect-photo` | [real-board-aoi.md](references/real-board-aoi.md) |
+| **(g) Benchmark task judging / EDD judge calibration / ledger audit** | Resource `eda-bench://tasks` → Tools `eda_list_tasks`, `eda_judge_task`, `eda_edd_scorecard`, `eda_verify_ledger` | `node dist/cli.js judge \| edd-eval \| verify-ledger` | [mcp-tools.md](references/mcp-tools.md) |
+
+---
+
+## MCP Full Capability Triad (11 Tools · 3 Resources · 3 Prompts)
+
+### 11 Deterministic Tools
+1. `eda_doctor` — detect local `lceda-pro` / `easyeda-pro`, CLI version, bridge mode (`HALF_OFFLINE`/`ONLINE`), and leaked headless sessions.
+2. `eda_list_tasks` — list benchmark tasks across `T1`–`T10` (filter by `category` or `difficulty`).
+3. `eda_audit_project` — isolated L1–L5 audit + RS-274X Gerber/Excellon/Pick&Place DFM + HTML certificate (never mutates source files).
+4. `eda_judge_task` — evaluate a `.eprj3` against a specific benchmark task spec (`PASS | FAIL | INCONCLUSIVE | ERROR`).
+5. `eda_verify_ledger` — verify the SHA-256 hash chain (`GENESIS -> headHash`) of any `events.jsonl` audit ledger.
+6. `eda_edd_scorecard` — compute EDD judge calibration confusion matrix (`TP/FP/TN/FN`, `FPR/FNR`, `calibrationReady`).
+7. `eda_diff_judge` — Hardware PR Regression Gate comparing `base` (v1) vs `head` (v2) with `immutableDesignators` guardrails.
+8. `eda_check_decisions` — `memfw`-style SHA-256 decision ledger verification, instant Pre-Write Intercept Gate, and full-project decision audit.
+9. `eda_verify_bom` — verify every LCSC C-Code against live JLCPCB/LCSC catalog truth (stock, price, package match, Basic alternatives).
+10. `eda_reconcile_photo` — Sim-to-Real DSLR photo optical BOM reconciliation against `.eprj3` or a built-in Reference Board Contract.
+11. `eda_verify_board` — **one-call unified pipeline**: Design Audit (L1–L5) + Live LCSC Truth + `memfw` Decision Guard + optional DSLR Photo Reconciliation → `scorecard` + copy-ready `agentFixPrompt`.
+
+### 3 Live JSON Resources
+- `eda-bench://tasks` — full task catalog, category counts, and fixture boards.
+- `eda-bench://contracts` — real-hardware Reference Board Contracts (Raspberry Pi Pico 2 W, 小宝 NAS RK3566, RK3568, etc.).
+- `eda-bench://ecosystem` — machine-specific MCP JSON, GitHub Action YAML, CLI commands, and capability manifest.
+
+### 3 Guided Engineering Prompts
+- `audit-and-fix` (`projectPath`, `includePcb?`) — end-to-end closed-loop audit, decision-locked repair, and re-verification.
+- `pr-hardware-review` (`basePath`, `headPath`, `immutableDesignators?`) — structured hardware PR diff & BOM review.
+- `real-board-aoi` (`photoPath`, `contractId?`, `projectPath?`) — DSLR optical BOM reconciliation & LCSC triage.
+
+---
+
+## Standard Closed-Loop Editing Protocol
+
+1. **Preflight**: Call `eda_doctor` and read `eda-bench://ecosystem` if unsure of paths.
+2. **Baseline**: Run `eda_verify_board` on the target `.eprj3` (set `includePcb: true` whenever `.epcb2` exists) and inspect `scorecard.blockingIssues` + `agentFixPrompt`.
+3. **Pre-Write Guard**: Before any mutation to `.esch2` or `.epcb2`, call `eda_check_decisions` with `proposedMutation` against `.eda-bench/decisions.jsonl`.
+4. **Targeted Edit**: Apply minimal, root-cause edits only; never alter unrelated nets, footprints, or immutable designators.
+5. **Re-Verify & Attest**: Re-run `eda_verify_board` (and `eda_diff_judge` if preparing a PR), then confirm `eda_verify_ledger` returns `ok: true` and `eda_doctor` reports `activeHeadlessSessions === 0`.
+
+---
+
+## Hard Rules (Non-Negotiable)
+
+- **4-State Integrity**: Never interpret `ERROR` (missing CLI, bridge timeout, HTTP 429, network outage) or `INCONCLUSIVE` as a hardware `FAIL`. Fix infrastructure or report `ERROR` explicitly.
+- **Decision Lock Supremacy**: Never bypass `BLOCKED_BY_DECISION_GATE`. Quote the blocking `decisionId` and `sourceQuote` back to the user, or pick a compliant value/routing change.
+- **Zero Source Mutation During Audit**: All audit, judge, and diff tools execute in isolated temporary sandboxes; never edit files inside `fixtures/` directly during benchmark runs.
+- **Zero Session Leaks**: Always confirm `activeHeadlessSessions === 0` after headless JLCEDA Pro runs.
+- **Sim-to-Real Honesty**: Never guess tiny QFN/BGA markings from a blurry full-board shot; request a 1:1 DSLR ROI crop or multi-tile scan and keep unread parts marked `UNVERIFIED`.
+
+## Deep References
+
+- [references/workflows.md](references/workflows.md) — detailed CLI & MCP playbooks for all 6 workflows, KiCad import, `check-pins`, and GitHub Actions CI gate.
+- [references/mcp-tools.md](references/mcp-tools.md) — complete schemas, return shapes, client config snippets, and JSON-RPC framing details for all 11 tools, 3 resources, and 3 prompts.
+- [references/real-board-aoi.md](references/real-board-aoi.md) — DSLR optical BOM reconciliation protocol, Reference Board Contracts, ROI/tile strategy, and defect triage.

@@ -66,7 +66,7 @@ test('v0.10.0 commander CLI parser handles boolean flags, --no-fault negation, a
   assert.equal(p2.flags['no-fault'], undefined);
 });
 
-test('v0.10.0 official @modelcontextprotocol/sdk handleMcpRequest negotiates 2025-11-25 and lists 8 tools', async () => {
+test('v0.10.0 official @modelcontextprotocol/sdk handleMcpRequest negotiates 2025-11-25 with 11 tools, 3 resources, and 3 prompts', async () => {
   const initRes = await handleMcpRequest({
     jsonrpc: '2.0',
     id: 10,
@@ -78,10 +78,28 @@ test('v0.10.0 official @modelcontextprotocol/sdk handleMcpRequest negotiates 202
     },
   });
   assert.ok(initRes?.result);
-  const resObj = initRes.result as { protocolVersion: string; serverInfo: { name: string; version: string } };
+  const resObj = initRes.result as {
+    protocolVersion: string;
+    serverInfo: { name: string; version: string };
+    capabilities: { tools?: unknown; resources?: unknown; prompts?: unknown };
+  };
   assert.equal(resObj.protocolVersion, '2025-11-25');
   assert.equal(resObj.serverInfo.name, 'eda-bench');
   assert.equal(resObj.serverInfo.version, '1.0.0-rc1');
+  assert.ok(resObj.capabilities.tools);
+  assert.ok(resObj.capabilities.resources !== undefined);
+  assert.ok(resObj.capabilities.prompts !== undefined);
+
+  const toolsRes = await handleMcpRequest({ jsonrpc: '2.0', id: 11, method: 'tools/list' });
+  const tools = (toolsRes?.result as { tools: Array<{ name: string }> }).tools;
+  assert.equal(tools.length, 11);
+  assert.ok(tools.some((t) => t.name === 'eda_verify_board'));
+
+  const resList = await handleMcpRequest({ jsonrpc: '2.0', id: 12, method: 'resources/list' });
+  assert.equal((resList?.result as { resources: unknown[] }).resources.length, 3);
+
+  const promptList = await handleMcpRequest({ jsonrpc: '2.0', id: 13, method: 'prompts/list' });
+  assert.equal((promptList?.result as { prompts: unknown[] }).prompts.length, 3);
 });
 
 test('v0.10.0 Vercel AI SDK HttpLlmProvider parses tool calls and isolates HTTP 429 as ProviderInfraError', async () => {

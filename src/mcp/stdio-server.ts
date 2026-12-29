@@ -4,11 +4,21 @@ import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import {
   CallToolRequestSchema,
   ErrorCode,
+  GetPromptRequestSchema,
+  ListPromptsRequestSchema,
+  ListResourcesRequestSchema,
   ListToolsRequestSchema,
   McpError,
+  ReadResourceRequestSchema,
   SUPPORTED_PROTOCOL_VERSIONS,
   type JSONRPCMessage,
 } from '@modelcontextprotocol/sdk/types.js';
+import {
+  getMcpPrompt,
+  MCP_PROMPTS,
+  MCP_RESOURCES,
+  readMcpResource,
+} from './resources-prompts.js';
 import { executeMcpTool, MCP_TOOLS, type McpServerDeps } from './tools.js';
 
 export const MCP_SUPPORTED_PROTOCOL_VERSIONS = SUPPORTED_PROTOCOL_VERSIONS;
@@ -46,7 +56,8 @@ type FramingMode = 'ndjson' | 'content-length';
 
 /**
  * Instantiates the official `@modelcontextprotocol/sdk` Server wired to EDA-Bench's
- * 8 deterministic hardware auditing, judging, diff-gate, and SHA-256 ledger tools.
+ * full capability triad: 11 deterministic hardware auditing/verification tools,
+ * 3 live JSON resources, and 3 guided engineering prompts.
  */
 export function createSdkMcpServer(deps: McpServerDeps = {}): Server {
   const server = new Server(
@@ -54,15 +65,66 @@ export function createSdkMcpServer(deps: McpServerDeps = {}): Server {
     {
       capabilities: {
         tools: { listChanged: false },
+        resources: {},
+        prompts: {},
       },
       instructions:
-        'EDA-Bench MCP Server for JLCEDA Pro (.eprj3) deterministic 5-layer hardware auditing, benchmark judging, and SHA-256 ledger verification.',
+        'EDA-Bench MCP Server for JLCEDA Pro (.eprj3) deterministic 5-layer hardware auditing, live LCSC BOM truth, memfw decision locks, Sim-to-Real DSLR optical reconciliation, benchmark judging, and SHA-256 ledger verification. Exposes Tools, Resources (eda-bench://tasks, eda-bench://contracts, eda-bench://ecosystem), and Prompts (audit-and-fix, pr-hardware-review, real-board-aoi).',
     },
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: MCP_TOOLS,
   }));
+
+  server.setRequestHandler(ListResourcesRequestSchema, async () => ({
+    resources: MCP_RESOURCES,
+  }));
+
+  server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
+    const uri = request.params.uri;
+    if (!uri) {
+      throw new McpError(ErrorCode.InvalidParams, 'Invalid params: missing resource uri');
+    }
+    try {
+      const result = readMcpResource(uri, deps);
+      return { contents: result.contents };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.startsWith('UNKNOWN_RESOURCE:')) {
+        throw new McpError(ErrorCode.InvalidParams, `Unknown resource: ${uri}`);
+      }
+      throw new McpError(ErrorCode.InternalError, message);
+    }
+  });
+
+  server.setRequestHandler(ListPromptsRequestSchema, async () => ({
+    prompts: MCP_PROMPTS,
+  }));
+
+  server.setRequestHandler(GetPromptRequestSchema, async (request) => {
+    const name = request.params.name;
+    if (!name) {
+      throw new McpError(ErrorCode.InvalidParams, 'Invalid params: missing prompt name');
+    }
+    const rawArgs = request.params.arguments;
+    const promptArgs: Record<string, string | undefined> = {};
+    if (rawArgs && typeof rawArgs === 'object') {
+      for (const [k, v] of Object.entries(rawArgs)) {
+        promptArgs[k] = typeof v === 'string' ? v : undefined;
+      }
+    }
+    try {
+      const result = getMcpPrompt(name, promptArgs);
+      return { description: result.description, messages: result.messages };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (message.startsWith('UNKNOWN_PROMPT:') || message.startsWith('INVALID_PROMPT_ARGS:')) {
+        throw new McpError(ErrorCode.InvalidParams, message);
+      }
+      throw new McpError(ErrorCode.InternalError, message);
+    }
+  });
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const name = request.params.name;
@@ -307,7 +369,7 @@ export function createMcpStdioServer(options: McpStdioServerOptions = {}): {
 
   const start = async (): Promise<void> => {
     stderr.write(
-      `[eda-bench-mcp] Ready on stdio (${MCP_SERVER_INFO.name} v${MCP_SERVER_INFO.version}, @modelcontextprotocol/sdk, ${MCP_TOOLS.length} tools)\n`,
+      `[eda-bench-mcp] Ready on stdio (${MCP_SERVER_INFO.name} v${MCP_SERVER_INFO.version}, @modelcontextprotocol/sdk, ${MCP_TOOLS.length} tools, ${MCP_RESOURCES.length} resources, ${MCP_PROMPTS.length} prompts)\n`,
     );
     const server = createSdkMcpServer(deps);
     const transport = new DualFramingStdioTransport(input, output);

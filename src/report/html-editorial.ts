@@ -7,7 +7,11 @@ import {
   collectTrialSummaries,
   type EvidenceBundle,
 } from './collector.js';
-import { buildPortalNavPills } from './portal-styles.js';
+import {
+  buildPortalNavPills,
+  PORTAL_BASE_CSS,
+  PORTAL_BRAND_MARK_SVG,
+} from './portal-styles.js';
 import { WORKBENCH_CLIENT_JS, WORKBENCH_DRAWER_CSS } from './workbench-script.js';
 
 function esc(str: string): string {
@@ -133,7 +137,7 @@ function buildParetoSvg(rows: VendorLeaderboardRow[]): string {
 
   const dots = ordered
     .map(({ r, cx, cy, shortLbl }) => {
-      const fill = r.contextMode === 'managed' ? '#D97757' : '#5E5D59';
+      const fill = r.contextMode === 'managed' ? 'var(--accent)' : 'var(--copper)';
       const estW = Math.max(36, shortLbl.length * 6.4 + 4);
       const preferEnd = cx + 8 + estW > width - 8;
       const sides: Array<'start' | 'end'> = preferEnd ? ['end', 'start'] : ['start', 'end'];
@@ -181,7 +185,7 @@ function buildParetoSvg(rows: VendorLeaderboardRow[]): string {
 
       return `<g>
         ${leader}
-        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5.5" fill="${fill}" opacity="0.92">
+        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="5.5" fill="${fill}" opacity="0.94">
           <title>${esc(r.vendor)} · ${esc(r.model)} [${r.contextMode}]: Decisive ${r.decisivePassRate}%, E2E ${r.endToEndPassRate}%, Score ${r.avgScore}</title>
         </circle>
         <text class="pareto-lbl" x="${chosenX.toFixed(1)}" y="${chosenY.toFixed(1)}" text-anchor="${chosenAnchor}" font-size="10.5" fill="var(--ink-2)">${esc(shortLbl)}</text>
@@ -197,8 +201,8 @@ function buildParetoSvg(rows: VendorLeaderboardRow[]): string {
     <text x="${padL - 8}" y="${padT + plotH * 0.5 + 4}" text-anchor="end" font-size="11" fill="var(--ink-3)">50%</text>
     <text x="${padL - 8}" y="${padT + plotH + 4}" text-anchor="end" font-size="11" fill="var(--ink-3)">0%</text>
     <text x="${padL + plotW / 2}" y="${height - 8}" text-anchor="middle" font-size="11" fill="var(--ink-3)">${esc(xLabel)}</text>
-    <circle cx="${width - 148}" cy="11" r="4" fill="#D97757" /><text x="${width - 140}" y="14" font-size="10" fill="var(--ink-3)">M=managed</text>
-    <circle cx="${width - 68}" cy="11" r="4" fill="#5E5D59" /><text x="${width - 60}" y="14" font-size="10" fill="var(--ink-3)">R=raw</text>
+    <circle cx="${width - 148}" cy="11" r="4" fill="var(--accent)" /><text x="${width - 140}" y="14" font-size="10" fill="var(--ink-3)">M=managed</text>
+    <circle cx="${width - 68}" cy="11" r="4" fill="var(--copper)" /><text x="${width - 60}" y="14" font-size="10" fill="var(--ink-3)">R=raw</text>
     ${dots}
   </svg>`;
 }
@@ -282,7 +286,7 @@ export function renderHtmlLeaderboard(
         <td class="num">${r.score}</td>
         <td><code>${esc(r.failureMode)}</code></td>
         <td>${r.ledgerVerified ? '<span class="ok-txt">✓ SHA-256</span>' : '<span class="err-txt">Unverified</span>'}</td>
-        <td><button class="copy-btn" data-cmd="${esc(r.reproCommand)}">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="${esc(r.reproCommand)}">复制命令</button></td>
       </tr>`;
     })
     .join('\n');
@@ -299,130 +303,45 @@ export function renderHtmlLeaderboard(
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>EDA-Bench v2 · 嘉立创EDA硬件AI四态确定性评测证据工作台</title>
+<title>EDA-Bench v4 · 嘉立创EDA硬件AI四态确定性评测证据工作台</title>
 <style>
-  :root {
-    --bg-canvas: #FAF9F5;
-    --bg-surface: #FFFFFF;
-    --bg-recessed: #F0EEE6;
-    --bg-code: #F5F4EE;
-    --ink-1: #141413;
-    --ink-2: #5E5D59;
-    --ink-3: #87867F;
-    --line-1: rgba(31, 30, 29, 0.09);
-    --line-2: rgba(31, 30, 29, 0.16);
-    --accent: #D97757;
-    --accent-soft: rgba(217, 119, 87, 0.14);
-    --ok: #2D6A4F;
-    --ok-soft: rgba(45, 106, 79, 0.12);
-    --warn: #9A6700;
-    --warn-soft: rgba(154, 103, 0, 0.12);
-    --danger: #B42318;
-    --danger-soft: rgba(180, 35, 24, 0.12);
-  }
-  :root[data-theme="dark"] {
-    --bg-canvas: #262624;
-    --bg-surface: #30302E;
-    --bg-recessed: #1F1F1D;
-    --bg-code: #1B1B19;
-    --ink-1: #ECEBE6;
-    --ink-2: #B4B3AC;
-    --ink-3: #85847D;
-    --line-1: rgba(255, 255, 255, 0.085);
-    --line-2: rgba(255, 255, 255, 0.15);
-    --accent: #E2886A;
-    --accent-soft: rgba(226, 136, 106, 0.16);
-    --ok: #52B788;
-    --ok-soft: rgba(82, 183, 136, 0.16);
-    --warn: #E9C46A;
-    --warn-soft: rgba(233, 196, 106, 0.16);
-    --danger: #F97066;
-    --danger-soft: rgba(249, 112, 102, 0.16);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg-canvas: #262624;
-      --bg-surface: #30302E;
-      --bg-recessed: #1F1F1D;
-      --bg-code: #1B1B19;
-      --ink-1: #ECEBE6;
-      --ink-2: #B4B3AC;
-      --ink-3: #85847D;
-      --line-1: rgba(255, 255, 255, 0.085);
-      --line-2: rgba(255, 255, 255, 0.15);
-      --accent: #E2886A;
-      --accent-soft: rgba(226, 136, 106, 0.16);
-      --ok: #52B788;
-      --ok-soft: rgba(82, 183, 136, 0.16);
-      --warn: #E9C46A;
-      --warn-soft: rgba(233, 196, 106, 0.16);
-      --danger: #F97066;
-      --danger-soft: rgba(249, 112, 102, 0.16);
-    }
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--bg-canvas); color: var(--ink-1);
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
-    line-height: 1.55; -webkit-font-smoothing: antialiased;
-  }
-  header {
-    border-bottom: 1px solid var(--line-1); padding: 18px 28px;
-    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
-  }
-  .brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-  .brand h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
-  .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  button {
-    border: 1px solid var(--line-2); background: var(--bg-surface); color: var(--ink-1);
-    border-radius: 8px; padding: 6px 12px; font-size: 12.5px; cursor: pointer;
-  }
-  button:active { transform: scale(0.97); }
-  button.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-  main { max-width: 1220px; margin: 0 auto; padding: 24px 28px 64px; }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 22px; }
-  .card { background: var(--bg-surface); border: 1px solid var(--line-1); border-radius: 12px; padding: 16px 18px; }
-  .kpi-label { font-size: 12px; color: var(--ink-2); }
-  .kpi-val { font-size: 26px; font-weight: 650; margin-top: 4px; letter-spacing: -0.02em; }
-  .grid-2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-bottom: 22px; }
+  ${PORTAL_BASE_CSS}
+  .grid-2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; margin-bottom: 20px; }
+  .grid-2 > * { min-width: 0; margin-bottom: 0; }
   @media (max-width: 860px) { .grid-2 { grid-template-columns: 1fr; } }
-  h2 { margin: 0 0 12px; font-size: 15px; font-weight: 650; }
-  .sub { font-size: 12px; color: var(--ink-2); }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { padding: 10px 10px; border-bottom: 1px solid var(--line-1); text-align: left; }
-  th { font-size: 11.5px; color: var(--ink-2); font-weight: 600; }
-  .num { text-align: right; font-variant-numeric: tabular-nums; }
-  .chip { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 6px; background: var(--bg-recessed); color: var(--ink-1); font-family: ui-monospace, SFMono-Regular, monospace; }
+  tbody tr:last-child td { border-bottom: none; }
+  th { font-size: 11.5px; color: var(--ink-2); font-weight: 700; background: var(--bg-recessed); }
+  .num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
   .chip-muted { color: var(--ink-2); }
-  .badge { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; }
-  .badge-pass { background: var(--ok-soft); color: var(--ok); }
-  .badge-fail { background: var(--danger-soft); color: var(--danger); }
-  .badge-warn { background: var(--warn-soft); color: var(--warn); }
-  .badge-err  { background: var(--bg-recessed); color: var(--ink-2); border: 1px dashed var(--line-2); }
-  code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; background: var(--bg-code); padding: 1px 5px; border-radius: 4px; }
+  .badge-err { background: var(--bg-recessed); color: var(--ink-2); border: 1px dashed var(--line-2); }
   .tax-row { margin-bottom: 10px; }
-  .tax-lbl { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; }
+  .tax-lbl { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
   .tax-track { height: 7px; background: var(--bg-recessed); border-radius: 999px; overflow: hidden; }
-  .tax-fill { height: 100%; background: var(--accent); border-radius: 999px; }
-  .ok-txt { color: var(--ok); font-weight: 600; font-size: 12px; }
-  .err-txt { color: var(--danger); font-weight: 600; font-size: 12px; }
-  .table-wrap { overflow-x: auto; }
+  .tax-fill { height: 100%; background: var(--copper); border-radius: 999px; }
+  .ok-txt { color: var(--ok); font-weight: 600; font-size: 12px; font-family: var(--font-mono); }
+  .err-txt { color: var(--danger); font-weight: 600; font-size: 12px; font-family: var(--font-mono); }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line-1); border-radius: 6px; }
   ${WORKBENCH_DRAWER_CSS}
+  /* Preserve unified Portal v4 nav-pill active contrast over WORKBENCH_DRAWER_CSS */
+  .nav-pill { border-radius: 6px; padding: 4px 10px; }
+  .nav-pill-active { border-color: var(--accent); color: #FFFFFF; background: var(--accent); font-weight: 600; }
 </style>
 </head>
 <body>
 <header>
   <div class="brand">
+    ${PORTAL_BRAND_MARK_SVG}
     <h1>EDA-Bench · 四态确定性评测证据工作台</h1>
     <span class="tag">#嘉立创EDA AI生态热身赛</span>
     ${buildPortalNavPills('leaderboard')}
   </div>
   <div class="controls">
-    <button class="filter-btn active" data-filter="all">全部模式</button>
-    <button class="filter-btn" data-filter="managed">managed (长程托管)</button>
-    <button class="filter-btn" data-filter="raw">raw (基线)</button>
-    <button id="themeToggle">切换深/浅色</button>
+    <button class="filter-btn active" data-filter="all" type="button">全部模式</button>
+    <button class="filter-btn" data-filter="managed" type="button">managed (长程托管)</button>
+    <button class="filter-btn" data-filter="raw" type="button">raw (基线)</button>
+    <button id="themeToggle" type="button">深浅色切换</button>
   </div>
 </header>
 
@@ -435,7 +354,7 @@ export function renderHtmlLeaderboard(
     <div class="card"><div class="kpi-label">SHA-256 账本防篡改验签</div><div class="kpi-val">${totalVerifiedLedger}/${records.length}</div></div>
   </section>
 
-  <section class="card" style="margin-bottom:22px;">
+  <section class="card" style="margin-bottom:20px;">
     <h2>多模型厂商 &amp; BYO-Agent 排行榜（点击表头排序 · SPEC-02 双分母 · Jev Cost-to-Outcome）</h2>
     <div class="table-wrap">
       <table id="lbTable">
@@ -471,15 +390,15 @@ export function renderHtmlLeaderboard(
   <section class="card">
     <h2>单次沙箱实测证据明细（点击任意行展开 L1–L5 / 原理图 PNG / SHA-256 抽屉检察器）</h2>
     <div class="toolbar">
-      <input id="trialSearch" class="search-input" type="search" placeholder="搜索厂商、模型、任务 ID、失效类型…" />
-      <select id="verdictFilter" class="select-input">
+      <input id="trialSearch" class="search-input" type="search" placeholder="搜索厂商、模型、任务 ID、失效类型…" aria-label="搜索实测证据" />
+      <select id="verdictFilter" class="select-input" aria-label="按裁决筛选">
         <option value="all">全部裁决</option>
         <option value="PASS">PASS</option>
         <option value="FAIL">FAIL</option>
         <option value="ERROR">ERROR</option>
         <option value="INCONCLUSIVE">INCONCLUSIVE</option>
       </select>
-      <select id="catFilter" class="select-input">
+      <select id="catFilter" class="select-input" aria-label="按任务类别筛选">
         <option value="all">全部任务类别</option>
         ${catOptionsHtml}
       </select>
@@ -512,7 +431,7 @@ export function renderHtmlLeaderboard(
       <h3 id="drawerTitle">Evidence Inspector</h3>
       <div id="drawerSub" class="sub"></div>
     </div>
-    <button id="closeDrawerBtn">关闭 ✕</button>
+    <button id="closeDrawerBtn" type="button">关闭 ✕</button>
   </div>
   <div id="drawerBody" class="drawer-body"></div>
 </aside>

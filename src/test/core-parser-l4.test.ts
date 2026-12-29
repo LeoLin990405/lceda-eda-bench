@@ -119,8 +119,8 @@ test('pure JLC netlist parser, BOM CSV parser, and L4 topology/no-short/BOM chec
   assert.equal(parseBomCsv(tsv)[0]?.supplierPart, 'C23186');
 });
 
-test('failure taxonomy, 50-task 7-board 10-category registry, and Claude.app Editorial HTML renderer', () => {
-  assert.equal(TASK_REGISTRY.length, 50);
+test('failure taxonomy, 60-task 7-board 10-category registry, and Claude.app Editorial HTML renderer', () => {
+  assert.equal(TASK_REGISTRY.length, 60);
   assert.equal(new Set(TASK_REGISTRY.map((t) => t.fixtureName)).size, 7);
   assert.equal(new Set(TASK_REGISTRY.map((t) => t.category)).size, 10);
 
@@ -151,5 +151,5 @@ test('failure taxonomy, 50-task 7-board 10-category registry, and Claude.app Edi
   const rows = buildVendorLeaderboard([]);
   assert.ok(renderMarkdownLeaderboard(rows, []).includes('#嘉立创EDA AI生态热身赛'));
   const html = renderHtmlLeaderboard(rows, []);
-  assert.ok(html.includes('#FAF9F5') && html.includes('#D97757'));
+  assert.ok(html.includes('#F2F4F1') && html.includes('#0B5E42') && html.includes('#B85D19'));
 });

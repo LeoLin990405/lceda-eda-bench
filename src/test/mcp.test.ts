@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import type { EdaDriverPort } from '../core/types.js';
-import { createMcpStdioServer, type JsonRpcResponse } from '../mcp/stdio-server.js';
+import { REFERENCE_BOARD_CONTRACTS } from '../core/bom-reconcile.js';
+import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
+import { appendDecision } from '../ledger/decision-store.js';
+import { MCP_PROMPTS, MCP_RESOURCES } from '../mcp/resources-prompts.js';
+import { createMcpStdioServer, handleMcpRequest, type JsonRpcResponse } from '../mcp/stdio-server.js';
 import { MCP_TOOLS } from '../mcp/tools.js';
+import { TASK_REGISTRY } from '../tasks/registry.js';
 import { buildStoredZip } from './test-helpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -180,21 +184,30 @@ test('F3 MCP stdio server (NDJSON): initialize, tools/list, tools/call audit + v
     assert.equal(responses.length, 10);
 
     const byId = new Map(responses.map((r) => [r.id, r]));
-    const init = byId.get(1)!.result as { protocolVersion: string; serverInfo: { name: string } };
+    const init = byId.get(1)!.result as {
+      protocolVersion: string;
+      serverInfo: { name: string };
+      capabilities: { tools?: unknown; resources?: unknown; prompts?: unknown };
+    };
     assert.equal(init.protocolVersion, '2025-03-26');
     assert.equal(init.serverInfo.name, 'eda-bench');
+    assert.ok(init.capabilities.tools);
+    assert.ok(init.capabilities.resources !== undefined);
+    assert.ok(init.capabilities.prompts !== undefined);
 
     assert.deepEqual(byId.get(2)!.result, {});
 
     const toolList = byId.get(3)!.result as { tools: typeof MCP_TOOLS };
-    assert.equal(toolList.tools.length, 10);
+    assert.equal(toolList.tools.length, 11);
+    assert.ok(toolList.tools.some((t) => t.name === 'eda_verify_board'));
 
     const doctorPayload = JSON.parse((byId.get(4)!.result as { content: Array<{ text: string }> }).content[0]!.text);
     assert.equal(doctorPayload.ok, true);
     assert.equal(doctorPayload.activeHeadlessSessions, 0);
 
+    const expectedT6Count = TASK_REGISTRY.filter((t) => t.category === 'T6_PCB_LAYOUT_FAB').length;
     const taskPayload = JSON.parse((byId.get(5)!.result as { content: Array<{ text: string }> }).content[0]!.text);
-    assert.equal(taskPayload.count, 6);
+    assert.equal(taskPayload.count, expectedT6Count);
 
     const auditPayload = JSON.parse((byId.get(6)!.result as { content: Array<{ text: string }> }).content[0]!.text);
     assert.equal(auditPayload.summary.verdict, 'PASS');
@@ -241,4 +254,276 @@ test('F3 MCP stdio server supports chunked Content-Length framing cleanly', asyn
   const body = JSON.parse(stdoutText.slice(sep + 4)) as JsonRpcResponse;
   assert.equal(body.id, 42);
   assert.deepEqual(body.result, {});
+});
+
+test('MCP full capability triad: resources/list, resources/read, prompts/list, prompts/get, and eda_verify_board', async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), 'eda-mcp-triad-'));
+  const prevSandbox = process.env.EDA_BENCH_SANDBOX_ROOT;
+  process.env.EDA_BENCH_SANDBOX_ROOT = path.join(tmp, 'sandboxes');
+
+  try {
+    const mockCatalog: LcscCatalogPort = {
+      async lookupParts(codes) {
+        const parts: Record<string, import('../core/sim-types.js').LcscCatalogPart | null> = {};
+        for (const code of codes) {
+          if (code === 'C6186') {
+            parts[code] = {
+              lcscCode: 'C6186',
+              mfr: 'AMS',
+              packageName: 'SOT-223',
+              description: 'AMS1117-3.3 1A LDO',
+              stock: 50000,
+              unitPriceUsd: 0.04,
+              isBasic: true,
+              isPreferred: false,
+              category: 'PMIC',
+              subcategory: 'LDO',
+              inStock: true,
+              ratedVoltageV: 15,
+              ratedPowerMw: 1000,
+              source: 'live-api' as const,
+            };
+          } else if (code === 'C15850') {
+            parts[code] = {
+              lcscCode: 'C15850',
+              mfr: 'Samsung',
+              packageName: '0805',
+              description: '10uF 25V X5R 0805 MLCC',
+              stock: 120000,
+              unitPriceUsd: 0.01,
+              isBasic: true,
+              isPreferred: false,
+              category: 'Capacitors',
+              subcategory: 'MLCC',
+              inStock: true,
+              ratedVoltageV: 25,
+              ratedPowerMw: null,
+              source: 'live-api' as const,
+            };
+          } else {
+            parts[code] = null;
+          }
+        }
+        return { parts, onlineQueried: true, warnings: [] };
+      },
+    };
+
+    const mockPhotoPath = path.join(tmp, 'board-top.png');
+    await writeFile(mockPhotoPath, Buffer.from('mock-dslr-photo'));
+
+    const decisionsStore = path.join(tmp, 'decisions.jsonl');
+    await appendDecision(decisionsStore, {
+      id: 'DEC-U1-LOCK',
+      createdAt: new Date().toISOString(),
+      status: 'active',
+      targetType: 'component',
+      targetId: 'U1',
+      rule: { kind: 'require_attr_pattern', key: 'Value', pattern: 'AMS1117-3\\.3' },
+      rationale: '3.3V rail LDO locked',
+      sourceQuote: 'Keep AMS1117-3.3 on U1',
+      author: 'human',
+    });
+
+    const deps = {
+      repoRoot: REPO_ROOT,
+      driver: createMockDriver(),
+      catalogClient: mockCatalog,
+      cliVersionOverride: '4.1.128-mock',
+      vlmInspector: async () => ({
+        ok: true,
+        vendorId: 'ollama',
+        model: 'gemma4:26b',
+        durationMs: 120,
+        inputTokens: 100,
+        outputTokens: 60,
+        rawText: '{}',
+        analysis: {
+          boardIdentityGuess: 'Mock Board',
+          estimatedComplexity: '2L',
+          detectedComponents: [
+            {
+              designatorGuess: 'U1',
+              silkscreenMarking: 'AMS1117-3.3',
+              category: 'pmic_power' as const,
+              packageGuess: 'SOT-223',
+              confidence: 0.95,
+              bboxNorm: [0.1, 0.1, 0.3, 0.3] as [number, number, number, number],
+              notes: '',
+            },
+          ],
+          suspectedDefects: [],
+          powerAndInterfaces: ['3.3V'],
+          overallNotes: 'Clean board',
+        },
+      }),
+      lcscSearchFn: async () => [],
+    };
+
+    // 1. resources/list
+    const listRes = await handleMcpRequest({ jsonrpc: '2.0', id: 101, method: 'resources/list' }, deps);
+    const resources = (listRes?.result as { resources: typeof MCP_RESOURCES }).resources;
+    assert.equal(resources.length, 3);
+    assert.deepEqual(
+      resources.map((r) => r.uri),
+      ['eda-bench://tasks', 'eda-bench://contracts', 'eda-bench://ecosystem'],
+    );
+
+    // 2. resources/read for all 3 URIs + invalid URI
+    const tasksRes = await handleMcpRequest(
+      { jsonrpc: '2.0', id: 102, method: 'resources/read', params: { uri: 'eda-bench://tasks' } },
+      deps,
+    );
+    const tasksJson = JSON.parse(
+      (tasksRes?.result as { contents: Array<{ text: string }> }).contents[0]!.text,
+    ) as { totalTasks: number; tasks: unknown[]; boards: unknown[]; categories: unknown[] };
+    assert.equal(tasksJson.totalTasks, TASK_REGISTRY.length);
+    assert.equal(tasksJson.tasks.length, TASK_REGISTRY.length);
+    assert.ok(tasksJson.boards.length >= 5);
+    assert.ok(tasksJson.categories.length >= 6);
+
+    const contractsRes = await handleMcpRequest(
+      { jsonrpc: '2.0', id: 103, method: 'resources/read', params: { uri: 'eda-bench://contracts' } },
+      deps,
+    );
+    const contractsJson = JSON.parse(
+      (contractsRes?.result as { contents: Array<{ text: string }> }).contents[0]!.text,
+    ) as { count: number; contracts: Array<{ id: string }> };
+    assert.equal(contractsJson.count, REFERENCE_BOARD_CONTRACTS.length);
+    assert.ok(contractsJson.contracts.some((c) => c.id === 'ws-ref-pico-2w'));
+    assert.ok(contractsJson.contracts.some((c) => c.id === 'ws-ref-xiaobao-rk3566'));
+    assert.ok(contractsJson.contracts.some((c) => c.id === 'ws-ref-rk3568'));
+
+    const ecoRes = await handleMcpRequest(
+      { jsonrpc: '2.0', id: 104, method: 'resources/read', params: { uri: 'eda-bench://ecosystem' } },
+      deps,
+    );
+    const ecoJson = JSON.parse(
+      (ecoRes?.result as { contents: Array<{ text: string }> }).contents[0]!.text,
+    ) as {
+      mcpCapabilities: { counts: { tools: number; resources: number; prompts: number } };
+      verifyBoardCommand: string;
+      inspectPhotoCommand: string;
+      skillInstallCommand: string;
+    };
+    assert.equal(ecoJson.mcpCapabilities.counts.tools, 11);
+    assert.equal(ecoJson.mcpCapabilities.counts.resources, 3);
+    assert.equal(ecoJson.mcpCapabilities.counts.prompts, 3);
+    assert.ok(ecoJson.verifyBoardCommand.includes('verify-board'));
+    assert.ok(ecoJson.inspectPhotoCommand.includes('inspect-photo'));
+    assert.ok(ecoJson.skillInstallCommand.includes('eda-bench-verify'));
+
+    const badRes = await handleMcpRequest(
+      { jsonrpc: '2.0', id: 105, method: 'resources/read', params: { uri: 'eda-bench://nope' } },
+      deps,
+    );
+    assert.equal(badRes?.error?.code, -32602);
+
+    // 3. prompts/list + prompts/get for all 3 prompts + error cases
+    const promptListRes = await handleMcpRequest({ jsonrpc: '2.0', id: 201, method: 'prompts/list' }, deps);
+    const prompts = (promptListRes?.result as { prompts: typeof MCP_PROMPTS }).prompts;
+    assert.equal(prompts.length, 3);
+    assert.deepEqual(
+      prompts.map((p) => p.name),
+      ['audit-and-fix', 'pr-hardware-review', 'real-board-aoi'],
+    );
+
+    const p1 = await handleMcpRequest(
+      {
+        jsonrpc: '2.0',
+        id: 202,
+        method: 'prompts/get',
+        params: { name: 'audit-and-fix', arguments: { projectPath: '/tmp/my.eprj3', includePcb: 'true' } },
+      },
+      deps,
+    );
+    const p1Text = (p1?.result as { messages: Array<{ content: { text: string } }> }).messages[0]!.content.text;
+    assert.ok(p1Text.includes('eda_verify_board'));
+    assert.ok(p1Text.includes('eda_check_decisions'));
+    assert.ok(p1Text.includes('/tmp/my.eprj3'));
+
+    const p2 = await handleMcpRequest(
+      {
+        jsonrpc: '2.0',
+        id: 203,
+        method: 'prompts/get',
+        params: {
+          name: 'pr-hardware-review',
+          arguments: { basePath: '/tmp/v1.eprj3', headPath: '/tmp/v2.eprj3', immutableDesignators: 'U1,J1' },
+        },
+      },
+      deps,
+    );
+    const p2Text = (p2?.result as { messages: Array<{ content: { text: string } }> }).messages[0]!.content.text;
+    assert.ok(p2Text.includes('eda_diff_judge'));
+    assert.ok(p2Text.includes('["U1","J1"]'));
+
+    const p3 = await handleMcpRequest(
+      {
+        jsonrpc: '2.0',
+        id: 204,
+        method: 'prompts/get',
+        params: { name: 'real-board-aoi', arguments: { photoPath: '/tmp/board.jpg', contractId: 'xiaobao-rk3566' } },
+      },
+      deps,
+    );
+    const p3Text = (p3?.result as { messages: Array<{ content: { text: string } }> }).messages[0]!.content.text;
+    assert.ok(p3Text.includes('eda-bench://contracts'));
+    assert.ok(p3Text.includes('xiaobao-rk3566'));
+
+    const badPrompt = await handleMcpRequest(
+      { jsonrpc: '2.0', id: 205, method: 'prompts/get', params: { name: 'audit-and-fix', arguments: {} } },
+      deps,
+    );
+    assert.equal(badPrompt?.error?.code, -32602);
+
+    // 4. Tool #11: eda_verify_board end-to-end (Design Audit + LCSC + Decision Guard + Photo AOI)
+    const verifyOutDir = path.join(tmp, 'verify-board-out');
+    const verifyRes = await handleMcpRequest(
+      {
+        jsonrpc: '2.0',
+        id: 301,
+        method: 'tools/call',
+        params: {
+          name: 'eda_verify_board',
+          arguments: {
+            projectPath: path.join(REPO_ROOT, 'fixtures', 'board-i2c-routed-pcb'),
+            includePcb: true,
+            verifyLcsc: true,
+            decisionsStorePath: decisionsStore,
+            photoPath: mockPhotoPath,
+            vendorId: 'ollama',
+            outDir: verifyOutDir,
+          },
+        },
+      },
+      deps,
+    );
+    const verifyContent = verifyRes?.result as { content: Array<{ text: string }>; isError?: boolean };
+    assert.ok(!verifyContent.isError);
+    const verifyPayload = JSON.parse(verifyContent.content[0]!.text) as {
+      scorecard: { overallGate: string; completedStages: number; agentFixPrompt: string };
+      agentFixPrompt: string;
+      reconciliation?: { matchedCount: number };
+      scorecardPath: string;
+      fixPromptPath: string;
+    };
+    assert.equal(verifyPayload.scorecard.overallGate, 'READY');
+    assert.ok(verifyPayload.scorecard.completedStages >= 4);
+    assert.ok(verifyPayload.agentFixPrompt.includes('EDA-Bench'));
+    assert.equal(verifyPayload.agentFixPrompt, verifyPayload.scorecard.agentFixPrompt);
+    assert.equal(verifyPayload.reconciliation?.matchedCount, 1);
+    await access(verifyPayload.scorecardPath);
+    await access(verifyPayload.fixPromptPath);
+
+    // 5. eda_verify_board returns isError when missing both projectPath and contractId
+    const missingArgRes = await handleMcpRequest(
+      { jsonrpc: '2.0', id: 302, method: 'tools/call', params: { name: 'eda_verify_board', arguments: {} } },
+      deps,
+    );
+    assert.equal((missingArgRes?.result as { isError?: boolean }).isError, true);
+  } finally {
+    if (prevSandbox === undefined) delete process.env.EDA_BENCH_SANDBOX_ROOT;
+    else process.env.EDA_BENCH_SANDBOX_ROOT = prevSandbox;
+    await rm(tmp, { recursive: true, force: true });
+  }
 });

@@ -5,7 +5,10 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { EdaDriverPort } from '../core/types.js';
+import { MCP_TOOLS } from '../mcp/tools.js';
 import { runQuickstartTour } from '../runners/quickstart.js';
+import { buildEcosystemIntegrationKit } from '../studio/routes-ecosystem.js';
+import { TASK_REGISTRY } from '../tasks/registry.js';
 import { buildStoredZip } from './test-helpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -36,8 +39,9 @@ test('P2-G quickstart degrades gracefully offline and runs full PCB+DFM+Decision
     assert.equal(offlineRes.cliDetected, false);
     assert.equal(offlineRes.liveAuditVerdict, 'SKIPPED_OFFLINE');
     assert.equal(offlineRes.decisionGateBlockedDemo, true);
-    assert.equal(offlineRes.taskCount, 50);
-    assert.equal(offlineRes.mcpToolCount, 10);
+    assert.equal(offlineRes.taskCount, TASK_REGISTRY.length);
+    assert.equal(offlineRes.mcpToolCount, MCP_TOOLS.length);
+    assert.equal(offlineRes.mcpToolCount, 11);
     await access(offlineRes.summaryPath);
 
     // 2. Online mode with injected mock driver (full PCB + DFM)
@@ -133,11 +137,33 @@ test('P2-G quickstart degrades gracefully offline and runs full PCB+DFM+Decision
   }
 });
 
-test('P2-G companion SKILL.md, composite action.yml, and hardware-pr-gate workflow template are valid', async () => {
-  const skillMd = await readFile(path.join(REPO_ROOT, 'skills', 'eda-bench-verify', 'SKILL.md'), 'utf8');
+test('P2-G companion SKILL.md, references, ecosystem kit, composite action.yml, and hardware-pr-gate workflow template are valid', async () => {
+  const skillDir = path.join(REPO_ROOT, 'skills', 'eda-bench-verify');
+  const skillMd = await readFile(path.join(skillDir, 'SKILL.md'), 'utf8');
   assert.ok(skillMd.startsWith('---\nname: eda-bench-verify\n'));
   assert.ok(skillMd.includes('#嘉立创EDA AI生态热身赛'));
-  assert.ok(skillMd.includes('eda_check_decisions'));
+  for (const tool of MCP_TOOLS) {
+    assert.ok(skillMd.includes(tool.name), `SKILL.md missing MCP tool: ${tool.name}`);
+  }
+  for (const uri of ['eda-bench://tasks', 'eda-bench://contracts', 'eda-bench://ecosystem']) {
+    assert.ok(skillMd.includes(uri), `SKILL.md missing MCP resource: ${uri}`);
+  }
+  for (const prompt of ['audit-and-fix', 'pr-hardware-review', 'real-board-aoi']) {
+    assert.ok(skillMd.includes(prompt), `SKILL.md missing MCP prompt: ${prompt}`);
+  }
+  for (const refFile of ['references/workflows.md', 'references/mcp-tools.md', 'references/real-board-aoi.md']) {
+    assert.ok(skillMd.includes(refFile), `SKILL.md missing link to ${refFile}`);
+    const refContent = await readFile(path.join(skillDir, refFile), 'utf8');
+    assert.ok(refContent.length > 500, `Reference file too short: ${refFile}`);
+  }
+
+  const ecoKit = buildEcosystemIntegrationKit(REPO_ROOT);
+  assert.equal(ecoKit.mcpCapabilities.counts.tools, 11);
+  assert.equal(ecoKit.mcpCapabilities.counts.resources, 3);
+  assert.equal(ecoKit.mcpCapabilities.counts.prompts, 3);
+  assert.ok(ecoKit.verifyBoardCommand.includes('verify-board'));
+  assert.ok(ecoKit.inspectPhotoCommand.includes('inspect-photo'));
+  assert.ok(ecoKit.skillInstallCommand.includes('eda-bench-verify'));
 
   const actionYml = await readFile(path.join(REPO_ROOT, 'action.yml'), 'utf8');
   assert.ok(actionYml.includes("using: 'composite'"));
