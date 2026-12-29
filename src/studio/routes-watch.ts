@@ -76,6 +76,8 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
   let activeWorkspaceId: string | null = null;
   let activeCycles = 0;
   let activeLatestDelta: WatchCycleDelta | null = null;
+  let watchGeneration = 0;
+  let pendingPersist: Promise<void> = Promise.resolve();
   const recentEvents: WatchBroadcastEvent[] = [];
   const listeners = new Set<(ev: WatchBroadcastEvent) => void>();
 
@@ -96,13 +98,18 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
   };
 
   const stopActive = async (): Promise<void> => {
-    if (!activeHandle) return;
-    const prevWsId = activeWorkspaceId ?? '';
-    const h = activeHandle;
-    activeHandle = null;
-    activeWorkspaceId = null;
-    await h.stop();
-    broadcast('watch_stopped', prevWsId, { cyclesCompleted: activeCycles });
+    watchGeneration++;
+    if (activeHandle) {
+      const prevWsId = activeWorkspaceId ?? '';
+      const h = activeHandle;
+      activeHandle = null;
+      activeWorkspaceId = null;
+      await h.stop();
+      await pendingPersist.catch(() => {});
+      broadcast('watch_stopped', prevWsId, { cyclesCompleted: activeCycles });
+      return;
+    }
+    await pendingPersist.catch(() => {});
   };
 
   const startWatchForWorkspace = async (
@@ -119,6 +126,7 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
       throw new Error('该工作区未绑定 .eprj3 工程，无法启动实时文件监控。');
     }
     await stopActive();
+    const myGen = ++watchGeneration;
     activeWorkspaceId = ws.id;
     activeCycles = 0;
     activeLatestDelta = null;
@@ -156,7 +164,8 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
         } else if (ev.type === 'cycle_done') {
           activeCycles = ev.result.snapshot.cycleNumber;
           activeLatestDelta = ev.result.delta;
-          void (async () => {
+          pendingPersist = pendingPersist.then(async () => {
+            if (myGen !== watchGeneration) return;
             try {
               const fresh = (await loadWorkspace(deps.runsDir, ws.id)) ?? ws;
               const artDir = path.join(path.dirname(ev.result.audit.summary.reportJsonPath), 'artifacts');
@@ -219,6 +228,7 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
                 violationMessages: ev.result.snapshot.decisionViolations,
                 ranAt: now,
               };
+              if (myGen !== watchGeneration) return;
               await saveWorkspace(deps.runsDir, fresh);
               broadcast('watch_cycle', fresh.id, {
                 snapshot: ev.result.snapshot,
@@ -229,12 +239,15 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
             } catch (err) {
               broadcast('watch_error', ws.id, { message: String(err) });
             }
-          })();
+          });
         } else if (ev.type === 'error') {
           broadcast('watch_error', ws.id, { message: ev.message });
         }
       },
     });
+    if (runSyncInitial) {
+      await pendingPersist.catch(() => {});
+    }
     if (opts.asyncInitialCheck && opts.runInitialCheck !== false && activeHandle) {
       const handleRef = activeHandle;
       void handleRef.triggerCheck([]).catch((err) => {

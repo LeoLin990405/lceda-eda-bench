@@ -248,7 +248,7 @@ test('Day 1 real filesystem watcher triggers fast L1, sandbox audit, decision gu
   } finally {
     if (prevSandbox === undefined) delete process.env.EDA_BENCH_SANDBOX_ROOT;
     else process.env.EDA_BENCH_SANDBOX_ROOT = prevSandbox;
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   }
 });
 
@@ -376,6 +376,6 @@ test('Day 1 MCP #12 eda_list_gui_sessions + Studio GUI session attach & live wat
     await handle.close();
     if (prevSandbox === undefined) delete process.env.EDA_BENCH_SANDBOX_ROOT;
     else process.env.EDA_BENCH_SANDBOX_ROOT = prevSandbox;
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
   }
 });
