@@ -640,11 +640,13 @@ export const STUDIO_APP_JS = `
       { uri: 'eda-bench://tasks', description: '全量真实 .eprj3 基准题库与能力维度 JSON' },
       { uri: 'eda-bench://contracts', description: '开源开发板实拍参考契约（Pico 2 W / RK3566 / RK3568 等）' },
       { uri: 'eda-bench://ecosystem', description: '本机 MCP / GitHub Action / BYO-Agent 接入套件' },
+      { uri: 'eda-bench://dual-mcp', description: '双 MCP 协同套件（lceda-pro 官方 MCP + eda-bench 裁判 MCP）' },
     ];
     var defaultPrompts = [
       { name: 'audit-and-fix', description: '单板体检、校验决策锁、定位阻塞项并闭环复测' },
       { name: 'pr-hardware-review', description: '硬件 PR 改版结构化回归审查工作流' },
       { name: 'real-board-aoi', description: '单反实板光学 BOM 核销与立创替代核验工作流' },
+      { name: 'dual-mcp-build-and-verify', description: '双 MCP 协同闭环：lceda-pro 画板 + eda-bench 护栏与制造导出' },
     ];
 
     function normList(raw, fallback, isResource) {
@@ -755,15 +757,18 @@ export const STUDIO_APP_JS = `
   }
 
   async function refreshAll(preferredWsId) {
-    // Load Workspaces + Vision vendors FIRST (<50ms) so left rail renders immediately
-    var [wsRes, phRes] = await Promise.all([
+    // Load Workspaces + Vision vendors + Ecosystem Kit FIRST (<50ms) so rail & MCP panel render immediately
+    var [wsRes, phRes, ecoRes] = await Promise.all([
       fetch('/api/workspaces'),
       fetch('/api/uploads/board-photos'),
+      fetch('/api/ecosystem'),
     ]);
     var wsData = await wsRes.json();
     var phData = await phRes.json();
+    var eco = await ecoRes.json();
     state.workspaces = wsData.workspaces || [];
     state.visionVendors = phData.visionVendors || [];
+    state.ecosystem = eco;
     if (preferredWsId) state.activeWsId = preferredWsId;
     if (!state.activeWsId && state.workspaces.length) {
       var fourL = state.workspaces.find(function(x) { return x.workspace.name.toLowerCase().indexOf('4layer') >= 0; });
@@ -777,14 +782,29 @@ export const STUDIO_APP_JS = `
     if (readyV) vsel.value = readyV.id;
     renderActiveWorkspace();
 
-    var [ovRes, ecoRes] = await Promise.all([
-      fetch('/api/overview'),
-      fetch('/api/ecosystem'),
-    ]);
+    // Render Ecosystem & Dual-MCP kit immediately (zero wait on CLI/NGspice probe)
+    renderMcpCapabilities(eco);
+    $('ecoMcpPre').textContent = eco.dualMcpConfigJson || eco.mcpConfigJson || '';
+    $('ecoActionPre').textContent = eco.githubActionYaml || '';
+    $('ecoByoPre').textContent = eco.byoAgentCommand || '';
+    var cliLines = [
+      eco.quickstartCommand,
+      eco.watchCommand,
+      eco.dualMcpCommand,
+      eco.searchLibCommand,
+      eco.exportMfgCommand,
+      eco.verifyBoardCommand,
+      eco.auditCommand,
+      eco.verifyBomCommand,
+      eco.diffJudgeCommand,
+      eco.inspectPhotoCommand,
+      eco.skillInstallCommand,
+    ].filter(Boolean);
+    $('ecoCliPre').textContent = cliLines.join('\\n');
+
+    var ovRes = await fetch('/api/overview');
     var ov = await ovRes.json();
-    var eco = await ecoRes.json();
     state.overview = ov;
-    state.ecosystem = eco;
 
     $('verTag').textContent = 'v' + ov.version;
     $('cliPill').textContent = ov.cli.ok ? ('JLCEDA CLI ' + ov.cli.version) : '未检测到 JLCEDA CLI';
@@ -804,22 +824,6 @@ export const STUDIO_APP_JS = `
       if (u.kind === 'eprj3' && u.eprj3Path) diffOpts.unshift('<option value="' + esc(u.eprj3Path) + '">[已上传] ' + esc(u.name) + '</option>');
     });
     $('wsDiffBaseSel').innerHTML = diffOpts.join('');
-
-    // Ecosystem & Benchmark tab
-    renderMcpCapabilities(eco);
-    $('ecoMcpPre').textContent = eco.mcpConfigJson || '';
-    $('ecoActionPre').textContent = eco.githubActionYaml || '';
-    $('ecoByoPre').textContent = eco.byoAgentCommand || '';
-    var cliLines = [
-      eco.quickstartCommand,
-      eco.verifyBoardCommand,
-      eco.auditCommand,
-      eco.verifyBomCommand,
-      eco.diffJudgeCommand,
-      eco.inspectPhotoCommand,
-      eco.skillInstallCommand,
-    ].filter(Boolean);
-    $('ecoCliPre').textContent = cliLines.join('\\n');
 
     $('oracleTaskSel').innerHTML = ov.tasks.map(function(t) {
       return '<option value="' + esc(t.id) + '">[' + esc(t.difficulty) + '] ' + esc(t.id) + ' · ' + esc(t.title) + '</option>';

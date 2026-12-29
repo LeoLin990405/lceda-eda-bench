@@ -1,4 +1,4 @@
-# EDA-Bench MCP Server Reference (14 Tools · 3 Resources · 3 Prompts)
+# EDA-Bench MCP Server Reference (14 Tools · 4 Resources · 4 Prompts)
 
 EDA-Bench ships an official `@modelcontextprotocol/sdk` stdio server (`node dist/cli.js mcp`) supporting both **NDJSON** (standard MCP) and **Content-Length** (LSP-style) JSON-RPC 2.0 framing.
 
@@ -152,23 +152,25 @@ Audits the full `.eprj3` format family (`.eprj3` manifest, `.ecfg` rules/board U
 
 ---
 
-## Resources Reference (3 Resources)
+## Resources Reference (4 Resources)
 
 | URI | MIME Type | Contents |
 |---|---|---|
 | `eda-bench://tasks` | `application/json` | `totalTasks`, `categoryCount`, `boardCount`, `categories[]`, `boards[]`, and full `tasks[]` metadata. |
 | `eda-bench://contracts` | `application/json` | `count` and full `contracts[]` array (Reference Board Contracts with `expectedBom` and `expectedMarkings`). |
-| `eda-bench://ecosystem` | `application/json` | Machine-specific `EcosystemIntegrationKit` (paths, `mcpConfigJson`, `mcpCapabilities`, `githubActionYaml`, CLI commands, `skillInstallCommand`, `personas[]`). |
+| `eda-bench://ecosystem` | `application/json` | Machine-specific `EcosystemIntegrationKit` (paths, `mcpConfigJson`, `dualMcpConfigJson`, `mcpCapabilities`, `githubActionYaml`, CLI commands, `skillInstallCommand`, `personas[]`). |
+| `eda-bench://dual-mcp` | `application/json` | Ready-to-paste Dual-MCP client configs (`mcpServersJson` + `codexToml`) and 6-step closed-loop protocol pairing official `lceda-pro --mcp stdio` with `eda-bench mcp`. |
 
 ---
 
-## Prompts Reference (3 Prompts)
+## Prompts Reference (4 Prompts)
 
 | Prompt Name | Arguments | Purpose |
 |---|---|---|
 | `audit-and-fix` | `projectPath` (required), `includePcb?` | Closed-loop repair: `eda_doctor` → `eda_verify_board` → `eda_check_decisions` → minimal fix → re-verify + `eda_verify_ledger`. |
 | `pr-hardware-review` | `basePath` (required), `headPath` (required), `immutableDesignators?` | Hardware PR merge review: `eda_diff_judge` → BOM/netlist/PCB delta review → `eda_verify_bom` → ledger verification. |
 | `real-board-aoi` | `photoPath` (required), `contractId?`, `projectPath?` | Sim-to-Real DSLR inspection: `eda-bench://contracts` → `eda_verify_board`/`eda_reconcile_photo` → `MISMATCH`/`UNVERIFIED`/`EXTRA` triage. |
+| `dual-mcp-build-and-verify` | `projectPath` (required), `goal` (required) | Dual-MCP build-and-judge loop: `eda_search_jlc_library` → `eda_check_decisions` → `LCEDA-Pro.call` → `eda_verify_board` → `eda_export_manufacture_pack`. |
 
 ---
 

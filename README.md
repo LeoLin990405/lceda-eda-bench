@@ -118,16 +118,17 @@ node dist/cli.js run-byo --agent-name "MySkill" --task T1-i2c-missing-sda-pullup
 # 8. 汇总 runs/ 生成 Markdown + 交互式 HTML 排行榜
 node dist/cli.js report --runs-dir runs --out-dir reports
 
-# 9. 作为标准 stdio MCP Server 挂载到 Claude Code / Cursor / Codex / Antigravity
+# 9. 作为标准 stdio MCP Server 挂载（或一键输出/实机验证与官方 lceda-pro --mcp 的双 MCP 协同配置）
 node dist/cli.js mcp
+node dist/cli.js dual-mcp --verify
 ```
 
 ### MCP 客户端一键挂载配置（Claude Code / Cursor / Antigravity / Codex）
 
-基于官方 `@modelcontextprotocol/sdk` 实现完整 MCP 能力三元组（**14 Tools + 3 Resources + 3 Prompts**，自动兼容 NDJSON 与 `Content-Length` 两种 stdio 帧格式）：
+基于官方 `@modelcontextprotocol/sdk` 实现完整 MCP 能力三元组（**14 Tools + 4 Resources + 4 Prompts**，自动兼容 NDJSON 与 `Content-Length` 两种 stdio 帧格式），并与嘉立创官方 `lceda-pro --mcp stdio`（`LCEDA-Pro.help` / `discover` / `call`）组成零命名冲突的**双 MCP 协同闭环**（详见 [docs/DUAL_MCP_SYNERGY.md](docs/DUAL_MCP_SYNERGY.md)）：
 - **14 个原生 Tools**：`eda_doctor`、`eda_list_tasks`、`eda_audit_project`、`eda_judge_task`、`eda_diff_judge`、`eda_check_decisions`、`eda_verify_ledger`、`eda_edd_scorecard`、`eda_verify_bom`、`eda_reconcile_photo`、`eda_verify_board`、`eda_list_gui_sessions`、`eda_search_jlc_library`、`eda_export_manufacture_pack`
-- **3 个只读 Resources**：`eda-bench://tasks`（60 题目录）、`eda-bench://contracts`（4 套真板参考契约）、`eda-bench://ecosystem`（本机集成套件）
-- **3 个编排 Prompts**：`audit-and-fix`、`pr-hardware-review`、`real-board-aoi`
+- **4 个只读 Resources**：`eda-bench://tasks`（60 题目录）、`eda-bench://contracts`（4 套真板参考契约）、`eda-bench://ecosystem`（本机集成套件）、`eda-bench://dual-mcp`（双 MCP 配置与闭环协议）
+- **4 个编排 Prompts**：`audit-and-fix`、`pr-hardware-review`、`real-board-aoi`、`dual-mcp-build-and-verify`
 
 ```json
 {

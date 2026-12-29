@@ -25,7 +25,11 @@ export function isBenignUpstreamEpcb2Error(prob: {
   field?: string;
 }): boolean {
   if (prob.severity !== 'error') return false;
-  if (prob.code === 'SCHEMA_REQUIRED' && prob.id && BENIGN_EPCB2_BOILERPLATE_IDS.has(prob.id)) {
+  if (
+    (prob.code === 'SCHEMA_REQUIRED' || prob.code === 'SCHEMA_TYPE') &&
+    prob.id &&
+    BENIGN_EPCB2_BOILERPLATE_IDS.has(prob.id)
+  ) {
     return true;
   }
   if (

@@ -365,10 +365,10 @@ test('MCP full capability triad: resources/list, resources/read, prompts/list, p
     // 1. resources/list
     const listRes = await handleMcpRequest({ jsonrpc: '2.0', id: 101, method: 'resources/list' }, deps);
     const resources = (listRes?.result as { resources: typeof MCP_RESOURCES }).resources;
-    assert.equal(resources.length, 3);
+    assert.equal(resources.length, 4);
     assert.deepEqual(
       resources.map((r) => r.uri),
-      ['eda-bench://tasks', 'eda-bench://contracts', 'eda-bench://ecosystem'],
+      ['eda-bench://tasks', 'eda-bench://contracts', 'eda-bench://ecosystem', 'eda-bench://dual-mcp'],
     );
 
     // 2. resources/read for all 3 URIs + invalid URI
@@ -409,8 +409,8 @@ test('MCP full capability triad: resources/list, resources/read, prompts/list, p
       skillInstallCommand: string;
     };
     assert.equal(ecoJson.mcpCapabilities.counts.tools, 14);
-    assert.equal(ecoJson.mcpCapabilities.counts.resources, 3);
-    assert.equal(ecoJson.mcpCapabilities.counts.prompts, 3);
+    assert.equal(ecoJson.mcpCapabilities.counts.resources, 4);
+    assert.equal(ecoJson.mcpCapabilities.counts.prompts, 4);
     assert.ok(ecoJson.verifyBoardCommand.includes('verify-board'));
     assert.ok(ecoJson.inspectPhotoCommand.includes('inspect-photo'));
     assert.ok(ecoJson.skillInstallCommand.includes('eda-bench-verify'));
@@ -421,13 +421,13 @@ test('MCP full capability triad: resources/list, resources/read, prompts/list, p
     );
     assert.equal(badRes?.error?.code, -32602);
 
-    // 3. prompts/list + prompts/get for all 3 prompts + error cases
+    // 3. prompts/list + prompts/get for all 4 prompts + error cases
     const promptListRes = await handleMcpRequest({ jsonrpc: '2.0', id: 201, method: 'prompts/list' }, deps);
     const prompts = (promptListRes?.result as { prompts: typeof MCP_PROMPTS }).prompts;
-    assert.equal(prompts.length, 3);
+    assert.equal(prompts.length, 4);
     assert.deepEqual(
       prompts.map((p) => p.name),
-      ['audit-and-fix', 'pr-hardware-review', 'real-board-aoi'],
+      ['audit-and-fix', 'pr-hardware-review', 'real-board-aoi', 'dual-mcp-build-and-verify'],
     );
 
     const p1 = await handleMcpRequest(

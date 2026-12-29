@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { buildDualMcpConfigs } from '../core/dual-mcp.js';
 import { MCP_PROMPTS, MCP_RESOURCES } from '../mcp/resources-prompts.js';
 import { MCP_TOOLS } from '../mcp/tools.js';
 
@@ -25,6 +26,8 @@ export interface EcosystemIntegrationKit {
   cliEntryPath: string;
   skillPath: string;
   mcpConfigJson: string;
+  dualMcpConfigJson: string;
+  dualMcpCommand: string;
   mcpCapabilities: EcosystemMcpCapabilities;
   githubActionYaml: string;
   byoAgentCommand: string;
@@ -89,6 +92,9 @@ export function buildEcosystemIntegrationKit(repoRoot: string): EcosystemIntegra
     '          immutable-designators: "U1,J1"',
   ].join('\n');
 
+  const dualBundle = buildDualMcpConfigs({ edaBenchEntryPath: cliEntryPath });
+  const dualMcpConfigJson = dualBundle.mcpServersJson;
+  const dualMcpCommand = `node "${cliEntryPath}" dual-mcp --verify`;
   const byoAgentCommand = `node "${cliEntryPath}" run-byo --agent-name "MyHardwareSkill" --task T10-4L-ref-plane-split-crossing --cmd "your-agent --project {{project}} --prompt {{prompt}}"`;
   const quickstartCommand = `node "${cliEntryPath}" quickstart --out runs/quickstart`;
   const auditCommand = `node "${cliEntryPath}" audit fixtures/board-4layer-usb-sensor-hub --include-pcb --verify-lcsc --out runs/audit-4layer`;
@@ -133,6 +139,8 @@ export function buildEcosystemIntegrationKit(repoRoot: string): EcosystemIntegra
     cliEntryPath,
     skillPath,
     mcpConfigJson,
+    dualMcpConfigJson,
+    dualMcpCommand,
     mcpCapabilities,
     githubActionYaml,
     byoAgentCommand,

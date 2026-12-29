@@ -1,6 +1,6 @@
 ---
 name: eda-bench-verify
-description: Integrate EDA-Bench's deterministic 5-layer 4-state hardware judge (L1 Format, L2 Layout, L3 SCH/PCB DRC, L4 Netlist/BOM/DFM/SPICE/LCSC, L5 SHA-256 Ledger), Native JLCEDA Pro Desktop Live Watch Companion, Native eda.lib_Device Official Library Dual-Source Verification, Full .eprj3/.epan2/.ecfg Family & PCB_ManufactureData Export Pack Gate, memfw Pre-Write Decision Gate, Hardware PR Diff Gate, KiCad bridge, and Sim-to-Real DSLR Optical BOM Reconciliation into Claude Code, Cursor, Codex, Antigravity, or OpenClaw workflows via MCP (14 tools + 3 resources + 3 prompts) or CLI.
+description: Integrate EDA-Bench's deterministic 5-layer 4-state hardware judge (L1 Format, L2 Layout, L3 SCH/PCB DRC, L4 Netlist/BOM/DFM/SPICE/LCSC, L5 SHA-256 Ledger), Dual-MCP Synergy with official lceda-pro --mcp, Native JLCEDA Pro Desktop Live Watch Companion, Native eda.lib_Device Official Library Dual-Source Verification, Full .eprj3/.epan2/.ecfg Family & PCB_ManufactureData Export Pack Gate, memfw Pre-Write Decision Gate, Hardware PR Diff Gate, KiCad bridge, and Sim-to-Real DSLR Optical BOM Reconciliation into Claude Code, Cursor, Codex, Antigravity, or OpenClaw workflows via MCP (14 tools + 4 resources + 4 prompts) or CLI.
 ---
 
 # EDA-Bench Hardware Verification & Decision-Guard Skill (`#嘉立创EDA AI生态热身赛`)
@@ -42,7 +42,7 @@ Or run the CLI directly from the repository root (`node dist/cli.js <command>`).
 
 ---
 
-## MCP Full Capability Triad (14 Tools · 3 Resources · 3 Prompts)
+## MCP Full Capability Triad (14 Tools · 4 Resources · 4 Prompts)
 
 ### 14 Deterministic Tools
 1. `eda_doctor` — detect local `lceda-pro` / `easyeda-pro`, CLI version, bridge mode (`HALF_OFFLINE`/`ONLINE`), and leaked headless sessions.
@@ -60,15 +60,17 @@ Or run the CLI directly from the repository root (`node dist/cli.js <command>`).
 13. `eda_search_jlc_library` — **native official library search**: queries `eda.lib_Device.batchSearchDevices` / `search` fused with live LCSC stock & pricing, returning official `deviceUuid`, `symbolUuid`, `footprintUuid`, `model3DUuid`, `isBasic`, and `datasheetUrl`.
 14. `eda_export_manufacture_pack` — **full `.eprj3` family & `PCB_ManufactureData` pack gate**: cross-checks `.eprj3`/`.ecfg`/`.epan2` panelization DFM and exports Gerber, Pick&Place, BOM, Netlist, ODB++, 3D STEP, PDF, Interactive BOM, and PCB Info.
 
-### 3 Live JSON Resources
+### 4 Live JSON Resources
 - `eda-bench://tasks` — full task catalog, category counts, and fixture boards.
 - `eda-bench://contracts` — real-hardware Reference Board Contracts (Raspberry Pi Pico 2 W, 小宝 NAS RK3566, RK3568, etc.).
 - `eda-bench://ecosystem` — machine-specific MCP JSON, GitHub Action YAML, CLI commands, and capability manifest.
+- `eda-bench://dual-mcp` — ready-to-paste Dual-MCP configs pairing official `lceda-pro --mcp stdio` (Builder) with `eda-bench mcp` (Deterministic Judge).
 
-### 3 Guided Engineering Prompts
+### 4 Guided Engineering Prompts
 - `audit-and-fix` (`projectPath`, `includePcb?`) — end-to-end closed-loop audit, decision-locked repair, and re-verification.
 - `pr-hardware-review` (`basePath`, `headPath`, `immutableDesignators?`) — structured hardware PR diff & BOM review.
 - `real-board-aoi` (`photoPath`, `contractId?`, `projectPath?`) — DSLR optical BOM reconciliation & LCSC triage.
+- `dual-mcp-build-and-verify` (`projectPath`, `goal`) — Dual-MCP closed loop combining `LCEDA-Pro.call` edits with `eda-bench` library selection, decision guardrails, verification, and manufacturing export.
 
 ---
 
@@ -93,5 +95,5 @@ Or run the CLI directly from the repository root (`node dist/cli.js <command>`).
 ## Deep References
 
 - [references/workflows.md](references/workflows.md) — detailed CLI & MCP playbooks for all 6 workflows, KiCad import, `check-pins`, and GitHub Actions CI gate.
-- [references/mcp-tools.md](references/mcp-tools.md) — complete schemas, return shapes, client config snippets, and JSON-RPC framing details for all 14 tools, 3 resources, and 3 prompts.
+- [references/mcp-tools.md](references/mcp-tools.md) — complete schemas, return shapes, client config snippets, and JSON-RPC framing details for all 14 tools, 4 resources, and 4 prompts.
 - [references/real-board-aoi.md](references/real-board-aoi.md) — DSLR optical BOM reconciliation protocol, Reference Board Contracts, ROI/tile strategy, and defect triage.

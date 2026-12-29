@@ -125,6 +125,10 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ],
     ['../core/bom-derating.js', ['parseComponentRatings', 'evaluateBomDeratingAndCost']],
     [
+      '../core/dual-mcp.js',
+      ['buildDualMcpConfigs', 'analyzeDualMcpSynergy', 'buildDualMcpClosedLoopPrompt'],
+    ],
+    [
       '../core/eprj3-family.js',
       [
         'parseEprj3Manifest',
@@ -240,6 +244,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../runners/kicad-importer.js', ['importKicadProject']],
     ['../runners/bom-verifier.js', ['verifyProjectBomWithLcsc']],
     ['../runners/manufacture-exporter.js', ['auditEprj3FamilyFromDisk', 'exportManufacturePack']],
+    ['../runners/dual-mcp-verifier.js', ['probeStdioMcpServer', 'verifyDualMcpLive']],
     ['../runners/watch-runner.js', ['discoverActiveJlcGuiProjects', 'startEprj3Watch']],
     ['../tasks/external-loader.js', ['applyDeclarativeFaultRecipe', 'loadExternalTasksFromDir', 'resolveTaskRegistry', 'buildFuzzedTaskForBoard']],
     ['../tasks/t10-ecosystem-tasks.js', ['BOARD_4LAYER_VERIFIED_LCSC_SNAPSHOT', 'T10_ECOSYSTEM_TASKS']],

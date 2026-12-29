@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { REFERENCE_BOARD_CONTRACTS } from '../core/bom-reconcile.js';
+import { buildDualMcpClosedLoopPrompt, buildDualMcpConfigs } from '../core/dual-mcp.js';
 import { buildEcosystemIntegrationKit } from '../studio/routes-ecosystem.js';
 import { TASK_REGISTRY } from '../tasks/registry.js';
 import type { McpServerDeps } from './tools.js';
@@ -64,6 +65,13 @@ export const MCP_RESOURCES: McpResourceDefinition[] = [
       'Machine-specific MCP config JSON, GitHub Action YAML, CLI commands, companion SKILL.md path, and full MCP capability manifest.',
     mimeType: 'application/json',
   },
+  {
+    uri: 'eda-bench://dual-mcp',
+    name: 'Dual-MCP Synergy Kit (lceda-pro + eda-bench)',
+    description:
+      'Ready-to-paste Dual-MCP client configurations (Claude Code / Cursor / Antigravity JSON + Codex TOML) pairing official JLCEDA Pro MCP (Builder) with EDA-Bench MCP (Deterministic Judge & Guardrail).',
+    mimeType: 'application/json',
+  },
 ];
 
 export const MCP_PROMPTS: McpPromptDefinition[] = [
@@ -125,6 +133,23 @@ export const MCP_PROMPTS: McpPromptDefinition[] = [
         name: 'projectPath',
         description: 'Optional .eprj3 project path to extract ground-truth BOM from instead of a Reference Board Contract.',
         required: false,
+      },
+    ],
+  },
+  {
+    name: 'dual-mcp-build-and-verify',
+    description:
+      'Guided Dual-MCP hardware workflow pairing official lceda-pro MCP (LCEDA-Pro.call builder) with EDA-Bench MCP (eda_search_jlc_library, eda_check_decisions, eda_verify_board, eda_export_manufacture_pack).',
+    arguments: [
+      {
+        name: 'projectPath',
+        description: 'Path to the .eprj3 file or project directory to edit and verify.',
+        required: true,
+      },
+      {
+        name: 'goal',
+        description: 'Hardware design or repair goal (e.g. "Add 4.7k I2C pull-up on SDA and export 4-layer ODB++/3D STEP").',
+        required: true,
       },
     ],
   },
@@ -204,6 +229,21 @@ export function readMcpResource(uri: string, deps: McpServerDeps = {}): McpResou
             uri: cleanUri,
             mimeType: 'application/json',
             text: JSON.stringify(kit, null, 2),
+          },
+        ],
+      };
+    }
+
+    case 'eda-bench://dual-mcp': {
+      const bundle = buildDualMcpConfigs({
+        edaBenchEntryPath: path.join(repoRoot, 'dist', 'cli.js'),
+      });
+      return {
+        contents: [
+          {
+            uri: cleanUri,
+            mimeType: 'application/json',
+            text: JSON.stringify({ uri: cleanUri, ...bundle }, null, 2),
           },
         ],
       };
@@ -318,6 +358,27 @@ export function getMcpPrompt(
                 '   - `MATCHED`: confirmed against live LCSC catalog stock and pricing.',
                 '4. Summarize `scorecard.overallGate`, coverage percentage (`reconciliation.coveragePct`), suspected solder/assembly defects, LCSC procurement risks, and the actionable `agentFixPrompt`.',
               ].join('\n'),
+            },
+          },
+        ],
+      };
+    }
+
+    case 'dual-mcp-build-and-verify': {
+      const projectPath = (args.projectPath ?? '').trim();
+      const goal = (args.goal ?? '').trim();
+      if (!projectPath || !goal) {
+        throw new Error('INVALID_PROMPT_ARGS:dual-mcp-build-and-verify requires arguments "projectPath" and "goal"');
+      }
+      return {
+        description:
+          'Guided Dual-MCP Build-Lock-Verify-Export workflow coordinating lceda-pro MCP and eda-bench MCP.',
+        messages: [
+          {
+            role: 'user',
+            content: {
+              type: 'text',
+              text: buildDualMcpClosedLoopPrompt(projectPath, goal),
             },
           },
         ],

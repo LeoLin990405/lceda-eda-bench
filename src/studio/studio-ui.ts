@@ -289,30 +289,30 @@ export function renderStudioHtml(): string {
           <p class="sub" style="margin-top:3px;">零依赖 stdio MCP Server 原生向 Claude Code、Cursor、Codex、Antigravity 暴露确定性硬件裁判、知识资源与工作流提示词。</p>
         </div>
         <div class="row" id="ecoMcpCounts">
-          <span class="pill ok">11 Tools</span>
-          <span class="pill">3 Resources</span>
-          <span class="pill copper">3 Prompts</span>
+          <span class="pill ok">14 Tools</span>
+          <span class="pill">4 Resources</span>
+          <span class="pill copper">4 Prompts</span>
         </div>
       </div>
       <div class="mcp-triad">
         <div class="mcp-col">
           <div class="mcp-col-head">
             <strong style="font-size:13px;">Tools（确定性工具）</strong>
-            <span class="chip" id="ecoToolsCount">11</span>
+            <span class="chip" id="ecoToolsCount">14</span>
           </div>
           <div class="mcp-list" id="ecoMcpToolsList"></div>
         </div>
         <div class="mcp-col">
           <div class="mcp-col-head">
             <strong style="font-size:13px;">Resources（只读上下文资源）</strong>
-            <span class="chip" id="ecoResourcesCount">3</span>
+            <span class="chip" id="ecoResourcesCount">4</span>
           </div>
           <div class="mcp-list" id="ecoMcpResourcesList"></div>
         </div>
         <div class="mcp-col">
           <div class="mcp-col-head">
             <strong style="font-size:13px;">Prompts（工程验收工作流）</strong>
-            <span class="chip" id="ecoPromptsCount">3</span>
+            <span class="chip" id="ecoPromptsCount">4</span>
           </div>
           <div class="mcp-list" id="ecoMcpPromptsList"></div>
         </div>
@@ -323,7 +323,7 @@ export function renderStudioHtml(): string {
       <h2>接入 AI Agent / GitHub PR / 命令行生态套件</h2>
       <div class="grid-2" style="margin-top:10px;">
         <div>
-          <div class="row between"><h3>MCP 客户端配置（Claude Code / Cursor / Codex）</h3><button class="btn sm" id="copyMcpBtn" type="button">复制 JSON</button></div>
+          <div class="row between"><h3>双 MCP 联合配置（lceda-pro + eda-bench）</h3><button class="btn sm" id="copyMcpBtn" type="button">复制双 MCP JSON</button></div>
           <pre class="code-box" id="ecoMcpPre"></pre>
         </div>
         <div>

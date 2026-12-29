@@ -30,6 +30,8 @@ import { buildPortalSite } from '../report/portal-builder.js';
 import { verifyProjectBomWithLcsc } from '../runners/bom-verifier.js';
 import { exportManufacturePack } from '../runners/manufacture-exporter.js';
 import { verifyBoardUnified } from '../runners/board-photo-runner.js';
+import { verifyDualMcpLive } from '../runners/dual-mcp-verifier.js';
+import { buildDualMcpConfigs } from '../core/dual-mcp.js';
 import { discoverActiveJlcGuiProjects, startEprj3Watch } from '../runners/watch-runner.js';
 import { runByoAgent } from '../runners/byo-agent.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
@@ -849,6 +851,23 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         process.once('SIGINT', done);
         process.once('SIGTERM', done);
       });
+      return 0;
+    }
+    case 'dual-mcp': {
+      if (flags.verify === true) {
+        const res = await verifyDualMcpLive({
+          repoRoot,
+          outDir: typeof flags.out === 'string' ? path.resolve(flags.out) : undefined,
+        });
+        console.log(JSON.stringify(res, null, 2));
+        return res.synergy.ready ? 0 : 1;
+      }
+      const det = await detectCli();
+      const bundle = buildDualMcpConfigs({
+        edaBenchEntryPath: path.join(repoRoot, 'dist', 'cli.js'),
+        lcedaCommand: det.ok && det.executable ? det.executable : 'lceda-pro',
+      });
+      console.log(JSON.stringify({ cliDetected: det.ok, cliVersion: det.version, ...bundle }, null, 2));
       return 0;
     }
     case 'mcp': {
