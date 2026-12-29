@@ -5,6 +5,7 @@ import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import type { WatchCycleDelta } from '../core/live-watch.js';
 import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
+import { discoverEprj3Files } from '../drivers/eprj3-fs.js';
 import {
   discoverActiveJlcGuiProjects,
   startEprj3Watch,
@@ -224,7 +225,7 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
               }
               fresh.latestDecisionCheck = {
                 blocked: ev.result.snapshot.decisionBlocked,
-                activeRules: fresh.latestDecisionCheck?.activeRules ?? 0,
+                activeRules: ev.result.snapshot.activeDecisionRules ?? fresh.latestDecisionCheck?.activeRules ?? 0,
                 violationMessages: ev.result.snapshot.decisionViolations,
                 ranAt: now,
               };
@@ -290,7 +291,8 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
     if (!ws) {
       const now = new Date().toISOString();
       const id = `ws-gui-${target.sessionId.replace(/[^a-z0-9]/gi, '').slice(0, 8)}`;
-      const hasPcb = await fileExists(path.join(path.dirname(target.projectPath), 'pcb'));
+      const discovered = await discoverEprj3Files(target.projectPath).catch(() => null);
+      const hasPcb = Boolean(discovered && discovered.epcb2Files.length > 0);
       ws = {
         id,
         name: `[桌面实时] ${target.projectName}`,

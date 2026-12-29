@@ -45,6 +45,7 @@ export interface WatchCycleSnapshot {
   verdict: Verdict;
   score: number;
   failingLayers: string[];
+  activeDecisionRules?: number;
   decisionBlocked: boolean;
   decisionViolations: string[];
   fastL1Errors: number;
@@ -164,10 +165,12 @@ export function summarizeJlcSessions(sessions: SessionInfo[]): JlcSessionSummary
     }
     const rawPath = typeof s.path === 'string' && s.path.trim() ? s.path.trim() : null;
     const isEprj3 = Boolean(rawPath && /\.eprj3$/i.test(rawPath));
+    const isHeadless = s.headless === true || (s.headless === undefined && s.origin === 'cli');
+    const isInternalSandbox = Boolean(rawPath && rawPath.includes('_eda_bench_sandbox'));
     const entry: WatchableGuiSession = {
       sessionId: s.sessionId,
-      origin: s.origin ?? (s.headless ? 'cli' : 'user'),
-      headless: s.headless === true,
+      origin: s.origin ?? (isHeadless ? 'cli' : 'user'),
+      headless: isHeadless,
       status: s.status ?? 'open',
       projectPath: rawPath,
       projectName: basenameSafe(rawPath),
@@ -175,7 +178,7 @@ export function summarizeJlcSessions(sessions: SessionInfo[]): JlcSessionSummary
       isEprj3,
     };
 
-    if (entry.headless || entry.origin === 'cli') {
+    if (entry.headless || isInternalSandbox) {
       activeCliSessions.push(entry);
     } else {
       activeUserGuiSessions.push(entry);

@@ -257,10 +257,12 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
       cliVersionOverride: opts.cliVersionOverride,
     });
 
+    let activeDecisionRules = 0;
     let decisionBlocked = false;
     let decisionViolations: string[] = [];
     if (opts.decisionsStorePath) {
       const snap = await loadDecisionLedger(opts.decisionsStorePath);
+      if (snap.ok) activeDecisionRules = snap.activeDecisions.length;
       const netText = await readFile(path.join(cycleOutDir, 'artifacts', 'netlist.enet'), 'utf8').catch(() => '');
       if (snap.ok && netText) {
         const gate = evaluateDecisionsAgainstNetlist(snap.activeDecisions, parseJlcNetlist(netText));
@@ -275,6 +277,7 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
       verdict: audit.summary.verdict,
       score: audit.summary.score,
       failingLayers: audit.report.layers.filter((l) => l.verdict === 'FAIL').map((l) => l.layer),
+      activeDecisionRules,
       decisionBlocked,
       decisionViolations,
       fastL1Errors: fastL1.reduce((acc, r) => acc + r.errorCount, 0),

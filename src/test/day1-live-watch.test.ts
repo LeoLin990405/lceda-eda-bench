@@ -117,19 +117,22 @@ test('Day 1 pure live-watch logic: file classification, incremental planning, se
   assert.equal(pcbPlan.includePcb, true);
   assert.deepEqual(pcbPlan.fastValidateRelPaths, ['pcb/PCB1.epcb2']);
 
-  // 3. Session summary strictly separates live user GUI sessions from CLI & closed sessions
+  // 3. Session summary strictly separates visible GUI windows (both origin=user and CLI-opened visible windows)
+  //    from headless CLI sandboxes & closed sessions
   const summary = summarizeJlcSessions([
     { sessionId: 'gui-1', origin: 'user', headless: false, status: 'open', path: '/Users/dev/Demo.eprj3', title: 'Demo' },
     { sessionId: 'gui-dup', origin: 'user', headless: false, status: 'open', path: '/Users/dev/Demo.eprj3', title: 'Demo' },
+    { sessionId: 'gui-cli-visible', origin: 'cli', headless: false, status: 'alive', path: '/Users/dev/OpenedViaCli.eprj3', title: 'JLCEDA Pro' },
     { sessionId: 'gui-home', origin: 'user', headless: false, status: 'open', path: '', title: 'Home' },
-    { sessionId: 'cli-1', origin: 'cli', headless: true, status: 'open', path: '/tmp/sandbox/Demo.eprj3' },
+    { sessionId: 'cli-1', origin: 'cli', headless: true, status: 'open', path: '/tmp/_eda_bench_sandbox/Demo.eprj3' },
     { sessionId: 'old-1', origin: 'user', headless: false, status: 'closed', path: '/Users/dev/Old.eprj3' },
   ]);
-  assert.equal(summary.activeUserGuiSessions.length, 3);
+  assert.equal(summary.activeUserGuiSessions.length, 4);
   assert.equal(summary.activeCliSessions.length, 1);
   assert.equal(summary.closedHistoricalCount, 1);
-  assert.equal(summary.watchableProjects.length, 1);
+  assert.equal(summary.watchableProjects.length, 2);
   assert.equal(summary.watchableProjects[0]?.projectName, 'Demo');
+  assert.equal(summary.watchableProjects[1]?.projectName, 'OpenedViaCli');
 
   // 4. Delta computation across baseline -> regression -> recovery
   const snap1 = {
