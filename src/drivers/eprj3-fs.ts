@@ -8,6 +8,8 @@ export interface Eprj3ProjectFiles {
   projectName: string;
   esch2Files: string[];
   epcb2Files: string[];
+  epan2Files: string[];
+  ecfgFiles: string[];
 }
 
 export async function discoverEprj3Files(eprj3Path: string): Promise<Eprj3ProjectFiles> {
@@ -18,6 +20,8 @@ export async function discoverEprj3Files(eprj3Path: string): Promise<Eprj3Projec
 
   const esch2Files: string[] = [];
   const epcb2Files: string[] = [];
+  const epan2Files: string[] = [];
+  const ecfgFiles: string[] = [];
 
   async function walk(dir: string): Promise<void> {
     let entries;
@@ -33,15 +37,20 @@ export async function discoverEprj3Files(eprj3Path: string): Promise<Eprj3Projec
       } else if (ent.isFile()) {
         if (ent.name.endsWith('.esch2')) esch2Files.push(full);
         else if (ent.name.endsWith('.epcb2')) epcb2Files.push(full);
+        else if (ent.name.endsWith('.epan2')) epan2Files.push(full);
+        else if (ent.name.endsWith('.ecfg')) ecfgFiles.push(full);
       }
     }
   }
 
   await walk(path.join(projectDir, 'sch'));
   await walk(path.join(projectDir, 'pcb'));
+  await walk(path.join(projectDir, 'panel'));
 
   esch2Files.sort();
   epcb2Files.sort();
+  epan2Files.sort();
+  ecfgFiles.sort();
 
   return {
     projectDir,
@@ -49,6 +58,8 @@ export async function discoverEprj3Files(eprj3Path: string): Promise<Eprj3Projec
     projectName: manifest.name ?? path.basename(absPath, '.eprj3'),
     esch2Files,
     epcb2Files,
+    epan2Files,
+    ecfgFiles,
   };
 }
 

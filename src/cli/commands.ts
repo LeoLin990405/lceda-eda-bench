@@ -28,6 +28,7 @@ import { generateReports } from '../report/html-editorial.js';
 import { renderStandaloneGerberViewerHtml } from '../report/gerber-viewer.js';
 import { buildPortalSite } from '../report/portal-builder.js';
 import { verifyProjectBomWithLcsc } from '../runners/bom-verifier.js';
+import { exportManufacturePack } from '../runners/manufacture-exporter.js';
 import { verifyBoardUnified } from '../runners/board-photo-runner.js';
 import { discoverActiveJlcGuiProjects, startEprj3Watch } from '../runners/watch-runner.js';
 import { runByoAgent } from '../runners/byo-agent.js';
@@ -710,6 +711,27 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         ),
       );
       return 0;
+    }
+    case 'export-mfg': {
+      const project =
+        typeof flags.project === 'string' && flags.project
+          ? flags.project
+          : (positional[0] ?? '');
+      if (!project) {
+        console.error('Usage: eda-bench export-mfg --project <path.eprj3|dir> [--strict-extended] [--out <dir>]');
+        return 2;
+      }
+      const outDir =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(repoRoot, 'runs', `mfg-pack-${Date.now()}`);
+      const res = await exportManufacturePack({
+        projectPath: project,
+        outDir,
+        strictExtended: flags['strict-extended'] === true,
+      });
+      console.log(JSON.stringify(res, null, 2));
+      return res.familyAudit.passed && res.gate.passed ? 0 : 1;
     }
     case 'verify-board': {
       const project = typeof flags.project === 'string' ? flags.project : positional[0];

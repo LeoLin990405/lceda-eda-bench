@@ -111,6 +111,18 @@ export class JlcNativeLibDriver {
     const code = `
       const q = ${JSON.stringify(clean)};
       const lim = ${limit};
+      // Prefer official batchSearchDevices (works cold-start on JLCEDA Pro v4.1.148+ with native unit/basic normalization)
+      if (eda.lib_Device && typeof eda.lib_Device.batchSearchDevices === 'function') {
+        try {
+          const groups = await eda.lib_Device.batchSearchDevices({
+            uid: 'lcsc',
+            queries: [{ wd: q, limit: lim }],
+          });
+          if (Array.isArray(groups) && groups.length > 0 && Array.isArray(groups[0].devices) && groups[0].devices.length > 0) {
+            return groups[0].devices;
+          }
+        } catch {}
+      }
       const attempt = async () => await eda.lib_Device.search(q, undefined, undefined, undefined, lim, 1);
       try {
         const first = await attempt();

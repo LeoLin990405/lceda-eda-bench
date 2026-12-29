@@ -17,6 +17,7 @@ import type { LcscCatalogPart } from '../core/sim-types.js';
 import type { VisionInspectRequest, VisionInspectResponse } from '../providers/vision-inspector.js';
 import { verifyBoardUnified } from '../runners/board-photo-runner.js';
 import { verifyProjectBomWithLcsc } from '../runners/bom-verifier.js';
+import { exportManufacturePack } from '../runners/manufacture-exporter.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { discoverActiveJlcGuiProjects } from '../runners/watch-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
@@ -345,13 +346,13 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'eda_search_jlc_library',
     description:
-      'Search official JLCEDA Pro native System Library (eda.lib_Device.search) fused with live JLCPCB/LCSC stock & pricing, returning official deviceUuid, symbolUuid, footprintUuid, 3D model UUID, Basic/Extended tier, and datasheet URLs.',
+      'Search official JLCEDA Pro native System Library (eda.lib_Device.batchSearchDevices / search) fused with live JLCPCB/LCSC stock & pricing, returning official deviceUuid, symbolUuid, footprintUuid, 3D model UUID, Basic/Extended tier, and datasheet URLs.',
     inputSchema: {
       type: 'object',
       properties: {
         query: {
           type: 'string',
-          description: 'Keyword or part number (e.g. "4.7k 0603", "AMS1117-3.3", "RK809-5").',
+          description: 'Keyword or part number (e.g. "4.7k 0603 basic", "AMS1117-3.3", "RK809-5").',
         },
         limit: {
           type: 'number',
@@ -363,6 +364,30 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         },
       },
       required: ['query'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'eda_export_manufacture_pack',
+    description:
+      'Audit the full .eprj3 format family (.eprj3 manifest, .ecfg rules, .epan2 panelization DFM) and export a complete native JLCEDA Pro PCB_ManufactureData bundle (Gerber ZIP, Pick&Place, BOM, Netlist, ODB++, 3D STEP, PDF, Interactive BOM, PCB Info) inside an isolated sandbox.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectPath: {
+          type: 'string',
+          description: 'Absolute path to a .eprj3 file or project directory.',
+        },
+        outDir: {
+          type: 'string',
+          description: 'Optional output directory for exported manufacturing deliverables and report.',
+        },
+        strictExtended: {
+          type: 'boolean',
+          description: 'When true, require ODB++/3D STEP/PDF exports to succeed in the gate.',
+        },
+      },
+      required: ['projectPath'],
       additionalProperties: false,
     },
   },
@@ -687,6 +712,22 @@ export async function executeMcpTool(
         nativeCount: items.filter((i) => i.source === 'jlc-native' || i.source === 'jlc-native+mirror').length,
         items,
       });
+    }
+
+    case 'eda_export_manufacture_pack': {
+      const projectPath = typeof args.projectPath === 'string' ? args.projectPath.trim() : '';
+      if (!projectPath) return okJson({ error: 'Missing required argument: projectPath' }, true);
+      const outDir =
+        typeof args.outDir === 'string' && args.outDir.trim()
+          ? path.resolve(args.outDir.trim())
+          : defaultOutDir('mfg-pack', deps.repoRoot);
+      const res = await exportManufacturePack({
+        projectPath,
+        outDir,
+        strictExtended: args.strictExtended === true,
+        driver: deps.driver,
+      });
+      return okJson(res, !(res.familyAudit.passed && res.gate.passed));
     }
 
     default:

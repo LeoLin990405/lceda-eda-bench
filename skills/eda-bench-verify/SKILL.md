@@ -1,6 +1,6 @@
 ---
 name: eda-bench-verify
-description: Integrate EDA-Bench's deterministic 5-layer 4-state hardware judge (L1 Format, L2 Layout, L3 SCH/PCB DRC, L4 Netlist/BOM/DFM/SPICE/LCSC, L5 SHA-256 Ledger), Native JLCEDA Pro Desktop Live Watch Companion, Native eda.lib_Device Official Library Dual-Source Verification, memfw Pre-Write Decision Gate, Hardware PR Diff Gate, KiCad bridge, and Sim-to-Real DSLR Optical BOM Reconciliation into Claude Code, Cursor, Codex, Antigravity, or OpenClaw workflows via MCP (13 tools + 3 resources + 3 prompts) or CLI.
+description: Integrate EDA-Bench's deterministic 5-layer 4-state hardware judge (L1 Format, L2 Layout, L3 SCH/PCB DRC, L4 Netlist/BOM/DFM/SPICE/LCSC, L5 SHA-256 Ledger), Native JLCEDA Pro Desktop Live Watch Companion, Native eda.lib_Device Official Library Dual-Source Verification, Full .eprj3/.epan2/.ecfg Family & PCB_ManufactureData Export Pack Gate, memfw Pre-Write Decision Gate, Hardware PR Diff Gate, KiCad bridge, and Sim-to-Real DSLR Optical BOM Reconciliation into Claude Code, Cursor, Codex, Antigravity, or OpenClaw workflows via MCP (14 tools + 3 resources + 3 prompts) or CLI.
 ---
 
 # EDA-Bench Hardware Verification & Decision-Guard Skill (`#嘉立创EDA AI生态热身赛`)
@@ -37,13 +37,14 @@ Or run the CLI directly from the repository root (`node dist/cli.js <command>`).
 | **(e) Upstream KiCad project import** (`.kicad_sch` / `.kicad_pcb` → JLCEDA `.eprj3` + normalize + audit) | CLI bridge first, then `eda_verify_board` | `node dist/cli.js import-kicad --kicad <kicad-dir> --out runs/kicad-import --audit` | [workflows.md](references/workflows.md) |
 | **(f) Real-board DSLR photo optical BOM reconciliation** (Sim-to-Real AOI + LCSC lookup) | Prompt `real-board-aoi` → Resource `eda-bench://contracts` → Tool `eda_reconcile_photo` or `eda_verify_board` | `node dist/cli.js inspect-photo --photo <dslr.jpg> --contract xiaobao-rk3566 --vendor ollama --out runs/inspect-photo` | [real-board-aoi.md](references/real-board-aoi.md) |
 | **(g) Live JLCEDA Pro Desktop Companion** (detect active GUI windows, watch `Cmd+S` saves) | Tool `eda_list_gui_sessions` → then `eda_verify_board` on the active `.eprj3` | `node dist/cli.js watch --include-pcb --out runs/live-watch` | [mcp-tools.md](references/mcp-tools.md) |
-| **(h) Benchmark task judging / EDD judge calibration / ledger audit** | Resource `eda-bench://tasks` → Tools `eda_list_tasks`, `eda_judge_task`, `eda_edd_scorecard`, `eda_verify_ledger` | `node dist/cli.js judge \| edd-eval \| verify-ledger` | [mcp-tools.md](references/mcp-tools.md) |
+| **(h) Full `.eprj3/.epan2/.ecfg` & Manufacture Pack Export** (Gerber/PnP/BOM/ODB++/3D STEP/PDF/iBOM) | Tool `eda_export_manufacture_pack` | `node dist/cli.js export-mfg --project <path> --out runs/mfg-pack` | [mcp-tools.md](references/mcp-tools.md) |
+| **(i) Benchmark task judging / EDD judge calibration / ledger audit** | Resource `eda-bench://tasks` → Tools `eda_list_tasks`, `eda_judge_task`, `eda_edd_scorecard`, `eda_verify_ledger` | `node dist/cli.js judge \| edd-eval \| verify-ledger` | [mcp-tools.md](references/mcp-tools.md) |
 
 ---
 
-## MCP Full Capability Triad (13 Tools · 3 Resources · 3 Prompts)
+## MCP Full Capability Triad (14 Tools · 3 Resources · 3 Prompts)
 
-### 13 Deterministic Tools
+### 14 Deterministic Tools
 1. `eda_doctor` — detect local `lceda-pro` / `easyeda-pro`, CLI version, bridge mode (`HALF_OFFLINE`/`ONLINE`), and leaked headless sessions.
 2. `eda_list_tasks` — list benchmark tasks across `T1`–`T10` (filter by `category` or `difficulty`).
 3. `eda_audit_project` — isolated L1–L5 audit + RS-274X Gerber/Excellon/Pick&Place DFM + HTML certificate (never mutates source files).
@@ -56,7 +57,8 @@ Or run the CLI directly from the repository root (`node dist/cli.js <command>`).
 10. `eda_reconcile_photo` — Sim-to-Real DSLR photo optical BOM reconciliation against `.eprj3` or a built-in Reference Board Contract.
 11. `eda_verify_board` — **one-call unified pipeline**: Design Audit (L1–L5) + Live LCSC Truth + `memfw` Decision Guard + optional DSLR Photo Reconciliation → `scorecard` + copy-ready `agentFixPrompt`.
 12. `eda_list_gui_sessions` — **native JLCEDA Pro desktop discovery**: read-only list of live user GUI windows (`origin: "user"` or visible CLI windows) and their watchable `.eprj3` paths (never closes or mutates user windows).
-13. `eda_search_jlc_library` — **native official library search**: queries `eda.lib_Device.search` fused with live LCSC stock & pricing, returning official `deviceUuid`, `symbolUuid`, `footprintUuid`, `model3DUuid`, `isBasic`, and `datasheetUrl`.
+13. `eda_search_jlc_library` — **native official library search**: queries `eda.lib_Device.batchSearchDevices` / `search` fused with live LCSC stock & pricing, returning official `deviceUuid`, `symbolUuid`, `footprintUuid`, `model3DUuid`, `isBasic`, and `datasheetUrl`.
+14. `eda_export_manufacture_pack` — **full `.eprj3` family & `PCB_ManufactureData` pack gate**: cross-checks `.eprj3`/`.ecfg`/`.epan2` panelization DFM and exports Gerber, Pick&Place, BOM, Netlist, ODB++, 3D STEP, PDF, Interactive BOM, and PCB Info.
 
 ### 3 Live JSON Resources
 - `eda-bench://tasks` — full task catalog, category counts, and fixture boards.
@@ -91,5 +93,5 @@ Or run the CLI directly from the repository root (`node dist/cli.js <command>`).
 ## Deep References
 
 - [references/workflows.md](references/workflows.md) — detailed CLI & MCP playbooks for all 6 workflows, KiCad import, `check-pins`, and GitHub Actions CI gate.
-- [references/mcp-tools.md](references/mcp-tools.md) — complete schemas, return shapes, client config snippets, and JSON-RPC framing details for all 13 tools, 3 resources, and 3 prompts.
+- [references/mcp-tools.md](references/mcp-tools.md) — complete schemas, return shapes, client config snippets, and JSON-RPC framing details for all 14 tools, 3 resources, and 3 prompts.
 - [references/real-board-aoi.md](references/real-board-aoi.md) — DSLR optical BOM reconciliation protocol, Reference Board Contracts, ROI/tile strategy, and defect triage.

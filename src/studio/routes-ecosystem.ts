@@ -32,6 +32,7 @@ export interface EcosystemIntegrationKit {
   auditCommand: string;
   watchCommand: string;
   searchLibCommand: string;
+  exportMfgCommand: string;
   verifyBomCommand: string;
   verifyBoardCommand: string;
   inspectPhotoCommand: string;
@@ -92,7 +93,8 @@ export function buildEcosystemIntegrationKit(repoRoot: string): EcosystemIntegra
   const quickstartCommand = `node "${cliEntryPath}" quickstart --out runs/quickstart`;
   const auditCommand = `node "${cliEntryPath}" audit fixtures/board-4layer-usb-sensor-hub --include-pcb --verify-lcsc --out runs/audit-4layer`;
   const watchCommand = `node "${cliEntryPath}" watch --include-pcb --out runs/live-watch`;
-  const searchLibCommand = `node "${cliEntryPath}" search-lib "AMS1117-3.3" --limit 5`;
+  const searchLibCommand = `node "${cliEntryPath}" search-lib "4.7k 0603 basic" --limit 5`;
+  const exportMfgCommand = `node "${cliEntryPath}" export-mfg --project fixtures/board-4layer-usb-sensor-hub --out runs/mfg-pack`;
   const verifyBomCommand = `node "${cliEntryPath}" verify-bom --project fixtures/board-4layer-usb-sensor-hub --out runs/verify-bom`;
   const verifyBoardCommand = `node "${cliEntryPath}" verify-board --project fixtures/board-4layer-usb-sensor-hub --include-pcb --verify-lcsc --out runs/verify-board`;
   const inspectPhotoCommand = `node "${cliEntryPath}" inspect-photo --photo <board-dslr.jpg> --contract xiaobao-rk3566 --vendor ollama --out runs/inspect-photo`;
@@ -138,6 +140,7 @@ export function buildEcosystemIntegrationKit(repoRoot: string): EcosystemIntegra
     auditCommand,
     watchCommand,
     searchLibCommand,
+    exportMfgCommand,
     verifyBomCommand,
     verifyBoardCommand,
     inspectPhotoCommand,

@@ -41,7 +41,7 @@ test('P2-G quickstart degrades gracefully offline and runs full PCB+DFM+Decision
     assert.equal(offlineRes.decisionGateBlockedDemo, true);
     assert.equal(offlineRes.taskCount, TASK_REGISTRY.length);
     assert.equal(offlineRes.mcpToolCount, MCP_TOOLS.length);
-    assert.equal(offlineRes.mcpToolCount, 13);
+    assert.equal(offlineRes.mcpToolCount, 14);
     await access(offlineRes.summaryPath);
 
     // 2. Online mode with injected mock driver (full PCB + DFM)
@@ -158,11 +158,12 @@ test('P2-G companion SKILL.md, references, ecosystem kit, composite action.yml, 
   }
 
   const ecoKit = buildEcosystemIntegrationKit(REPO_ROOT);
-  assert.equal(ecoKit.mcpCapabilities.counts.tools, 13);
+  assert.equal(ecoKit.mcpCapabilities.counts.tools, 14);
   assert.equal(ecoKit.mcpCapabilities.counts.resources, 3);
   assert.equal(ecoKit.mcpCapabilities.counts.prompts, 3);
   assert.ok(ecoKit.watchCommand.includes('watch'));
   assert.ok(ecoKit.searchLibCommand.includes('search-lib'));
+  assert.ok(ecoKit.exportMfgCommand.includes('export-mfg'));
   assert.ok(ecoKit.verifyBoardCommand.includes('verify-board'));
   assert.ok(ecoKit.inspectPhotoCommand.includes('inspect-photo'));
   assert.ok(ecoKit.skillInstallCommand.includes('eda-bench-verify'));

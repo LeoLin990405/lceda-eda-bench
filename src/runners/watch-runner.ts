@@ -1,5 +1,5 @@
 import { watch, type FSWatcher } from 'node:fs';
-import { access, mkdir, readdir, readFile, realpath } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { evaluateDecisionsAgainstNetlist } from '../core/decision-guard.js';
 import {
@@ -11,6 +11,7 @@ import {
   type WatchCycleSnapshot,
 } from '../core/live-watch.js';
 import { parseJlcNetlist } from '../core/netlist-parser.js';
+import { isBenignUpstreamEpcb2Error } from '../core/pcb-evaluator.js';
 import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
 import { discoverEprj3Files } from '../drivers/eprj3-fs.js';
 import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
@@ -203,6 +204,28 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
   let debounceTimer: NodeJS.Timeout | null = null;
   const pendingFiles = new Set<string>();
   const watchers: FSWatcher[] = [];
+  let pollTimer: NodeJS.Timeout | null = null;
+  const knownMtimes = new Map<string, number>();
+
+  const snapshotKnownFiles = async (): Promise<string[]> => {
+    const changed: string[] = [];
+    const disc = await discoverEprj3Files(eprj3Path).catch(() => null);
+    if (!disc) return changed;
+    const allFiles = [disc.eprj3Path, ...disc.esch2Files, ...disc.epcb2Files, ...disc.epan2Files, ...disc.ecfgFiles];
+    for (const abs of allFiles) {
+      const st = await stat(abs).catch(() => null);
+      if (!st) continue;
+      const rel = path.relative(projectDir, abs).split(path.sep).join('/');
+      const prev = knownMtimes.get(rel);
+      if (prev === undefined) {
+        knownMtimes.set(rel, st.mtimeMs);
+      } else if (st.mtimeMs !== prev) {
+        knownMtimes.set(rel, st.mtimeMs);
+        changed.push(rel);
+      }
+    }
+    return changed;
+  };
 
   const runCycle = async (changedRelPaths: string[], includePcbOverride?: boolean): Promise<WatchCycleResult> => {
     const plan =
@@ -228,9 +251,15 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
         if (!exists) continue;
         const t0 = Date.now();
         const res = await activeDriver.formatValidate(absFile, 15_000);
-        const errCount = res.ok && res.value ? (res.value.summary?.error ?? (res.value.ok ? 0 : 1)) : 1;
-        const firstProblem =
-          res.ok && res.value ? (res.value.problems ?? []).find((p) => p.severity === 'error') : undefined;
+        const isEpcb2 = rel.toLowerCase().endsWith('.epcb2');
+        const realProblems =
+          res.ok && res.value
+            ? (res.value.problems ?? []).filter(
+                (p) => p.severity === 'error' && !(isEpcb2 && isBenignUpstreamEpcb2Error(p)),
+              )
+            : [];
+        const errCount = res.ok && res.value ? realProblems.length : 1;
+        const firstProblem = realProblems[0];
         fastL1.push({
           file: rel,
           ok: res.ok && errCount === 0,
@@ -330,21 +359,39 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
   };
 
   const watchedDirs = await collectWatchableSubdirs(projectDir);
-  for (const dir of watchedDirs) {
+  const useRecursiveNative = process.platform === 'darwin' || process.platform === 'win32';
+  const watchTargets = useRecursiveNative ? [projectDir] : watchedDirs;
+  for (const dir of watchTargets) {
     try {
-      const w = watch(dir, { persistent: false }, (_eventType, filename) => {
-        if (stopped || !filename) return;
-        const abs = path.join(dir, String(filename));
-        const rel = path.relative(projectDir, abs).split(path.sep).join('/');
-        pendingFiles.add(rel);
-        scheduleDrain();
-      });
+      const w = watch(
+        dir,
+        { persistent: false, recursive: useRecursiveNative },
+        (_eventType, filename) => {
+          if (stopped || !filename) return;
+          const abs = path.join(dir, String(filename));
+          const rel = path.relative(projectDir, abs).split(path.sep).join('/');
+          pendingFiles.add(rel);
+          scheduleDrain();
+        },
+      );
       w.on('error', (err) => emit({ type: 'error', message: String(err) }));
       watchers.push(w);
     } catch (err) {
       emit({ type: 'error', message: `Failed to watch ${dir}: ${String(err)}` });
     }
   }
+
+  await snapshotKnownFiles();
+  const pollIntervalMs = Math.min(2000, Math.max(250, debounceMs * 2));
+  pollTimer = setInterval(() => {
+    if (stopped) return;
+    void snapshotKnownFiles().then((changed) => {
+      if (stopped || changed.length === 0) return;
+      for (const rel of changed) pendingFiles.add(rel);
+      scheduleDrain();
+    });
+  }, pollIntervalMs);
+  pollTimer.unref?.();
 
   emit({ type: 'ready', projectDir, eprj3Path, hasPcb, watchedDirs });
 
@@ -379,6 +426,10 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
       if (debounceTimer) {
         clearTimeout(debounceTimer);
         debounceTimer = null;
+      }
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
       }
       for (const w of watchers) {
         try {

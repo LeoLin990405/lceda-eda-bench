@@ -1,4 +1,4 @@
-# EDA-Bench MCP Server Reference (13 Tools · 3 Resources · 3 Prompts)
+# EDA-Bench MCP Server Reference (14 Tools · 3 Resources · 3 Prompts)
 
 EDA-Bench ships an official `@modelcontextprotocol/sdk` stdio server (`node dist/cli.js mcp`) supporting both **NDJSON** (standard MCP) and **Content-Length** (LSP-style) JSON-RPC 2.0 framing.
 
@@ -34,7 +34,7 @@ args = ["/abs/path/to/lceda-eda-bench/dist/cli.js", "mcp"]
 
 ---
 
-## Tools Reference (13 Tools)
+## Tools Reference (14 Tools)
 
 ### 1. `eda_doctor`
 Detects local `lceda-pro` / `easyeda-pro`, CLI version, bridge mode (`HALF_OFFLINE` / `ONLINE`), and leaked headless CLI sessions.
@@ -141,6 +141,14 @@ Searches JLCEDA Pro's native official System Library (`eda.lib_Device.search`) f
   - `limit?: number` — `1..20` (default `6`)
   - `nativeOnly?: boolean` — query only native `eda.lib_Device` without mirror HTTP enrichment
 - **Key Output Fields**: `query`, `count`, `nativeCount`, `items[]` (`lcscCode`, `mfr`, `manufacturerPart`, `packageName`, `isBasic`, `stock`, `unitPriceUsd`, `deviceUuid`, `symbolUuid`, `footprintUuid`, `model3DUuid`, `model3DName`, `datasheetUrl`, `source`).
+
+### 14. `eda_export_manufacture_pack`
+Audits the full `.eprj3` format family (`.eprj3` manifest, `.ecfg` rules/board UUID bindings, `.epan2` panelization V-Cut/Stamp Holes/Fiducials) and exports a complete native JLCEDA Pro `PCB_ManufactureData` deliverable pack inside an isolated sandbox.
+- **Arguments**:
+  - `projectPath: string` (**required**) — `.eprj3` file or project directory
+  - `outDir?: string` — output directory for exported Gerber, PnP, BOM, Netlist, ODB++, 3D STEP, PDF, Interactive BOM, PCB Info, and report
+  - `strictExtended?: boolean` — treat missing extended formats (ODB++/3D STEP/PDF) as gate warnings/errors
+- **Key Output Fields**: `projectName`, `familyAudit` (`passed`, `manifest`, `panels[]`, `configs[]`, `findings[]`), `gate` (`passed`, `readyCount`, `totalCount`, `items[]`), `extraExports[]`, `reportJsonPath`, `reportMdPath`.
 
 ---
 

@@ -25,12 +25,15 @@ const JlcNativeDeviceRawSchema = z
     model3DUuid: z.string().optional(),
     model3D: RefAssetSchema,
     description: z.string().optional(),
+    displayTitle: z.string().optional(),
+    title: z.string().optional(),
     manufacturer: z.string().optional(),
     manufacturerId: z.string().optional(),
     supplier: z.string().optional(),
     supplierId: z.string().optional(),
     classification: z.union([z.array(z.string()), z.record(z.string(), z.unknown())]).optional(),
     otherProperty: z.record(z.string(), z.unknown()).optional(),
+    attributes: z.record(z.string(), z.unknown()).optional(),
   })
   .passthrough();
 
@@ -92,7 +95,7 @@ export function parseJlcNativeDeviceItems(raw: unknown): LcscCatalogPart[] {
     const parsed = JlcNativeDeviceRawSchema.safeParse(item);
     if (!parsed.success) continue;
     const d = parsed.data;
-    const props = d.otherProperty;
+    const props = d.otherProperty ?? d.attributes;
 
     const rawCode = readPropStr(props, ['Supplier Part', 'LCSC Part', 'lcscId']) || d.supplierId || '';
     const lcscCode = normalizeLcscCode(rawCode);
@@ -100,7 +103,8 @@ export function parseJlcNativeDeviceItems(raw: unknown): LcscCatalogPart[] {
     seen.add(lcscCode);
 
     const mfr = readPropStr(props, ['Manufacturer']) || d.manufacturer || '';
-    const manufacturerPart = readPropStr(props, ['Manufacturer Part']) || d.manufacturerId || d.name || '';
+    const manufacturerPart =
+      readPropStr(props, ['Manufacturer Part']) || d.manufacturerId || d.displayTitle || d.name || '';
     const packageName =
       readPropStr(props, ['Supplier Footprint', 'Package', 'Footprint Title']) ||
       d.footprintName ||

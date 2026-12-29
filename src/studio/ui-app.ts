@@ -634,6 +634,7 @@ export const STUDIO_APP_JS = `
       { name: 'eda_verify_board', description: '单板端到端统一验证 + AI 修复任务包' },
       { name: 'eda_list_gui_sessions', description: '原生发现 JLCEDA Pro 桌面活跃 GUI 窗口' },
       { name: 'eda_search_jlc_library', description: '检索嘉立创官方系统库（eda.lib_Device）与立创实时库存' },
+      { name: 'eda_export_manufacture_pack', description: '全 .eprj3/.epan2/.ecfg 校验并导出 Gerber/ODB++/3D STEP/PDF 制造包' },
     ];
     var defaultResources = [
       { uri: 'eda-bench://tasks', description: '全量真实 .eprj3 基准题库与能力维度 JSON' },

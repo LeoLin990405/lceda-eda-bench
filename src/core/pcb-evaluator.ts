@@ -3,8 +3,10 @@ import type { LayerResult, PcbAssertions, PcbProbeSnapshot } from './types.js';
 type Finding = LayerResult['findings'][number];
 
 /**
- * Known upstream JLCEDA Pro v4.1.128 boilerplate SCHEMA_REQUIRED records emitted on freshly
- * saved valid .epcb2 files. All real syntax/JSON/primitive corruption errors remain hard FAILs.
+ * Known upstream JLCEDA Pro v4.1.128 / v4.1.148 editor-UI boilerplate schema errors emitted on
+ * freshly saved valid `.epcb2` files (object-panel visibility `PRIMITIVE` viewMode/transparency/
+ * color/display, `LAYER.inactiveColor`, and `PREFERENCE.preferenceConfig`).
+ * All real copper/via/pad/component/footprint/JSON/syntax corruption errors remain hard FAILs.
  */
 const BENIGN_EPCB2_BOILERPLATE_IDS = new Set([
   'PREFERENCE',
@@ -13,15 +15,31 @@ const BENIGN_EPCB2_BOILERPLATE_IDS = new Set([
   '["PRIMITIVE","PARTITION",0]',
 ]);
 
+const BENIGN_PRIMITIVE_PANEL_FIELDS = new Set(['transparency', 'viewMode', 'color', 'display']);
+
 export function isBenignUpstreamEpcb2Error(prob: {
   severity?: string;
   code?: string;
+  type?: string;
   id?: string;
   field?: string;
 }): boolean {
   if (prob.severity !== 'error') return false;
-  if (prob.code !== 'SCHEMA_REQUIRED') return false;
-  return Boolean(prob.id && BENIGN_EPCB2_BOILERPLATE_IDS.has(prob.id));
+  if (prob.code === 'SCHEMA_REQUIRED' && prob.id && BENIGN_EPCB2_BOILERPLATE_IDS.has(prob.id)) {
+    return true;
+  }
+  if (
+    prob.type === 'PRIMITIVE' &&
+    (prob.code === 'SCHEMA_TYPE' || prob.code === 'SCHEMA_REQUIRED') &&
+    prob.field &&
+    BENIGN_PRIMITIVE_PANEL_FIELDS.has(prob.field)
+  ) {
+    return true;
+  }
+  if (prob.type === 'LAYER' && prob.code === 'SCHEMA_PATTERN' && prob.field === 'inactiveColor') {
+    return true;
+  }
+  return false;
 }
 
 export interface PcbDrcEvalResult {

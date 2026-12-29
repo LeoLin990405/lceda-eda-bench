@@ -62,6 +62,7 @@ const BOOLEAN_OPTIONS: ReadonlyArray<[string, string]> = [
   ['no-native-lib', 'Disable JLCEDA Pro native eda.lib_Device query and use mirror/cache only'],
   ['offline', 'Use local disk cache only without live HTTP catalog calls'],
   ['once', 'Run one watch attach + baseline cycle and exit (for scripted verification)'],
+  ['strict-extended', 'Require ODB++/3D STEP/PDF extended exports in export-mfg gate'],
   ['verify', 'Run live Oracle verification on generated task'],
   ['verify-lcsc', 'Enrich hardware audit with live/cached LCSC catalog truth'],
 ];
