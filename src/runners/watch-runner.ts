@@ -205,7 +205,10 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
   const pendingFiles = new Set<string>();
   const watchers: FSWatcher[] = [];
   let pollTimer: NodeJS.Timeout | null = null;
-  const knownMtimes = new Map<string, number>();
+  const knownStats = new Map<string, string>();
+  let baselineCaptured = false;
+
+  const fileSig = (st: { mtimeMs: number; size: number }): string => `${st.mtimeMs}:${st.size}`;
 
   const snapshotKnownFiles = async (): Promise<string[]> => {
     const changed: string[] = [];
@@ -216,14 +219,17 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
       const st = await stat(abs).catch(() => null);
       if (!st) continue;
       const rel = path.relative(projectDir, abs).split(path.sep).join('/');
-      const prev = knownMtimes.get(rel);
+      const sig = fileSig(st);
+      const prev = knownStats.get(rel);
       if (prev === undefined) {
-        knownMtimes.set(rel, st.mtimeMs);
-      } else if (st.mtimeMs !== prev) {
-        knownMtimes.set(rel, st.mtimeMs);
+        knownStats.set(rel, sig);
+        if (baselineCaptured) changed.push(rel);
+      } else if (sig !== prev) {
+        knownStats.set(rel, sig);
         changed.push(rel);
       }
     }
+    baselineCaptured = true;
     return changed;
   };
 
@@ -358,6 +364,8 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
     }, debounceMs);
   };
 
+  await snapshotKnownFiles();
+
   const watchedDirs = await collectWatchableSubdirs(projectDir);
   const useRecursiveNative = process.platform === 'darwin' || process.platform === 'win32';
   const watchTargets = useRecursiveNative ? [projectDir] : watchedDirs;
@@ -370,8 +378,23 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
           if (stopped || !filename) return;
           const abs = path.join(dir, String(filename));
           const rel = path.relative(projectDir, abs).split(path.sep).join('/');
-          pendingFiles.add(rel);
-          scheduleDrain();
+          void stat(abs)
+            .then((st) => {
+              if (stopped || st.isDirectory()) return;
+              const sig = fileSig(st);
+              const prev = knownStats.get(rel);
+              if (prev === sig) return; // Ignore stale macOS FSEvents historical echoes
+              knownStats.set(rel, sig);
+              pendingFiles.add(rel);
+              scheduleDrain();
+            })
+            .catch(() => {
+              if (stopped) return;
+              if (knownStats.delete(rel)) {
+                pendingFiles.add(rel);
+                scheduleDrain();
+              }
+            });
         },
       );
       w.on('error', (err) => emit({ type: 'error', message: String(err) }));
@@ -381,7 +404,6 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
     }
   }
 
-  await snapshotKnownFiles();
   const pollIntervalMs = Math.min(2000, Math.max(250, debounceMs * 2));
   pollTimer = setInterval(() => {
     if (stopped) return;
