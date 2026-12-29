@@ -28,6 +28,9 @@ export interface EcosystemIntegrationKit {
   mcpConfigJson: string;
   dualMcpConfigJson: string;
   dualMcpCommand: string;
+  extensionBuildCommand: string;
+  extensionInstallCommand: string;
+  extensionDownloadPath: string;
   mcpCapabilities: EcosystemMcpCapabilities;
   githubActionYaml: string;
   byoAgentCommand: string;
@@ -95,6 +98,9 @@ export function buildEcosystemIntegrationKit(repoRoot: string): EcosystemIntegra
   const dualBundle = buildDualMcpConfigs({ edaBenchEntryPath: cliEntryPath });
   const dualMcpConfigJson = dualBundle.mcpServersJson;
   const dualMcpCommand = `node "${cliEntryPath}" dual-mcp --verify`;
+  const extensionBuildCommand = `node "${cliEntryPath}" extension build --out runs/extension`;
+  const extensionInstallCommand = `node "${cliEntryPath}" extension install --out runs/extension`;
+  const extensionDownloadPath = '/api/extension/download';
   const byoAgentCommand = `node "${cliEntryPath}" run-byo --agent-name "MyHardwareSkill" --task T10-4L-ref-plane-split-crossing --cmd "your-agent --project {{project}} --prompt {{prompt}}"`;
   const quickstartCommand = `node "${cliEntryPath}" quickstart --out runs/quickstart`;
   const auditCommand = `node "${cliEntryPath}" audit fixtures/board-4layer-usb-sensor-hub --include-pcb --verify-lcsc --out runs/audit-4layer`;
@@ -141,6 +147,9 @@ export function buildEcosystemIntegrationKit(repoRoot: string): EcosystemIntegra
     mcpConfigJson,
     dualMcpConfigJson,
     dualMcpCommand,
+    extensionBuildCommand,
+    extensionInstallCommand,
+    extensionDownloadPath,
     mcpCapabilities,
     githubActionYaml,
     byoAgentCommand,

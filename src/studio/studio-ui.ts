@@ -289,7 +289,7 @@ export function renderStudioHtml(): string {
           <p class="sub" style="margin-top:3px;">零依赖 stdio MCP Server 原生向 Claude Code、Cursor、Codex、Antigravity 暴露确定性硬件裁判、知识资源与工作流提示词。</p>
         </div>
         <div class="row" id="ecoMcpCounts">
-          <span class="pill ok">14 Tools</span>
+          <span class="pill ok">15 Tools</span>
           <span class="pill">4 Resources</span>
           <span class="pill copper">4 Prompts</span>
         </div>
@@ -298,7 +298,7 @@ export function renderStudioHtml(): string {
         <div class="mcp-col">
           <div class="mcp-col-head">
             <strong style="font-size:13px;">Tools（确定性工具）</strong>
-            <span class="chip" id="ecoToolsCount">14</span>
+            <span class="chip" id="ecoToolsCount">15</span>
           </div>
           <div class="mcp-list" id="ecoMcpToolsList"></div>
         </div>
@@ -320,7 +320,10 @@ export function renderStudioHtml(): string {
     </div>
 
     <div class="panel">
-      <h2>接入 AI Agent / GitHub PR / 命令行生态套件</h2>
+      <div class="row between">
+        <h2 style="margin:0;">接入 AI Agent / 嘉立创原生扩展 (.eext) / GitHub PR 套件</h2>
+        <a class="btn primary sm" id="downloadEextBtn" href="/api/extension/download" download>下载嘉立创原生扩展 (.eext)</a>
+      </div>
       <div class="grid-2" style="margin-top:10px;">
         <div>
           <div class="row between"><h3>双 MCP 联合配置（lceda-pro + eda-bench）</h3><button class="btn sm" id="copyMcpBtn" type="button">复制双 MCP JSON</button></div>

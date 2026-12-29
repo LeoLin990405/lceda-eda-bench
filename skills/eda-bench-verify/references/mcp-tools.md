@@ -1,4 +1,4 @@
-# EDA-Bench MCP Server Reference (14 Tools · 4 Resources · 4 Prompts)
+# EDA-Bench MCP Server Reference (15 Tools · 4 Resources · 4 Prompts)
 
 EDA-Bench ships an official `@modelcontextprotocol/sdk` stdio server (`node dist/cli.js mcp`) supporting both **NDJSON** (standard MCP) and **Content-Length** (LSP-style) JSON-RPC 2.0 framing.
 
@@ -34,7 +34,7 @@ args = ["/abs/path/to/lceda-eda-bench/dist/cli.js", "mcp"]
 
 ---
 
-## Tools Reference (14 Tools)
+## Tools Reference (15 Tools)
 
 ### 1. `eda_doctor`
 Detects local `lceda-pro` / `easyeda-pro`, CLI version, bridge mode (`HALF_OFFLINE` / `ONLINE`), and leaked headless CLI sessions.
@@ -149,6 +149,15 @@ Audits the full `.eprj3` format family (`.eprj3` manifest, `.ecfg` rules/board U
   - `outDir?: string` — output directory for exported Gerber, PnP, BOM, Netlist, ODB++, 3D STEP, PDF, Interactive BOM, PCB Info, and report
   - `strictExtended?: boolean` — treat missing extended formats (ODB++/3D STEP/PDF) as gate warnings/errors
 - **Key Output Fields**: `projectName`, `familyAudit` (`passed`, `manifest`, `panels[]`, `configs[]`, `findings[]`), `gate` (`passed`, `readyCount`, `totalCount`, `items[]`), `extraExports[]`, `reportJsonPath`, `reportMdPath`.
+
+### 15. `eda_manage_extension`
+Builds, installs, or uninstalls the official JLCEDA Pro native Companion Extension (`.eext`) with in-editor `sys_IFrame` panel, `home`/`sch`/`pcb` `headerMenus`, `sys_Message` toasts, `sys_PanelControl`, and CORS bridge to local EDA-Bench Studio.
+- **Arguments**:
+  - `action: "build" | "install" | "uninstall"` (**required**)
+  - `studioUrl?: string` — local EDA-Bench Studio base URL (default `http://127.0.0.1:4173`)
+  - `outDir?: string` — output directory for `.eext` archive and `extension-build-report.json`
+  - `verifyInvoke?: boolean` — live-invoke `getCompanionStatus` after `install` (default `true`)
+- **Key Output Fields**: `ok`, `uuid`, `eextPath`, `sha256`, `exportedFunctions[]`, `registeredInSession`, `statusFlagsApplied`, `liveInvokeResult`, `sessionClosed`.
 
 ---
 

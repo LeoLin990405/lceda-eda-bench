@@ -42,7 +42,7 @@
 
 ## 环境要求与安装
 
-- **嘉立创 EDA 专业版桌面客户端 `v4.1.118+`**（已实测 `v4.1.128`，国内版 `lceda-pro` 或国际版 `easyeda-pro`，默认 `HALF_OFFLINE` 免登录运行）
+- **嘉立创 EDA 专业版桌面客户端 `v4.1.118+`**（已实测最新 **`v4.1.148.7025a4ca`**，国内版 `lceda-pro` 或国际版 `easyeda-pro`，默认 `HALF_OFFLINE` 免登录运行）
 - **Node.js `>= 22.0.0`**（核心依赖采用受审白名单成熟三方库：`@tracespace/core`、`rbush`、`polygon-clipping`、`@modelcontextprotocol/sdk`、`hono`、`chart.js`、`ai` SDK、`commander`、`zod`、`fflate`、`csv-parse`、`iconv-lite`，0 已知漏洞）
 
 ```bash
@@ -63,6 +63,14 @@ node dist/cli.js studio --port 4546
 
 # 0c. 嘉立创 EDA 桌面实时伴生监控（不传 --project 自动吸附当前桌面 GUI 打开的 .eprj3；每次 Cmd+S 秒级增量 L1 校验 + 沙箱审计 + 决策锁守卫，绝不触碰用户窗口）
 node dist/cli.js watch --include-pcb --out runs/live-watch
+
+# 0d. 嘉立创 EDA 专业版官方原生伴生扩展 (.eext) 一键打包 / 安装到桌面客户端 / 卸载（内嵌 sys_IFrame 验收面板 + home/sch/pcb 顶栏菜单 + sys_Message 吐司）
+node dist/cli.js extension build --out runs/extension
+node dist/cli.js extension install --studio-url http://127.0.0.1:4546 --out runs/extension
+node dist/cli.js extension uninstall
+
+# 0e. 双 MCP 联合协同校验（官方 lceda-pro --mcp stdio 3 工具 + eda-bench mcp 15 工具，0 命名冲突）
+node dist/cli.js dual-mcp --verify
 
 # 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor

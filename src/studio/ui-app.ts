@@ -791,6 +791,8 @@ export const STUDIO_APP_JS = `
       eco.quickstartCommand,
       eco.watchCommand,
       eco.dualMcpCommand,
+      eco.extensionInstallCommand,
+      eco.extensionBuildCommand,
       eco.searchLibCommand,
       eco.exportMfgCommand,
       eco.verifyBoardCommand,

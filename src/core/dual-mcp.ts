@@ -171,7 +171,7 @@ export function buildDualMcpClosedLoopPrompt(projectPath: string, goal: string):
     '',
     'You have TWO complementary MCP servers mounted:',
     '- **Builder (`lceda-pro`)**: `LCEDA-Pro.help`, `LCEDA-Pro.discover`, `LCEDA-Pro.call` for mutating schematics/PCBs.',
-    '- **Deterministic Judge & Guardrail (`eda-bench`)**: 14 verification, library, decision-lock, diff, AOI & export tools.',
+    '- **Deterministic Judge & Guardrail (`eda-bench`)**: 15 verification, library, decision-lock, diff, AOI, extension & export tools.',
     '',
     'Mandatory Dual-MCP Execution Protocol:',
     '1. **Baseline & Discovery**: Call `eda_doctor` and `eda_verify_board` (`includePcb: true`, `verifyLcsc: true`) to establish baseline scorecard & BOM.',

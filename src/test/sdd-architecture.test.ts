@@ -129,6 +129,21 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
       ['buildDualMcpConfigs', 'analyzeDualMcpSynergy', 'buildDualMcpClosedLoopPrompt'],
     ],
     [
+      '../core/jlc-extension.js',
+      [
+        'EDA_BENCH_EXTENSION_UUID',
+        'validateExtensionUuid',
+        'buildCompanionExtensionManifest',
+        'buildCompanionEntryScript',
+        'buildCompanionLogoPng',
+        'buildCompanionEextArchive',
+      ],
+    ],
+    [
+      '../core/jlc-extension-iframe.js',
+      ['normalizeStudioBaseUrl', 'buildCompanionIframeHtml'],
+    ],
+    [
       '../core/eprj3-family.js',
       [
         'parseEprj3Manifest',

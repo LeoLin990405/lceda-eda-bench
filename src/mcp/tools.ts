@@ -17,6 +17,12 @@ import type { LcscCatalogPart } from '../core/sim-types.js';
 import type { VisionInspectRequest, VisionInspectResponse } from '../providers/vision-inspector.js';
 import { verifyBoardUnified } from '../runners/board-photo-runner.js';
 import { verifyProjectBomWithLcsc } from '../runners/bom-verifier.js';
+import {
+  buildCompanionEextPackage,
+  installCompanionEextIntoJlc,
+  uninstallCompanionEextFromJlc,
+  type ExtensionCliExecFn,
+} from '../runners/extension-packager.js';
 import { exportManufacturePack } from '../runners/manufacture-exporter.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { discoverActiveJlcGuiProjects } from '../runners/watch-runner.js';
@@ -48,6 +54,7 @@ export interface McpServerDeps {
   detectCliFn?: typeof detectCli;
   vlmInspector?: (req: VisionInspectRequest) => Promise<VisionInspectResponse>;
   lcscSearchFn?: (query: string) => Promise<LcscCatalogPart[]>;
+  extensionExecCli?: ExtensionCliExecFn;
 }
 
 export const MCP_TOOLS: McpToolDefinition[] = [
@@ -391,6 +398,35 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'eda_manage_extension',
+    description:
+      'Build, install, or uninstall the official JLCEDA Pro native Companion Extension (.eext) with in-editor IFrame panel, headerMenus (home/sch/pcb), sys_Message toasts, sys_PanelControl, and local EDA-Bench Studio CORS bridge.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['build', 'install', 'uninstall'],
+          description: 'Action to run: "build" creates verified .eext ZIP, "install" installs into local JLCEDA Pro via lceda-pro extension install, "uninstall" removes it cleanly.',
+        },
+        studioUrl: {
+          type: 'string',
+          description: 'Local EDA-Bench Studio base URL embedded into the extension (default: http://127.0.0.1:4173).',
+        },
+        outDir: {
+          type: 'string',
+          description: 'Optional output directory for the built .eext file and extension-build-report.json.',
+        },
+        verifyInvoke: {
+          type: 'boolean',
+          description: 'When action="install", invoke getCompanionStatus live inside JLCEDA Pro to confirm registration (default: true).',
+        },
+      },
+      required: ['action'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 function okJson(payload: unknown, isError = false): McpToolCallResult {
@@ -728,6 +764,39 @@ export async function executeMcpTool(
         driver: deps.driver,
       });
       return okJson(res, !(res.familyAudit.passed && res.gate.passed));
+    }
+
+    case 'eda_manage_extension': {
+      const action = typeof args.action === 'string' ? args.action.trim() : '';
+      if (!['build', 'install', 'uninstall'].includes(action)) {
+        return okJson({ error: 'Invalid action: must be build, install, or uninstall' }, true);
+      }
+      const studioUrl = typeof args.studioUrl === 'string' && args.studioUrl.trim()
+        ? args.studioUrl.trim()
+        : undefined;
+      const outDir =
+        typeof args.outDir === 'string' && args.outDir.trim()
+          ? path.resolve(args.outDir.trim())
+          : defaultOutDir('extension', deps.repoRoot);
+      if (action === 'build') {
+        const res = await buildCompanionEextPackage({ outDir, studioUrl, writeUnpacked: true });
+        return okJson(res, !res.ok);
+      }
+      if (action === 'install') {
+        const res = await installCompanionEextIntoJlc({
+          outDir,
+          studioUrl,
+          verifyInvoke: args.verifyInvoke !== false,
+          executableOverride: deps.driver?.executable,
+          execCli: deps.extensionExecCli,
+        });
+        return okJson(res, !res.ok);
+      }
+      const res = await uninstallCompanionEextFromJlc({
+        executableOverride: deps.driver?.executable,
+        execCli: deps.extensionExecCli,
+      });
+      return okJson(res, !res.ok);
     }
 
     default:

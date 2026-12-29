@@ -28,6 +28,11 @@ import { generateReports } from '../report/html-editorial.js';
 import { renderStandaloneGerberViewerHtml } from '../report/gerber-viewer.js';
 import { buildPortalSite } from '../report/portal-builder.js';
 import { verifyProjectBomWithLcsc } from '../runners/bom-verifier.js';
+import {
+  buildCompanionEextPackage,
+  installCompanionEextIntoJlc,
+  uninstallCompanionEextFromJlc,
+} from '../runners/extension-packager.js';
 import { exportManufacturePack } from '../runners/manufacture-exporter.js';
 import { verifyBoardUnified } from '../runners/board-photo-runner.js';
 import { verifyDualMcpLive } from '../runners/dual-mcp-verifier.js';
@@ -73,6 +78,10 @@ Usage:
   eda-bench verify-board --project <path.eprj3|dir> [--include-pcb] [--verify-lcsc] [--store <decisions.jsonl>] [--photo <dslr.jpg>] [--vendor ollama|google] [--model <name>] [--out <dir>]
   eda-bench inspect-photo --photo <dslr.jpg|png> [--project <path.eprj3|dir> | --contract pico-2w|xiaobao-rk3566|rk3568] [--vendor ollama|google] [--model <name>] [--out <dir>]
   eda-bench watch [--project <path.eprj3|dir>] [--include-pcb] [--verify-lcsc] [--store <decisions.jsonl>] [--debounce-ms 600] [--once] [--out <dir>]
+  eda-bench search-lib <query> [--limit 6] [--native-only]
+  eda-bench export-mfg --project <path.eprj3|dir> [--strict-extended] [--out <dir>]
+  eda-bench dual-mcp [--verify] [--out <dir>]
+  eda-bench extension build|install|uninstall [--studio-url http://127.0.0.1:4173] [--out <dir>] [--no-verify-invoke]
   eda-bench studio [--port 4546] [--workspace <dir>] [--runs-dir <dir>] [--decisions <decisions.jsonl>]
   eda-bench build-portal [--reports-dir <dir>] [--out-dir <dir>]
   eda-bench mcp
@@ -869,6 +878,35 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
       });
       console.log(JSON.stringify({ cliDetected: det.ok, cliVersion: det.version, ...bundle }, null, 2));
       return 0;
+    }
+    case 'extension': {
+      const sub = (positional[0] ?? 'build').toLowerCase();
+      const studioUrl = typeof flags['studio-url'] === 'string' ? flags['studio-url'] : undefined;
+      const outDir =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(repoRoot, 'runs', 'extension');
+      if (sub === 'build') {
+        const res = await buildCompanionEextPackage({ outDir, studioUrl, writeUnpacked: true });
+        console.log(JSON.stringify(res, null, 2));
+        return res.ok ? 0 : 1;
+      }
+      if (sub === 'install') {
+        const res = await installCompanionEextIntoJlc({
+          outDir,
+          studioUrl,
+          verifyInvoke: flags['no-verify-invoke'] !== true,
+        });
+        console.log(JSON.stringify(res, null, 2));
+        return res.ok ? 0 : 1;
+      }
+      if (sub === 'uninstall') {
+        const res = await uninstallCompanionEextFromJlc();
+        console.log(JSON.stringify(res, null, 2));
+        return res.ok ? 0 : 1;
+      }
+      console.error(`Unknown extension subcommand: ${sub} (expected build | install | uninstall)`);
+      return 2;
     }
     case 'mcp': {
       const server = createMcpStdioServer({ deps: { repoRoot } });

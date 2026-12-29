@@ -7,6 +7,10 @@ import { getRequestListener, serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { DecisionRule, DecisionTargetType, HardwareDecisionRecord } from '../core/decision-guard.js';
+import {
+  buildCompanionEextArchive,
+  buildCompanionExtensionManifest,
+} from '../core/jlc-extension.js';
 import type { LcscCatalogPart } from '../core/sim-types.js';
 import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
 import { createSandboxCopy } from '../drivers/eprj3-fs.js';
@@ -272,6 +276,37 @@ export function createStudioApp(
     `/runs/${path.relative(runsDir, absFile).split(path.sep).join('/')}`;
 
   const app = new Hono();
+
+  // Safe local CORS so JLCEDA Pro native `.eext` extension (`eda.sys_ClientUrl.request` & `sys_IFrame`)
+  // can communicate directly with local EDA-Bench Studio across origins.
+  app.use('/api/*', async (c, next) => {
+    c.header('Access-Control-Allow-Origin', '*');
+    c.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    c.header('Access-Control-Allow-Headers', 'Content-Type, Accept');
+    if (c.req.method === 'OPTIONS') return c.body(null, 204);
+    await next();
+  });
+
+  // Official JLCEDA Pro `.eext` Companion Extension manifest & one-click `.eext` download
+  app.get('/api/extension/manifest', (c) => {
+    const reqUrl = new URL(c.req.url);
+    const studioUrl = `${reqUrl.protocol}//${reqUrl.host}`;
+    return c.json(buildCompanionExtensionManifest({ studioUrl }), 200, { 'cache-control': 'no-store' });
+  });
+  app.get('/api/extension/download', (c) => {
+    const reqUrl = new URL(c.req.url);
+    const studioUrl = `${reqUrl.protocol}//${reqUrl.host}`;
+    const archive = buildCompanionEextArchive({ studioUrl });
+    const filename = `${archive.manifest.name}_v${archive.manifest.version}.eext`;
+    return new Response(Buffer.from(archive.zipBytes), {
+      status: 200,
+      headers: {
+        'content-type': 'application/octet-stream',
+        'content-disposition': `attachment; filename="${filename}"`,
+        'cache-control': 'no-store',
+      },
+    });
+  });
 
   // Modular frontend assets (100% local, zero CDN)
   app.get('/', (c) => c.html(renderStudioHtml(), 200, { 'cache-control': 'no-store' }));
