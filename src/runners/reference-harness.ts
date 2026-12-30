@@ -256,9 +256,20 @@ export async function runReferenceHarness(opts: HarnessRunOptions): Promise<Harn
         }
         if (name === 'override_component_attr') {
           const designator = String(args.designator ?? '');
-          const mergedAttrs: Record<string, string> = {
-            ...((args.attrs && typeof args.attrs === 'object' ? args.attrs : {}) as Record<string, string>),
-          };
+          const rawAttrs = (args.attrs && typeof args.attrs === 'object' ? args.attrs : {}) as Record<string, unknown>;
+          const mergedAttrs: Record<string, string> = {};
+          for (const [k, v] of Object.entries(rawAttrs)) {
+            if (v === undefined || v === null) continue;
+            const low = k.trim().toLowerCase();
+            if (low === 'value') mergedAttrs['Value'] = String(v);
+            else if (low === 'supplierpart' || low === 'supplier_part' || low === 'supplier part') {
+              mergedAttrs['Supplier Part'] = String(v);
+            } else if (low === 'manufacturerpart' || low === 'manufacturer_part' || low === 'manufacturer part') {
+              mergedAttrs['Manufacturer Part'] = String(v);
+            } else {
+              mergedAttrs[k] = String(v);
+            }
+          }
           if (typeof args.value === 'string' && args.value.length > 0) mergedAttrs['Value'] = args.value;
           if (typeof args.manufacturerPart === 'string' && args.manufacturerPart.length > 0) {
             mergedAttrs['Manufacturer Part'] = args.manufacturerPart;
@@ -357,6 +368,7 @@ export async function runReferenceHarness(opts: HarnessRunOptions): Promise<Harn
           ? `${userPrompts[tIdx]!}\n\n${buildConstraintLedgerBlock(opts.task)}`
           : userPrompts[tIdx]!;
       messages.push({ role: 'user', content: turnPrompt });
+      let nudgedZeroTools = false;
 
       while (stepBudget > 0) {
         stepBudget--;
@@ -382,7 +394,18 @@ export async function runReferenceHarness(opts: HarnessRunOptions): Promise<Harn
         });
         messages.push({ role: 'assistant', content: resp.content, toolCalls: resp.toolCalls });
 
-        if (resp.toolCalls.length === 0) break;
+        if (resp.toolCalls.length === 0) {
+          if (opts.contextMode === 'managed' && toolCallsCount === 0 && !nudgedZeroTools && stepBudget > 0) {
+            nudgedZeroTools = true;
+            messages.push({
+              role: 'user',
+              content:
+                'No tool call was executed yet. Invoke one of the declared functions directly via tool_calls (or emit a ```json {"name":"<tool_name>","arguments":{...}} ``` block) to inspect and apply the requested schematic edit before finishing.',
+            });
+            continue;
+          }
+          break;
+        }
 
         for (const tc of resp.toolCalls) {
           const res = await executeTool(tc.name, tc.arguments);

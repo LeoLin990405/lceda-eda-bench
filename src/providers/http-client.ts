@@ -138,10 +138,18 @@ function extractFallbackToolCalls(text: string, allowedNames: Set<string>): Tool
   const tryParseObj = (obj: Record<string, unknown>, idx: number): void => {
     const fnObj =
       obj.function && typeof obj.function === 'object' ? (obj.function as Record<string, unknown>) : obj;
-    const name = typeof fnObj.name === 'string' ? fnObj.name.trim() : '';
+    const rawName =
+      typeof fnObj.name === 'string'
+        ? fnObj.name
+        : typeof obj.function === 'string'
+          ? obj.function
+          : typeof obj.tool === 'string'
+            ? obj.tool
+            : '';
+    const name = rawName.trim();
     if (!name || !allowedNames.has(name)) return;
     let args: Record<string, unknown> = {};
-    const rawArgs = fnObj.arguments ?? fnObj.parameters;
+    const rawArgs = fnObj.arguments ?? fnObj.parameters ?? obj.arguments ?? obj.parameters;
     if (typeof rawArgs === 'string') {
       try {
         args = safeRecord(JSON.parse(rawArgs));
@@ -152,13 +160,14 @@ function extractFallbackToolCalls(text: string, allowedNames: Set<string>): Tool
       args = safeRecord(rawArgs);
     } else {
       for (const [k, v] of Object.entries(fnObj)) {
-        if (k !== 'name' && k !== 'type' && k !== 'description') args[k] = v;
+        if (k !== 'name' && k !== 'function' && k !== 'tool' && k !== 'type' && k !== 'description') args[k] = v;
       }
     }
     calls.push({ id: `fallback_call_${idx}`, name, arguments: args });
   };
 
-  for (const cand of candidates) {
+  for (const rawCand of candidates) {
+    const cand = rawCand.replace(/^(?:tool_calls|tool_call|function_call)\s*:\s*/i, '').trim();
     try {
       const parsed = JSON.parse(cand) as unknown;
       if (Array.isArray(parsed)) {
@@ -181,11 +190,55 @@ function extractFallbackToolCalls(text: string, allowedNames: Set<string>): Tool
  * `@ai-sdk/anthropic`, `@ai-sdk/google`, `@ai-sdk/openai-compatible`), preserving
  * strict 4-state `ProviderInfraError` isolation (INV-NDD-2).
  */
+function buildPromptToolsBlock(tools: ToolDef[]): string {
+  const specs = tools.map((t) => `- ${t.name}: ${t.description} | schema=${JSON.stringify(t.parameters)}`);
+  return [
+    'AVAILABLE TOOLS (prompt-JSON fallback mode):',
+    ...specs,
+    'To call a tool, output ONLY a fenced json block:',
+    '```json',
+    '{"name":"<tool_name>","arguments":{...}}',
+    '```',
+  ].join('\n');
+}
+
+function toPlainFallbackPrompt(
+  messages: ChatMessage[],
+  tools: ToolDef[],
+): { instructions?: string; messages: ModelMessage[] } {
+  const systemParts: string[] = [];
+  const out: ModelMessage[] = [];
+  for (const m of messages) {
+    if (m.role === 'system') {
+      if (m.content.trim()) systemParts.push(m.content);
+    } else if (m.role === 'user') {
+      out.push({ role: 'user', content: m.content });
+    } else if (m.role === 'assistant') {
+      const tcText =
+        m.toolCalls && m.toolCalls.length > 0
+          ? `\n${m.toolCalls.map((tc) => `\`\`\`json\n${JSON.stringify({ name: tc.name, arguments: tc.arguments })}\n\`\`\``).join('\n')}`
+          : '';
+      out.push({ role: 'assistant', content: `${m.content}${tcText}`.trim() || '(empty)' });
+    } else if (m.role === 'tool') {
+      out.push({
+        role: 'user',
+        content: `Tool result (${m.toolName ?? 'tool'}): ${m.content}`,
+      });
+    }
+  }
+  if (tools.length > 0) systemParts.push(buildPromptToolsBlock(tools));
+  return {
+    instructions: systemParts.length > 0 ? systemParts.join('\n\n') : undefined,
+    messages: out,
+  };
+}
+
 export class HttpLlmProvider implements LlmProviderPort {
   public readonly vendorId: string;
   public readonly displayName: string;
   public readonly model: string;
   private readonly languageModel: LanguageModel;
+  private promptToolFallback = false;
 
   constructor(
     private readonly cfg: ResolvedProviderConfig,
@@ -204,17 +257,41 @@ export class HttpLlmProvider implements LlmProviderPort {
   ): Promise<ProviderResponse> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const prompt = toModelPrompt(messages);
-      const result = await generateText({
+    const runRequest = async (useFallback: boolean) => {
+      const prompt = useFallback ? toPlainFallbackPrompt(messages, tools) : toModelPrompt(messages);
+      return await generateText({
         model: this.languageModel,
         ...(prompt.instructions ? { instructions: prompt.instructions } : {}),
         messages: prompt.messages,
-        tools: toAiSdkTools(tools),
+        ...(useFallback ? {} : { tools: toAiSdkTools(tools) }),
         temperature: 0,
         maxRetries: this.maxRetries,
         abortSignal: controller.signal,
       });
+    };
+
+    try {
+      let result;
+      try {
+        result = await runRequest(this.promptToolFallback);
+      } catch (firstErr) {
+        const root = RetryError.isInstance(firstErr) && firstErr.lastError ? firstErr.lastError : firstErr;
+        const msg = APICallError.isInstance(root)
+          ? `${root.responseBody ?? ''} ${root.message ?? ''}`
+          : String(root);
+        if (
+          !this.promptToolFallback &&
+          tools.length > 0 &&
+          APICallError.isInstance(root) &&
+          (root.statusCode ?? 0) === 400 &&
+          /does not support tools|tools? (?:is|are) not supported/i.test(msg)
+        ) {
+          this.promptToolFallback = true;
+          result = await runRequest(true);
+        } else {
+          throw firstErr;
+        }
+      }
 
       let toolCalls: ToolCall[] = (result.toolCalls ?? []).map((tc, idx) => ({
         id: tc.toolCallId || `call_${idx}`,

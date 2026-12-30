@@ -1,11 +1,11 @@
-# EDA-Bench 多模型厂商兼容性与长程上下文消融实测报告（13 家全球厂商 · 14 组模型 · 105 轮真机无头实测）
+# EDA-Bench 多模型厂商兼容性与长程上下文消融实测报告（24 家全球厂商 · 20 家实测通过 · 168 轮真机无头实测）
 
 > **所属赛事**：`#嘉立创EDA AI生态热身赛`（工具生态赛道）  
-> **实测日期**：2026-12-23 – 2026-12-25  
-> **统一作品版本**：`lceda-eda-bench@0.3.0`  
-> **统一 EDA 引擎**：嘉立创 EDA 专业版 `v4.1.128.eafc08c8`（`HALF_OFFLINE` 免登录模式，0 泄漏无头会话）  
-> **防篡改审计**：全部 **105/105** 轮沙箱实测 SHA-256 哈希链 `events.jsonl` 验签通过（`bad=0`）  
-> **在线交互式门户**：[证据排行榜](https://leolin990405.github.io/lceda-eda-bench/) · [26 题基准目录](https://leolin990405.github.io/lceda-eda-bench/tasks.html) · [156/156 三端 + 52/52 里程碑校准仪表盘](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
+> **实测日期**：2026-12-23 – 2026-12-30  
+> **最新统一版本**：`lceda-eda-bench@1.0.0-rc1`  
+> **最新 EDA 引擎**：嘉立创 EDA 专业版 `v4.1.148.7025a4ca`（`HALF_OFFLINE` 免登录模式，0 泄漏无头会话）  
+> **防篡改审计**：全部 **168/168** 轮沙箱实测 SHA-256 哈希链 `events.jsonl` 验签通过（`bad=0`）  
+> **在线交互式门户**：[证据排行榜](https://leolin990405.github.io/lceda-eda-bench/) · [60 题基准目录](https://leolin990405.github.io/lceda-eda-bench/tasks.html) · [360/360 三端 `v4.1.148` + 130 轮里程碑校准仪表盘](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
 ---
 
@@ -98,7 +98,32 @@
 
 ---
 
-## 6. 一键复现命令
+## 6. Day 7 多厂商横向扩充至 24 家独立模型厂商（20 家实测通过 · `JLCEDA Pro v4.1.148.7025a4ca`）
+
+围绕开源权重与边缘小模型协议兼容性，我们在 `src/providers/http-client.ts` 与 `src/runners/reference-harness.ts` 中新增三项通用适配（全量保持 `INV-NDD-2` 四态隔离，不掩盖任何 HTTP 429/5xx 服务端故障）：
+1. **HTTP 400 自动 Prompt-JSON 工具回退**：当本地 OpenAI-compatible 推理引擎返回 `HTTP 400: does not support tools`（如 `TII Falcon 3`、`01.AI Yi`、`AllenAI OLMo 2`），自动重发无 `tools` 字段的 JSON 契约提示并解析 fenced JSON 工具调用；
+2. **多方言文本工具调用兜底**：支持 `"function": "<name>"`、`"tool": "<name>"` 及 `tool_calls:` 前缀（兼容 IBM Granite、Mistral 等方言）；
+3. **属性大小写归一化 + 零调用协议提醒**：在 `override_component_attr` 中将小写/驼峰 `value / supplierPart / manufacturerPart` 归一化为 `.esch2` 权威字段，并在 `managed` 模式下对零工具调用输出执行最多 1 次协议提醒。
+
+在统一 `T2` 原理图受控 ECO 样例（`T2-555-prog-resistor` / `T2-i2c-pullup-4k7-spec` / `T2-ldo-power-led-resistor`）与 `JLCEDA Pro v4.1.148.7025a4ca` 上新增 **11 家独立全球厂商**实机打榜（连同此前 13 家合计 **24 家独立模型厂商、20 家实测通过、168 轮完整 SHA-256 账本**）：
+
+| # | 新增独立厂商（唯一计次） | 实测代表模型 | 协议路径 | 实机代表成绩 | 状态与工程诊断 |
+|---:|---|---|---|---|---|
+| 14 | **Mistral AI** | `mistral-nemo:12b` | 原生 `tools` | **100%** (2/2, `100/100`) | ✅ **PASS**（对比 `mistral:7b` 0/8，12B 原生工具调用一次精准通关） |
+| 15 | **IBM (Granite)** | `granite3.3:8b` | 原生 `tools` | **100%** (2/2, `100/100`) | ✅ **PASS**（对比 `granite3.3:2b` 0/6，8B 完整理解约束并 1 步精准修改） |
+| 16 | **01.AI (Yi)** | `yi:6b` | Prompt-JSON 自动回退 | **100%** (2/2, `100/100`) | ✅ **PASS**（HTTP 400 自动切换 Prompt-JSON 后两题均 1 步满贯） |
+| 17 | **TII (Falcon 3)** | `falcon3:3b` | Prompt-JSON 自动回退 | **100% 决断** (1/1, `100/100`) | ✅ **PASS**（此前 2 次 HTTP 400 记为 `ERROR`，升级自动回退后 100 分通关） |
+| 18 | **HuggingFace (SmolLM2)** | `smollm2:1.7b` | 原生 `tools` | **50%** (1/2, `100/100`) | ✅ **PASS**（1.7B 极小参数端侧模型成功在 `T2-555` 一次通关） |
+| 19 | **Microsoft (Phi)** | `phi4-mini:latest` | 原生 `tools` | **50%** (1/2, `100/100`) | ✅ **PASS**（在 `T2-i2c-pullup-4k7-spec` 准确完成 4.7kΩ 修正） |
+| 20 | **Meta (Llama)** | `llama3.2:3b` | 原生 `tools` + `attrs` 归一化 | **33.3%** (2/6, `100/100`) | ✅ **PASS**（修复小写 `attrs.value` 后连续通关 `T2-555` 与 `T2-ldo`） |
+| 21 | **NVIDIA (Nemotron)** | `nemotron-mini:4b` | 原生 `tools` | 0% (0/2, `70`) | 如实记录：成功调用 `inspect_schematic` 与 `format_validate`，但未下发写操作 |
+| 22 | **Cohere (Command)** | `command-r7b:latest` | 原生 `tools` | 0% (0/2, `70`) | 如实记录：输出中文步骤计划但未触发结构化 `tool_calls` |
+| 23 | **AllenAI (OLMo 2)** | `olmo2:7b` | Prompt-JSON 自动回退 | 0% (0/2, `70`) | 如实记录：成功经回退协议调用 14 次工具，但未完成目标阻值覆写 |
+| 24 | **LG AI Research (EXAONE)** | `exaone3.5:2.4b` | Ollama HTTP 500 隔离 | `ERROR` (0/0, 4 ERROR) | 如实隔离（`INV-NDD-2`）：本机 `OLLAMA_KV_CACHE_TYPE=q8_0` 块大小 32 无法整除 `n_embd_head_k=80`，严禁判为模型 `FAIL` |
+
+---
+
+## 7. 一键复现命令
 
 ```bash
 # 1. 复现 13 厂商（14 组模型，含在线 qwen4-max 与本地 qwen4:35b-a3b）× 3 板矩阵

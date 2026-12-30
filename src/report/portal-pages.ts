@@ -355,15 +355,15 @@ function renderCrossOsMatrixSection(records: CrossOsCalibrationRecord[]): string
     <div class="os-grid">
       <div class="item-card cross-os-card">
         <div class="row-between"><strong>macOS arm64 (M5)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
-        <div class="sub"><code>lceda-pro v4.1.128</code> · 全量校准（含 PCB/DFM/SPICE/双页）</div>
+        <div class="sub"><code>lceda-pro v4.1.148</code> · 全量校准（含 PCB/DFM/SPICE/双页）</div>
       </div>
       <div class="item-card cross-os-card">
         <div class="row-between"><strong>Ubuntu Linux x86_64 (leo-03)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
-        <div class="sub"><code>lceda-pro v4.1.128</code> · <code>xvfb-run</code> 无头实机 0% FPR/FNR</div>
+        <div class="sub"><code>lceda-pro v4.1.148</code> · <code>xvfb-run</code> 无头实机 0% FPR/FNR</div>
       </div>
       <div class="item-card cross-os-card">
         <div class="row-between"><strong>Windows 11 x64 (n305)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
-        <div class="sub"><code>lceda-pro.exe v4.1.128</code> · CRLF 兼容 + 0% FPR/FNR</div>
+        <div class="sub"><code>lceda-pro.exe v4.1.148</code> · CRLF 兼容 + 0% FPR/FNR</div>
       </div>
     </div>
   </section>`;
