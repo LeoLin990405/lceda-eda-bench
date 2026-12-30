@@ -46,6 +46,8 @@ import { auditProject } from '../runners/project-auditor.js';
 import { runQuickstartTour } from '../runners/quickstart.js';
 import { runReferenceHarness } from '../runners/reference-harness.js';
 import { runGuardedRepairLoop } from '../runners/repair-orchestrator.js';
+import { compareRunsFromDisk, runEvaluationSuite } from '../runners/suite-runner.js';
+import { listSuiteProfiles } from '../eval/suite-profiles.js';
 import { startStudioServer } from '../studio/server.js';
 import { buildFuzzedTaskForBoard, resolveTaskRegistry } from '../tasks/external-loader.js';
 import { TASK_REGISTRY } from '../tasks/registry.js';
@@ -71,6 +73,8 @@ Usage:
   eda-bench run-model --vendor <id> --task <task-id> [--tasks-dir <dir>] [--model <name>] [--context-mode raw|managed] [--base-url <url>] [--api-key-env <ENV>] [--no-fault] [--out <dir>]
   eda-bench repair-loop --vendor <id> --task <task-id> [--max-attempts 3] [--decisions <decisions.jsonl>] [--tasks-dir <dir>] [--model <name>] [--out <dir>]
   eda-bench run-byo --agent-name <name> --task <task-id> --cmd "<command>" [--tasks-dir <dir>] [--model <label>] [--no-fault] [--out <dir>]
+  eda-bench eval-suite --suite smoke-3|core-6|hard-4|industrial-4L|full-10 (--vendor <id> | --byo-cmd "<cmd>") [--resume] [--out <dir>]
+  eda-bench compare-runs --baseline <dir|vendor> --candidate <dir|vendor> [--runs-dir <dir>] [--fail-on-regression] [--out <report.md>]
   eda-bench report --runs-dir <dir> [--out-dir <dir>]
   eda-bench render-gerber --gerber <gerber.zip> [--pnp <pnp.csv>] [--out <viewer.html>]
   eda-bench import-kicad --kicad <kicad-dir> --out <out-dir> [--converter <convert-kicad.js>] [--project-name <name>] [--audit]
@@ -907,6 +911,61 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
       }
       console.error(`Unknown extension subcommand: ${sub} (expected build | install | uninstall)`);
       return 2;
+    }
+    case 'eval-suite': {
+      const suiteId = typeof flags.suite === 'string' ? flags.suite : positional[0] ?? '';
+      if (!suiteId || suiteId === 'list') {
+        console.log(JSON.stringify({ suites: listSuiteProfiles() }, null, 2));
+        return 0;
+      }
+      const vendor = typeof flags.vendor === 'string' ? flags.vendor : undefined;
+      const byoCmd = typeof flags['byo-cmd'] === 'string' ? flags['byo-cmd'] : typeof flags.cmd === 'string' ? flags.cmd : undefined;
+      if (!vendor && !byoCmd) {
+        console.error('Missing required flag: --vendor <id> or --byo-cmd "<command>"');
+        return 2;
+      }
+      const outDir =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(repoRoot, 'runs', `suite-${suiteId}-${Date.now()}`);
+      const res = await runEvaluationSuite({
+        suiteId,
+        outDir,
+        repoRoot,
+        tasksDir: typeof flags['tasks-dir'] === 'string' ? flags['tasks-dir'] : undefined,
+        vendor,
+        model: typeof flags.model === 'string' ? flags.model : undefined,
+        baseUrl: typeof flags['base-url'] === 'string' ? flags['base-url'] : undefined,
+        apiKeyEnv: typeof flags['api-key-env'] === 'string' ? flags['api-key-env'] : undefined,
+        protocol: typeof flags.protocol === 'string' ? (flags.protocol as ProviderProtocol) : undefined,
+        byoCmd,
+        byoName: typeof flags['byo-name'] === 'string' ? flags['byo-name'] : typeof flags['agent-name'] === 'string' ? flags['agent-name'] : undefined,
+        contextMode: flags['context-mode'] === 'raw' ? 'raw' : 'managed',
+        resume: flags.resume === true,
+        timeoutSec: typeof flags['timeout-sec'] === 'string' ? Number(flags['timeout-sec']) : undefined,
+      });
+      console.log(JSON.stringify(res, null, 2));
+      return res.errorCount > 0 ? 2 : res.failCount > 0 ? 1 : 0;
+    }
+    case 'compare-runs': {
+      const baseline = typeof flags.baseline === 'string' ? flags.baseline : positional[0] ?? '';
+      const candidate = typeof flags.candidate === 'string' ? flags.candidate : positional[1] ?? '';
+      if (!baseline || !candidate) {
+        console.error('Usage: eda-bench compare-runs --baseline <dir|vendor> --candidate <dir|vendor> [--runs-dir <dir>] [--fail-on-regression] [--out <file.md>]');
+        return 2;
+      }
+      const res = await compareRunsFromDisk({
+        baseline,
+        candidate,
+        runsDir: typeof flags['runs-dir'] === 'string' ? flags['runs-dir'] : path.join(repoRoot, 'runs', 'm3a'),
+        contextMode: flags['context-mode'] === 'raw' ? 'raw' : flags['context-mode'] === 'managed' ? 'managed' : undefined,
+        outPath: typeof flags.out === 'string' ? flags.out : undefined,
+      });
+      console.log(JSON.stringify({ comparison: res.comparison, outPath: res.outPath }, null, 2));
+      if (flags['fail-on-regression'] === true && res.comparison.ciGate === 'REGRESSION') {
+        return 1;
+      }
+      return 0;
     }
     case 'mcp': {
       const server = createMcpStdioServer({ deps: { repoRoot } });

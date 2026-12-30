@@ -24,6 +24,7 @@ import {
   type ExtensionCliExecFn,
 } from '../runners/extension-packager.js';
 import { exportManufacturePack } from '../runners/manufacture-exporter.js';
+import { compareRunsFromDisk } from '../runners/suite-runner.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { discoverActiveJlcGuiProjects } from '../runners/watch-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
@@ -427,6 +428,39 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'eda_compare_agent_runs',
+    description:
+      'Compare two EDA-Bench run directories or two vendor/model selectors inside a runs directory side-by-side, computing per-task IMPROVED/REGRESSED deltas, ΔDecisivePassRate, ΔAvgScore, ΔP50Latency, ΔTokens, a CI regression gate, and Markdown PR report.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        baseline: {
+          type: 'string',
+          description: 'Baseline run directory path OR vendor/model selector substring (e.g. "mistral:7b", "Anthropic").',
+        },
+        candidate: {
+          type: 'string',
+          description: 'Candidate run directory path OR vendor/model selector substring (e.g. "mistral-nemo:12b", "OpenAI").',
+        },
+        runsDir: {
+          type: 'string',
+          description: 'Shared runs directory when comparing selectors (default: runs/m3a).',
+        },
+        contextMode: {
+          type: 'string',
+          enum: ['raw', 'managed'],
+          description: 'Optional filter for context mode.',
+        },
+        outPath: {
+          type: 'string',
+          description: 'Optional Markdown output file path.',
+        },
+      },
+      required: ['baseline', 'candidate'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 function okJson(payload: unknown, isError = false): McpToolCallResult {
@@ -797,6 +831,25 @@ export async function executeMcpTool(
         execCli: deps.extensionExecCli,
       });
       return okJson(res, !res.ok);
+    }
+
+    case 'eda_compare_agent_runs': {
+      const baseline = typeof args.baseline === 'string' ? args.baseline.trim() : '';
+      const candidate = typeof args.candidate === 'string' ? args.candidate.trim() : '';
+      if (!baseline || !candidate) {
+        return okJson({ error: 'Missing required arguments: baseline and candidate' }, true);
+      }
+      const res = await compareRunsFromDisk({
+        baseline,
+        candidate,
+        runsDir:
+          typeof args.runsDir === 'string' && args.runsDir.trim()
+            ? path.resolve(args.runsDir.trim())
+            : path.join(deps.repoRoot ?? process.cwd(), 'runs', 'm3a'),
+        contextMode: args.contextMode === 'raw' ? 'raw' : args.contextMode === 'managed' ? 'managed' : undefined,
+        outPath: typeof args.outPath === 'string' && args.outPath.trim() ? path.resolve(args.outPath.trim()) : undefined,
+      });
+      return okJson(res, res.comparison.ciGate === 'REGRESSION');
     }
 
     default:

@@ -492,6 +492,8 @@ export function renderCalibrationPortalHtml(
       <button data-wf="decision" type="button">设计决策防误改账本</button>
       <button data-wf="repair" type="button">Conductor 自动回滚修复</button>
       <button data-wf="mcp" type="button">双 MCP 联合配置</button>
+      <button data-wf="suite" type="button">一键套题打榜 (eval-suite)</button>
+      <button data-wf="compare" type="button">双模型 A/B 回归对比</button>
       <button data-wf="action" type="button">GitHub Action CI 门禁</button>
     </div>
     <div class="builder-grid">
@@ -594,13 +596,21 @@ function updateCmd() {
       cmd: 'node dist/cli.js repair-loop --vendor ' + vendor + ' --task ' + task + ' --max-attempts 3 --out runs/repair-loop'
     },
     mcp: {
-      hint: '双 MCP 联合协同（官方 lceda-pro --mcp stdio 3 工具画图 + eda-bench mcp 15 工具 · 4 资源 · 4 Prompts 裁判，共 18 工具 0 冲突），可直接运行 dual-mcp --verify 实机验活。',
+      hint: '双 MCP 联合协同（官方 lceda-pro --mcp stdio 3 工具画图 + eda-bench mcp 16 工具 · 4 资源 · 4 Prompts 裁判，共 19 工具 0 冲突），可直接运行 dual-mcp --verify 实机验活。',
       cmd: JSON.stringify({
         mcpServers: {
           'lceda-pro': { command: 'lceda-pro', args: ['--mcp', 'stdio'] },
           'eda-bench': { command: 'node', args: ['/ABS/PATH/TO/lceda-eda-bench/dist/cli.js', 'mcp'] }
         }
       }, null, 2)
+    },
+    suite: {
+      hint: '一键运行精选套题（smoke-3 / core-6 / hard-4 / industrial-4L / full-10），支持 --resume 断点续跑、自动校验 SHA-256 账本，并直出可嵌入 README 的 badge.svg 与 suite-scorecard.md 证书。',
+      cmd: 'node dist/cli.js eval-suite --suite smoke-3 --vendor ' + vendor + ' --resume --out runs/suite-' + vendor
+    },
+    compare: {
+      hint: '双模型 / 双版本 A/B 回归对比：按共同任务逐题列出 IMPROVED / REGRESSED、Δ通过率、Δ均分与 ΔToken，支持 --fail-on-regression 作为 CI 门禁（同时开放 MCP 工具 #16 eda_compare_agent_runs）。',
+      cmd: 'node dist/cli.js compare-runs --baseline "mistral:7b" --candidate "mistral-nemo:12b" --runs-dir runs/m3a --fail-on-regression --out reports/ab-compare.md'
     },
     action: {
       hint: '复制到你的硬件仓库 .github/workflows/hardware-pr-gate.yml，每次 PR 自动跑 EDA-Bench 体检与回归门禁。',

@@ -60,6 +60,7 @@ Or run the CLI directly from the repository root (`node dist/cli.js <command>`).
 13. `eda_search_jlc_library` — **native official library search**: queries `eda.lib_Device.batchSearchDevices` / `search` fused with live LCSC stock & pricing, returning official `deviceUuid`, `symbolUuid`, `footprintUuid`, `model3DUuid`, `isBasic`, and `datasheetUrl`.
 14. `eda_export_manufacture_pack` — **full `.eprj3` family & `PCB_ManufactureData` pack gate**: cross-checks `.eprj3`/`.ecfg`/`.epan2` panelization DFM and exports Gerber, Pick&Place, BOM, Netlist, ODB++, 3D STEP, PDF, Interactive BOM, and PCB Info.
 15. `eda_manage_extension` — **official JLCEDA Pro `.eext` Companion Extension lifecycle**: build, install (`lceda-pro extension install`), or uninstall the native in-editor IFrame + `headerMenus` + `sys_Message` + `sys_PanelControl` companion extension.
+16. `eda_compare_agent_runs` — **A/B agent & model regression comparator**: compares two run directories or vendor/model selectors side-by-side (`IMPROVED` / `REGRESSED` per task, ΔPassRate, ΔScore, ΔTokens, CI gate, and PR Markdown report).
 
 ### 4 Live JSON Resources
 - `eda-bench://tasks` — full task catalog, category counts, and fixture boards.
@@ -96,5 +97,5 @@ Or run the CLI directly from the repository root (`node dist/cli.js <command>`).
 ## Deep References
 
 - [references/workflows.md](references/workflows.md) — detailed CLI & MCP playbooks for all 6 workflows, KiCad import, `check-pins`, and GitHub Actions CI gate.
-- [references/mcp-tools.md](references/mcp-tools.md) — complete schemas, return shapes, client config snippets, and JSON-RPC framing details for all 15 tools, 4 resources, and 4 prompts.
+- [references/mcp-tools.md](references/mcp-tools.md) — complete schemas, return shapes, client config snippets, and JSON-RPC framing details for all 16 tools, 4 resources, and 4 prompts.
 - [references/real-board-aoi.md](references/real-board-aoi.md) — DSLR optical BOM reconciliation protocol, Reference Board Contracts, ROI/tile strategy, and defect triage.

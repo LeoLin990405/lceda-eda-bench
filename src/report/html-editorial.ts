@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { TrialSummaryRecord } from '../core/types.js';
 import { buildVendorLeaderboard, type VendorLeaderboardRow } from '../eval/edd-metrics.js';
+import { buildVendorCategoryHeatmap, type VendorCategoryHeatmap } from '../eval/suite-profiles.js';
 import {
   collectTrialEvidenceBundle,
   collectTrialSummaries,
@@ -207,6 +208,47 @@ function buildParetoSvg(rows: VendorLeaderboardRow[]): string {
   </svg>`;
 }
 
+function renderVendorHeatmapHtml(heatmap: VendorCategoryHeatmap): string {
+  if (heatmap.rows.length === 0 || heatmap.categories.length === 0) return '';
+  const headCols = heatmap.categories.map((c) => `<th class="num hm-col">${esc(c)}</th>`).join('');
+  const bodyRows = heatmap.rows
+    .map((r) => {
+      const cellsHtml = heatmap.categories
+        .map((c) => {
+          const cell = r.cells[c]!;
+          if (cell.totalCount === 0) {
+            return `<td class="num hm-cell hm-empty" title="${esc(r.vendor)} · ${esc(c)}: 未测">—</td>`;
+          }
+          if (cell.decisiveCount === 0 && cell.errorCount > 0) {
+            return `<td class="num hm-cell hm-err" title="${esc(r.vendor)} · ${esc(c)}: ${cell.errorCount} INFRA ERROR (INV-NDD-2 隔离)">ERR</td>`;
+          }
+          const pct = cell.passRatePct ?? 0;
+          const cls = pct >= 99 ? 'hm-100' : pct >= 50 ? 'hm-mid' : 'hm-0';
+          return `<td class="num hm-cell ${cls}" title="${esc(r.vendor)} · ${esc(c)}: ${cell.passCount}/${cell.decisiveCount} PASS (${pct}%)">${cell.passCount}/${cell.decisiveCount}</td>`;
+        })
+        .join('');
+      return `<tr>
+        <td><strong>${esc(r.vendor)}</strong><div class="sub">${esc(r.models.slice(0, 2).join(', '))}</div></td>
+        <td class="num"><strong>${r.totalPass}/${r.totalDecisive}</strong> <span class="sub">(${r.overallPassRatePct}%)</span></td>
+        ${cellsHtml}
+      </tr>`;
+    })
+    .join('\n');
+
+  return `<section class="card" style="margin-bottom:20px;">
+    <h2>多厂商 × 任务难度分档能力热力矩阵（T1–T10 · Managed / Agent 实测）</h2>
+    <p class="sub" style="margin-bottom:12px;">绿色 = 100% 决断通过 · 琥珀 = 部分通过 · 红色 = 0% 通过 · 虚线 ERR = 基础设施故障按 INV-NDD-2 隔离（不污染能力分母）</p>
+    <div class="table-wrap">
+      <table class="hm-table">
+        <thead>
+          <tr><th>厂商 / Agent</th><th class="num">总计</th>${headCols}</tr>
+        </thead>
+        <tbody>${bodyRows}</tbody>
+      </table>
+    </div>
+  </section>`;
+}
+
 export function renderHtmlLeaderboard(
   rows: VendorLeaderboardRow[],
   records: TrialSummaryRecord[],
@@ -323,6 +365,12 @@ export function renderHtmlLeaderboard(
   .ok-txt { color: var(--ok); font-weight: 600; font-size: 12px; font-family: var(--font-mono); }
   .err-txt { color: var(--danger); font-weight: 600; font-size: 12px; font-family: var(--font-mono); }
   .table-wrap { overflow-x: auto; border: 1px solid var(--line-1); border-radius: 6px; }
+  .hm-table th.hm-col, .hm-table td.hm-cell { text-align: center; min-width: 54px; font-family: var(--font-mono); font-size: 11.5px; }
+  .hm-empty { color: var(--ink-3); }
+  .hm-100 { background: var(--ok-bg); color: var(--ok); font-weight: 700; }
+  .hm-mid { background: var(--warn-bg); color: var(--warn); font-weight: 700; }
+  .hm-0 { background: var(--danger-bg); color: var(--danger); font-weight: 700; }
+  .hm-err { background: var(--bg-recessed); color: var(--ink-2); font-style: italic; }
   ${WORKBENCH_DRAWER_CSS}
   /* Preserve unified Portal v4 nav-pill active contrast over WORKBENCH_DRAWER_CSS */
   .nav-pill { border-radius: 6px; padding: 4px 10px; }
@@ -375,6 +423,8 @@ export function renderHtmlLeaderboard(
       </table>
     </div>
   </section>
+
+  ${renderVendorHeatmapHtml(buildVendorCategoryHeatmap(records))}
 
   <section class="grid-2">
     <div class="card">

@@ -222,6 +222,14 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../eval/edd-metrics.js', ['computeEddConfusionMetrics', 'computeLatencyPercentiles', 'buildVendorLeaderboard']],
     ['../eval/scorecard.js', ['renderEddScorecardMarkdown']],
     [
+      '../eval/suite-profiles.js',
+      ['SUITE_PROFILES', 'listSuiteProfiles', 'resolveSuiteProfile', 'extractCategoryCode', 'buildVendorCategoryHeatmap'],
+    ],
+    [
+      '../eval/run-comparator.js',
+      ['compareAgentRuns', 'renderAgentComparisonMarkdown', 'renderEvaluationBadgeSvg'],
+    ],
+    [
       '../eval/scorecard-parser.js',
       [
         'parseEddScorecardMarkdown',
@@ -250,6 +258,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../providers/presets.js', ['VENDOR_PRESETS', 'resolveProviderConfig', 'ProviderInfraError']],
     ['../providers/http-client.js', ['HttpLlmProvider', 'ProviderInfraError']],
     ['../runners/reference-harness.js', ['runReferenceHarness']],
+    ['../runners/suite-runner.js', ['runEvaluationSuite', 'compareRunsFromDisk']],
     ['../runners/repair-orchestrator.js', ['runGuardedRepairLoop']],
     ['../runners/byo-agent.js', ['runByoAgent']],
     ['../runners/decision-runner.js', ['checkProjectAgainstDecisions']],

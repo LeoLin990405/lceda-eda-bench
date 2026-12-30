@@ -1,10 +1,10 @@
-# EDA-Bench 多模型厂商兼容性与长程上下文消融实测报告（24 家全球厂商 · 20 家实测通过 · 168 轮真机无头实测）
+# EDA-Bench 多模型厂商兼容性与长程上下文消融实测报告（24 家全球厂商 · 20 家实测通过 · 181 轮真机无头实测）
 
 > **所属赛事**：`#嘉立创EDA AI生态热身赛`（工具生态赛道）  
 > **实测日期**：2026-12-23 – 2026-12-30  
 > **最新统一版本**：`lceda-eda-bench@1.0.0-rc1`  
 > **最新 EDA 引擎**：嘉立创 EDA 专业版 `v4.1.148.7025a4ca`（`HALF_OFFLINE` 免登录模式，0 泄漏无头会话）  
-> **防篡改审计**：全部 **168/168** 轮沙箱实测 SHA-256 哈希链 `events.jsonl` 验签通过（`bad=0`）  
+> **防篡改审计**：全部 **181/181** 轮沙箱实测 SHA-256 哈希链 `events.jsonl` 验签通过（`bad=0`）  
 > **在线交互式门户**：[证据排行榜](https://leolin990405.github.io/lceda-eda-bench/) · [60 题基准目录](https://leolin990405.github.io/lceda-eda-bench/tasks.html) · [360/360 三端 `v4.1.148` + 130 轮里程碑校准仪表盘](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
 ---
@@ -120,6 +120,12 @@
 | 22 | **Cohere (Command)** | `command-r7b:latest` | 原生 `tools` | 0% (0/2, `70`) | 如实记录：输出中文步骤计划但未触发结构化 `tool_calls` |
 | 23 | **AllenAI (OLMo 2)** | `olmo2:7b` | Prompt-JSON 自动回退 | 0% (0/2, `70`) | 如实记录：成功经回退协议调用 14 次工具，但未完成目标阻值覆写 |
 | 24 | **LG AI Research (EXAONE)** | `exaone3.5:2.4b` | Ollama HTTP 500 隔离 | `ERROR` (0/0, 4 ERROR) | 如实隔离（`INV-NDD-2`）：本机 `OLLAMA_KV_CACHE_TYPE=q8_0` 块大小 32 无法整除 `n_embd_head_k=80`，严禁判为模型 `FAIL` |
+
+### Day 8 跨难度梯度扩测（`T8` SPICE LED 过流 / `T4` L1 格式恢复 / `T1` I2C 断链，+13 轮 → 累计 181 轮）
+
+在 `v4.1.148.7025a4ca` 下，7 家新过关开源/端侧厂商进一步接受 `T8-sim-i2c-led-overcurrent`（SPICE 物理仿真过流）、`T4-555-corrupt-esch2`（L1 原始行损毁修复）与 `T1-i2c-missing-sda-pullup`（网表拓扑修线）测试，形成清晰的**物理难度分层**：
+- **`T8` SPICE 物理仿真题（4 家端侧模型通关）**：**Mistral AI (`mistral-nemo:12b`, 100/100)**、**01.AI (`yi:6b`, 100/100)**、**Microsoft (`phi4-mini:latest`, 100/100)**、**TII (`falcon3:3b`, 100/100)** 均成功根据 `L4-SIM` 过流约束把限流电阻修正到安全工作区；
+- **`T4` L1 格式修复与 `T1` 网表修线（区分旗舰与端侧小模型）**：1.7B–12B 端侧模型全部在行级 `.esch2` 源码手术上受阻（45–46 分），而 30B+ / 旗舰模型稳定通关；完整 24 厂商 × `T1–T10` 能力热力矩阵已实时渲染至 [reports/leaderboard.html](../reports/leaderboard.html)，并附 `eda-bench compare-runs` 实测 A/B 报告 [reports/ab-mistral-upgrade.md](../reports/ab-mistral-upgrade.md)。
 
 ---
 
