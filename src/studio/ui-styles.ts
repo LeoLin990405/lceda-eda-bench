@@ -1,105 +1,112 @@
 /**
- * Precision Hardware Engineering Lab Bench visual system for EDA-Bench Studio v2.2.
- * Unified championship brand identity shared with GitHub Pages Portal v4:
- *   Soldermask Emerald (#0B5E42 / #27B882) + Etched Copper (#B85D19 / #E89B48)
- *   on Calibrated Mineral Drafting Ground (#F2F4F1) and Oscilloscope Chassis Dark (#0B100E).
+ * Precision Hardware Engineering Lab Bench visual system for EDA-Bench Studio v2.3.
+ * Unified brand identity shared with GitHub Pages Portal v5:
+ *   Soldermask Emerald (#0A5C40 / #2DD49B) + Etched Copper (#B45309 / #F0A450) + Signal Cyan (#0B6B8A / #38BDF8)
+ *   on Calibrated Mineral Drafting Ground (#EEF1ED) and Oscilloscope Chassis Dark (#090E0C).
  */
 export const STUDIO_CSS = `
 :root {
   --bg: #F2F4F1;
-  --surface: #FFFFFF;
-  --surface-2: #E7ECE8;
-  --surface-code: #EDF1EE;
-  --ink: #101714;
-  --ink-2: #43524B;
-  --ink-3: #677770;
-  --line: #D4DDD7;
-  --line-strong: #B6C4BC;
+  --surface: #FAFBF9;
+  --surface-2: #E6ECE7;
+  --surface-code: #EBF0EC;
+  --ink: #0E1612;
+  --ink-2: #3E4F47;
+  --ink-3: #61736B;
+  --line: #CFD9D2;
+  --line-strong: #AFC0B6;
   --emerald: #0B5E42;
   --emerald-bright: #107A56;
   --on-emerald: #FFFFFF;
-  --emerald-soft: rgba(11, 94, 66, 0.10);
-  --emerald-border: rgba(11, 94, 66, 0.34);
+  --emerald-soft: rgba(11, 94, 66, 0.11);
+  --emerald-border: rgba(11, 94, 66, 0.38);
   --copper: #B85D19;
   --on-copper: #FFFFFF;
-  --copper-soft: rgba(184, 93, 25, 0.11);
-  --pass-bg: #E2F4EC;
-  --pass-fg: #0E6B47;
-  --fail-bg: #FDECEB;
+  --copper-soft: rgba(184, 93, 25, 0.12);
+  --signal: #0B6B8A;
+  --signal-soft: rgba(11, 107, 138, 0.11);
+  --pass-bg: #DCF3E8;
+  --pass-fg: #0C6B47;
+  --fail-bg: #FCE7E6;
   --fail-fg: #B42318;
-  --warn-bg: #FEF4E2;
-  --warn-fg: #9A5508;
-  --grid-dot: rgba(11, 94, 66, 0.14);
-  --bevel-top: rgba(255, 255, 255, 0.72);
+  --warn-bg: #FDF0D5;
+  --warn-fg: #924D06;
+  --grid-dot: rgba(14, 22, 18, 0.085);
+  --bevel-top: rgba(255, 255, 255, 0.80);
   --radius-sm: 5px;
-  --radius-md: 7px;
-  --radius-lg: 10px;
-  --shadow-sm: 0 1px 2px rgba(16, 23, 20, 0.05);
-  --shadow-toast: 0 10px 28px rgba(16, 23, 20, 0.14);
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --shadow-sm: 0 1px 2px rgba(14, 22, 18, 0.05);
+  --shadow-toast: 0 10px 28px rgba(14, 22, 18, 0.14);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 :root[data-theme="dark"] {
-  --bg: #0B100E;
-  --surface: #121A17;
-  --surface-2: #192420;
-  --surface-code: #0E1512;
-  --ink: #EBF2EE;
-  --ink-2: #A5B8AF;
-  --ink-3: #74887F;
-  --line: #22302A;
-  --line-strong: #31453C;
-  --emerald: #27B882;
-  --emerald-bright: #34D399;
-  --on-emerald: #061810;
-  --emerald-soft: rgba(39, 184, 130, 0.14);
-  --emerald-border: rgba(39, 184, 130, 0.40);
-  --copper: #E89B48;
+  --bg: #090E0C;
+  --surface: #101815;
+  --surface-2: #17221E;
+  --surface-code: #0C1310;
+  --ink: #EDF4F0;
+  --ink-2: #9FB4AA;
+  --ink-3: #6E857B;
+  --line: #203029;
+  --line-strong: #30473D;
+  --emerald: #2DD49B;
+  --emerald-bright: #4ADEAC;
+  --on-emerald: #051A11;
+  --emerald-soft: rgba(45, 212, 155, 0.15);
+  --emerald-border: rgba(45, 212, 155, 0.44);
+  --copper: #F0A450;
   --on-copper: #1E1104;
-  --copper-soft: rgba(232, 155, 72, 0.15);
-  --pass-bg: rgba(39, 184, 130, 0.15);
+  --copper-soft: rgba(240, 164, 80, 0.16);
+  --signal: #38BDF8;
+  --signal-soft: rgba(56, 189, 248, 0.15);
+  --pass-bg: rgba(45, 212, 155, 0.17);
   --pass-fg: #6EE7B7;
-  --fail-bg: rgba(248, 113, 113, 0.16);
+  --fail-bg: rgba(248, 113, 113, 0.18);
   --fail-fg: #FCA5A5;
-  --warn-bg: rgba(251, 191, 36, 0.15);
+  --warn-bg: rgba(251, 191, 36, 0.17);
   --warn-fg: #FCD34D;
-  --grid-dot: rgba(39, 184, 130, 0.18);
+  --grid-dot: rgba(237, 244, 240, 0.075);
   --bevel-top: rgba(255, 255, 255, 0.05);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
-  --shadow-toast: 0 12px 32px rgba(0, 0, 0, 0.46);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.34);
+  --shadow-toast: 0 12px 32px rgba(0, 0, 0, 0.52);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0B100E;
-    --surface: #121A17;
-    --surface-2: #192420;
-    --surface-code: #0E1512;
-    --ink: #EBF2EE;
-    --ink-2: #A5B8AF;
-    --ink-3: #74887F;
-    --line: #22302A;
-    --line-strong: #31453C;
-    --emerald: #27B882;
-    --emerald-bright: #34D399;
-    --on-emerald: #061810;
-    --emerald-soft: rgba(39, 184, 130, 0.14);
-    --emerald-border: rgba(39, 184, 130, 0.40);
-    --copper: #E89B48;
+    --bg: #090E0C;
+    --surface: #101815;
+    --surface-2: #17221E;
+    --surface-code: #0C1310;
+    --ink: #EDF4F0;
+    --ink-2: #9FB4AA;
+    --ink-3: #6E857B;
+    --line: #203029;
+    --line-strong: #30473D;
+    --emerald: #2DD49B;
+    --emerald-bright: #4ADEAC;
+    --on-emerald: #051A11;
+    --emerald-soft: rgba(45, 212, 155, 0.15);
+    --emerald-border: rgba(45, 212, 155, 0.44);
+    --copper: #F0A450;
     --on-copper: #1E1104;
-    --copper-soft: rgba(232, 155, 72, 0.15);
-    --pass-bg: rgba(39, 184, 130, 0.15);
+    --copper-soft: rgba(240, 164, 80, 0.16);
+    --signal: #38BDF8;
+    --signal-soft: rgba(56, 189, 248, 0.15);
+    --pass-bg: rgba(45, 212, 155, 0.17);
     --pass-fg: #6EE7B7;
-    --fail-bg: rgba(248, 113, 113, 0.16);
+    --fail-bg: rgba(248, 113, 113, 0.18);
     --fail-fg: #FCA5A5;
-    --warn-bg: rgba(251, 191, 36, 0.15);
+    --warn-bg: rgba(251, 191, 36, 0.17);
     --warn-fg: #FCD34D;
-    --grid-dot: rgba(39, 184, 130, 0.18);
+    --grid-dot: rgba(237, 244, 240, 0.075);
     --bevel-top: rgba(255, 255, 255, 0.05);
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
-    --shadow-toast: 0 12px 32px rgba(0, 0, 0, 0.46);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.34);
+    --shadow-toast: 0 12px 32px rgba(0, 0, 0, 0.52);
   }
 }
 

@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import { aggregateVerdict, computeDeterministicScore } from '../core/verdict.js';
 import { evaluatePreWriteGate, type HardwareDecisionRecord } from '../core/decision-guard.js';
 import { decideRepairLoopStep } from '../core/repair-loop.js';
 import { computeHardwareDiff } from '../core/hardware-diff.js';
 import { parseFormalCertificateJson } from '../eval/scorecard-parser.js';
-import { renderCalibrationPortalHtml } from '../report/portal-pages.js';
+import { renderCalibrationPortalHtml, renderTaskCatalogHtml } from '../report/portal-pages.js';
+import { WORKBENCH_CLIENT_JS } from '../report/workbench-script.js';
+import { TASK_REGISTRY } from '../tasks/registry.js';
 import type { JudgeReport, LayerResult } from '../core/types.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -158,6 +161,14 @@ test('Day10 Formal Verification Certificate: Zod parser validates real JSON, Lea
   const html = renderCalibrationPortalHtml([], [], [], [], cert);
   assert.match(html, /id="formalVerificationCert"/);
   assert.match(html, /MACHINE-CHECKED · 0 SORRY/);
+  assert.match(html, /formal-pipeline/);
   assert.match(html, /BUG-FV-01/);
   assert.match(html, /BUG-FV-04/);
+
+  const tasksHtml = renderTaskCatalogHtml(TASK_REGISTRY);
+  assert.match(tasksHtml, /cov-table/);
+  assert.match(tasksHtml, /hero-bench/);
+
+  // Portal v5 interactive Pareto + Heatmap + Failure Taxonomy client script compiles cleanly
+  assert.doesNotThrow(() => new vm.Script(WORKBENCH_CLIENT_JS));
 });

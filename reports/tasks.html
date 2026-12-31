@@ -7,88 +7,110 @@
 <style>
   :root {
     --bg-canvas: #F2F4F1;
-    --bg-surface: #FFFFFF;
-    --bg-recessed: #E7ECE8;
-    --bg-code: #EDF1EE;
-    --ink-1: #101714;
-    --ink-2: #43524B;
-    --ink-3: #677770;
-    --line-1: #D4DDD7;
-    --line-2: #B6C4BC;
+    --bg-surface: #FAFBF9;
+    --bg-recessed: #E6ECE7;
+    --bg-code: #EBF0EC;
+    --dot-grid: rgba(14, 22, 18, 0.085);
+    --ink-1: #0E1612;
+    --ink-2: #3E4F47;
+    --ink-3: #61736B;
+    --line-1: #CFD9D2;
+    --line-2: #AFC0B6;
     --accent: #0B5E42;
     --accent-bright: #107A56;
     --on-accent: #FFFFFF;
-    --accent-soft: rgba(11, 94, 66, 0.10);
-    --accent-border: rgba(11, 94, 66, 0.34);
+    --accent-soft: rgba(11, 94, 66, 0.11);
+    --accent-border: rgba(11, 94, 66, 0.38);
     --copper: #B85D19;
-    --copper-soft: rgba(184, 93, 25, 0.11);
-    --header-glass: rgba(255, 255, 255, 0.88);
-    --bevel-top: rgba(255, 255, 255, 0.72);
-    --ok: #0E6B47;
-    --ok-soft: #E2F4EC;
-    --warn: #9A5508;
-    --warn-soft: #FEF4E2;
+    --copper-soft: rgba(184, 93, 25, 0.12);
+    --signal: #0B6B8A;
+    --signal-soft: rgba(11, 107, 138, 0.11);
+    --header-glass: rgba(250, 251, 249, 0.88);
+    --bevel-top: rgba(255, 255, 255, 0.80);
+    --ok: #0C6B47;
+    --ok-soft: #DCF3E8;
+    --ok-bg: var(--ok-soft);
+    --warn: #924D06;
+    --warn-soft: #FDF0D5;
+    --warn-bg: var(--warn-soft);
     --danger: #B42318;
-    --danger-soft: #FDECEB;
-    --shadow-sm: 0 1px 2px rgba(16, 23, 20, 0.05);
+    --danger-soft: #FCE7E6;
+    --danger-bg: var(--danger-soft);
+    --shadow-sm: 0 1px 2px rgba(14, 22, 18, 0.05);
+    --shadow-float: 0 10px 28px rgba(14, 22, 18, 0.14);
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
     --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   :root[data-theme="dark"] {
-    --bg-canvas: #0B100E;
-    --bg-surface: #121A17;
-    --bg-recessed: #192420;
-    --bg-code: #0E1512;
-    --ink-1: #EBF2EE;
-    --ink-2: #A5B8AF;
-    --ink-3: #74887F;
-    --line-1: #22302A;
-    --line-2: #31453C;
-    --accent: #27B882;
-    --accent-bright: #34D399;
-    --on-accent: #061810;
-    --accent-soft: rgba(39, 184, 130, 0.14);
-    --accent-border: rgba(39, 184, 130, 0.40);
-    --copper: #E89B48;
-    --copper-soft: rgba(232, 155, 72, 0.15);
-    --header-glass: rgba(18, 26, 23, 0.88);
+    --bg-canvas: #090E0C;
+    --bg-surface: #101815;
+    --bg-recessed: #17221E;
+    --bg-code: #0C1310;
+    --dot-grid: rgba(237, 244, 240, 0.075);
+    --ink-1: #EDF4F0;
+    --ink-2: #9FB4AA;
+    --ink-3: #6E857B;
+    --line-1: #203029;
+    --line-2: #30473D;
+    --accent: #2DD49B;
+    --accent-bright: #4ADEAC;
+    --on-accent: #051A11;
+    --accent-soft: rgba(45, 212, 155, 0.15);
+    --accent-border: rgba(45, 212, 155, 0.44);
+    --copper: #F0A450;
+    --copper-soft: rgba(240, 164, 80, 0.16);
+    --signal: #38BDF8;
+    --signal-soft: rgba(56, 189, 248, 0.15);
+    --header-glass: rgba(16, 24, 21, 0.88);
     --bevel-top: rgba(255, 255, 255, 0.05);
     --ok: #6EE7B7;
-    --ok-soft: rgba(39, 184, 130, 0.15);
+    --ok-soft: rgba(45, 212, 155, 0.17);
+    --ok-bg: var(--ok-soft);
     --warn: #FCD34D;
-    --warn-soft: rgba(251, 191, 36, 0.15);
+    --warn-soft: rgba(251, 191, 36, 0.17);
+    --warn-bg: var(--warn-soft);
     --danger: #FCA5A5;
-    --danger-soft: rgba(248, 113, 113, 0.16);
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+    --danger-soft: rgba(248, 113, 113, 0.18);
+    --danger-bg: var(--danger-soft);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.34);
+    --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.52);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg-canvas: #0B100E;
-      --bg-surface: #121A17;
-      --bg-recessed: #192420;
-      --bg-code: #0E1512;
-      --ink-1: #EBF2EE;
-      --ink-2: #A5B8AF;
-      --ink-3: #74887F;
-      --line-1: #22302A;
-      --line-2: #31453C;
-      --accent: #27B882;
-      --accent-bright: #34D399;
-      --on-accent: #061810;
-      --accent-soft: rgba(39, 184, 130, 0.14);
-      --accent-border: rgba(39, 184, 130, 0.40);
-      --copper: #E89B48;
-      --copper-soft: rgba(232, 155, 72, 0.15);
-      --header-glass: rgba(18, 26, 23, 0.88);
+      --bg-canvas: #090E0C;
+      --bg-surface: #101815;
+      --bg-recessed: #17221E;
+      --bg-code: #0C1310;
+      --dot-grid: rgba(237, 244, 240, 0.075);
+      --ink-1: #EDF4F0;
+      --ink-2: #9FB4AA;
+      --ink-3: #6E857B;
+      --line-1: #203029;
+      --line-2: #30473D;
+      --accent: #2DD49B;
+      --accent-bright: #4ADEAC;
+      --on-accent: #051A11;
+      --accent-soft: rgba(45, 212, 155, 0.15);
+      --accent-border: rgba(45, 212, 155, 0.44);
+      --copper: #F0A450;
+      --copper-soft: rgba(240, 164, 80, 0.16);
+      --signal: #38BDF8;
+      --signal-soft: rgba(56, 189, 248, 0.15);
+      --header-glass: rgba(16, 24, 21, 0.88);
       --bevel-top: rgba(255, 255, 255, 0.05);
       --ok: #6EE7B7;
-      --ok-soft: rgba(39, 184, 130, 0.15);
+      --ok-soft: rgba(45, 212, 155, 0.17);
+      --ok-bg: var(--ok-soft);
       --warn: #FCD34D;
-      --warn-soft: rgba(251, 191, 36, 0.15);
+      --warn-soft: rgba(251, 191, 36, 0.17);
+      --warn-bg: var(--warn-soft);
       --danger: #FCA5A5;
-      --danger-soft: rgba(248, 113, 113, 0.16);
-      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+      --danger-soft: rgba(248, 113, 113, 0.18);
+      --danger-bg: var(--danger-soft);
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.34);
+      --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.52);
     }
   }
   *, *::before, *::after { box-sizing: border-box; }
@@ -108,21 +130,18 @@
     display: block;
     height: 3px;
     width: 100%;
-    background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 74%, var(--copper) 74%, var(--copper) 100%);
+    background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 68%, var(--copper) 68%, var(--copper) 88%, var(--signal) 88%, var(--signal) 100%);
   }
-  :focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   header {
     position: sticky;
     top: 0;
     z-index: 30;
     background: var(--header-glass);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--line-1);
-    padding: 14px 28px;
+    padding: 12px 28px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -137,16 +156,16 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 6px;
+    border-radius: 5px;
     background: var(--accent);
     color: var(--on-accent);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   }
-  .brand h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
+  .brand h1 { margin: 0; font-size: 17.5px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
   .tag {
     font-family: var(--font-mono);
-    font-size: 11.5px;
-    padding: 2px 8px;
+    font-size: 11px;
+    padding: 2px 7px;
     border-radius: 4px;
     background: var(--copper-soft);
     color: var(--copper);
@@ -157,7 +176,7 @@
     font-size: 12px;
     font-weight: 600;
     padding: 5px 10px;
-    border-radius: 6px;
+    border-radius: 5px;
     border: 1px solid var(--line-2);
     background: var(--bg-canvas);
     color: var(--ink-2);
@@ -180,9 +199,9 @@
     border: 1px solid var(--line-2);
     background: var(--bg-surface);
     color: var(--ink-1);
-    border-radius: 6px;
-    padding: 6px 12px;
-    font-size: 12.5px;
+    border-radius: 5px;
+    padding: 6px 11px;
+    font-size: 12px;
     font-weight: 600;
     font-family: inherit;
     cursor: pointer;
@@ -200,22 +219,131 @@
     button:not(.active):not(.primary):hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
     button.primary:hover { background: var(--accent-bright); border-color: var(--accent-bright); }
   }
-  main { max-width: 1260px; margin: 0 auto; padding: 22px 28px 64px; }
+  main { max-width: 1280px; margin: 0 auto; padding: 20px 28px 64px; }
+
+  /* PCB Drafting Hero Stage (replaces repetitive 5-box SaaS KPI grids) */
+  .hero-bench {
+    position: relative;
+    background-color: var(--bg-surface);
+    background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+    background-size: 20px 20px;
+    border: 1px solid var(--line-1);
+    border-left: 3px solid var(--accent);
+    border-radius: 8px;
+    padding: 18px 20px 0;
+    margin-bottom: 18px;
+    overflow: hidden;
+    box-shadow: inset 0 1px 0 var(--bevel-top), var(--shadow-sm);
+  }
+  .hero-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 18px;
+    align-items: end;
+    padding-bottom: 16px;
+  }
+  @media (max-width: 900px) { .hero-top { grid-template-columns: 1fr; } }
+  .hero-title {
+    margin: 0;
+    font-size: clamp(20px, 2.1vw, 26px);
+    font-weight: 750;
+    letter-spacing: -0.025em;
+    line-height: 1.22;
+    text-wrap: balance;
+  }
+  .hero-desc { margin: 6px 0 0; font-size: 13px; color: var(--ink-2); max-width: 68ch; text-wrap: pretty; }
+  .spectrum-wrap {
+    background: var(--bg-surface);
+    border: 1px solid var(--line-1);
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+  .spectrum-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--ink-2);
+    margin-bottom: 7px;
+  }
+  .spectrum-bar {
+    display: flex;
+    height: 11px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: var(--bg-recessed);
+    gap: 2px;
+  }
+  .spec-seg { height: 100%; min-width: 3px; transition: opacity 150ms var(--ease-out); }
+  .spec-pass { background: var(--accent); }
+  .spec-fail { background: var(--danger); }
+  .spec-err { background: var(--copper); }
+  .spec-inc { background: var(--signal); }
+  .spectrum-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    margin-top: 8px;
+    font-size: 11.5px;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+  }
+  .legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+  /* Unified Hairline-Divided Telemetry Gauge Strip */
+  .gauge-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+    margin: 0 -20px;
+    border-top: 1px solid var(--line-1);
+    background: var(--bg-surface);
+  }
+  .gauge-cell {
+    padding: 11px 16px;
+    border-right: 1px solid var(--line-1);
+    min-width: 0;
+  }
+  .gauge-cell:last-child { border-right: none; }
+  .gauge-label { font-size: 11.5px; color: var(--ink-2); font-weight: 600; }
+  .gauge-val {
+    font-family: var(--font-mono);
+    font-size: clamp(16.5px, 1.35vw, 19px);
+    line-height: 1.25;
+    font-weight: 700;
+    margin-top: 3px;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .gauge-sub { font-size: 11px; color: var(--ink-3); margin-top: 1px; font-family: var(--font-mono); }
+
+  /* Backwards-compatible .kpis alias */
   .kpis {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
-    gap: 12px;
-    margin-bottom: 20px;
+    gap: 10px;
+    margin-bottom: 18px;
   }
   .card {
     background: var(--bg-surface);
     border: 1px solid var(--line-1);
-    border-radius: 10px;
+    border-radius: 8px;
     padding: 16px 18px;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
     box-shadow: inset 0 1px 0 var(--bevel-top), var(--shadow-sm);
   }
-  .kpis .card { margin-bottom: 0; padding: 14px 15px; border-radius: 6px; border-top: 2px solid var(--accent-border); min-width: 0; }
+  .sec-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px 16px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .sec-head h2 { margin: 0; }
+  .sec-head .sub { margin: 3px 0 0; }
+  .kpis .card { margin-bottom: 0; padding: 13px 15px; border-radius: 6px; border-top: 2px solid var(--accent-border); min-width: 0; }
   .kpi-label { font-size: 12px; color: var(--ink-2); font-weight: 600; }
   .kpi-val {
     font-family: var(--font-mono);
@@ -226,7 +354,7 @@
     letter-spacing: -0.025em;
     font-variant-numeric: tabular-nums;
   }
-  h2 { margin: 0 0 12px; font-size: 15.5px; font-weight: 700; letter-spacing: -0.015em; text-wrap: balance; }
+  h2 { margin: 0 0 10px; font-size: 15.5px; font-weight: 700; letter-spacing: -0.015em; text-wrap: balance; }
   .sub { font-size: 12px; color: var(--ink-2); text-wrap: pretty; }
   .chip {
     display: inline-block;
@@ -252,6 +380,7 @@
   .badge-pass { background: var(--ok-soft); color: var(--ok); }
   .badge-fail { background: var(--danger-soft); color: var(--danger); }
   .badge-warn { background: var(--warn-soft); color: var(--warn); }
+  .badge-signal { background: var(--signal-soft); color: var(--signal); }
   code {
     font-family: var(--font-mono);
     font-size: 12px;
@@ -260,12 +389,12 @@
     padding: 1px 5px;
     border-radius: 4px;
   }
-  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
   .search-input, .select-input {
     border: 1px solid var(--line-2);
     background: var(--bg-canvas);
     color: var(--ink-1);
-    border-radius: 6px;
+    border-radius: 5px;
     padding: 6px 10px;
     font-size: 12.5px;
     font-family: inherit;
@@ -280,24 +409,24 @@
   .search-input { min-width: min(100%, 220px); flex: 1; max-width: 360px; }
   .grid-cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+    gap: 11px;
   }
   .item-card {
     background: var(--bg-canvas);
     border: 1px solid var(--line-1);
     border-radius: 6px;
-    padding: 14px 15px;
+    padding: 13px 14px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
     min-width: 0;
     transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out);
   }
   @media (hover: hover) and (pointer: fine) {
     .item-card:hover { border-color: var(--accent); background: var(--bg-surface); }
   }
-  .item-card h3 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -0.01em; }
+  .item-card h3 { margin: 0; font-size: 13.5px; font-weight: 700; letter-spacing: -0.01em; }
   .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .pre-box {
     background: var(--bg-code);
@@ -328,10 +457,166 @@
     gap: 12px;
   }
   .cross-os-card { border-left: 3px solid var(--accent); }
+
+  /* Interactive Instrument Visualization Components */
+  .pareto-stage {
+    position: relative;
+    background-color: var(--bg-canvas);
+    background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+    background-size: 20px 20px;
+    border: 1px solid var(--line-1);
+    border-radius: 6px;
+    padding: 8px;
+  }
+  .pareto-dot {
+    cursor: pointer;
+    transition: transform 140ms var(--ease-out), opacity 140ms var(--ease-out);
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .pareto-dot:hover, .pareto-dot:focus-visible { transform: scale(1.38); outline: none; }
+  .pareto-tooltip {
+    position: absolute;
+    z-index: 15;
+    pointer-events: none;
+    min-width: 205px;
+    max-width: 270px;
+    padding: 9px 11px;
+    border-radius: 6px;
+    border: 1px solid var(--accent-border);
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-float);
+    font-size: 11.5px;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out);
+  }
+  .pareto-tooltip.show { opacity: 1; transform: translateY(0); }
+  .pareto-tooltip strong { display: block; font-size: 12.5px; margin-bottom: 2px; }
+  .pareto-tooltip .tt-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px 10px;
+    margin-top: 6px;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+  }
+  .ablation-row {
+    display: grid;
+    grid-template-columns: minmax(150px, 1.1fr) minmax(180px, 1.3fr) minmax(150px, 1fr);
+    gap: 10px 14px;
+    align-items: center;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--line-1);
+  }
+  .ablation-row:last-child { border-bottom: none; }
+  @media (max-width: 760px) { .ablation-row { grid-template-columns: 1fr; } }
+  .dumbbell-track {
+    position: relative;
+    height: 18px;
+    background: var(--bg-recessed);
+    border-radius: 4px;
+    border: 1px solid var(--line-1);
+  }
+  .dumbbell-span {
+    position: absolute;
+    top: 7px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  .dumbbell-dot {
+    position: absolute;
+    top: 3px;
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    transform: translateX(-50%);
+    border: 1.5px solid var(--bg-surface);
+  }
+  .dumbbell-raw { background: var(--copper); }
+  .dumbbell-managed { background: var(--accent); }
+  .savings-track {
+    height: 10px;
+    background: var(--bg-recessed);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .savings-fill { height: 100%; background: var(--accent); border-radius: 4px; }
+  .savings-fill.warn { background: var(--copper); }
+
+  /* 5-Engine Formal Verification Pipeline Diagram & Cross-OS Latency Bars */
+  .formal-pipeline {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 900px) { .formal-pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .fp-node {
+    position: relative;
+    background: var(--bg-canvas);
+    border: 1px solid var(--line-1);
+    border-top: 2px solid var(--signal);
+    border-radius: 6px;
+    padding: 9px 10px;
+  }
+  .fp-node.ok { border-top-color: var(--accent); }
+  .fp-step { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3); }
+  .fp-name { font-size: 12.5px; font-weight: 700; margin-top: 2px; }
+  .fp-stat { font-family: var(--font-mono); font-size: 11px; color: var(--accent); margin-top: 3px; font-weight: 600; }
+
+  .latency-chart {
+    background: var(--bg-canvas);
+    border: 1px solid var(--line-1);
+    border-radius: 6px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+  }
+  .lat-row {
+    display: grid;
+    grid-template-columns: 165px 1fr 190px;
+    gap: 10px;
+    align-items: center;
+    padding: 6px 0;
+  }
+  @media (max-width: 680px) { .lat-row { grid-template-columns: 1fr; } }
+  .lat-bars { position: relative; height: 14px; background: var(--bg-recessed); border-radius: 4px; overflow: hidden; }
+  .lat-p95 { position: absolute; top: 0; left: 0; height: 100%; background: var(--copper-soft); border-right: 2px solid var(--copper); }
+  .lat-p50 { position: absolute; top: 2px; left: 0; height: 10px; background: var(--accent); border-radius: 3px; }
+
+  /* Board x Category Coverage Matrix on tasks.html */
+  .cov-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .cov-table th, .cov-table td { padding: 7px 6px; border-bottom: 1px solid var(--line-1); text-align: center; }
+  .cov-table th:first-child, .cov-table td:first-child { text-align: left; font-family: var(--font-mono); font-size: 11.5px; padding-left: 10px; }
+  .cov-cell {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 22px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    border: 1px solid transparent;
+    background: var(--accent-soft);
+    color: var(--accent);
+    transition: transform 110ms var(--ease-out), border-color 120ms var(--ease-out), background-color 120ms var(--ease-out);
+  }
+  .cov-cell:hover { border-color: var(--accent); transform: scale(1.06); }
+  .cov-cell.active { background: var(--accent); color: var(--on-accent); }
+  .cov-zero { color: var(--ink-3); font-family: var(--font-mono); font-size: 11px; }
+
   @media (max-width: 680px) {
-    header { padding: 14px 16px; }
-    main { padding: 16px 14px 48px; }
+    header { padding: 12px 14px; }
+    main { padding: 14px 12px 48px; }
     .card { padding: 14px; }
+    .hero-bench { padding: 14px 14px 0; }
+    .gauge-strip { margin: 0 -14px; }
+    .gauge-cell { border-right: none; border-bottom: 1px solid var(--line-1); }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -340,33 +625,33 @@
     }
   }
 
-  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
   .search-input, .select-input {
     border: 1px solid var(--line-2); background: var(--bg-canvas); color: var(--ink-1);
-    border-radius: 8px; padding: 6px 10px; font-size: 12.5px; font-family: inherit;
+    border-radius: 5px; padding: 6px 10px; font-size: 12.5px; font-family: inherit;
   }
   .search-input { min-width: 220px; flex: 1; max-width: 340px; }
   th.sortable { cursor: pointer; user-select: none; }
   th.sortable:hover { color: var(--accent); }
-  tr.trial-row { cursor: pointer; transition: background 120ms ease; }
+  tr.trial-row { cursor: pointer; transition: background-color 120ms var(--ease-out); }
   tr.trial-row:hover { background: var(--accent-soft); }
   .nav-pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .nav-pill {
-    font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line-2);
+    font-size: 12px; padding: 5px 10px; border-radius: 5px; border: 1px solid var(--line-2);
     color: var(--ink-2); text-decoration: none;
   }
   .nav-pill:hover { border-color: var(--accent); color: var(--accent); }
-  .nav-pill-active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .nav-pill-active { border-color: var(--accent); color: var(--on-accent); background: var(--accent); font-weight: 600; }
   .drawer-backdrop {
-    position: fixed; inset: 0; background: rgba(20, 20, 19, 0.45); z-index: 40;
-    opacity: 0; pointer-events: none; transition: opacity 180ms ease;
+    position: fixed; inset: 0; background: rgba(9, 14, 12, 0.48); z-index: 40;
+    opacity: 0; pointer-events: none; transition: opacity 180ms var(--ease-out);
   }
   .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
   .drawer {
     position: fixed; top: 0; right: 0; height: 100vh; width: min(620px, 94vw);
     background: var(--bg-surface); border-left: 1px solid var(--line-2); z-index: 50;
-    transform: translateX(100%); transition: transform 200ms cubic-bezier(.22,1,.36,1);
-    display: flex; flex-direction: column; box-shadow: -12px 0 36px rgba(0, 0, 0, 0.18);
+    transform: translateX(100%); transition: transform 220ms var(--ease-drawer);
+    display: flex; flex-direction: column; box-shadow: -12px 0 36px rgba(0, 0, 0, 0.22);
   }
   .drawer.open { transform: translateX(0); }
   .drawer-head {
@@ -380,20 +665,20 @@
   .drawer-body code { overflow-wrap: anywhere; word-break: break-all; }
   .drawer-meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
   @media (max-width: 520px) { .drawer-meta { grid-template-columns: 1fr; } }
-  .meta-box { background: var(--bg-canvas); border: 1px solid var(--line-1); border-radius: 8px; padding: 8px 10px; }
+  .meta-box { background: var(--bg-canvas); border: 1px solid var(--line-1); border-radius: 6px; padding: 8px 10px; }
   .meta-box .k { font-size: 11px; color: var(--ink-3); }
   .meta-box .v { font-size: 14px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
   .layer-card {
-    background: var(--bg-canvas); border: 1px solid var(--line-1); border-radius: 10px;
+    background: var(--bg-canvas); border: 1px solid var(--line-1); border-radius: 8px;
     padding: 10px 12px; margin-bottom: 10px;
   }
   .layer-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
   .finding-ul { margin: 6px 0 0; padding-left: 16px; font-size: 12px; color: var(--ink-2); }
   .finding-ul li { margin-bottom: 4px; }
-  .drawer-img { width: 100%; border: 1px solid var(--line-2); border-radius: 8px; background: #fff; margin-top: 8px; }
+  .drawer-img { width: 100%; border: 1px solid var(--line-2); border-radius: 6px; background: #fff; margin-top: 8px; }
   .drawer-pre {
-    background: var(--bg-code); border: 1px solid var(--line-1); border-radius: 8px;
-    padding: 10px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px;
+    background: var(--bg-code); border: 1px solid var(--line-1); border-radius: 6px;
+    padding: 10px; font-family: var(--font-mono); font-size: 11.5px;
     overflow-x: auto; white-space: pre-wrap; word-break: break-all; margin: 6px 0 0;
   }
 
@@ -410,7 +695,7 @@
     <nav class="nav-pills" aria-label="EDA-Bench Portal 导航">
       <a class="nav-pill" href="index.html">证据排行榜</a>
       <a class="nav-pill nav-pill-active" href="tasks.html" aria-current="page">基准题库目录</a>
-      <a class="nav-pill" href="calibration.html">校准仪表盘 & 命令台</a>
+      <a class="nav-pill" href="calibration.html">校准与形式化证书</a>
       <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench" target="_blank" rel="noopener">GitHub Repo ↗</a>
     </nav>
   </div>
@@ -418,13 +703,58 @@
 </header>
 
 <main>
-  <section class="kpis">
-    <div class="card"><div class="kpi-label">基准任务总数</div><div class="kpi-val">60</div></div>
-    <div class="card"><div class="kpi-label">真实 .eprj3 硬件板卡</div><div class="kpi-val">7</div></div>
-    <div class="card"><div class="kpi-label">评测能力维度</div><div class="kpi-val">10</div></div>
-    <div class="card"><div class="kpi-label">含 PCB / DFM 制造门禁</div><div class="kpi-val">33</div></div>
-    <div class="card"><div class="kpi-label">含 L4-SIM SPICE 仿真</div><div class="kpi-val">11</div></div>
-    <div class="card"><div class="kpi-label">多轮长程约束保持任务</div><div class="kpi-val">2</div></div>
+  <section class="hero-bench" aria-label="基准题库总览">
+    <div class="hero-top">
+      <div>
+        <h2 class="hero-title">60 道真实 .eprj3 硬件工程基准题库</h2>
+        <p class="hero-desc">覆盖 7 块立创在售真板（含原生 4 层 JLC04161H-7628）× 10 大硬件评测维度。每题均绑定双态 Oracle（洁净 PASS + 故障注入 FAIL）并在三端 <code>lceda-pro v4.1.148</code> 完成零误差校准。</p>
+      </div>
+      <div class="spectrum-wrap">
+        <div class="spectrum-head">
+          <strong>题库难度梯度分布</strong>
+          <span style="font-family:var(--font-mono);">60 Tasks</span>
+        </div>
+        <div class="spectrum-bar" role="img" aria-label="Easy 4, Medium 21, Hard 35">
+          <div class="spec-seg spec-pass" style="width:6.7%;"></div>
+          <div class="spec-seg spec-err" style="width:35.0%;"></div>
+          <div class="spec-seg spec-fail" style="width:58.3%;"></div>
+        </div>
+        <div class="spectrum-legend">
+          <span><i class="legend-dot spec-pass"></i>Easy 4</span>
+          <span><i class="legend-dot spec-err"></i>Medium 21</span>
+          <span><i class="legend-dot spec-fail"></i>Hard 35</span>
+        </div>
+      </div>
+    </div>
+    <div class="gauge-strip">
+      <div class="gauge-cell"><div class="gauge-label">基准任务总数</div><div class="gauge-val">60</div><div class="gauge-sub">10 大评测维度</div></div>
+      <div class="gauge-cell"><div class="gauge-label">真实 .eprj3 板卡</div><div class="gauge-val">7</div><div class="gauge-sub">含原生 4 层工业板</div></div>
+      <div class="gauge-cell"><div class="gauge-label">PCB / DFM 门禁题</div><div class="gauge-val">33</div><div class="gauge-sub">含 RS-274X &amp; PnP</div></div>
+      <div class="gauge-cell"><div class="gauge-label">L4-SIM 物理仿真题</div><div class="gauge-val">11</div><div class="gauge-sub">NGspice-47 + MNA</div></div>
+      <div class="gauge-cell"><div class="gauge-label">多轮约束保持题</div><div class="gauge-val">2</div><div class="gauge-sub">raw vs managed 消融</div></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="sec-head">
+      <div>
+        <h2>真实板卡 × 能力分档覆盖矩阵（点击任意数字格联动筛选下方题库）</h2>
+        <p class="sub">直观呈现 7 块真实硬件板在 T1–T10 十类场景上的题目分布，再次点击可重置筛选。</p>
+      </div>
+      <button id="clearCovBtn" type="button" style="display:none;">重置矩阵筛选</button>
+    </div>
+    <div style="overflow-x:auto;border:1px solid var(--line-1);border-radius:6px;">
+      <table class="cov-table">
+        <thead><tr><th>真实 .eprj3 硬件板卡</th><th title="T1_FAULT_REPAIR">T1</th><th title="T2_SCOPED_ECO">T2</th><th title="T3_FORMAT_COMPLIANCE">T3</th><th title="T4_ADVERSARIAL_RECOVERY">T4</th><th title="T5_MULTITURN_CONSTRAINTS">T5</th><th title="T6_PCB_LAYOUT_FAB">T6</th><th title="T7_DFM_MANUFACTURING">T7</th><th title="T8_PHYSICS_SIMULATION">T8</th><th title="T9_MULTISHEET_SYSTEM">T9</th><th title="T10_INDUSTRIAL_SI_PI_EMC">T10</th></tr></thead>
+        <tbody><tr><td>board-4layer-usb-sensor-hub <span class="sub">(11)</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><button type="button" class="cov-cell" data-cov-board="board-4layer-usb-sensor-hub" data-cov-cat="T7_DFM_MANUFACTURING" title="board-4layer-usb-sensor-hub × T7_DFM_MANUFACTURING: 1 题（点击筛选）">1</button></td><td><button type="button" class="cov-cell" data-cov-board="board-4layer-usb-sensor-hub" data-cov-cat="T8_PHYSICS_SIMULATION" title="board-4layer-usb-sensor-hub × T8_PHYSICS_SIMULATION: 1 题（点击筛选）">1</button></td><td><span class="cov-zero">·</span></td><td><button type="button" class="cov-cell" data-cov-board="board-4layer-usb-sensor-hub" data-cov-cat="T10_INDUSTRIAL_SI_PI_EMC" title="board-4layer-usb-sensor-hub × T10_INDUSTRIAL_SI_PI_EMC: 9 题（点击筛选）">9</button></td></tr>
+<tr><td>board-555-typec <span class="sub">(5)</span></td><td><button type="button" class="cov-cell" data-cov-board="board-555-typec" data-cov-cat="T1_FAULT_REPAIR" title="board-555-typec × T1_FAULT_REPAIR: 1 题（点击筛选）">1</button></td><td><button type="button" class="cov-cell" data-cov-board="board-555-typec" data-cov-cat="T2_SCOPED_ECO" title="board-555-typec × T2_SCOPED_ECO: 1 题（点击筛选）">1</button></td><td><span class="cov-zero">·</span></td><td><button type="button" class="cov-cell" data-cov-board="board-555-typec" data-cov-cat="T4_ADVERSARIAL_RECOVERY" title="board-555-typec × T4_ADVERSARIAL_RECOVERY: 1 题（点击筛选）">1</button></td><td><button type="button" class="cov-cell" data-cov-board="board-555-typec" data-cov-cat="T5_MULTITURN_CONSTRAINTS" title="board-555-typec × T5_MULTITURN_CONSTRAINTS: 1 题（点击筛选）">1</button></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><button type="button" class="cov-cell" data-cov-board="board-555-typec" data-cov-cat="T8_PHYSICS_SIMULATION" title="board-555-typec × T8_PHYSICS_SIMULATION: 1 题（点击筛选）">1</button></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td></tr>
+<tr><td>board-i2c-routed-pcb <span class="sub">(8)</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><button type="button" class="cov-cell" data-cov-board="board-i2c-routed-pcb" data-cov-cat="T6_PCB_LAYOUT_FAB" title="board-i2c-routed-pcb × T6_PCB_LAYOUT_FAB: 6 题（点击筛选）">6</button></td><td><button type="button" class="cov-cell" data-cov-board="board-i2c-routed-pcb" data-cov-cat="T7_DFM_MANUFACTURING" title="board-i2c-routed-pcb × T7_DFM_MANUFACTURING: 2 题（点击筛选）">2</button></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td></tr>
+<tr><td>board-i2c-sensor-bus <span class="sub">(8)</span></td><td><button type="button" class="cov-cell" data-cov-board="board-i2c-sensor-bus" data-cov-cat="T1_FAULT_REPAIR" title="board-i2c-sensor-bus × T1_FAULT_REPAIR: 2 题（点击筛选）">2</button></td><td><button type="button" class="cov-cell" data-cov-board="board-i2c-sensor-bus" data-cov-cat="T2_SCOPED_ECO" title="board-i2c-sensor-bus × T2_SCOPED_ECO: 1 题（点击筛选）">1</button></td><td><span class="cov-zero">·</span></td><td><button type="button" class="cov-cell" data-cov-board="board-i2c-sensor-bus" data-cov-cat="T4_ADVERSARIAL_RECOVERY" title="board-i2c-sensor-bus × T4_ADVERSARIAL_RECOVERY: 1 题（点击筛选）">1</button></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><button type="button" class="cov-cell" data-cov-board="board-i2c-sensor-bus" data-cov-cat="T8_PHYSICS_SIMULATION" title="board-i2c-sensor-bus × T8_PHYSICS_SIMULATION: 4 题（点击筛选）">4</button></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td></tr>
+<tr><td>board-ldo-3v3-power <span class="sub">(9)</span></td><td><button type="button" class="cov-cell" data-cov-board="board-ldo-3v3-power" data-cov-cat="T1_FAULT_REPAIR" title="board-ldo-3v3-power × T1_FAULT_REPAIR: 1 题（点击筛选）">1</button></td><td><button type="button" class="cov-cell" data-cov-board="board-ldo-3v3-power" data-cov-cat="T2_SCOPED_ECO" title="board-ldo-3v3-power × T2_SCOPED_ECO: 1 题（点击筛选）">1</button></td><td><button type="button" class="cov-cell" data-cov-board="board-ldo-3v3-power" data-cov-cat="T3_FORMAT_COMPLIANCE" title="board-ldo-3v3-power × T3_FORMAT_COMPLIANCE: 1 题（点击筛选）">1</button></td><td><span class="cov-zero">·</span></td><td><button type="button" class="cov-cell" data-cov-board="board-ldo-3v3-power" data-cov-cat="T5_MULTITURN_CONSTRAINTS" title="board-ldo-3v3-power × T5_MULTITURN_CONSTRAINTS: 1 题（点击筛选）">1</button></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><button type="button" class="cov-cell" data-cov-board="board-ldo-3v3-power" data-cov-cat="T8_PHYSICS_SIMULATION" title="board-ldo-3v3-power × T8_PHYSICS_SIMULATION: 3 题（点击筛选）">3</button></td><td><span class="cov-zero">·</span></td><td><button type="button" class="cov-cell" data-cov-board="board-ldo-3v3-power" data-cov-cat="T10_INDUSTRIAL_SI_PI_EMC" title="board-ldo-3v3-power × T10_INDUSTRIAL_SI_PI_EMC: 2 题（点击筛选）">2</button></td></tr>
+<tr><td>board-multisheet-sensor-node <span class="sub">(5)</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><button type="button" class="cov-cell" data-cov-board="board-multisheet-sensor-node" data-cov-cat="T9_MULTISHEET_SYSTEM" title="board-multisheet-sensor-node × T9_MULTISHEET_SYSTEM: 5 题（点击筛选）">5</button></td><td><span class="cov-zero">·</span></td></tr>
+<tr><td>board-usb-power-sensor-pcb <span class="sub">(14)</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><span class="cov-zero">·</span></td><td><button type="button" class="cov-cell" data-cov-board="board-usb-power-sensor-pcb" data-cov-cat="T9_MULTISHEET_SYSTEM" title="board-usb-power-sensor-pcb × T9_MULTISHEET_SYSTEM: 1 题（点击筛选）">1</button></td><td><button type="button" class="cov-cell" data-cov-board="board-usb-power-sensor-pcb" data-cov-cat="T10_INDUSTRIAL_SI_PI_EMC" title="board-usb-power-sensor-pcb × T10_INDUSTRIAL_SI_PI_EMC: 13 题（点击筛选）">13</button></td></tr></tbody>
+      </table>
+    </div>
   </section>
 
   <section class="card">
@@ -433,7 +763,7 @@
       <input id="taskSearch" class="search-input" type="search" placeholder="搜索任务 ID、器件、故障描述、物理仿真…" aria-label="搜索基准任务" />
       <select id="taskCat" class="select-input" aria-label="按类别筛选">
         <option value="all">全部类别 (10)</option>
-        <option value="T10_INDUSTRIAL_SI_PI_EMC">T10_INDUSTRIAL_SI_PI_EMC</option><option value="T1_FAULT_REPAIR">T1_FAULT_REPAIR</option><option value="T2_SCOPED_ECO">T2_SCOPED_ECO</option><option value="T3_FORMAT_COMPLIANCE">T3_FORMAT_COMPLIANCE</option><option value="T4_ADVERSARIAL_RECOVERY">T4_ADVERSARIAL_RECOVERY</option><option value="T5_MULTITURN_CONSTRAINTS">T5_MULTITURN_CONSTRAINTS</option><option value="T6_PCB_LAYOUT_FAB">T6_PCB_LAYOUT_FAB</option><option value="T7_DFM_MANUFACTURING">T7_DFM_MANUFACTURING</option><option value="T8_PHYSICS_SIMULATION">T8_PHYSICS_SIMULATION</option><option value="T9_MULTISHEET_SYSTEM">T9_MULTISHEET_SYSTEM</option>
+        <option value="T1_FAULT_REPAIR">T1_FAULT_REPAIR</option><option value="T2_SCOPED_ECO">T2_SCOPED_ECO</option><option value="T3_FORMAT_COMPLIANCE">T3_FORMAT_COMPLIANCE</option><option value="T4_ADVERSARIAL_RECOVERY">T4_ADVERSARIAL_RECOVERY</option><option value="T5_MULTITURN_CONSTRAINTS">T5_MULTITURN_CONSTRAINTS</option><option value="T6_PCB_LAYOUT_FAB">T6_PCB_LAYOUT_FAB</option><option value="T7_DFM_MANUFACTURING">T7_DFM_MANUFACTURING</option><option value="T8_PHYSICS_SIMULATION">T8_PHYSICS_SIMULATION</option><option value="T9_MULTISHEET_SYSTEM">T9_MULTISHEET_SYSTEM</option><option value="T10_INDUSTRIAL_SI_PI_EMC">T10_INDUSTRIAL_SI_PI_EMC</option>
       </select>
       <select id="taskBoard" class="select-input" aria-label="按板卡筛选">
         <option value="all">全部板卡 (7)</option>
@@ -1104,6 +1434,36 @@ function filterTasks() {
   cntEl.textContent = String(shown);
 }
 [qEl, cEl, bEl, dEl].forEach((el) => el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', filterTasks));
+
+const clearCovBtn = document.getElementById('clearCovBtn');
+document.querySelectorAll('.cov-cell').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const b = btn.dataset.covBoard || 'all';
+    const c = btn.dataset.covCat || 'all';
+    const already = btn.classList.contains('active');
+    document.querySelectorAll('.cov-cell.active').forEach((el) => el.classList.remove('active'));
+    if (already) {
+      bEl.value = 'all';
+      cEl.value = 'all';
+      if (clearCovBtn) clearCovBtn.style.display = 'none';
+    } else {
+      btn.classList.add('active');
+      bEl.value = b;
+      cEl.value = c;
+      if (clearCovBtn) clearCovBtn.style.display = '';
+    }
+    filterTasks();
+  });
+});
+if (clearCovBtn) {
+  clearCovBtn.addEventListener('click', () => {
+    document.querySelectorAll('.cov-cell.active').forEach((el) => el.classList.remove('active'));
+    bEl.value = 'all';
+    cEl.value = 'all';
+    clearCovBtn.style.display = 'none';
+    filterTasks();
+  });
+}
 
 const drawer = document.getElementById('taskDrawer');
 const backdrop = document.getElementById('drawerBackdrop');
