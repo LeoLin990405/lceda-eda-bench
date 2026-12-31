@@ -25,6 +25,8 @@ import {
 } from '../runners/extension-packager.js';
 import { exportManufacturePack } from '../runners/manufacture-exporter.js';
 import { compareRunsFromDisk } from '../runners/suite-runner.js';
+import { locateInLiveEditor } from '../runners/editor-locator.js';
+import type { CanvasMarkerInput, CrossProbeDocKind, CrossProbeSeverity } from '../core/editor-crossprobe.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { discoverActiveJlcGuiProjects } from '../runners/watch-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
@@ -461,6 +463,81 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'eda_locate_in_editor',
+    description:
+      'Bidirectional JLCEDA Pro canvas cross-probe: select & highlight components, pins, or nets (SCH/PCB doCrossProbeSelect + pcb_Net.highlightNet), draw color-coded canvas indicator rings (dmt_EditorControl.generateIndicatorMarkers), zoom viewport, and pop a native toast without mutating or closing user tabs.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        components: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Component designators to cross-probe and select (e.g. ["R3", "U1"]).',
+        },
+        pins: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Pin identifiers in Designator_Pin format (e.g. ["U1_1", "U1_2"]).',
+        },
+        nets: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Net names to cross-probe and highlight (e.g. ["VDD_3V3", "I2C_SDA"]).',
+        },
+        markers: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              xMm: { type: 'number' },
+              yMm: { type: 'number' },
+              radiusMm: { type: 'number' },
+              xRaw: { type: 'number' },
+              yRaw: { type: 'number' },
+              radiusRaw: { type: 'number' },
+            },
+          },
+          description: 'Optional canvas indicator ring coordinates (mm auto-converted to PCB mil, or raw canvas units).',
+        },
+        fromReportPath: {
+          type: 'string',
+          description: 'Optional path to an EDA-Bench report.json to auto-extract findings & pin markers.',
+        },
+        clearMarkers: {
+          type: 'boolean',
+          description: 'When true, removes all canvas indicator markers, selections, and net highlights.',
+        },
+        severity: {
+          type: 'string',
+          enum: ['error', 'warn', 'info', 'success'],
+          description: 'Marker & toast severity color.',
+        },
+        docKind: {
+          type: 'string',
+          enum: ['auto', 'sch', 'pcb'],
+          description: 'Preferred target canvas (default: auto).',
+        },
+        message: {
+          type: 'string',
+          description: 'Custom native JLCEDA Pro toast message.',
+        },
+        sessionId: {
+          type: 'string',
+          description: 'Optional explicit GUI session ID.',
+        },
+        projectPath: {
+          type: 'string',
+          description: 'Optional project path to match open GUI window (or run isolated probe when allowHeadlessProbe=true).',
+        },
+        allowHeadlessProbe: {
+          type: 'boolean',
+          description: 'Allow isolated temporary headless sandbox probe if no GUI session is open.',
+        },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 function okJson(payload: unknown, isError = false): McpToolCallResult {
@@ -850,6 +927,37 @@ export async function executeMcpTool(
         outPath: typeof args.outPath === 'string' && args.outPath.trim() ? path.resolve(args.outPath.trim()) : undefined,
       });
       return okJson(res, res.comparison.ciGate === 'REGRESSION');
+    }
+
+    case 'eda_locate_in_editor': {
+      const toStrArr = (v: unknown): string[] | undefined =>
+        Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : undefined;
+      const markers = Array.isArray(args.markers) ? (args.markers as CanvasMarkerInput[]) : undefined;
+      const sev = args.severity;
+      const severity: CrossProbeSeverity | undefined =
+        sev === 'error' || sev === 'warn' || sev === 'info' || sev === 'success' ? sev : undefined;
+      const dk = args.docKind;
+      const docKind: CrossProbeDocKind | undefined = dk === 'sch' || dk === 'pcb' || dk === 'auto' ? dk : undefined;
+      const res = await locateInLiveEditor({
+        target: {
+          components: toStrArr(args.components),
+          pins: toStrArr(args.pins),
+          nets: toStrArr(args.nets),
+          markers,
+          clearMarkers: args.clearMarkers === true,
+          severity,
+          docKind,
+          message: typeof args.message === 'string' ? args.message : undefined,
+          zoom: true,
+        },
+        fromReportPath: typeof args.fromReportPath === 'string' && args.fromReportPath.trim() ? args.fromReportPath.trim() : undefined,
+        sessionId: typeof args.sessionId === 'string' && args.sessionId.trim() ? args.sessionId.trim() : undefined,
+        projectPath: typeof args.projectPath === 'string' && args.projectPath.trim() ? args.projectPath.trim() : undefined,
+        allowHeadlessProbe: args.allowHeadlessProbe === true,
+        driver: deps.driver,
+        detectCliFn: deps.detectCliFn,
+      });
+      return okJson(res, !res.ok);
     }
 
     default:

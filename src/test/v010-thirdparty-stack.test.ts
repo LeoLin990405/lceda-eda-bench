@@ -66,7 +66,7 @@ test('v0.10.0 commander CLI parser handles boolean flags, --no-fault negation, a
   assert.equal(p2.flags['no-fault'], undefined);
 });
 
-test('v0.10.0 official @modelcontextprotocol/sdk handleMcpRequest negotiates 2025-11-25 with 16 tools, 4 resources, and 4 prompts', async () => {
+test('v0.10.0 official @modelcontextprotocol/sdk handleMcpRequest negotiates 2025-11-25 with 17 tools, 4 resources, and 4 prompts', async () => {
   const initRes = await handleMcpRequest({
     jsonrpc: '2.0',
     id: 10,
@@ -92,7 +92,7 @@ test('v0.10.0 official @modelcontextprotocol/sdk handleMcpRequest negotiates 202
 
   const toolsRes = await handleMcpRequest({ jsonrpc: '2.0', id: 11, method: 'tools/list' });
   const tools = (toolsRes?.result as { tools: Array<{ name: string }> }).tools;
-  assert.equal(tools.length, 16);
+  assert.equal(tools.length, 17);
   assert.ok(tools.some((t) => t.name === 'eda_verify_board'));
   assert.ok(tools.some((t) => t.name === 'eda_list_gui_sessions'));
   assert.ok(tools.some((t) => t.name === 'eda_search_jlc_library'));

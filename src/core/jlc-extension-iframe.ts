@@ -163,6 +163,11 @@ export function buildCompanionIframeHtml(opts: CompanionIframeOptions = {}): str
       <button class="btn" id="togglePanelsBtn" type="button">展开底部日志/DRC</button>
       <button class="btn" id="openStudioBtn" type="button">打开完整 Studio</button>
     </div>
+    <div class="url-row" style="margin-top:8px;">
+      <input id="locateInput" type="text" placeholder="输入位号或网络 (如 R3, U1, VDD_3V3)" />
+      <button class="btn primary" id="locateCanvasBtn" type="button">定位画布</button>
+      <button class="btn" id="clearMarkersBtn" type="button">清标记</button>
+    </div>
   </div>
 
   <div class="card">
@@ -323,8 +328,31 @@ export function buildCompanionIframeHtml(opts: CompanionIframeOptions = {}): str
     window.open(url, '_blank');
   });
 
-  void loadCurrentProject();
-  void pingStudio();
+  document.getElementById('locateCanvasBtn').addEventListener('click', async function () {
+    var raw = (document.getElementById('locateInput').value || '').trim();
+    if (!raw) { appendLog('请输入位号或网络名（如 R3, VDD_3V3）。'); return; }
+    var toks = raw.split(/[,\\s]+/).filter(Boolean);
+    var comps = toks.filter(function (t) { return /^[A-Z]{1,3}\\d+$/i.test(t); });
+    var nets = toks.filter(function (t) { return comps.indexOf(t) < 0; });
+    try {
+      if (window.eda && (window.eda.sch_SelectControl || window.eda.pcb_SelectControl)) {
+        if (window.eda.sch_SelectControl) window.eda.sch_SelectControl.doCrossProbeSelect(comps.length ? comps : undefined, undefined, nets.length ? nets : undefined, true, true);
+        if (window.eda.pcb_SelectControl) await window.eda.pcb_SelectControl.doCrossProbeSelect(comps.length ? comps : undefined, undefined, nets.length ? nets : undefined, true, true);
+        if (window.eda.dmt_EditorControl && window.eda.dmt_EditorControl.zoomToSelectedPrimitives) await window.eda.dmt_EditorControl.zoomToSelectedPrimitives();
+        appendLog('画布原生交叉探针已定位：' + toks.join(', ')); toast('EDA-Bench 已定位: ' + toks.join(', '), 'info'); return;
+      }
+      var res = await studioFetch('/api/locate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ components: comps, nets: nets, severity: 'warn' }) });
+      appendLog('Studio 桥接定位：' + JSON.stringify(res.execution || res));
+    } catch (err) { appendLog('画布定位失败：' + String(err)); }
+  });
+  document.getElementById('clearMarkersBtn').addEventListener('click', async function () {
+    try {
+      if (window.eda && window.eda.dmt_EditorControl && window.eda.dmt_EditorControl.removeIndicatorMarkers) { await window.eda.dmt_EditorControl.removeIndicatorMarkers(); appendLog('已清除画布指示标记。'); return; }
+      await studioFetch('/api/locate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clearMarkers: true }) });
+      appendLog('已清除画布指示标记。');
+    } catch (err) { appendLog('清除标记失败：' + String(err)); }
+  });
+  void loadCurrentProject(); void pingStudio();
 })();
 </script>
 </body>
@@ -339,55 +367,38 @@ function crc32(buf: Uint8Array): number {
   }
   return (c ^ 0xffffffff) >>> 0;
 }
-
 function pngChunk(type: string, data: Uint8Array): Uint8Array {
   const out = new Uint8Array(12 + data.length);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, data.length, false);
+  new DataView(out.buffer).setUint32(0, data.length, false);
   for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
   out.set(data, 8);
-  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)), false);
+  new DataView(out.buffer).setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)), false);
   return out;
 }
-
 /** Deterministic 64x64 PCB emerald soldermask + copper annular ring PNG logo (zero external image deps). */
 export function buildCompanionLogoPng(): Uint8Array {
-  const w = 64;
-  const h = 64;
+  const w = 64, h = 64;
   const raw = new Uint8Array((1 + w * 4) * h);
   for (let y = 0; y < h; y++) {
     const rowStart = y * (1 + w * 4);
     raw[rowStart] = 0;
     for (let x = 0; x < w; x++) {
-      const dx = x - 31.5;
-      const dy = y - 31.5;
-      const r = Math.hypot(dx, dy);
+      const dx = x - 31.5, dy = y - 31.5, r = Math.hypot(dx, dy);
       let rgba: [number, number, number, number] = [11, 94, 66, 255];
       if (x < 4 || x >= 60 || y < 4 || y >= 60) rgba = [19, 32, 26, 255];
       else if (r >= 13 && r <= 20) rgba = [232, 155, 72, 255];
       else if (r < 9) rgba = [19, 32, 26, 255];
       else if ((Math.abs(dx) < 2.2 || Math.abs(dy) < 2.2) && r > 18 && r < 27) rgba = [232, 155, 72, 255];
-      const idx = rowStart + 1 + x * 4;
-      raw[idx] = rgba[0];
-      raw[idx + 1] = rgba[1];
-      raw[idx + 2] = rgba[2];
-      raw[idx + 3] = rgba[3];
+      raw.set(rgba, rowStart + 1 + x * 4);
     }
   }
   const ihdr = new Uint8Array(13);
   const iv = new DataView(ihdr.buffer);
-  iv.setUint32(0, w, false);
-  iv.setUint32(4, h, false);
-  ihdr[8] = 8;
-  ihdr[9] = 6;
+  iv.setUint32(0, w, false); iv.setUint32(4, h, false); ihdr[8] = 8; ihdr[9] = 6;
   const idat = zlibSync(raw, { level: 6 });
-  const sig = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
-  const chunks = [sig, pngChunk('IHDR', ihdr), pngChunk('IDAT', idat), pngChunk('IEND', new Uint8Array(0))];
+  const chunks = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk('IHDR', ihdr), pngChunk('IDAT', idat), pngChunk('IEND', new Uint8Array(0))];
   const png = new Uint8Array(chunks.reduce((s, c) => s + c.length, 0));
   let off = 0;
-  for (const c of chunks) {
-    png.set(c, off);
-    off += c.length;
-  }
+  for (const c of chunks) { png.set(c, off); off += c.length; }
   return png;
 }

@@ -374,6 +374,7 @@
       <button data-wf="studio" type="button">启动本地 Studio</button>
       <button data-wf="watch" type="button">桌面 Cmd+S 实时伴生</button>
       <button data-wf="extension" type="button">原生扩展 (.eext)</button>
+      <button data-wf="locate" type="button">画布交叉探针定位</button>
       <button data-wf="mfg" type="button">官方库与制造包</button>
       <button data-wf="audit" type="button">单工程一键体检</button>
       <button data-wf="diff" type="button">双版本 PR 回归评审</button>
@@ -596,7 +597,7 @@
           <span class="badge badge-pass">✅ READY · 0 Leaked</span>
         </div>
         <div class="sub">CLI: <code>4.1.148.7025a4ca</code> · Node: <code>v26.15.1</code> · <code>HALF_OFFLINE</code></div>
-        <div class="sub">单元测试：<strong>97/97</strong> · 任务/轮次：<strong>60 Tasks / 120 Trials</strong></div>
+        <div class="sub">单元测试：<strong>100/100</strong> · 任务/轮次：<strong>60 Tasks / 120 Trials</strong></div>
         <div class="sub">混淆矩阵：TP <strong>60</strong> / TN <strong>60</strong> / FP <strong>0</strong> / FN <strong>0</strong> · FPR <strong>0%</strong> / FNR <strong>0%</strong></div>
         <div class="sub">延迟 P50/P95：<strong>13615ms / 23983ms</strong> · Error: <strong>0</strong> · Leaked Sessions: <strong>0</strong></div>
         <div class="row-between" style="margin-top:auto;">
@@ -697,6 +698,14 @@ function updateCmd() {
         'node dist/cli.js extension install --studio-url http://127.0.0.1:4546 --out runs/extension'
       ].join('\n')
     },
+    locate: {
+      hint: '双向画布交叉探针：直连正在打开的嘉立创 EDA 桌面窗口，自动选中高亮目标器件/网络（doCrossProbeSelect + highlightNet）、在缺陷坐标绘制红/琥珀色指示圆环（generateIndicatorMarkers）并缩放定位，支持 --from-report 批量标图与 --clear-markers 一键清屏。',
+      cmd: [
+        'node dist/cli.js locate --designator R3,U1 --net VDD_3V3 --x-mm 25.4 --y-mm 18.2',
+        'node dist/cli.js locate --from-report runs/my-audit/report.json',
+        'node dist/cli.js locate --clear-markers'
+      ].join('\n')
+    },
     mfg: {
       hint: '查询嘉立创官方原生器件库（eda.lib_Device + LCSC 双源查料），并执行 .eprj3/.ecfg/.epan2 全家族检查与 9 项制造交付物（含 ODB++/3D STEP/PDF/iBOM）分片导出。',
       cmd: [
@@ -735,7 +744,7 @@ function updateCmd() {
       cmd: 'node dist/cli.js repair-loop --vendor ' + vendor + ' --task ' + task + ' --max-attempts 3 --out runs/repair-loop'
     },
     mcp: {
-      hint: '双 MCP 联合协同（官方 lceda-pro --mcp stdio 3 工具画图 + eda-bench mcp 16 工具 · 4 资源 · 4 Prompts 裁判，共 19 工具 0 冲突），可直接运行 dual-mcp --verify 实机验活。',
+      hint: '双 MCP 联合协同（官方 lceda-pro --mcp stdio 3 工具画图 + eda-bench mcp 17 工具 · 4 资源 · 4 Prompts 裁判，共 20 工具 0 冲突），可直接运行 dual-mcp --verify 实机验活。',
       cmd: JSON.stringify({
         mcpServers: {
           'lceda-pro': { command: 'lceda-pro', args: ['--mcp', 'stdio'] },

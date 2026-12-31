@@ -12,6 +12,7 @@ import {
   type ProjectWatchHandle,
   type WatchEvent,
 } from '../runners/watch-runner.js';
+import { locateInLiveEditor } from '../runners/editor-locator.js';
 import {
   computeWorkspaceScorecard,
   extractBoardTruthBomFromArtifacts,
@@ -54,6 +55,32 @@ const AttachGuiBodySchema = z.object({
   includePcb: z.boolean().optional(),
   verifyLcsc: z.boolean().optional(),
   asyncInitialCheck: z.boolean().optional(),
+});
+
+const LocateBodySchema = z.object({
+  components: z.array(z.string().trim().min(1)).optional(),
+  pins: z.array(z.string().trim().min(1)).optional(),
+  nets: z.array(z.string().trim().min(1)).optional(),
+  markers: z
+    .array(
+      z.object({
+        xMm: z.number().optional(),
+        yMm: z.number().optional(),
+        radiusMm: z.number().optional(),
+        xRaw: z.number().optional(),
+        yRaw: z.number().optional(),
+        radiusRaw: z.number().optional(),
+      }),
+    )
+    .optional(),
+  clearMarkers: z.boolean().optional(),
+  severity: z.enum(['error', 'warn', 'info', 'success']).optional(),
+  docKind: z.enum(['auto', 'sch', 'pcb']).optional(),
+  message: z.string().optional(),
+  sessionId: z.string().trim().optional(),
+  projectPath: z.string().trim().optional(),
+  fromReportPath: z.string().trim().optional(),
+  allowHeadlessProbe: z.boolean().optional(),
 });
 
 async function fileExists(p: string): Promise<boolean> {
@@ -342,6 +369,42 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
   app.post('/api/watch/stop', async (c) => {
     await stopActive();
     return c.json({ ok: true, stopped: true }, 200);
+  });
+
+  app.post('/api/locate', async (c) => {
+    const parsed = LocateBodySchema.safeParse(await c.req.json().catch(() => ({})));
+    if (!parsed.success) {
+      return c.json({ ok: false, error: 'Invalid locate payload.' }, 400);
+    }
+    const d = parsed.data;
+    const res = await locateInLiveEditor({
+      target: {
+        components: d.components,
+        pins: d.pins,
+        nets: d.nets,
+        markers: d.markers,
+        clearMarkers: d.clearMarkers,
+        severity: d.severity,
+        docKind: d.docKind,
+        message: d.message,
+        zoom: true,
+      },
+      fromReportPath: d.fromReportPath,
+      sessionId: d.sessionId,
+      projectPath: d.projectPath,
+      allowHeadlessProbe: d.allowHeadlessProbe,
+      driver: deps.driver,
+    });
+    if (res.ok) {
+      broadcast('canvas_located', activeWorkspaceId ?? '', {
+        mode: res.execution?.mode ?? 'locate',
+        sessionId: res.sessionId,
+        components: res.target.components ?? [],
+        nets: res.target.nets ?? [],
+        markersPlaced: res.execution?.markersPlaced ?? 0,
+      });
+    }
+    return c.json(res, res.ok ? 200 : 400);
   });
 
   app.get('/api/watch/events', (c) =>

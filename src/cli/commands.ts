@@ -47,6 +47,8 @@ import { runQuickstartTour } from '../runners/quickstart.js';
 import { runReferenceHarness } from '../runners/reference-harness.js';
 import { runGuardedRepairLoop } from '../runners/repair-orchestrator.js';
 import { compareRunsFromDisk, runEvaluationSuite } from '../runners/suite-runner.js';
+import { locateInLiveEditor } from '../runners/editor-locator.js';
+import type { CrossProbeDocKind, CrossProbeSeverity } from '../core/editor-crossprobe.js';
 import { listSuiteProfiles } from '../eval/suite-profiles.js';
 import { startStudioServer } from '../studio/server.js';
 import { buildFuzzedTaskForBoard, resolveTaskRegistry } from '../tasks/external-loader.js';
@@ -86,6 +88,7 @@ Usage:
   eda-bench export-mfg --project <path.eprj3|dir> [--strict-extended] [--out <dir>]
   eda-bench dual-mcp [--verify] [--out <dir>]
   eda-bench extension build|install|uninstall [--studio-url http://127.0.0.1:4173] [--out <dir>] [--no-verify-invoke]
+  eda-bench locate [--designator R3,U1] [--net VDD_3V3] [--pin U1_1] [--x-mm 25.4 --y-mm 18.2] [--from-report <report.json>] [--clear-markers] [--session <id>] [--project <path>] [--headless-probe]
   eda-bench studio [--port 4546] [--workspace <dir>] [--runs-dir <dir>] [--decisions <decisions.jsonl>]
   eda-bench build-portal [--reports-dir <dir>] [--out-dir <dir>]
   eda-bench mcp
@@ -966,6 +969,47 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         return 1;
       }
       return 0;
+    }
+    case 'locate': {
+      const splitCsv = (v: unknown): string[] =>
+        typeof v === 'string'
+          ? v
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [];
+      const components = splitCsv(flags.designator ?? positional[0]);
+      const nets = splitCsv(flags.net);
+      const pins = splitCsv(flags.pin);
+      const xMm = typeof flags['x-mm'] === 'string' ? Number(flags['x-mm']) : NaN;
+      const yMm = typeof flags['y-mm'] === 'string' ? Number(flags['y-mm']) : NaN;
+      const markers = Number.isFinite(xMm) && Number.isFinite(yMm) ? [{ xMm, yMm }] : [];
+      const sevRaw = typeof flags.severity === 'string' ? flags.severity : undefined;
+      const severity: CrossProbeSeverity | undefined =
+        sevRaw === 'error' || sevRaw === 'warn' || sevRaw === 'info' || sevRaw === 'success' ? sevRaw : undefined;
+      const docRaw = typeof flags['doc-kind'] === 'string' ? flags['doc-kind'] : undefined;
+      const docKind: CrossProbeDocKind | undefined =
+        docRaw === 'sch' || docRaw === 'pcb' || docRaw === 'auto' ? docRaw : undefined;
+
+      const res = await locateInLiveEditor({
+        target: {
+          components: components.length > 0 ? components : undefined,
+          nets: nets.length > 0 ? nets : undefined,
+          pins: pins.length > 0 ? pins : undefined,
+          markers: markers.length > 0 ? markers : undefined,
+          severity,
+          docKind,
+          message: typeof flags.message === 'string' ? flags.message : undefined,
+          clearMarkers: flags['clear-markers'] === true,
+          zoom: flags['no-zoom'] !== true,
+        },
+        fromReportPath: typeof flags['from-report'] === 'string' ? flags['from-report'] : undefined,
+        sessionId: typeof flags.session === 'string' ? flags.session : undefined,
+        projectPath: typeof flags.project === 'string' ? flags.project : undefined,
+        allowHeadlessProbe: flags['headless-probe'] === true,
+      });
+      console.log(JSON.stringify(res, null, 2));
+      return res.ok ? 0 : 1;
     }
     case 'mcp': {
       const server = createMcpStdioServer({ deps: { repoRoot } });

@@ -206,6 +206,16 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ],
     ['../core/taxonomy.js', ['classifyFailure']],
     [
+      '../core/editor-crossprobe.js',
+      [
+        'mmToPcbMil',
+        'severityToMarkerColor',
+        'convertMarkerToCanvasCircle',
+        'extractCrossProbeTargetsFromReport',
+        'buildCrossProbeInvokeScript',
+      ],
+    ],
+    [
       '../core/context-policy.js',
       ['buildConstraintLedgerBlock', 'summarizeToolResultForManagedMode', 'compactManagedMessages'],
     ],
@@ -259,6 +269,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../providers/http-client.js', ['HttpLlmProvider', 'ProviderInfraError']],
     ['../runners/reference-harness.js', ['runReferenceHarness']],
     ['../runners/suite-runner.js', ['runEvaluationSuite', 'compareRunsFromDisk']],
+    ['../runners/editor-locator.js', ['locateInLiveEditor']],
     ['../runners/repair-orchestrator.js', ['runGuardedRepairLoop']],
     ['../runners/byo-agent.js', ['runByoAgent']],
     ['../runners/decision-runner.js', ['checkProjectAgainstDecisions']],

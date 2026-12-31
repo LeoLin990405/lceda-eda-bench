@@ -2,12 +2,12 @@
 
 [![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/badge/Release-v1.0.0--rc1-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
-[![Unit Tests](https://img.shields.io/badge/Unit_Tests-97%2F97_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
+[![Unit Tests](https://img.shields.io/badge/Unit_Tests-100%2F100_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-181_Trials_24_Vendors-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
 [![60-Task Catalog](https://img.shields.io/badge/60--Task_Catalog-T1--T10-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
 [![3-OS Oracle Calibration](https://img.shields.io/badge/3--OS_Oracle-360%2F360_v4.1.148-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
-> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v1.0.0-rc1` 发布候选** · **macOS / Ubuntu Linux / Windows 11 三端统一 `JLCEDA Pro v4.1.148.7025a4ca` × 60 题 = 360/360 + 15 套里程碑 / 130 轮实机零误差校准（`0% FPR / 0% FNR / 0 ERROR / 0 泄漏会话`）+ 24 家独立全球模型厂商（20 家实测通过）181 轮真机实测 + 上游官方仓实证缺陷报告 [easyeda/kicad-to-easyeda-eprj3#5](https://github.com/easyeda/kicad-to-easyeda-eprj3/issues/5)** · **7 块真实 `.eprj3` 硬件板（含原生 4 层 JLC04161H-7628）× 60 题（`T1`–`T10`）+ 16 MCP Tools（Dual-MCP 共 19 工具）/ 4 Resources / 4 Prompts + 官方 `.eext` 伴生扩展 + `eval-suite` 一键套题打榜 & `compare-runs` A/B 回归门禁 + Studio v2.2 + GitHub Pages Portal v4 + 97/97 离线单测**）
+> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v1.0.0-rc1` 发布候选** · **macOS / Ubuntu Linux / Windows 11 三端统一 `JLCEDA Pro v4.1.148.7025a4ca` × 60 题 = 360/360 + 15 套里程碑 / 130 轮实机零误差校准（`0% FPR / 0% FNR / 0 ERROR / 0 泄漏会话`）+ 24 家独立全球模型厂商（20 家实测通过）181 轮真机实测 + 上游官方仓实证缺陷报告 [easyeda/kicad-to-easyeda-eprj3#5](https://github.com/easyeda/kicad-to-easyeda-eprj3/issues/5)** · **7 块真实 `.eprj3` 硬件板（含原生 4 层 JLC04161H-7628）× 60 题（`T1`–`T10`）+ 17 MCP Tools（Dual-MCP 共 20 工具）/ 4 Resources / 4 Prompts + 官方 `.eext` 伴生扩展 + 双向画布交叉探针 `locate` + `eval-suite` / `compare-runs` + Studio v2.2 + GitHub Pages Portal v4 + 100/100 离线单测**）
 
 **EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台**——首个面向嘉立创 EDA 专业版原生引擎（对比现有 KiCad-only 学术基准如 PCBWorld-Bench / Open-Schematics-Eval / HWE-Bench）打通 **原理图 → PCB DRC → 飞线 → 封装同步 → Gerber & SMT 坐标制造门禁** 的全链路评测与审计基础设施。
 
@@ -172,7 +172,7 @@ node dist/cli.js dual-mcp --verify
 ## 当前进展与现有限制（`v1.0.0-rc1` · G1–G5 全量达标）
 
 - **已完成（G1–G5 全量达标 100%）**：
-  - 跨平台无头沙箱驱动、五层四态裁判器、SHA-256 哈希链事件账本、受审白名单成熟三方工程栈（0 已知漏洞）、SDD/EDD/NDD/AIDD 规范与 **97/97** 自动化架构/仿真/空间几何/目录真值/Dual-MCP 16T+4R+4P/`.eext` 伴生扩展/`eval-suite`+`compare-runs`/多厂商回退协议/Studio v2.2/Portal v4 守护测试；
+  - 跨平台无头沙箱驱动、五层四态裁判器、SHA-256 哈希链事件账本、受审白名单成熟三方工程栈（0 已知漏洞）、SDD/EDD/NDD/AIDD 规范与 **100/100** 自动化架构/仿真/空间几何/目录真值/Dual-MCP 17T+4R+4P/`.eext` 伴生扩展/双向画布交叉探针 `locate`/`eval-suite`+`compare-runs`/多厂商回退协议/Studio v2.2/Portal v4 守护测试；
   - **7 块真实 `.eprj3` 硬件板（含原生 4 层 JLC04161H-7628）× 60 道分级任务（`T1`–`T10`）**，macOS / Ubuntu Linux / Windows 11 三端统一 `JLCEDA Pro v4.1.148.7025a4ca` **360/360** + 15 套里程碑 **130/130** 无头 Oracle 校准 100% 通过（0% FPR/FNR、0 ERROR、0 泄漏会话）；
   - **181 轮多厂商与社区 Agent 实测**：**24 家独立全球模型厂商**实机沙箱打榜（**20 家独立厂商实测 PASS**，26 家内置预设，排行榜内置 `T1–T10` 能力热力矩阵）、**7 厂商 `raw` vs `managed` T5 对称消融**（6 组基线模型 `managed` **全员降本 -43.7% 至 -81.3% Token** 且通过率持平或最高 +100%）、官方 `easyeda-cli` Skill 9/10 实测验证；
   - **Studio v2.2 统一板卡工作台 + GitHub Pages Portal v4**，内置 4 套真实硬件参考板契约（Raspberry Pi Pico 2 W / 小宝 NAS RK3566 / RK3568 开发板 / SPI-I2C 屏幕驱动模组）与单反多块自动扫描光学 BOM 核销；

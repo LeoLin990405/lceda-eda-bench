@@ -116,7 +116,7 @@ test('Day8 Comparator: computes IMPROVED, REGRESSED, INFRA_ERROR, CI gate, Markd
 });
 
 test('Day8 Runner & MCP #16: compareRunsFromDisk, eda_compare_agent_runs, and eval-suite --resume work end-to-end', async () => {
-  assert.equal(MCP_TOOLS.length, 16);
+  assert.ok(MCP_TOOLS.length >= 16);
   const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'eda-bench-day8-'));
   try {
     const runsDir = path.join(tmpDir, 'runs');
