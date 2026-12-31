@@ -412,7 +412,7 @@ test('MCP full capability triad: resources/list, resources/read, prompts/list, p
     };
     assert.equal(ecoJson.mcpCapabilities.counts.tools, 17);
     assert.equal(ecoJson.mcpCapabilities.counts.resources, 4);
-    assert.equal(ecoJson.mcpCapabilities.counts.prompts, 4);
+    assert.equal(ecoJson.mcpCapabilities.counts.prompts, 6);
     assert.ok(ecoJson.verifyBoardCommand.includes('verify-board'));
     assert.ok(ecoJson.inspectPhotoCommand.includes('inspect-photo'));
     assert.ok(ecoJson.skillInstallCommand.includes('eda-bench-verify'));
@@ -423,14 +423,48 @@ test('MCP full capability triad: resources/list, resources/read, prompts/list, p
     );
     assert.equal(badRes?.error?.code, -32602);
 
-    // 3. prompts/list + prompts/get for all 4 prompts + error cases
+    // 3. prompts/list + prompts/get for all 6 prompts + error cases
     const promptListRes = await handleMcpRequest({ jsonrpc: '2.0', id: 201, method: 'prompts/list' }, deps);
     const prompts = (promptListRes?.result as { prompts: typeof MCP_PROMPTS }).prompts;
-    assert.equal(prompts.length, 4);
+    assert.equal(prompts.length, 6);
     assert.deepEqual(
       prompts.map((p) => p.name),
-      ['audit-and-fix', 'pr-hardware-review', 'real-board-aoi', 'dual-mcp-build-and-verify'],
+      [
+        'audit-and-fix',
+        'pr-hardware-review',
+        'real-board-aoi',
+        'dual-mcp-build-and-verify',
+        'drop-and-run',
+        'locate-and-fix-in-editor',
+      ],
     );
+
+    const pDropPhoto = await handleMcpRequest(
+      {
+        jsonrpc: '2.0',
+        id: 206,
+        method: 'prompts/get',
+        params: { name: 'drop-and-run', arguments: { inputPath: '/tmp/rk3566_top.jpg', goal: 'verify silkscreen' } },
+      },
+      deps,
+    );
+    const pDropPhotoText = (pDropPhoto?.result as { messages: Array<{ content: { text: string } }> }).messages[0]!.content.text;
+    assert.ok(pDropPhotoText.includes('eda_reconcile_photo'));
+    assert.ok(pDropPhotoText.includes('eda_locate_in_editor'));
+
+    const pLocate = await handleMcpRequest(
+      {
+        jsonrpc: '2.0',
+        id: 207,
+        method: 'prompts/get',
+        params: { name: 'locate-and-fix-in-editor', arguments: { projectPath: '/tmp/board.eprj3', target: 'U1' } },
+      },
+      deps,
+    );
+    const pLocateText = (pLocate?.result as { messages: Array<{ content: { text: string } }> }).messages[0]!.content.text;
+    assert.ok(pLocateText.includes('eda_list_gui_sessions'));
+    assert.ok(pLocateText.includes('eda_locate_in_editor'));
+    assert.ok(pLocateText.includes('U1'));
 
     const p1 = await handleMcpRequest(
       {

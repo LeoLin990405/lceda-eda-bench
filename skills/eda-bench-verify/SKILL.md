@@ -1,6 +1,6 @@
 ---
 name: eda-bench-verify
-description: Integrate EDA-Bench's deterministic 5-layer 4-state hardware judge (L1 Format, L2 Layout, L3 SCH/PCB DRC, L4 Netlist/BOM/DFM/SPICE/LCSC, L5 SHA-256 Ledger), Dual-MCP Synergy with official lceda-pro --mcp (20 tools total), Native JLCEDA Pro Desktop Live Watch & Bidirectional Canvas Cross-Probe (locate), Official .eext Companion Extension, Native eda.lib_Device Official Library Dual-Source Verification, Full .eprj3/.epan2/.ecfg Family & PCB_ManufactureData Export Pack Gate, memfw Pre-Write Decision Gate, Hardware PR Diff Gate, A/B Agent Run Comparator, KiCad bridge, and Sim-to-Real DSLR Optical BOM Reconciliation into Claude Code, Cursor, Codex, Antigravity, or OpenClaw workflows via MCP (17 tools + 4 resources + 4 prompts) or CLI.
+description: Integrate EDA-Bench's deterministic 5-layer 4-state hardware judge (L1 Format, L2 Layout, L3 SCH/PCB DRC, L4 Netlist/BOM/DFM/SPICE/LCSC, L5 SHA-256 Ledger), Dual-MCP Synergy with official lceda-pro --mcp (20 tools total), Native JLCEDA Pro Desktop Live Watch & Bidirectional Canvas Cross-Probe (locate), Official .eext Companion Extension, Native eda.lib_Device Official Library Dual-Source Verification, Full .eprj3/.epan2/.ecfg Family & PCB_ManufactureData Export Pack Gate, memfw Pre-Write Decision Gate, Hardware PR Diff Gate, A/B Agent Run Comparator, KiCad bridge, and Sim-to-Real DSLR Optical BOM Reconciliation into Claude Code, Cursor, Codex, Antigravity, or OpenClaw workflows via MCP (17 tools + 4 resources + 6 prompts) or CLI.
 ---
 
 # EDA-Bench Hardware Verification & Decision-Guard Skill (`#嘉立创EDA AI生态热身赛`)
@@ -30,6 +30,7 @@ Or run the CLI directly from the repository root (`node dist/cli.js <command>`).
 
 | User / Task Intent | Preferred MCP Call / Prompt | Direct CLI Equivalent | Reference |
 |---|---|---|---|
+| **(0) Zero-config drop-in ("just hand the AI a board or photo")** | Prompt `drop-and-run` (`inputPath`, `goal?`) → auto-routes `eda_verify_board` / `eda_reconcile_photo` / `eda_locate_in_editor` | `node dist/cli.js verify-board --project <path> --include-pcb --verify-lcsc` | [workflows.md](references/workflows.md) |
 | **(a) Full-stack board audit & fix loop** (L1–L5 + LCSC + Decision Locks + optional DSLR photo) | Prompt `audit-and-fix` → Tool `eda_verify_board` (or `eda_audit_project` for L1–L5 only) | `node dist/cli.js verify-board --project <path.eprj3\|dir> --include-pcb --verify-lcsc --out runs/verify-board` | [workflows.md](references/workflows.md) |
 | **(b) Protect locked components/nets BEFORE editing** (`memfw` pre-write guard) | Tool `eda_check_decisions` (`proposedMutation` before edit; `projectPath` after edit) | `node dist/cli.js decision list\|add\|check --store .eda-bench/decisions.jsonl` | [workflows.md](references/workflows.md) |
 | **(c) Hardware PR diff & regression gate** (base v1 vs head v2 + immutable parts) | Prompt `pr-hardware-review` → Tool `eda_diff_judge` | `node dist/cli.js diff-judge --base <v1> --head <v2> --include-pcb --immutable U1,J1 --out runs/pr-diff` | [workflows.md](references/workflows.md) |
@@ -43,7 +44,7 @@ Or run the CLI directly from the repository root (`node dist/cli.js <command>`).
 
 ---
 
-## MCP Full Capability Triad (17 Tools · 4 Resources · 4 Prompts)
+## MCP Full Capability Triad (17 Tools · 4 Resources · 6 Prompts)
 
 ### 17 Deterministic Tools
 1. `eda_doctor` — detect local `lceda-pro` / `easyeda-pro`, CLI version, bridge mode (`HALF_OFFLINE`/`ONLINE`), and leaked headless sessions.
@@ -70,7 +71,9 @@ Or run the CLI directly from the repository root (`node dist/cli.js <command>`).
 - `eda-bench://ecosystem` — machine-specific MCP JSON, GitHub Action YAML, CLI commands, and capability manifest.
 - `eda-bench://dual-mcp` — ready-to-paste Dual-MCP configs pairing official `lceda-pro --mcp stdio` (Builder) with `eda-bench mcp` (Deterministic Judge).
 
-### 4 Guided Engineering Prompts
+### 6 Guided Engineering Prompts (Zero-Config AI Tool Encapsulation)
+- `drop-and-run` (`inputPath`, `goal?`) — **universal zero-config entrypoint**: drop any `.eprj3`, Gerber `.zip`, KiCad folder, or DSLR photo and let the AI auto-route verification, `memfw` locks, canvas highlight, and concise verdict reporting.
+- `locate-and-fix-in-editor` (`projectPath`, `target?`) — **desktop canvas cross-probe repair**: attach to live JLCEDA Pro GUI, highlight blocking parts/nets via `eda_locate_in_editor`, enforce decision locks, fix, and re-verify.
 - `audit-and-fix` (`projectPath`, `includePcb?`) — end-to-end closed-loop audit, decision-locked repair, and re-verification.
 - `pr-hardware-review` (`basePath`, `headPath`, `immutableDesignators?`) — structured hardware PR diff & BOM review.
 - `real-board-aoi` (`photoPath`, `contractId?`, `projectPath?`) — DSLR optical BOM reconciliation & LCSC triage.

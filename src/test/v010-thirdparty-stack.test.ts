@@ -102,7 +102,7 @@ test('v0.10.0 official @modelcontextprotocol/sdk handleMcpRequest negotiates 202
   assert.equal((resList?.result as { resources: unknown[] }).resources.length, 4);
 
   const promptList = await handleMcpRequest({ jsonrpc: '2.0', id: 13, method: 'prompts/list' });
-  assert.equal((promptList?.result as { prompts: unknown[] }).prompts.length, 4);
+  assert.equal((promptList?.result as { prompts: unknown[] }).prompts.length, 6);
 });
 
 test('v0.10.0 Vercel AI SDK HttpLlmProvider parses tool calls and isolates HTTP 429 as ProviderInfraError', async () => {

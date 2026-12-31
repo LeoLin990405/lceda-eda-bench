@@ -93,8 +93,10 @@ test('v0.7.0 Studio UI inline <script> passes node:vm syntax compilation', () =>
   assert.equal(scripts, 1);
   assert.ok(html.includes('EDA-Bench Studio'));
   assert.ok(html.includes('#嘉立创EDA AI生态热身赛'));
-  assert.ok(html.includes('id="mode-kanban"'), 'Studio v3.0 must render the passive AI Hardware Kanban view');
-  assert.ok(/id="mode-workspace"[^>]*class="[^"]*hidden/.test(html), 'Studio v3.0 must collapse the manual Engineering Toolbox by default');
+  assert.ok(html.includes('id="mode-kanban"'), 'Studio v4.0 must render the minimal Drop-to-AI view');
+  assert.ok(html.includes('id="kbDropBar"'), 'Studio v4.0 must expose a zero-config Drop-to-AI bar');
+  assert.ok(html.includes('<details class="kb-fold" id="kbDetailsFold">'), 'Studio v4.0 must keep secondary details folded by default');
+  assert.ok(/id="mode-workspace"[^>]*class="[^"]*hidden/.test(html), 'Studio v4.0 must collapse the manual Engineering Toolbox by default');
 });
 
 test('v0.7.0 Studio HTTP + SSE server handles overview, SHA-256 decisions, live audit SSE, and blocks path traversal', async () => {

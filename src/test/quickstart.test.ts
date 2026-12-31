@@ -148,7 +148,14 @@ test('P2-G companion SKILL.md, references, ecosystem kit, composite action.yml, 
   for (const uri of ['eda-bench://tasks', 'eda-bench://contracts', 'eda-bench://ecosystem', 'eda-bench://dual-mcp']) {
     assert.ok(skillMd.includes(uri), `SKILL.md missing MCP resource: ${uri}`);
   }
-  for (const prompt of ['audit-and-fix', 'pr-hardware-review', 'real-board-aoi', 'dual-mcp-build-and-verify']) {
+  for (const prompt of [
+    'audit-and-fix',
+    'pr-hardware-review',
+    'real-board-aoi',
+    'dual-mcp-build-and-verify',
+    'drop-and-run',
+    'locate-and-fix-in-editor',
+  ]) {
     assert.ok(skillMd.includes(prompt), `SKILL.md missing MCP prompt: ${prompt}`);
   }
   for (const refFile of ['references/workflows.md', 'references/mcp-tools.md', 'references/real-board-aoi.md']) {
@@ -160,7 +167,7 @@ test('P2-G companion SKILL.md, references, ecosystem kit, composite action.yml, 
   const ecoKit = buildEcosystemIntegrationKit(REPO_ROOT);
   assert.equal(ecoKit.mcpCapabilities.counts.tools, 17);
   assert.equal(ecoKit.mcpCapabilities.counts.resources, 4);
-  assert.equal(ecoKit.mcpCapabilities.counts.prompts, 4);
+  assert.equal(ecoKit.mcpCapabilities.counts.prompts, 6);
   assert.ok(ecoKit.watchCommand.includes('watch'));
   assert.ok(ecoKit.searchLibCommand.includes('search-lib'));
   assert.ok(ecoKit.exportMfgCommand.includes('export-mfg'));

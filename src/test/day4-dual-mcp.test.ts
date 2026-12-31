@@ -162,7 +162,7 @@ test('Day 4 MCP Resource #4 (eda-bench://dual-mcp), Prompt #4 (dual-mcp-build-an
     assert.equal(report.judge.ok, true);
     assert.equal(report.judge.toolCount, 17);
     assert.equal(report.judge.resourceCount, 4);
-    assert.equal(report.judge.promptCount, 4);
+    assert.equal(report.judge.promptCount, 6);
     assert.equal(report.synergy.ready, true);
     assert.equal(report.synergy.totalCombinedTools, 20);
     assert.ok(report.reportJsonPath);

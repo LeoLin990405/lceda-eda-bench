@@ -153,6 +153,40 @@ export const MCP_PROMPTS: McpPromptDefinition[] = [
       },
     ],
   },
+  {
+    name: 'drop-and-run',
+    description:
+      'Zero-config universal drop-in workflow: hand the AI any .eprj3 project, Gerber .zip, KiCad folder, or real-board DSLR photo and let the AI auto-route MCP verification, LCSC truth, memfw guardrails, canvas locate, and fix loop.',
+    arguments: [
+      {
+        name: 'inputPath',
+        description: 'Path to a .eprj3 project, project directory, Gerber .zip, KiCad folder, or real-board photo (.jpg/.png/.webp).',
+        required: true,
+      },
+      {
+        name: 'goal',
+        description: 'Optional one-line user intent (e.g. "verify before JLCPCB SMT order" or "reconcile against xiaobao-rk3566").',
+        required: false,
+      },
+    ],
+  },
+  {
+    name: 'locate-and-fix-in-editor',
+    description:
+      'Desktop-linked cross-probe & guarded repair workflow: discover the live JLCEDA Pro GUI window, highlight blocking designators/nets on canvas via eda_locate_in_editor, enforce memfw locks, fix, and re-verify.',
+    arguments: [
+      {
+        name: 'projectPath',
+        description: 'Path to the .eprj3 file or project directory currently open in JLCEDA Pro.',
+        required: true,
+      },
+      {
+        name: 'target',
+        description: 'Optional designator, net name, or finding code to focus on first (e.g. "U1" or "I2C_SDA").',
+        required: false,
+      },
+    ],
+  },
 ];
 
 export function readMcpResource(uri: string, deps: McpServerDeps = {}): McpResourceReadResult {
@@ -379,6 +413,72 @@ export function getMcpPrompt(
             content: {
               type: 'text',
               text: buildDualMcpClosedLoopPrompt(projectPath, goal),
+            },
+          },
+        ],
+      };
+    }
+
+    case 'drop-and-run': {
+      const inputPath = (args.inputPath ?? '').trim();
+      if (!inputPath) {
+        throw new Error('INVALID_PROMPT_ARGS:drop-and-run requires argument "inputPath"');
+      }
+      const goal = (args.goal ?? '').trim();
+      const isPhoto = /\.(jpg|jpeg|png|webp)$/i.test(inputPath);
+      return {
+        description:
+          'Zero-config drop-in AI workflow: auto-detect hardware input type, run deterministic EDA-Bench MCP pipeline, enforce memfw locks, and present a minimal verdict.',
+        messages: [
+          {
+            role: 'user',
+            content: {
+              type: 'text',
+              text: [
+                `Take full autonomous ownership of this hardware input: \`${inputPath}\`${goal ? ` (Goal: ${goal})` : ''}.`,
+                'The human expects zero manual UI clicks or parameter forms — run the full deterministic EDA-Bench MCP pipeline end-to-end and report only the crisp final verdict, top blockers (if any), and visual artifact paths.',
+                '',
+                'Execution protocol:',
+                '1. Preflight: Call `eda_doctor` to verify JLCEDA Pro CLI health and confirm `activeHeadlessSessions === 0`.',
+                isPhoto
+                  ? `2. Optical BOM Reconciliation: Read \`eda-bench://contracts\` if no project is paired, then call \`eda_verify_board\` / \`eda_reconcile_photo\` with \`{ "photoPath": "${inputPath}", "verifyLcsc": true }\`. Mark unreadable fine-pitch markings honestly as \`UNVERIFIED\`.`
+                  : `2. Full-Stack Board Verification: Call \`eda_verify_board\` with \`{ "projectPath": "${inputPath}", "includePcb": true, "verifyLcsc": true }\` (attach \`decisionsStorePath\` if \`.eda-bench/decisions.jsonl\` exists). If this is a KiCad folder (\`.kicad_sch\`/\`.kicad_pcb\`), normalize first via \`import-kicad --audit\`.`,
+                '3. Pre-Write Guardrail: Before mutating any `.esch2`/`.epcb2`, call `eda_check_decisions` with `proposedMutation`. Never bypass `BLOCKED_BY_DECISION_GATE` — quote `decisionId` and `sourceQuote` verbatim.',
+                '4. Live Canvas Feedback: Call `eda_list_gui_sessions`; if this board is open in JLCEDA Pro desktop, highlight top blocking designators/nets via `eda_locate_in_editor` without closing user tabs.',
+                '5. Close the Loop: If blockers exist and the user asked to fix/ship, apply minimal root-cause fixes, re-run `eda_verify_board` until `overallGate === "READY"`, verify `eda_verify_ledger` (`ok: true`), and return a concise 5-line executive summary.',
+              ].join('\n'),
+            },
+          },
+        ],
+      };
+    }
+
+    case 'locate-and-fix-in-editor': {
+      const projectPath = (args.projectPath ?? '').trim();
+      if (!projectPath) {
+        throw new Error('INVALID_PROMPT_ARGS:locate-and-fix-in-editor requires argument "projectPath"');
+      }
+      const target = (args.target ?? '').trim();
+      return {
+        description:
+          'Live JLCEDA Pro Desktop cross-probe highlight + memfw guarded repair workflow.',
+        messages: [
+          {
+            role: 'user',
+            content: {
+              type: 'text',
+              text: [
+                `Inspect and fix JLCEDA Pro project \`${projectPath}\` with live desktop canvas highlighting${target ? ` (initial focus: \`${target}\`)` : ''}.`,
+                '',
+                'Follow these exact steps:',
+                '1. Call `eda_list_gui_sessions` to discover the live user JLCEDA Pro GUI window (never close or kill the user session).',
+                `2. Call \`eda_verify_board\` with \`{ "projectPath": "${projectPath}", "includePcb": true, "verifyLcsc": true }\` to capture all L1–L5, LCSC, and decision-guard blockers.`,
+                target
+                  ? `3. Call \`eda_locate_in_editor\` focusing on \`${target}\` plus the highest-severity blocking designators/nets so the user sees exact red/amber canvas markers.`
+                  : '3. Call `eda_locate_in_editor` on the highest-severity blocking designators/nets so the user sees exact red/amber canvas markers.',
+                '4. Call `eda_check_decisions` before every edit; apply minimal edits (via `LCEDA-Pro.call` or targeted file patch) without violating locked components or nets.',
+                '5. Re-run `eda_verify_board` and confirm `eda_verify_ledger` returns `ok: true` and `scorecard.overallGate === "READY"`.',
+              ].join('\n'),
             },
           },
         ],

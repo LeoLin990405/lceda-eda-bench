@@ -6,8 +6,8 @@ import {
 } from '../report/brand-assets.js';
 
 /**
- * Semantic HTML shell for EDA-Bench Studio v2.5 — Official JLCEDA Pro Graphite Local Workbench.
- * Two cohesive top-level modes + live CN/EN bilingual toggle + Official JLCEDA CN/EN SVG brand lockup.
+ * Semantic HTML shell for EDA-Bench Studio v4.0 — Minimal Drop-to-AI Hardware Board.
+ * Clean default surface (Drop-to-AI + Visual Preview + Minimal Verdict) with all secondary controls folded.
  */
 export function renderStudioHtml(): string {
   return `<!doctype html>
@@ -15,7 +15,7 @@ export function renderStudioHtml(): string {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>EDA-Bench Studio（本地实机工作台）· 嘉立创 EDA 伴生验证脚手架</title>
+<title>EDA-Bench Studio · 嘉立创 EDA AI 硬件验证看板</title>
 <link rel="stylesheet" href="/assets/studio.css" />
 <script src="/assets/chart.umd.min.js"></script>
 </head>
@@ -24,115 +24,93 @@ export function renderStudioHtml(): string {
   <header class="topbar">
     <div class="brand">
       <div class="eco-lockup">
-        <img class="jlc-logo jlc-cn-light" src="${JLCEDA_LOGO_CN_LIGHT_URI}" alt="嘉立创EDA专业版" height="21" />
-        <img class="jlc-logo jlc-cn-dark" src="${JLCEDA_LOGO_CN_DARK_URI}" alt="嘉立创EDA专业版" height="21" />
-        <img class="jlc-logo jlc-en-light" src="${JLCEDA_LOGO_EN_LIGHT_URI}" alt="EasyEDA / JLCEDA Pro" height="21" />
-        <img class="jlc-logo jlc-en-dark" src="${JLCEDA_LOGO_EN_DARK_URI}" alt="EasyEDA / JLCEDA Pro" height="21" />
+        <img class="jlc-logo jlc-cn-light" src="${JLCEDA_LOGO_CN_LIGHT_URI}" alt="嘉立创EDA专业版" height="20" />
+        <img class="jlc-logo jlc-cn-dark" src="${JLCEDA_LOGO_CN_DARK_URI}" alt="嘉立创EDA专业版" height="20" />
+        <img class="jlc-logo jlc-en-light" src="${JLCEDA_LOGO_EN_LIGHT_URI}" alt="EasyEDA / JLCEDA Pro" height="20" />
+        <img class="jlc-logo jlc-en-dark" src="${JLCEDA_LOGO_EN_DARK_URI}" alt="EasyEDA / JLCEDA Pro" height="20" />
         <span class="eco-sep" aria-hidden="true">×</span>
         <h1>EDA-Bench Studio</h1>
-        <span class="env-local-badge" id="envLocalBadge" title="运行在本机 127.0.0.1，直连本机嘉立创 EDA 专业版桌面客户端"><span class="env-local-dot"></span><span data-i18n="localBadge">⚡ 本地 AI 看板</span></span>
+        <span class="kb-engine-pill" id="kbEnginePill" title="本地 JLCEDA Pro CLI 与 Dual-MCP 状态"><span class="kb-dot ok" id="kbEngineDot"></span><span id="kbEngineText">MCP</span></span>
         <span class="tag">#嘉立创EDA AI生态热身赛</span>
       </div>
     </div>
     <div class="status-strip">
-      <span class="pill ok" id="kbLiveHealthPill" data-i18n="mcpReady">MCP 20 工具就绪</span>
-      <a class="btn sm" id="cloudPortalLink" href="https://leolin990405.github.io/lceda-eda-bench/" target="_blank" rel="noopener" data-i18n="cloudPortal">☁ 云端门户 ↗</a>
+      <select id="kbBoardSelect" class="kb-board-select" aria-label="切换板卡"></select>
       <div class="studio-lang-switch" role="group" aria-label="Language">
         <button type="button" class="lang-btn active" data-set-lang="zh">中文</button>
         <button type="button" class="lang-btn" data-set-lang="en">EN</button>
       </div>
       <button class="btn sm" id="themeBtn" type="button" data-i18n="themeBtn">深浅色</button>
+      <details class="more-menu" id="moreMenu">
+        <summary class="btn sm" data-i18n="moreBtn">更多 ▾</summary>
+        <div class="more-dropdown" id="mainModeTabs" role="menu">
+          <button class="more-item tab active" data-mode="kanban" type="button" role="menuitem" data-i18n="menuKanban">极简看板</button>
+          <button class="more-item tab" data-mode="benchmark" type="button" role="menuitem" data-i18n="menuBenchmark">MCP 接入与基准校准</button>
+          <button class="more-item tab" data-mode="workspace" type="button" role="menuitem" data-i18n="menuToolbox">⚙ 工程调试工具箱</button>
+          <div class="more-sep"></div>
+          <a class="more-item" id="cloudPortalLink" href="https://leolin990405.github.io/lceda-eda-bench/" target="_blank" rel="noopener" data-i18n="cloudPortal">☁ 云端门户 ↗</a>
+        </div>
+      </details>
     </div>
   </header>
 
-  <nav class="tabs" id="mainModeTabs" role="tablist" aria-label="Studio 主视图">
-    <button class="tab active" data-mode="kanban" type="button" role="tab" aria-selected="true" aria-controls="mode-kanban" data-i18n="tabKanban">AI 硬件评审看板</button>
-    <button class="tab" data-mode="benchmark" type="button" role="tab" aria-selected="false" aria-controls="mode-benchmark" data-i18n="tabBenchmark">基准校准与 MCP 接入</button>
-    <button class="tab tab-muted" data-mode="workspace" type="button" role="tab" aria-selected="false" aria-controls="mode-workspace" data-i18n="tabAdvanced">⚙ 工程调试工具箱</button>
-  </nav>
+  <div class="subview-bar hidden" id="subViewBar">
+    <button class="btn sm" id="backToKanbanBtn" type="button" data-i18n="backKanban">← 返回极简看板</button>
+    <span class="sub" id="subViewTitle"></span>
+  </div>
 
-  <!-- ==================== MODE 0 (DEFAULT): AI HARDWARE OBSERVABILITY KANBAN ==================== -->
-  <section id="mode-kanban" role="tabpanel" aria-label="AI 硬件评审看板">
-    <!-- Global AI System Pulse Strip -->
-    <div class="kb-pulse-strip">
-      <div class="kb-pulse-item">
-        <div class="kb-pulse-lbl" data-i18n="kbBoardsLbl">监控板卡</div>
-        <div class="kb-pulse-val" id="kbTotalBoards">-</div>
-        <div class="kb-pulse-sub" id="kbReadySummary">-</div>
+  <!-- ==================== MODE 0 (DEFAULT): ULTRA-MINIMAL DROP-TO-AI BOARD ==================== -->
+  <section id="mode-kanban" class="kb-minimal" role="tabpanel" aria-label="AI 硬件极简看板">
+    <!-- Single-line Zero-Config Drop-to-AI Strip -->
+    <div class="kb-drop-bar" id="kbDropBar">
+      <div class="kb-drop-left">
+        <span class="kb-drop-title" data-i18n="kbDropPrompt">把工程 <code>.zip</code> 或实板照片拖到这里，让 AI 自动跑完</span>
+        <label class="btn sm" for="kbDropInput" data-i18n="kbDropPick">选择文件</label>
+        <input type="file" id="kbDropInput" accept=".zip,.jpg,.jpeg,.png,.webp" class="hidden" />
+        <span class="kb-drop-status hidden" id="kbDropStatus"></span>
       </div>
-      <div class="kb-pulse-item">
-        <div class="kb-pulse-lbl" data-i18n="kbEngineLbl">嘉立创桌面引擎</div>
-        <div class="kb-pulse-val" id="kbCliSummary">-</div>
-        <div class="kb-pulse-sub" id="kbDesktopSummary">-</div>
-      </div>
-      <div class="kb-pulse-item">
-        <div class="kb-pulse-lbl" data-i18n="kbMcpLbl">AI 自动驱动协议</div>
-        <div class="kb-pulse-val" id="kbMcpSummary">Dual-MCP · 20 Tools</div>
-        <div class="kb-pulse-sub" data-i18n="kbMcpSub">AI Agent 自动验证与修复 · 人类仅需审阅</div>
-      </div>
-      <div class="kb-pulse-item">
-        <div class="kb-pulse-lbl" data-i18n="kbGuardLbl">安全护栏与防篡改</div>
-        <div class="kb-pulse-val" id="kbGuardSummary">-</div>
-        <div class="kb-pulse-sub" id="kbLedgerSummary">SHA-256 哈希链审计</div>
+      <div class="kb-drop-right">
+        <button class="btn primary sm" id="kbCopyBriefBtn" type="button" data-i18n="kbCopyBrief">复制 AI 提示词</button>
       </div>
     </div>
 
-    <!-- Clean Horizontal Board Switcher Pills (replaces heavy admin sidebar) -->
-    <div class="kb-board-rail-wrap">
-      <span class="kb-rail-label" data-i18n="kbSwitchBoard">切换板卡看板</span>
-      <div class="kb-board-rail" id="kbBoardRail" role="tablist" aria-label="选择要查看的板卡"></div>
-    </div>
-
-    <!-- Selected Board Verdict Hero Card -->
-    <div class="kb-hero-card">
-      <div class="kb-hero-top">
-        <div style="min-width:0;">
-          <div class="row" style="gap:10px;align-items:center;">
+    <!-- Calm 2-Column Result Stage (Visual Left · Verdict & Folded Details Right) -->
+    <div class="kb-stage">
+      <article class="kb-card kb-visual-card">
+        <div class="kb-card-head">
+          <div class="row" style="gap:8px;align-items:center;min-width:0;">
             <h2 class="kb-board-name" id="kbBoardName">-</h2>
-            <span id="kbVerdictPill"></span>
             <span class="chip" id="kbKindChip">-</span>
           </div>
-          <p class="sub" id="kbBoardDesc" style="margin:6px 0 0;"></p>
+          <span class="sub" id="kbVisualMeta"></span>
         </div>
-        <div class="kb-hero-right">
-          <div class="kb-score-box">
-            <div class="kb-score-num" id="kbScoreNum">—</div>
-            <div class="kb-score-lbl" data-i18n="kbScoreLbl">五层综合得分</div>
+        <div id="kbVisualBody" class="kb-visual-body"></div>
+      </article>
+
+      <article class="kb-card kb-verdict-card">
+        <div class="kb-verdict-head">
+          <div>
+            <div class="kb-verdict-lbl" data-i18n="kbVerdictLbl">验收结论</div>
+            <div class="row" style="gap:10px;align-items:center;margin-top:6px;">
+              <span id="kbVerdictPill"></span>
+              <span class="kb-score-num" id="kbScoreNum">—</span>
+            </div>
           </div>
-          <button class="btn sm" id="kbCopyBriefBtn" type="button" data-i18n="kbCopyBrief">复制状态给 AI</button>
         </div>
-      </div>
-      <!-- 5-Stage Clean Visual Health Dots (zero checkboxes, zero forms) -->
-      <div class="kb-stepper" id="kbStepper"></div>
-    </div>
 
-    <!-- 3-Column Visual Kanban Board -->
-    <div class="kb-columns">
-      <!-- Column 1: Visual Hardware Preview -->
-      <article class="kb-col">
-        <div class="kb-col-head">
-          <h3 data-i18n="kbColVisual">板卡实景与设计视图</h3>
-          <span class="sub" id="kbVisualMeta">-</span>
-        </div>
-        <div id="kbVisualBody" class="kb-col-body"></div>
-      </article>
+        <div id="kbRisksBody" class="kb-risks-body"></div>
 
-      <!-- Column 2: Blockers & Decision Guardrails -->
-      <article class="kb-col">
-        <div class="kb-col-head">
-          <h3 data-i18n="kbColRisks">关键风险与防误改护栏</h3>
-          <span class="sub" id="kbRisksMeta">-</span>
-        </div>
-        <div id="kbRisksBody" class="kb-col-body"></div>
-      </article>
-
-      <!-- Column 3: Live AI Agent Activity & Telemetry -->
-      <article class="kb-col">
-        <div class="kb-col-head">
-          <h3 data-i18n="kbColFeed">AI 实时动态与质量遥测</h3>
-          <span class="sub" id="kbFeedMeta">Live</span>
-        </div>
-        <div id="kbFeedBody" class="kb-col-body"></div>
+        <!-- Secondary Details Folded by Default -->
+        <details class="kb-fold" id="kbDetailsFold">
+          <summary data-i18n="kbFoldSummary">展开详情（5 阶段 · 决策锁 · AI 提示词）</summary>
+          <div class="kb-fold-inner">
+            <div class="kb-fold-sec-title" data-i18n="kbFoldStages">5 阶段验证状态</div>
+            <div class="kb-stepper-compact" id="kbStepper"></div>
+            <div class="kb-fold-meta" id="kbFoldMeta"></div>
+            <div class="kb-fold-sec-title" style="margin-top:12px;" data-i18n="kbFoldPrompt">封装给 AI 的运行提示词（drop-and-run）</div>
+            <pre class="kb-prompt-pre" id="kbPromptPreview"></pre>
+          </div>
+        </details>
       </article>
     </div>
   </section>

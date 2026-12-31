@@ -34,24 +34,20 @@ export const STUDIO_APP_JS = `
 
   var STUDIO_I18N = {
     zh: {
-      localBadge: '⚡ 本地 AI 看板',
-      mcpReady: 'MCP 20 工具就绪',
       cloudPortal: '☁ 云端门户 ↗',
       themeBtn: '深浅色',
-      tabKanban: 'AI 硬件评审看板',
-      tabBenchmark: '基准校准与 MCP 接入',
-      tabAdvanced: '⚙ 工程调试工具箱',
-      kbBoardsLbl: '监控板卡',
-      kbEngineLbl: '嘉立创桌面引擎',
-      kbMcpLbl: 'AI 自动驱动协议',
-      kbMcpSub: 'AI Agent 自动验证与修复 · 人类仅需审阅',
-      kbGuardLbl: '安全护栏与防篡改',
-      kbSwitchBoard: '切换板卡看板',
-      kbScoreLbl: '五层综合得分',
-      kbCopyBrief: '复制状态给 AI',
-      kbColVisual: '板卡实景与设计视图',
-      kbColRisks: '关键风险与防误改护栏',
-      kbColFeed: 'AI 实时动态与质量遥测',
+      moreBtn: '更多 ▾',
+      menuKanban: '极简看板',
+      menuBenchmark: 'MCP 接入与基准校准',
+      menuToolbox: '⚙ 工程调试工具箱',
+      backKanban: '← 返回极简看板',
+      kbDropPrompt: '把工程 .zip 或实板照片拖到这里，让 AI 自动跑完',
+      kbDropPick: '选择文件',
+      kbCopyBrief: '复制 AI 提示词',
+      kbVerdictLbl: '验收结论',
+      kbFoldSummary: '展开详情（5 阶段 · 决策锁 · AI 提示词）',
+      kbFoldStages: '5 阶段验证状态',
+      kbFoldPrompt: '封装给 AI 的运行提示词（drop-and-run）',
       tabWorkspace: '工程验证脚手架（以单板为中心）',
       dropTitle: '拖入工程包或实板单反照片',
       pickFile: '选择文件 / 单反原图',
@@ -75,24 +71,20 @@ export const STUDIO_APP_JS = `
       bomHeading: '板级真值 BOM（与实板核销及决策锁共享）',
     },
     en: {
-      localBadge: '⚡ Local AI Kanban',
-      mcpReady: 'MCP 20 Tools Ready',
       cloudPortal: '☁ Cloud Portal ↗',
       themeBtn: 'Theme',
-      tabKanban: 'AI Hardware Kanban',
-      tabBenchmark: 'Benchmarks & MCP',
-      tabAdvanced: '⚙ Engineering Toolbox',
-      kbBoardsLbl: 'Monitored Boards',
-      kbEngineLbl: 'JLCEDA Desktop Engine',
-      kbMcpLbl: 'Autonomous AI Protocol',
-      kbMcpSub: 'Driven by AI Agents via MCP · Human review only',
-      kbGuardLbl: 'Guardrails & Attestation',
-      kbSwitchBoard: 'Switch Board',
-      kbScoreLbl: '5-Layer Score',
-      kbCopyBrief: 'Copy Brief for AI',
-      kbColVisual: 'Hardware Visual & Stackup',
-      kbColRisks: 'Top Blockers & Guardrails',
-      kbColFeed: 'Live AI Activity & Telemetry',
+      moreBtn: 'More ▾',
+      menuKanban: 'Minimal Board',
+      menuBenchmark: 'MCP & Benchmarks',
+      menuToolbox: '⚙ Engineering Toolbox',
+      backKanban: '← Back to Minimal Board',
+      kbDropPrompt: 'Drop a .zip project or real-board photo here for AI to run',
+      kbDropPick: 'Choose File',
+      kbCopyBrief: 'Copy AI Prompt',
+      kbVerdictLbl: 'Verdict',
+      kbFoldSummary: 'Details (5 Stages · Locks · AI Prompt)',
+      kbFoldStages: '5-Stage Verification',
+      kbFoldPrompt: 'Encapsulated AI Run Prompt (drop-and-run)',
       tabWorkspace: 'Board Verification Scaffold (Single-Board)',
       dropTitle: 'Drop .zip Project or DSLR Board Photo',
       pickFile: 'Select File / DSLR Photo',
@@ -211,11 +203,20 @@ export const STUDIO_APP_JS = `
     document.querySelectorAll('#mainModeTabs .tab').forEach(function(b) {
       var isActive = b.getAttribute('data-mode') === mode;
       b.classList.toggle('active', isActive);
-      b.setAttribute('aria-selected', isActive ? 'true' : 'false');
     });
+    if ($('moreMenu')) $('moreMenu').open = false;
     if ($('mode-kanban')) $('mode-kanban').classList.toggle('hidden', mode !== 'kanban');
     $('mode-workspace').classList.toggle('hidden', mode !== 'workspace');
     $('mode-benchmark').classList.toggle('hidden', mode !== 'benchmark');
+    if ($('subViewBar')) {
+      $('subViewBar').classList.toggle('hidden', mode === 'kanban');
+      if ($('subViewTitle')) {
+        var isEn = state.lang === 'en';
+        $('subViewTitle').textContent = mode === 'workspace'
+          ? (isEn ? 'Engineering Toolbox' : '工程调试工具箱')
+          : (mode === 'benchmark' ? (isEn ? 'MCP Integration & Benchmarks' : 'MCP 接入与基准校准') : '');
+      }
+    }
     if (mode === 'benchmark' && state.overview) {
       setTimeout(function() { renderAnalyticsCharts(state.overview); }, 40);
     }
@@ -224,6 +225,13 @@ export const STUDIO_APP_JS = `
   $('mainModeTabs').addEventListener('click', function(e) {
     var btn = e.target.closest('.tab');
     if (btn) switchMainMode(btn.getAttribute('data-mode'));
+  });
+  if ($('backToKanbanBtn')) {
+    $('backToKanbanBtn').addEventListener('click', function() { switchMainMode('kanban'); });
+  }
+  document.addEventListener('click', function(e) {
+    var mm = $('moreMenu');
+    if (mm && mm.open && !mm.contains(e.target)) mm.open = false;
   });
 
   function switchStage(stage) {
@@ -577,219 +585,151 @@ export const STUDIO_APP_JS = `
     });
   }
 
+  function buildDropAndRunPrompt(ws, sc, isEn) {
+    var hasPhoto = ws.photos && ws.photos.length > 0;
+    var targetPath = ws.eprj3Path || (hasPhoto ? ws.photos[0].filename : ws.name);
+    var lines = isEn
+      ? [
+          'Use EDA-Bench MCP prompt [drop-and-run] on hardware target: ' + ws.name,
+          'Target: ' + targetPath + (ws.contractId ? (' (contractId: ' + ws.contractId + ')') : ''),
+          '1. Call eda_doctor to confirm JLCEDA Pro CLI health and 0 leaked sessions.',
+          ws.eprj3Path
+            ? '2. Call eda_verify_board with { "projectPath": "' + ws.eprj3Path + '", "includePcb": true, "verifyLcsc": true }.'
+            : '2. Call eda_reconcile_photo / eda_verify_board with the latest board photo + live LCSC verification.',
+          '3. Enforce eda_check_decisions before any edit; call eda_locate_in_editor if JLCEDA Pro GUI is open.',
+          '4. Fix root-cause blockers until overallGate === "READY", verify eda_verify_ledger, and return a 5-line verdict.',
+        ]
+      : [
+          '请使用 EDA-Bench MCP 的 [drop-and-run] 提示词自动完成该板卡的全链路验证与修复：' + ws.name,
+          '输入目标：' + targetPath + (ws.contractId ? ('（参考契约：' + ws.contractId + '）') : ''),
+          '1. 调用 eda_doctor 确认嘉立创 EDA CLI 就绪且无残留无头会话；',
+          ws.eprj3Path
+            ? '2. 调用 eda_verify_board（projectPath: "' + ws.eprj3Path + '", includePcb: true, verifyLcsc: true）跑完五层体检与立创真值；'
+            : '2. 调用 eda_reconcile_photo / eda_verify_board 对该板实拍图完成丝印与 BOM 核销及立创库存校验；',
+          '3. 修改任何元件或网络前先经 eda_check_decisions 护栏，若桌面端已打开则调用 eda_locate_in_editor 高亮报错位置；',
+          '4. 修复所有阻断项直至 overallGate === "READY"，验签 eda_verify_ledger 后输出极简 5 行结论。',
+        ];
+    if (sc && sc.blockingIssues && sc.blockingIssues.length > 0) {
+      lines.push((isEn ? 'Current blockers: ' : '当前已知阻断项：') + sc.blockingIssues.slice(0, 3).map(function(b) { return b.code || b.message || String(b); }).join('; '));
+    }
+    return lines.join('\\n');
+  }
+
   function renderKanbanBoard() {
     var isEn = state.lang === 'en';
-    if (!$('kbBoardRail')) return;
+    if (!$('kbBoardSelect')) return;
     var entries = state.workspaces || [];
-    var readyCount = entries.filter(function(e) {
-      return e.scorecard && e.scorecard.overallGate === 'READY';
-    }).length;
-    var activeCount = entries.filter(function(e) {
-      return e.scorecard && e.scorecard.overallGate === 'ACTION_REQUIRED';
-    }).length;
 
-    // 1. Global Pulse Strip
-    if ($('kbTotalBoards')) $('kbTotalBoards').textContent = isEn ? (entries.length + ' Boards') : (entries.length + ' 块板卡');
-    if ($('kbReadySummary')) {
-      $('kbReadySummary').textContent = isEn
-        ? (readyCount + ' Ready · ' + activeCount + ' Needs AI Fix')
-        : (readyCount + ' 块已通过 · ' + activeCount + ' 块待 AI 修复');
-    }
-    if (state.overview && state.overview.cli) {
+    // 1. Minimal Topbar Engine Status Pill
+    if (state.overview && state.overview.cli && $('kbEngineText')) {
       var cli = state.overview.cli;
-      if ($('kbCliSummary')) {
-        var shortVer = String(cli.version || '4.1.148').replace(/^v/i, '').split('.').slice(0, 3).join('.');
-        $('kbCliSummary').textContent = (cli.ok || cli.available)
-          ? ('JLCEDA Pro v' + shortVer)
-          : (isEn ? 'Offline Mode' : '离线模式');
+      var shortVer = String(cli.version || '4.1.148').replace(/^v/i, '').split('.').slice(0, 3).join('.');
+      $('kbEngineText').textContent = (cli.ok || cli.available)
+        ? ('v' + shortVer + ' · MCP')
+        : (isEn ? 'Offline · MCP' : '离线 · MCP');
+      if ($('kbEngineDot')) {
+        $('kbEngineDot').className = 'kb-dot ' + ((cli.ok || cli.available) ? 'ok' : 'warn');
       }
-      if ($('kbDesktopSummary')) {
-        if (state.guiSessions && state.guiSessions.length > 0) {
-          $('kbDesktopSummary').textContent = isEn
-            ? ('Live Desktop: ' + state.guiSessions[0].projectName)
-            : ('桌面实时已连: ' + state.guiSessions[0].projectName);
-        } else {
-          $('kbDesktopSummary').textContent = isEn ? 'Headless Sandbox Ready (0 Leaked)' : '无头沙箱就绪 · 0 泄漏会话';
-        }
-      }
-    }
-    var decCount = state.decisionsSnap && state.decisionsSnap.activeDecisions ? state.decisionsSnap.activeDecisions.length : 0;
-    if ($('kbGuardSummary')) {
-      $('kbGuardSummary').textContent = isEn ? (decCount + ' Active Locks') : (decCount + ' 条生效决策锁');
-    }
-    if ($('kbLedgerSummary')) {
-      var okLedger = !state.decisionsSnap || state.decisionsSnap.ok !== false;
-      $('kbLedgerSummary').textContent = okLedger
-        ? (isEn ? 'SHA-256 Chain Verified · 100% Intact' : 'SHA-256 哈希链 100% 完好')
-        : (isEn ? 'Ledger Integrity Alert' : '账本完整性告警');
     }
 
-    // 2. Horizontal Board Switcher Rail
+    // 2. Compact Board Selector Dropdown
     var active = getActiveEntry();
     var activeId = active ? active.workspace.id : null;
-    $('kbBoardRail').innerHTML = entries.map(function(e) {
+    $('kbBoardSelect').innerHTML = entries.map(function(e) {
       var ws = e.workspace;
       var gate = e.scorecard ? e.scorecard.overallGate : 'IN_PROGRESS';
-      var dotCls = gate === 'READY' ? 'ok' : (gate === 'ACTION_REQUIRED' ? 'err' : 'warn');
-      var isAct = ws.id === activeId;
-      return '<button type="button" class="kb-board-pill' + (isAct ? ' active' : '') + '" data-kb-ws="' + esc(ws.id) + '" role="tab" aria-selected="' + (isAct ? 'true' : 'false') + '">'
-        + '<span class="kb-dot ' + dotCls + '"></span>'
-        + '<span>' + esc(ws.name) + '</span>'
-        + '</button>';
+      var icon = gate === 'READY' ? '✓ ' : (gate === 'ACTION_REQUIRED' ? '! ' : '• ');
+      return '<option value="' + esc(ws.id) + '"' + (ws.id === activeId ? ' selected' : '') + '>' + icon + esc(ws.name) + '</option>';
     }).join('');
-    $('kbBoardRail').querySelectorAll('.kb-board-pill').forEach(function(btn) {
-      btn.addEventListener('click', function() {
-        selectWorkspace(btn.getAttribute('data-kb-ws'));
-      });
-    });
 
     if (!active) return;
     var ws = active.workspace;
     var sc = active.scorecard || { overallGate: 'IN_PROGRESS', blockingIssues: [], stages: [], agentFixPrompt: '' };
 
-    // 3. Hero Verdict Banner + 5-Stage Visual Stepper
+    // 3. Left Card: Pure Visual Preview
     $('kbBoardName').textContent = ws.name;
-    $('kbVerdictPill').innerHTML = badge(sc.overallGate);
     $('kbKindChip').textContent = ws.kind === 'eprj3'
-      ? (isEn ? '.eprj3 Schematic + PCB' : '.eprj3 原理图 + PCB')
-      : (isEn ? 'Real-Board Contract' : '实板硬件契约');
-    $('kbBoardDesc').textContent = ws.subtitle || (ws.eprj3Path ? ws.eprj3Path : '');
+      ? (isEn ? '.eprj3' : '.eprj3 工程')
+      : (isEn ? 'Real-Board' : '实板契约');
 
+    var visParts = [];
+    if (ws.truth && (ws.truth.topSvgUrl || ws.truth.bottomSvgUrl)) {
+      var frames = '';
+      if (ws.truth.topSvgUrl) frames += '<div class="kb-visual-frame"><img src="' + esc(ws.truth.topSvgUrl) + '" alt="PCB Top" /><div class="kb-visual-cap">Top</div></div>';
+      if (ws.truth.bottomSvgUrl) frames += '<div class="kb-visual-frame"><img src="' + esc(ws.truth.bottomSvgUrl) + '" alt="PCB Bottom" /><div class="kb-visual-cap">Bottom</div></div>';
+      visParts.push('<div class="kb-visual-grid">' + frames + '</div>');
+    }
+    if (ws.photos && ws.photos.length > 0) {
+      visParts.push('<div class="kb-visual-frame"><img src="' + esc(ws.photos[0].url) + '" alt="Board Photo" /><div class="kb-visual-cap">' + esc(ws.photos[0].filename) + '</div></div>');
+    }
+    if (ws.truth && ws.truth.waveformSvgUrl) {
+      visParts.push('<div class="kb-visual-frame"><img src="' + esc(ws.truth.waveformSvgUrl) + '" alt="SPICE Waveform" /><div class="kb-visual-cap">SPICE</div></div>');
+    }
+    var bomLen = ws.truth && ws.truth.bom ? ws.truth.bom.length : 0;
+    if (visParts.length === 0) {
+      visParts.push(
+        '<div class="kb-empty-visual">'
+        + '<div style="font-weight:700;font-size:14px;">' + (isEn ? 'Waiting for AI visual output' : '等待 AI 输出 PCB 实景或波形') + '</div>'
+        + '<div class="sub" style="margin-top:6px;">' + (isEn ? 'Drop a file above or click "Copy AI Prompt" to let your AI Agent run.' : '在上方拖入文件，或点「复制 AI 提示词」交给 AI 运行即可自动刷新。') + '</div>'
+        + '</div>'
+      );
+    }
+    $('kbVisualMeta').textContent = bomLen > 0 ? (bomLen + (isEn ? ' parts' : ' 颗器件')) : '';
+    $('kbVisualBody').innerHTML = visParts.join('');
+
+    // 4. Right Card: Minimal Verdict & Blockers Only
+    $('kbVerdictPill').innerHTML = badge(sc.overallGate);
     var scoreNum = ws.latestDesign && ws.latestDesign.score != null ? (ws.latestDesign.score + '/100') : '—';
     $('kbScoreNum').textContent = scoreNum;
     $('kbScoreNum').style.color = ws.latestDesign && ws.latestDesign.verdict === 'PASS'
       ? 'var(--pass-fg)'
       : (ws.latestDesign && ws.latestDesign.verdict === 'FAIL' ? 'var(--fail-fg)' : 'var(--emerald)');
 
-    var stageTitleMap = isEn
-      ? ['Design L1–L5', 'LCSC BOM Truth', 'Decision Locks', 'PR Diff Gate', 'Real-Board AOI']
-      : ['设计五层体检', '立创 BOM 真值', '决策防误改锁', '改版 PR 回归', '实板照片核销'];
-    var stages = sc.stages || [];
-    $('kbStepper').innerHTML = stages.map(function(st, idx) {
-      var u = String(st.status || '').toUpperCase();
-      var cls = (u === 'PASS' || u === 'READY' || u === 'VERIFIED') ? 'pass' : ((u === 'FAIL' || u === 'ACTION_REQUIRED' || u === 'REGRESSION') ? 'fail' : 'warn');
-      var idxStr = '0' + (idx + 1);
-      var title = stageTitleMap[idx] || (st.label || st.id);
-      return '<div class="kb-step ' + cls + '">'
-        + '<div class="kb-step-head"><span class="kb-step-idx">' + idxStr + '</span>' + badge(st.status) + '</div>'
-        + '<div class="kb-step-title">' + esc(title) + '</div>'
-        + '<div class="kb-step-sub">' + esc(isEn && u === 'PENDING' ? 'Awaiting AI trigger' : (st.summary || (isEn ? 'Awaiting AI trigger' : '等待 AI 自动触发'))) + '</div>'
+    var blockers = sc.blockingIssues || [];
+    if (blockers.length > 0) {
+      $('kbRisksBody').innerHTML = blockers.slice(0, 5).map(function(b) {
+        return '<div class="kb-item-card risk">'
+          + '<div class="kb-item-title"><span>' + esc(b.code || b.layer || 'BLOCKER') + '</span>' + badge(b.severity || 'FAIL') + '</div>'
+          + '<div class="kb-item-desc">' + esc(b.message || String(b)) + '</div>'
+          + '</div>';
+      }).join('');
+    } else {
+      $('kbRisksBody').innerHTML = '<div class="kb-clean-line">'
+        + (sc.overallGate === 'READY'
+          ? (isEn ? '✓ All checks passed — ready for manufacturing.' : '✓ 全部检查通过，无阻断风险。')
+          : (isEn ? '✓ No blockers yet — hand prompt to AI to run verification.' : '✓ 当前无阻断项，把提示词交给 AI 即可开始全链路验证。'))
         + '</div>';
+    }
+
+    // 5. Folded Details (closed by default)
+    var stageTitleMap = isEn
+      ? ['01 Design L1–L5', '02 LCSC BOM Truth', '03 Decision Locks', '04 PR Diff Gate', '05 Real-Board AOI']
+      : ['01 设计五层体检', '02 立创 BOM 真值', '03 决策防误改锁', '04 改版 PR 回归', '05 实板照片核销'];
+    $('kbStepper').innerHTML = (sc.stages || []).map(function(st, idx) {
+      return '<div class="kb-step-row"><span>' + esc(stageTitleMap[idx] || st.label || st.id) + '</span>' + badge(st.status) + '</div>';
     }).join('');
 
-    // 4. Column 1: Hardware Visual Preview (PCB @tracespace / DSLR Photo / Clean Spec Overview)
-    var visParts = [];
-    if (ws.truth && (ws.truth.topSvgUrl || ws.truth.bottomSvgUrl)) {
-      var frames = '';
-      if (ws.truth.topSvgUrl) frames += '<div class="kb-visual-frame"><img src="' + esc(ws.truth.topSvgUrl) + '" alt="PCB Top" /><div class="kb-visual-cap">Top Copper &amp; Silkscreen</div></div>';
-      if (ws.truth.bottomSvgUrl) frames += '<div class="kb-visual-frame"><img src="' + esc(ws.truth.bottomSvgUrl) + '" alt="PCB Bottom" /><div class="kb-visual-cap">Bottom Copper &amp; Silkscreen</div></div>';
-      visParts.push('<div class="kb-visual-grid">' + frames + '</div>');
-    }
-    if (ws.photos && ws.photos.length > 0) {
-      visParts.push('<div class="kb-visual-frame"><img src="' + esc(ws.photos[0].url) + '" alt="Board Photo" /><div class="kb-visual-cap">' + esc(ws.photos[0].filename) + ' (' + esc(ws.photos[0].side) + ')</div></div>');
-    }
-    if (ws.truth && ws.truth.waveformSvgUrl) {
-      visParts.push('<div class="kb-visual-frame"><img src="' + esc(ws.truth.waveformSvgUrl) + '" alt="SPICE Waveform" /><div class="kb-visual-cap">L4-SIM SPICE Waveform</div></div>');
-    }
-    var bomLen = ws.truth && ws.truth.bom ? ws.truth.bom.length : 0;
-    var keyParts = (ws.truth && ws.truth.bom ? ws.truth.bom.slice(0, 4).map(function(b) { return b.designator + ' ' + (b.value || b.manufacturerPart || ''); }).join(' · ') : '');
-    if (visParts.length === 0) {
-      visParts.push(
-        '<div class="kb-empty-visual">'
-        + '<div style="font-weight:700;font-size:13.5px;">' + (isEn ? 'Waiting for AI Agent Visual Artifact' : '等待 AI Agent 生成实景图与仿真波形') + '</div>'
-        + '<div class="sub" style="margin-top:5px;">' + (isEn ? 'When an AI Agent calls <code>eda_verify_board</code> via MCP, PCB stackup renders and SPICE waveforms stream here automatically.' : '当 AI Agent 通过 MCP 调用 <code>eda_verify_board</code> 时，正反面 PCB 实景图与 SPICE 波形将自动刷新到本看板。') + '</div>'
-        + '<div class="kb-spec-grid">'
-        + '<div class="kb-spec-cell"><div class="kb-spec-k">' + (isEn ? 'Board Type' : '工程形态') + '</div><div class="kb-spec-v">' + esc(ws.kind) + '</div></div>'
-        + '<div class="kb-spec-cell"><div class="kb-spec-k">' + (isEn ? 'Tracked BOM' : '已登记 BOM') + '</div><div class="kb-spec-v">' + bomLen + (isEn ? ' parts' : ' 颗器件') + '</div></div>'
-        + '<div class="kb-spec-cell" style="grid-column:span 2;"><div class="kb-spec-k">' + (isEn ? 'Key Components' : '核心器件预览') + '</div><div class="kb-spec-v" style="font-size:11.5px;font-weight:600;">' + esc(keyParts || (isEn ? 'Extracted automatically on first AI run' : '首次 AI 体检后自动抽取')) + '</div></div>'
-        + '</div></div>'
-      );
-    }
-    $('kbVisualMeta').textContent = bomLen + (isEn ? ' BOM parts' : ' 颗真值器件');
-    $('kbVisualBody').innerHTML = visParts.join('');
+    var decCount = state.decisionsSnap && state.decisionsSnap.activeDecisions ? state.decisionsSnap.activeDecisions.length : 0;
+    var ledgerOk = !state.decisionsSnap || state.decisionsSnap.ok !== false;
+    $('kbFoldMeta').textContent = isEn
+      ? ('Locks: ' + decCount + ' · SHA-256 Ledger: ' + (ledgerOk ? 'OK' : 'Alert') + ' · Dual-MCP: 20 tools · 6 Prompts')
+      : ('决策锁：' + decCount + ' 条 · SHA-256 账本：' + (ledgerOk ? '完好' : '告警') + ' · Dual-MCP：20 工具 · 6 提示词');
 
-    // 5. Column 2: Top Blockers & memfw Decision Guardrails
-    var riskCards = [];
-    var blockers = sc.blockingIssues || [];
-    blockers.slice(0, 5).forEach(function(b) {
-      riskCards.push(
-        '<div class="kb-item-card risk">'
-        + '<div class="kb-item-title"><span>' + esc(b.code || b.layer || 'BLOCKER') + '</span>' + badge(b.severity || 'FAIL') + '</div>'
-        + '<div class="kb-item-desc">' + esc(b.message || String(b)) + '</div>'
-        + '</div>'
-      );
-    });
-    var activeDecs = state.decisionsSnap && state.decisionsSnap.activeDecisions ? state.decisionsSnap.activeDecisions : [];
-    activeDecs.slice(0, 4).forEach(function(d) {
-      riskCards.push(
-        '<div class="kb-item-card lock">'
-        + '<div class="kb-item-title"><span>🔒 ' + esc(d.targetId) + ' · ' + esc(d.rule && d.rule.kind ? d.rule.kind : 'LOCK') + '</span><span class="chip">memfw</span></div>'
-        + '<div class="kb-item-desc">' + esc(d.sourceQuote || d.rationale || '') + '</div>'
-        + '</div>'
-      );
-    });
-    if (riskCards.length === 0) {
-      riskCards.push(
-        '<div class="kb-item-card lock">'
-        + '<div class="kb-item-title"><span>' + (isEn ? '✅ Zero Active Blockers' : '✅ 当前无阻断风险') + '</span><span class="badge badge-pass">CLEAN</span></div>'
-        + '<div class="kb-item-desc">' + (isEn ? 'No DRC, topology, BOM derating, or decision-guard violations detected for this board.' : '当前未检出 DRC、网表拓扑、降额或决策锁违规项。AI 改板前将自动经 memfw 闸门拦截。') + '</div>'
-        + '</div>'
-      );
-    }
-    $('kbRisksMeta').textContent = blockers.length + (isEn ? ' blockers · ' : ' 阻断 · ') + activeDecs.length + (isEn ? ' locks' : ' 锁定');
-    $('kbRisksBody').innerHTML = riskCards.join('');
-
-    // 6. Column 3: Live AI Agent Activity & Quality Telemetry
-    var feedCards = [];
-    if (state.activeWatch && state.activeWatch.running) {
-      feedCards.push(
-        '<div class="kb-item-card feed">'
-        + '<div class="kb-item-title"><span>⚡ ' + (isEn ? 'Desktop Live Watch Active' : '桌面 Cmd+S 实时监听运行中') + '</span><span class="badge badge-pass">LIVE</span></div>'
-        + '<div class="kb-item-desc">' + (isEn ? ('Cycles completed: ' + (state.activeWatch.cyclesCompleted || 0)) : ('已自动完成增量复验轮次：' + (state.activeWatch.cyclesCompleted || 0))) + '</div>'
-        + '</div>'
-      );
-    }
-    if (ws.latestDesign) {
-      feedCards.push(
-        '<div class="kb-item-card">'
-        + '<div class="kb-item-title"><span>' + (isEn ? 'Latest 5-Layer AI Audit' : '最近一次五层确定性体检') + '</span>' + badge(ws.latestDesign.verdict) + '</div>'
-        + '<div class="kb-item-desc">' + (isEn ? ('Score ' + ws.latestDesign.score + '/100 · Verified SHA-256 ledger') : ('综合得分 ' + ws.latestDesign.score + '/100 · SHA-256 账本已验签')) + '</div>'
-        + '</div>'
-      );
-    }
-    if (ws.latestLcsc && ws.latestLcsc.rawTruth) {
-      var lt = ws.latestLcsc.rawTruth;
-      var estUsd = lt.estimatedUnitBomUsd != null ? lt.estimatedUnitBomUsd : (lt.estimatedBoardBomUsd || 0);
-      feedCards.push(
-        '<div class="kb-item-card">'
-        + '<div class="kb-item-title"><span>' + (isEn ? 'LCSC Live Catalog Truth' : '立创商城实时目录真值') + '</span><span class="chip">$' + Number(estUsd).toFixed(3) + '</span></div>'
-        + '<div class="kb-item-desc">' + (isEn ? ('Verified ' + lt.verifiedCount + ' parts · Out of stock: ' + lt.outOfStockCount) : ('已核验 ' + lt.verifiedCount + ' 颗在售器件 · 缺货 ' + lt.outOfStockCount + ' 颗')) + '</div>'
-        + '</div>'
-      );
-    }
-    feedCards.push(
-      '<div class="kb-item-card">'
-      + '<div class="kb-item-title"><span>' + (isEn ? 'Autonomous Dual-MCP Ready' : 'Dual-MCP 双协议自动协同就绪') + '</span><span class="badge badge-pass">20 TOOLS</span></div>'
-      + '<div class="kb-item-desc">' + (isEn ? 'Claude Code / Cursor / Codex / Antigravity can draw via <code>lceda-pro --mcp</code> and verify/locate via <code>eda-bench mcp</code> with zero manual clicks.' : 'Claude Code / Cursor / Codex / Antigravity 可直接调官方 <code>lceda-pro --mcp</code> 画板并调 <code>eda-bench mcp</code> 体检与画布定位，全程无需人工操作。') + '</div>'
-      + '</div>'
-    );
-    feedCards.push(
-      '<div class="kb-item-card">'
-      + '<div class="kb-item-title"><span>' + (isEn ? 'Formal & 3-OS Calibration Guarantee' : '形式化证明与三端零误差保障') + '</span><span class="chip">0% FPR/FNR</span></div>'
-      + '<div class="kb-item-desc">' + (isEn ? '360/360 Cross-OS Oracle trials + Lean 4 (9 theorems, 0 sorry) + Z3 + Quint + TLA+ TLC verified.' : '三端 360/360 无头校准 + Lean 4（9 定理 0 sorry）+ Z3 + Quint + TLA+ TLC 全量验证。') + '</div>'
-      + '</div>'
-    );
-    $('kbFeedMeta').textContent = state.activeWatch && state.activeWatch.running ? 'LIVE WATCH' : 'MCP READY';
-    $('kbFeedBody').innerHTML = feedCards.join('');
+    var promptTxt = buildDropAndRunPrompt(ws, sc, isEn);
+    state.currentAiPrompt = promptTxt;
+    if ($('kbPromptPreview')) $('kbPromptPreview').textContent = promptTxt;
   }
 
+  if ($('kbBoardSelect')) {
+    $('kbBoardSelect').addEventListener('change', function(e) {
+      if (e.target.value) selectWorkspace(e.target.value);
+    });
+  }
   if ($('kbCopyBriefBtn')) {
     $('kbCopyBriefBtn').addEventListener('click', function() {
       var active = getActiveEntry();
-      var txt = (active && active.scorecard && active.scorecard.agentFixPrompt)
-        ? active.scorecard.agentFixPrompt
-        : ('Board: ' + (active ? active.workspace.name : 'EDA-Bench') + ' — Run eda_verify_board via MCP.');
-      copyText(txt, $('kbCopyBriefBtn'), state.lang === 'en' ? 'AI Brief' : ' AI 状态摘要');
+      var txt = state.currentAiPrompt || (active ? buildDropAndRunPrompt(active.workspace, active.scorecard, state.lang === 'en') : 'Run eda_verify_board via EDA-Bench MCP.');
+      copyText(txt, $('kbCopyBriefBtn'), state.lang === 'en' ? ' AI Prompt' : ' AI 提示词');
     });
   }
 
@@ -1243,19 +1183,19 @@ export const STUDIO_APP_JS = `
   }
 
   // Handle universal drag-drop: .zip -> new Workspace, image -> attach photo directly to ACTIVE Workspace
-  async function handleDroppedFile(file, explicitSide) {
+  async function handleDroppedFile(file, explicitSide, stayMinimal) {
     if (!file) return;
     var name = file.name.toLowerCase();
-    var st = $('universalUploadStatus');
+    var st = stayMinimal && $('kbDropStatus') ? $('kbDropStatus') : $('universalUploadStatus');
     st.classList.remove('hidden');
 
     if (/\\.(jpg|jpeg|png|webp)$/.test(name)) {
       var active = getActiveEntry();
       if (!active) { st.textContent = '请先选择一个板卡工作区。'; showToast('请先选择一个板卡工作区', 'copper'); return; }
-      st.textContent = '正在挂载单反照片到「' + active.workspace.name + '」...';
+      st.textContent = state.lang === 'en' ? ('Attaching photo to ' + active.workspace.name + '...') : ('正在挂载照片到「' + active.workspace.name + '」...');
       var fd = new FormData();
       fd.append('file', file);
-      fd.append('side', explicitSide || $('wsPhotoSideSel').value || 'top');
+      fd.append('side', explicitSide || ($('wsPhotoSideSel') ? $('wsPhotoSideSel').value : 'top') || 'top');
       var res = await fetch('/api/workspaces/' + encodeURIComponent(active.workspace.id) + '/photos', { method: 'POST', body: fd });
       var j = await res.json();
       if (!res.ok || !j.ok) {
@@ -1263,16 +1203,20 @@ export const STUDIO_APP_JS = `
         showToast('照片上传失败：' + (j.error || res.status), 'err');
         return;
       }
-      st.textContent = '已挂载到「' + active.workspace.name + '」，进入阶段 2 核销。';
-      showToast('已挂载单反原图到「' + active.workspace.name + '」');
+      st.textContent = stayMinimal
+        ? (state.lang === 'en' ? 'Attached — AI prompt ready' : '已挂载，右侧可一键复制 AI 提示词')
+        : ('已挂载到「' + active.workspace.name + '」，进入阶段 2 核销。');
+      showToast(stayMinimal
+        ? (state.lang === 'en' ? 'Photo ready — click "Copy AI Prompt"' : '已登记照片并生成 AI 提示词，复制给 AI 即可运行')
+        : ('已挂载单反原图到「' + active.workspace.name + '」'));
       state.loadedPhotoUrl = null;
       await refreshAll(active.workspace.id);
-      switchStage('reconcile');
+      if (!stayMinimal) switchStage('reconcile');
       return;
     }
 
     if (name.endsWith('.zip')) {
-      st.textContent = '正在解压并创建板卡工作区：' + file.name + ' ...';
+      st.textContent = state.lang === 'en' ? ('Importing ' + file.name + '...') : ('正在登记工程包：' + file.name + ' ...');
       var zfd = new FormData();
       zfd.append('file', file);
       var zres = await fetch('/api/uploads/project', { method: 'POST', body: zfd });
@@ -1283,14 +1227,34 @@ export const STUDIO_APP_JS = `
         return;
       }
       var newWsId = 'ws-up-' + zj.upload.id;
-      st.textContent = '已创建工作区：' + zj.upload.name;
-      showToast('已创建板卡工作区：' + zj.upload.name);
+      st.textContent = stayMinimal
+        ? (state.lang === 'en' ? ('Ready: ' + zj.upload.name + ' — copy AI prompt') : ('已登记：' + zj.upload.name + '，点击复制 AI 提示词'))
+        : ('已创建工作区：' + zj.upload.name);
+      showToast(stayMinimal
+        ? (state.lang === 'en' ? ('Board ready: ' + zj.upload.name) : ('已登记板卡并生成 AI 提示词：' + zj.upload.name))
+        : ('已创建板卡工作区：' + zj.upload.name));
       await refreshAll(newWsId);
-      switchStage('design');
+      if (!stayMinimal) switchStage('design');
       return;
     }
-    st.textContent = '请拖入 .zip（.eprj3/Gerber）或单反照片（.jpg/.png/.webp）。';
+    st.textContent = state.lang === 'en' ? 'Drop a .zip (.eprj3/Gerber) or photo (.jpg/.png/.webp).' : '请拖入 .zip（.eprj3/Gerber）或实板照片（.jpg/.png/.webp）。';
     showToast('不支持的文件类型，请上传 .zip 或图片', 'copper');
+  }
+
+  var kbDrop = $('kbDropBar');
+  if (kbDrop) {
+    ['dragenter', 'dragover'].forEach(function(ev) { kbDrop.addEventListener(ev, function(e) { e.preventDefault(); kbDrop.classList.add('dragover'); }); });
+    ['dragleave', 'drop'].forEach(function(ev) { kbDrop.addEventListener(ev, function(e) { e.preventDefault(); kbDrop.classList.remove('dragover'); }); });
+    kbDrop.addEventListener('drop', function(e) {
+      var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) handleDroppedFile(f, undefined, true);
+    });
+  }
+  if ($('kbDropInput')) {
+    $('kbDropInput').addEventListener('change', function(e) {
+      if (e.target.files && e.target.files[0]) handleDroppedFile(e.target.files[0], undefined, true);
+      e.target.value = '';
+    });
   }
 
   var dz = $('universalDropzone');
