@@ -6,6 +6,7 @@
  */
 import { execFile } from 'node:child_process';
 import { access, readFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -156,7 +157,7 @@ const SKILL_VENDORS = [
     kind: 'byo',
     agentName: 'Community Skill (easyeda-cli + Kimi)',
     model: 'easyeda-cli-skill/kimi-2.10',
-    cmd: `node ${REPO}/scripts/cli-agent-wrapper.mjs --cli kimi --skill-dir /Users/leo/.agents/skills/easyeda-cli`,
+    cmd: `node ${REPO}/scripts/cli-agent-wrapper.mjs --cli kimi --skill-dir ${process.env.EASYEDA_CLI_SKILL_DIR || path.join(os.homedir(), '.agents', 'skills', 'easyeda-cli')}`,
   },
 ];
 

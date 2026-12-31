@@ -43,7 +43,7 @@ function makeScorecardMd(suiteName: string, total: number, tp: number, tn: numbe
 function makeCrossOsRecord(overrides: Partial<CrossOsCalibrationRecord> = {}): CrossOsCalibrationRecord {
   return {
     os: 'macOS',
-    host: 'm5',
+    host: 'Apple Silicon M5',
     arch: 'arm64',
     nodeVersion: 'v22.14.0',
     cliVersion: 'lceda-pro v4.1.128',
@@ -112,11 +112,11 @@ test('P2-I pure scorecard-parser parses EDD scorecards and aggregates global FPR
 });
 
 test('Cross-OS parser validates JSON payloads, rejects malformed inputs, and aggregates 3-OS metrics', () => {
-  const mac = makeCrossOsRecord({ os: ' macOS ', host: ' m5 ' });
+  const mac = makeCrossOsRecord({ os: ' macOS ', host: ' Apple Silicon M5 ' });
   const parsedMac = parseCrossOsCalibrationJson(JSON.stringify(mac));
   assert.ok(parsedMac);
   assert.equal(parsedMac.os, 'macOS');
-  assert.equal(parsedMac.host, 'm5');
+  assert.equal(parsedMac.host, 'Apple Silicon M5');
   assert.equal(parsedMac.tasksVerified, 26);
   assert.equal(parsedMac.trialsTotal, 52);
 
@@ -144,13 +144,13 @@ test('Cross-OS parser validates JSON payloads, rejects malformed inputs, and agg
   // 3-OS healthy aggregate
   const linux = makeCrossOsRecord({
     os: 'Ubuntu Linux',
-    host: 'leo-03',
+    host: 'Ubuntu 26.04 LTS · x86_64',
     arch: 'x64',
     scorecardFile: 'linux-26task-edd-scorecard.md',
   });
   const win = makeCrossOsRecord({
     os: 'Windows 11',
-    host: 'n305',
+    host: 'Intel N305 · x86_64',
     arch: 'x64',
     cliVersion: 'lceda-pro.exe v4.1.128',
     scorecardFile: 'windows-26task-edd-scorecard.md',
@@ -224,7 +224,7 @@ test('P2-I Portal v3 renders 26-task catalog, calibration dashboard + CLI builde
     const xssRecords = [
       makeCrossOsRecord({
         os: 'macOS <script>alert(1)</script>',
-        host: 'm5" onmouseover="alert(2)',
+        host: 'apple-silicon" onmouseover="alert(2)',
         arch: 'arm64<img src=x onerror=alert(3)>',
         cliVersion: 'v4.1.128<b>bold</b>',
         nodeVersion: 'v22\'single\'',
@@ -315,7 +315,7 @@ test('buildPortalSite loads reports/cross-os/*.json, renders 3-OS banner/cards, 
       JSON.stringify(
         makeCrossOsRecord({
           os: 'Windows 11',
-          host: 'n305',
+          host: 'Intel N305 · x86_64',
           arch: 'x64',
           nodeVersion: 'v22.11.0',
           cliVersion: 'lceda-pro.exe v4.1.128',
@@ -331,7 +331,7 @@ test('buildPortalSite loads reports/cross-os/*.json, renders 3-OS banner/cards, 
       JSON.stringify(
         makeCrossOsRecord({
           os: 'Ubuntu Linux',
-          host: 'leo-03',
+          host: 'Ubuntu 26.04 LTS · x86_64',
           arch: 'x64',
           nodeVersion: 'v22.12.0',
           cliVersion: 'lceda-pro v4.1.128',
@@ -347,7 +347,7 @@ test('buildPortalSite loads reports/cross-os/*.json, renders 3-OS banner/cards, 
       JSON.stringify(
         makeCrossOsRecord({
           os: 'macOS',
-          host: 'm5',
+          host: 'Apple Silicon M5',
           arch: 'arm64',
           nodeVersion: 'v22.14.0',
           cliVersion: 'lceda-pro v4.1.128',
@@ -406,7 +406,7 @@ test('buildPortalSite loads reports/cross-os/*.json, renders 3-OS banner/cards, 
     assert.equal(fallbackRes.crossOsTotalTrials, 0);
 
     const fallbackHtml = await readFile(fallbackRes.calibrationHtmlPath, 'utf8');
-    assert.ok(fallbackHtml.includes('macOS arm64 (M5)'), 'Expected static fallback matrix when cross-os JSONs absent');
+    assert.ok(fallbackHtml.includes('macOS arm64 (Apple Silicon)'), 'Expected static fallback matrix when cross-os JSONs absent');
   } finally {
     await rm(tmpDir, { recursive: true, force: true });
   }

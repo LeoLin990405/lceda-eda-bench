@@ -1,6 +1,6 @@
 {
   "os": "Windows 11",
-  "host": "n305",
+  "host": "Intel N305 · x86_64",
   "arch": "x64",
   "nodeVersion": "v24.22.3",
   "cliVersion": "4.1.148.7025a4ca",

@@ -14,9 +14,9 @@
 
 | 操作系统 | 架构与运行环境 | Node.js | 嘉立创 EDA CLI | 离线单测 (`npm test`) | `verify-oracle`（60 题 / 120 轮） | `edd-eval` 混淆矩阵与校准门禁 | 单轮时延 P50 / P95 | 泄漏 CLI 会话 | 结构化产物与成绩单 |
 |---|---|---|---|---|---|---|---|---|---|
-| **macOS** (`m5`) | Apple Silicon `arm64`（本地桌面，含 `ngspice-47`） | `v26.15.1` | `4.1.148.7025a4ca` (`HALF_OFFLINE`) | **93/93 PASS** | **60/60 PASS**（120/120 轮），SHA-256 账本 100% 验签通过 | `TP=60 TN=60 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `13,615 ms` / `23,983 ms` | **0** | [Scorecard](../reports/macos-60task-edd-scorecard.md) · [JSON](../reports/cross-os/macos-60task.json) |
-| **Ubuntu Linux** (`leo-03`) | Ubuntu 26.04.1 LTS `x64`（`xvfb-run`，无 `ngspice`，实测纯 TS 物理回退等价性） | `v22.23.1` | `4.1.148.7025a4ca` (`HALF_OFFLINE`) | **89/89 PASS** | **60/60 PASS**（120/120 轮），SHA-256 账本 100% 验签通过 | `TP=60 TN=60 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `17,373 ms` / `21,603 ms` | **0** | [Scorecard](../reports/linux-60task-edd-scorecard.md) · [JSON](../reports/cross-os/ubuntu-60task.json) |
-| **Windows 11** (`n305`) | `x64`（Intel N305，Session 1 交互桌面，无 `ngspice`） | `v24.22.3` | `4.1.148.7025a4ca` (`HALF_OFFLINE`) | **89/89 PASS** | **60/60 PASS**（120/120 轮）*，SHA-256 账本 100% 验签通过 | `TP=60 TN=60 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `39,342 ms` / `122,801 ms` | **0** | [Scorecard](../reports/windows-60task-edd-scorecard.md) · [JSON](../reports/cross-os/windows-60task.json) |
+| **macOS** | Apple Silicon M5 `arm64`（本地桌面，含 `ngspice-47`） | `v26.15.1` | `4.1.148.7025a4ca` (`HALF_OFFLINE`) | **100/100 PASS** | **60/60 PASS**（120/120 轮），SHA-256 账本 100% 验签通过 | `TP=60 TN=60 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `13,615 ms` / `23,983 ms` | **0** | [Scorecard](../reports/macos-60task-edd-scorecard.md) · [JSON](../reports/cross-os/macos-60task.json) |
+| **Ubuntu Linux** | Ubuntu 26.04.1 LTS `x86_64`（`xvfb-run` 无头，无 `ngspice`，实测纯 TS 物理回退等价性） | `v22.23.1` | `4.1.148.7025a4ca` (`HALF_OFFLINE`) | **89/89 PASS** | **60/60 PASS**（120/120 轮），SHA-256 账本 100% 验签通过 | `TP=60 TN=60 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `17,373 ms` / `21,603 ms` | **0** | [Scorecard](../reports/linux-60task-edd-scorecard.md) · [JSON](../reports/cross-os/ubuntu-60task.json) |
+| **Windows 11** | Intel N305 `x86_64`（Session 1 交互桌面，无 `ngspice`） | `v24.22.3` | `4.1.148.7025a4ca` (`HALF_OFFLINE`) | **89/89 PASS** | **60/60 PASS**（120/120 轮）*，SHA-256 账本 100% 验签通过 | `TP=60 TN=60 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `39,342 ms` / `122,801 ms` | **0** | [Scorecard](../reports/windows-60task-edd-scorecard.md) · [JSON](../reports/cross-os/windows-60task.json) |
 
 > **关键一致性验证**：三端在全部 **60 道题 × 3 平台 = 360/360 轮**的黄金解（`PASS`）、故障注入态（`FAIL`）、故障定位层级（`L1_FORMAT` / `L3_DRC` / `L4_TOPOLOGY_BOM` / 4 层叠层与跨分割 / `@tracespace/core` + `rbush` / 有源 LDO `ngspice-47` & 纯 TS 解析回退 / LCSC 实时目录真值 / BOM 降额 / 多页层次化 / 固件引脚契约）与 SHA-256 哈希链审计结果上 **100% 完全一致**（其中 macOS 走真实 `ngspice-47` 引擎，Ubuntu 与 Windows 11 自动走标定后的纯 TS 闭环求解器回退，二者在无源与有源 `T8` 波形题上裁决 100% 一致）；三份结构化 JSON（`reports/cross-os/{macos,ubuntu,windows}-60task.json`）已由 `buildPortalSite` 实时驱动渲染至 GitHub Pages `calibration.html`。  
 > *注：低功耗 Intel N305（Windows 11）首次连续 120 轮马拉松跨夜间 S3 低功耗休眠窗口时，116 轮决定性裁决 100% 准确（0% FPR/FNR），3 题共 4 轮因系统休眠触发 `PROJECT_LOAD_TIMEOUT` 并被四态裁判器如实隔离为 `ERROR`（未污染任何误报/漏报）；唤醒后对这 3 题单独复跑 3/3 全部 `oracleOk=true`，最终达成 120/120 决定性通过并清理残留会话至 0。*
@@ -52,7 +52,7 @@
 - **修复**（Commit `554ff8d`）：
   1. `src/cli/commands.ts` 仅统计 CLI/无头创建的会话（`s.headless === true || s.origin === 'cli'`），绝不误报或触碰用户自有 GUI 页签；
   2. `src/judge/five-layer-judge.ts` 对瞬时 `REQUEST_TIMEOUT` / `PROJECT_LOAD_TIMEOUT` 提供**最多 1 次**隔离重启会话的自动重试，并在 SHA-256 哈希链账本中写入 `SESSION_RETRY` 审计事件；若连续两次仍超时，依然严格输出 `ERROR`（永不伪造为 `FAIL`）。
-- **复测结果**：Windows 11 `n305` 重跑 12 题 / 24 轮达到 **`oraclePassed: true`、`TP=12 / TN=12 / FP=0 / FN=0`、`errorCount=0`、`activeSessionsRemaining=0`、`calibrationReady=true`**。
+- **复测结果**：Windows 11（Intel N305）重跑 12 题 / 24 轮达到 **`oraclePassed: true`、`TP=12 / TN=12 / FP=0 / FN=0`、`errorCount=0`、`activeSessionsRemaining=0`、`calibrationReady=true`**。
 
 ---
 

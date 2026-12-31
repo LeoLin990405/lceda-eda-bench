@@ -1,6 +1,6 @@
 {
   "os": "Ubuntu Linux",
-  "host": "leo-03",
+  "host": "Ubuntu 26.04 LTS · x86_64",
   "arch": "x64",
   "nodeVersion": "v22.23.1",
   "cliVersion": "4.1.148.7025a4ca",

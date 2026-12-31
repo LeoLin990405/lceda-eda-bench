@@ -26,6 +26,13 @@ export interface EvidenceBundle {
   pngPool: Record<string, string>;
 }
 
+function sanitizePublicCommand(cmd: string): string {
+  return cmd
+    .replace(/(?:\/Users\/[^/\s"']+|\/home\/[^/\s"']+|C:\\Users\\[^\\\s"']+)(?:\/[^\s"']*)?\/lceda-eda-bench\//g, './')
+    .replace(/(?:\/Users\/[^/\s"']+|\/home\/[^/\s"']+)\//g, '~/')
+    .replace(/C:\\Users\\[^\\\s"']+\\/gi, '~\\');
+}
+
 export async function collectTrialSummaries(runsDir: string): Promise<TrialSummaryRecord[]> {
   const results: TrialSummaryRecord[] = [];
   async function walk(dir: string): Promise<void> {
@@ -42,7 +49,12 @@ export async function collectTrialSummaries(runsDir: string): Promise<TrialSumma
       } else if (ent.isFile() && ent.name === 'trial-summary.json') {
         try {
           const parsed = JSON.parse(await readFile(full, 'utf8')) as TrialSummaryRecord;
-          if (parsed && parsed.runId && parsed.verdict) results.push(parsed);
+          if (parsed && parsed.runId && parsed.verdict) {
+            if (typeof parsed.reproCommand === 'string') {
+              parsed.reproCommand = sanitizePublicCommand(parsed.reproCommand);
+            }
+            results.push(parsed);
+          }
         } catch {
           // ignore unreadable json
         }

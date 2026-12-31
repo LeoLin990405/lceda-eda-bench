@@ -13,8 +13,6 @@ if [[ -n "${FORMAL_PYTHON:-}" ]]; then
   PY_BIN="$FORMAL_PYTHON"
 elif [[ -x "$REPO_ROOT/formal/.venv/bin/python" ]]; then
   PY_BIN="$REPO_ROOT/formal/.venv/bin/python"
-elif [[ -x "/Users/leo/.gemini/antigravity/scratch/verify-lab/.venv/bin/python" ]]; then
-  PY_BIN="/Users/leo/.gemini/antigravity/scratch/verify-lab/.venv/bin/python"
 else
   PY_BIN="$(command -v python3)"
 fi

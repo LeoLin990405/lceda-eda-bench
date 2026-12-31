@@ -456,15 +456,15 @@ function renderCrossOsMatrixSection(records: CrossOsCalibrationRecord[]): string
     <h2>macOS / Ubuntu Linux / Windows 11 三端实机互认矩阵</h2>
     <div class="os-grid">
       <div class="item-card cross-os-card">
-        <div class="row-between"><strong>macOS arm64 (M5)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
+        <div class="row-between"><strong>macOS arm64 (Apple Silicon)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
         <div class="sub"><code>lceda-pro v4.1.148</code> · 全量校准（含 PCB/DFM/SPICE/双页）</div>
       </div>
       <div class="item-card cross-os-card">
-        <div class="row-between"><strong>Ubuntu Linux x86_64 (leo-03)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
+        <div class="row-between"><strong>Ubuntu Linux x86_64 (xvfb-run)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
         <div class="sub"><code>lceda-pro v4.1.148</code> · <code>xvfb-run</code> 无头实机 0% FPR/FNR</div>
       </div>
       <div class="item-card cross-os-card">
-        <div class="row-between"><strong>Windows 11 x64 (n305)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
+        <div class="row-between"><strong>Windows 11 x64 (Intel N305)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
         <div class="sub"><code>lceda-pro.exe v4.1.148</code> · CRLF 兼容 + 0% FPR/FNR</div>
       </div>
     </div>
@@ -510,7 +510,7 @@ function renderCrossOsMatrixSection(records: CrossOsCalibrationRecord[]): string
       const p50W = Math.max(2, Math.min(100, (r.latencyP50Ms / maxLatMs) * 100));
       const p95W = Math.max(p50W, Math.min(100, (r.latencyP95Ms / maxLatMs) * 100));
       return `      <div class="lat-row">
-        <div style="font-size:12px;font-weight:700;">${esc(r.os)} <span class="sub">(${esc(r.host)})</span></div>
+        <div style="font-size:12px;font-weight:700;">${esc(r.os)} <span class="sub">(${esc(r.arch)})</span></div>
         <div class="lat-bars" title="P50 ${r.latencyP50Ms}ms / P95 ${r.latencyP95Ms}ms">
           <div class="lat-p95" style="width:${p95W.toFixed(1)}%;"></div>
           <div class="lat-p50" style="width:${p50W.toFixed(1)}%;"></div>

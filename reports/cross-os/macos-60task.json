@@ -1,6 +1,6 @@
 {
   "os": "macOS",
-  "host": "m5",
+  "host": "Apple Silicon M5",
   "arch": "arm64",
   "nodeVersion": "v26.15.1",
   "cliVersion": "4.1.148.7025a4ca",
