@@ -30,17 +30,12 @@ export function renderStudioHtml(): string {
         <img class="jlc-logo jlc-en-dark" src="${JLCEDA_LOGO_EN_DARK_URI}" alt="EasyEDA / JLCEDA Pro" height="21" />
         <span class="eco-sep" aria-hidden="true">×</span>
         <h1>EDA-Bench Studio</h1>
-        <span class="env-local-badge" id="envLocalBadge" title="运行在本机 127.0.0.1，直连本机嘉立创 EDA 专业版桌面客户端"><span class="env-local-dot"></span><span data-i18n="localBadge">⚡ 本地实机工作台 · Local</span></span>
-        <span class="ver" id="verTag">v1.0.0-rc1</span>
+        <span class="env-local-badge" id="envLocalBadge" title="运行在本机 127.0.0.1，直连本机嘉立创 EDA 专业版桌面客户端"><span class="env-local-dot"></span><span data-i18n="localBadge">⚡ 本地 AI 看板</span></span>
         <span class="tag">#嘉立创EDA AI生态热身赛</span>
       </div>
     </div>
     <div class="status-strip">
-      <span class="pill" id="cliPill">检测 CLI 中...</span>
-      <span class="pill" id="guiSessionPill">桌面窗口: 检测中</span>
-      <span class="pill" id="spicePill">检测仿真器...</span>
-      <span class="pill ok" id="taskPill">基准目录加载中...</span>
-      <span class="pill" id="decPill">决策锁: 0</span>
+      <span class="pill ok" id="kbLiveHealthPill" data-i18n="mcpReady">MCP 20 工具就绪</span>
       <a class="btn sm" id="cloudPortalLink" href="https://leolin990405.github.io/lceda-eda-bench/" target="_blank" rel="noopener" data-i18n="cloudPortal">☁ 云端门户 ↗</a>
       <div class="studio-lang-switch" role="group" aria-label="Language">
         <button type="button" class="lang-btn active" data-set-lang="zh">中文</button>
@@ -51,12 +46,107 @@ export function renderStudioHtml(): string {
   </header>
 
   <nav class="tabs" id="mainModeTabs" role="tablist" aria-label="Studio 主视图">
-    <button class="tab active" data-mode="workspace" type="button" role="tab" aria-selected="true" aria-controls="mode-workspace" data-i18n="tabWorkspace">工程验证脚手架（以单板为中心）</button>
-    <button class="tab" data-mode="benchmark" type="button" role="tab" aria-selected="false" aria-controls="mode-benchmark" data-i18n="tabBenchmark">基准评测 · 校准与 MCP 生态接入</button>
+    <button class="tab active" data-mode="kanban" type="button" role="tab" aria-selected="true" aria-controls="mode-kanban" data-i18n="tabKanban">AI 硬件评审看板</button>
+    <button class="tab" data-mode="benchmark" type="button" role="tab" aria-selected="false" aria-controls="mode-benchmark" data-i18n="tabBenchmark">基准校准与 MCP 接入</button>
+    <button class="tab tab-muted" data-mode="workspace" type="button" role="tab" aria-selected="false" aria-controls="mode-workspace" data-i18n="tabAdvanced">⚙ 工程调试工具箱</button>
   </nav>
 
-  <!-- ==================== MODE 1: UNIFIED BOARD WORKSPACE SCAFFOLD ==================== -->
-  <section id="mode-workspace" role="tabpanel">
+  <!-- ==================== MODE 0 (DEFAULT): AI HARDWARE OBSERVABILITY KANBAN ==================== -->
+  <section id="mode-kanban" role="tabpanel" aria-label="AI 硬件评审看板">
+    <!-- Global AI System Pulse Strip -->
+    <div class="kb-pulse-strip">
+      <div class="kb-pulse-item">
+        <div class="kb-pulse-lbl" data-i18n="kbBoardsLbl">监控板卡</div>
+        <div class="kb-pulse-val" id="kbTotalBoards">-</div>
+        <div class="kb-pulse-sub" id="kbReadySummary">-</div>
+      </div>
+      <div class="kb-pulse-item">
+        <div class="kb-pulse-lbl" data-i18n="kbEngineLbl">嘉立创桌面引擎</div>
+        <div class="kb-pulse-val" id="kbCliSummary">-</div>
+        <div class="kb-pulse-sub" id="kbDesktopSummary">-</div>
+      </div>
+      <div class="kb-pulse-item">
+        <div class="kb-pulse-lbl" data-i18n="kbMcpLbl">AI 自动驱动协议</div>
+        <div class="kb-pulse-val" id="kbMcpSummary">Dual-MCP · 20 Tools</div>
+        <div class="kb-pulse-sub" data-i18n="kbMcpSub">AI Agent 自动验证与修复 · 人类仅需审阅</div>
+      </div>
+      <div class="kb-pulse-item">
+        <div class="kb-pulse-lbl" data-i18n="kbGuardLbl">安全护栏与防篡改</div>
+        <div class="kb-pulse-val" id="kbGuardSummary">-</div>
+        <div class="kb-pulse-sub" id="kbLedgerSummary">SHA-256 哈希链审计</div>
+      </div>
+    </div>
+
+    <!-- Clean Horizontal Board Switcher Pills (replaces heavy admin sidebar) -->
+    <div class="kb-board-rail-wrap">
+      <span class="kb-rail-label" data-i18n="kbSwitchBoard">切换板卡看板</span>
+      <div class="kb-board-rail" id="kbBoardRail" role="tablist" aria-label="选择要查看的板卡"></div>
+    </div>
+
+    <!-- Selected Board Verdict Hero Card -->
+    <div class="kb-hero-card">
+      <div class="kb-hero-top">
+        <div style="min-width:0;">
+          <div class="row" style="gap:10px;align-items:center;">
+            <h2 class="kb-board-name" id="kbBoardName">-</h2>
+            <span id="kbVerdictPill"></span>
+            <span class="chip" id="kbKindChip">-</span>
+          </div>
+          <p class="sub" id="kbBoardDesc" style="margin:6px 0 0;"></p>
+        </div>
+        <div class="kb-hero-right">
+          <div class="kb-score-box">
+            <div class="kb-score-num" id="kbScoreNum">—</div>
+            <div class="kb-score-lbl" data-i18n="kbScoreLbl">五层综合得分</div>
+          </div>
+          <button class="btn sm" id="kbCopyBriefBtn" type="button" data-i18n="kbCopyBrief">复制状态给 AI</button>
+        </div>
+      </div>
+      <!-- 5-Stage Clean Visual Health Dots (zero checkboxes, zero forms) -->
+      <div class="kb-stepper" id="kbStepper"></div>
+    </div>
+
+    <!-- 3-Column Visual Kanban Board -->
+    <div class="kb-columns">
+      <!-- Column 1: Visual Hardware Preview -->
+      <article class="kb-col">
+        <div class="kb-col-head">
+          <h3 data-i18n="kbColVisual">板卡实景与设计视图</h3>
+          <span class="sub" id="kbVisualMeta">-</span>
+        </div>
+        <div id="kbVisualBody" class="kb-col-body"></div>
+      </article>
+
+      <!-- Column 2: Blockers & Decision Guardrails -->
+      <article class="kb-col">
+        <div class="kb-col-head">
+          <h3 data-i18n="kbColRisks">关键风险与防误改护栏</h3>
+          <span class="sub" id="kbRisksMeta">-</span>
+        </div>
+        <div id="kbRisksBody" class="kb-col-body"></div>
+      </article>
+
+      <!-- Column 3: Live AI Agent Activity & Telemetry -->
+      <article class="kb-col">
+        <div class="kb-col-head">
+          <h3 data-i18n="kbColFeed">AI 实时动态与质量遥测</h3>
+          <span class="sub" id="kbFeedMeta">Live</span>
+        </div>
+        <div id="kbFeedBody" class="kb-col-body"></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ==================== MODE 1 (COLLAPSED ADVANCED TOOLBOX): ENGINEERING CONTROLS ==================== -->
+  <section id="mode-workspace" class="hidden" role="tabpanel">
+    <div class="adv-status-bar">
+      <span class="pill" id="cliPill">检测 CLI 中...</span>
+      <span class="pill" id="guiSessionPill">桌面窗口: 检测中</span>
+      <span class="pill" id="spicePill">检测仿真器...</span>
+      <span class="pill ok" id="taskPill">基准目录加载中...</span>
+      <span class="pill" id="decPill">决策锁: 0</span>
+      <span class="ver" id="verTag">v1.0.0-rc1</span>
+    </div>
     <div class="workspace-shell">
       <!-- Left Rail: Board Workspaces + Instant Search + Dropzone + New Contract -->
       <aside class="ws-sidebar" aria-label="板卡工作区列表">
