@@ -10,3 +10,5 @@ formal/.venv/
 formal/tla/states/
 .pytest_cache/
 .hypothesis/
+__pycache__/
+*.pyc
