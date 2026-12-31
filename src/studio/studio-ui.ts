@@ -6,11 +6,11 @@
  */
 export function renderStudioHtml(): string {
   return `<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>EDA-Bench Studio · 硬件工程验证脚手架与基准工作台</title>
+<title>EDA-Bench Studio（本地实机工作台）· 嘉立创 EDA 伴生验证脚手架</title>
 <link rel="stylesheet" href="/assets/studio.css" />
 <script src="/assets/chart.umd.min.js"></script>
 </head>
@@ -27,8 +27,9 @@ export function renderStudioHtml(): string {
       </span>
       <div class="brand-title-wrap">
         <h1>EDA-Bench Studio</h1>
+        <span class="env-local-badge" title="运行在本机 127.0.0.1，直连本机嘉立创 EDA 专业版桌面客户端"><span class="env-local-dot"></span>⚡ 本地实机工作台 · Local</span>
         <span class="ver" id="verTag">v1.0.0-rc1</span>
-        <span class="tag">#嘉立创EDA AI生态热身赛 · 单板工程验证脚手架</span>
+        <span class="tag">#嘉立创EDA AI生态热身赛</span>
       </div>
     </div>
     <div class="status-strip">
@@ -37,6 +38,7 @@ export function renderStudioHtml(): string {
       <span class="pill" id="spicePill">检测仿真器...</span>
       <span class="pill ok" id="taskPill">基准目录加载中...</span>
       <span class="pill" id="decPill">决策锁: 0</span>
+      <a class="btn sm" href="https://leolin990405.github.io/lceda-eda-bench/" target="_blank" rel="noopener">☁ 云端门户 ↗</a>
       <button class="btn sm" id="themeBtn" type="button">深浅色切换</button>
     </div>
   </header>

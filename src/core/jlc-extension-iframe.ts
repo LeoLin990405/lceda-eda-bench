@@ -27,38 +27,38 @@ export function buildCompanionIframeHtml(opts: CompanionIframeOptions = {}): str
 <title>EDA-Bench 硬件裁判与实时伴生</title>
 <style>
   :root {
-    --bg: #F5F7F5;
+    --bg: #F4F7FC;
     --surface: #FFFFFF;
-    --surface-2: #EEF3EF;
-    --ink: #13201A;
-    --ink-2: #4A5D54;
-    --line: #D4DFD8;
-    --emerald: #0B5E42;
+    --surface-2: #EEF3FA;
+    --ink: #0B1324;
+    --ink-2: #334155;
+    --line: #E2E9F3;
+    --emerald: #155EEF;
     --on-emerald: #FFFFFF;
-    --emerald-soft: rgba(11, 94, 66, 0.10);
-    --copper: #B85D19;
-    --copper-soft: rgba(184, 93, 25, 0.12);
-    --danger: #B42318;
-    --danger-soft: rgba(180, 35, 24, 0.10);
+    --emerald-soft: rgba(21, 94, 239, 0.09);
+    --copper: #EA580C;
+    --copper-soft: #FFF7ED;
+    --danger: #DC2626;
+    --danger-soft: #FEF2F2;
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #101714;
-      --surface: #17211D;
-      --surface-2: #1E2B26;
-      --ink: #EAF3EE;
-      --ink-2: #9FB5AA;
-      --line: #2B3C35;
-      --emerald: #27B882;
-      --on-emerald: #061810;
-      --emerald-soft: rgba(39, 184, 130, 0.14);
-      --copper: #E89B48;
-      --copper-soft: rgba(232, 155, 72, 0.16);
+      --bg: #181B20;
+      --surface: #21252C;
+      --surface-2: #2A2F38;
+      --ink: #F1F5F9;
+      --ink-2: #A6B4C8;
+      --line: #323844;
+      --emerald: #1890FF;
+      --on-emerald: #FFFFFF;
+      --emerald-soft: rgba(24, 144, 255, 0.16);
+      --copper: #FA8C16;
+      --copper-soft: rgba(250, 140, 22, 0.16);
       --danger: #F87171;
-      --danger-soft: rgba(248, 113, 113, 0.15);
+      --danger-soft: rgba(239, 68, 68, 0.17);
     }
   }
   * { box-sizing: border-box; }

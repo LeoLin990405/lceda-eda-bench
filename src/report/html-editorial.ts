@@ -12,6 +12,7 @@ import {
   buildPortalNavPills,
   PORTAL_BASE_CSS,
   PORTAL_BRAND_MARK_SVG,
+  PORTAL_ENV_BADGE_HTML,
 } from './portal-styles.js';
 import { WORKBENCH_CLIENT_JS, WORKBENCH_DRAWER_CSS } from './workbench-script.js';
 
@@ -239,7 +240,7 @@ function renderAblationDumbbellSection(rows: VendorLeaderboardRow[]): string {
     <div class="sec-head">
       <div>
         <h2>长程上下文托管消融对比（<code>raw</code> vs <code>managed</code> · 哑铃通过率 + Token 降本条）</h2>
-        <p class="sub">铜色圆点 = <code>raw</code> 原始长对话直灌 · 阻焊绿圆点 = <code>managed</code> 结构化压缩 + 钉选硬件约束账本（共 ${paired.length} 组对称实测）</p>
+        <p class="sub">立创橙点 = <code>raw</code> 原始长对话直灌 · 立创蓝点 = <code>managed</code> 结构化压缩 + 钉选硬件约束账本（共 ${paired.length} 组对称实测）</p>
       </div>
       <span class="badge badge-pass">平均降本 ${esc(avgSaveStr)} Token</span>
     </div>
@@ -437,11 +438,11 @@ export function renderHtmlLeaderboard(
   });
 
   return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>EDA-Bench v5 · 嘉立创EDA硬件AI四态确定性评测证据工作台</title>
+<title>EDA-Bench 云端评测门户 · 嘉立创EDA硬件AI四态确定性评测证据工作台</title>
 <style>
   ${PORTAL_BASE_CSS}
   .grid-2 { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; margin-bottom: 16px; }
@@ -491,7 +492,8 @@ export function renderHtmlLeaderboard(
 <header>
   <div class="brand">
     ${PORTAL_BRAND_MARK_SVG}
-    <h1>EDA-Bench · 四态确定性评测证据工作台</h1>
+    <h1>EDA-Bench · 硬件 AI 评测证据工作台</h1>
+    ${PORTAL_ENV_BADGE_HTML}
     <span class="tag">#嘉立创EDA AI生态热身赛</span>
     ${buildPortalNavPills('leaderboard')}
   </div>
@@ -588,7 +590,7 @@ export function renderHtmlLeaderboard(
     <div class="card">
       <div class="sec-head">
         <div>
-          <h2>交互式帕累托效率前沿（悬停读数 · 绿线为非支配最优前沿）</h2>
+          <h2>交互式帕累托效率前沿（悬停读数 · 蓝线为非支配最优前沿）</h2>
           <p class="sub">越靠左上角代表「更低开销 + 更高端到端通过率」；点击右上切换横轴维度。</p>
         </div>
         <div class="controls" id="paretoMetricTabs" role="group" aria-label="帕累托横轴指标">

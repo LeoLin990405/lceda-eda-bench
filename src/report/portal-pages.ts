@@ -11,6 +11,7 @@ import {
   buildPortalNavPills,
   PORTAL_BASE_CSS,
   PORTAL_BRAND_MARK_SVG,
+  PORTAL_ENV_BADGE_HTML,
   PORTAL_THEME_SYNC_JS,
 } from './portal-styles.js';
 import { WORKBENCH_DRAWER_CSS } from './workbench-script.js';
@@ -241,7 +242,7 @@ export function renderTaskCatalogHtml(tasks: TaskSpec[]): string {
   for (const t of serialized) taskMap[t.id] = t;
 
   return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -255,7 +256,8 @@ export function renderTaskCatalogHtml(tasks: TaskSpec[]): string {
 <header>
   <div class="brand">
     ${PORTAL_BRAND_MARK_SVG}
-    <h1>EDA-Bench · ${tasks.length} 题真实 .eprj3 基准题库目录</h1>
+    <h1>EDA-Bench · ${tasks.length} 题真实 .eprj3 基准题库</h1>
+    ${PORTAL_ENV_BADGE_HTML}
     <span class="tag">#嘉立创EDA AI生态热身赛</span>
     ${buildPortalNavPills('tasks')}
   </div>
@@ -524,7 +526,7 @@ function renderCrossOsMatrixSection(records: CrossOsCalibrationRecord[]): string
     <div class="sec-head">
       <div>
         <h2>macOS / Ubuntu Linux / Windows 11 三端实机互认矩阵（实时 JSON 驱动）</h2>
-        <p class="sub">统一 <code>JLCEDA Pro v4.1.148.7025a4ca</code> 无头引擎；绿条 = P50 中位延迟，铜色包络 = P95 尾延迟。</p>
+        <p class="sub">统一 <code>JLCEDA Pro v4.1.148.7025a4ca</code> 无头引擎；蓝条 = P50 中位延迟，立创橙包络 = P95 尾延迟。</p>
       </div>
       <span class="badge ${bannerReady ? 'badge-pass' : 'badge-fail'}">${bannerReady ? '✅ ALL PLATFORMS CALIBRATED' : '❌ CHECK PLATFORMS'}</span>
     </div>
@@ -534,7 +536,7 @@ function renderCrossOsMatrixSection(records: CrossOsCalibrationRecord[]): string
     <div class="latency-chart">
       <div class="row-between" style="margin-bottom:6px;font-size:11.5px;color:var(--ink-2);">
         <strong>三端无头沙箱实机延迟分布对比（60 Tasks × 2 = 120 Trials / OS）</strong>
-        <span style="font-family:var(--font-mono);"><i class="legend-dot spec-pass"></i>P50 中位 · <i class="legend-dot spec-err"></i>P95 上限</span>
+        <span style="font-family:var(--font-mono);"><i class="legend-dot spec-inc"></i>P50 中位 · <i class="legend-dot spec-err"></i>P95 上限</span>
       </div>
 ${latencyRowsHtml}
     </div>
@@ -669,7 +671,7 @@ export function renderCalibrationPortalHtml(
   const formalSectionHtml = renderFormalVerificationSection(formalCertificate);
 
   return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -680,7 +682,8 @@ export function renderCalibrationPortalHtml(
 <header>
   <div class="brand">
     ${PORTAL_BRAND_MARK_SVG}
-    <h1>EDA-Bench · EDD 校准仪表盘 &amp; 大众评审命令台</h1>
+    <h1>EDA-Bench · 校准仪表盘 &amp; 形式化证书</h1>
+    ${PORTAL_ENV_BADGE_HTML}
     <span class="tag">#嘉立创EDA AI生态热身赛</span>
     ${buildPortalNavPills('calibration')}
   </div>

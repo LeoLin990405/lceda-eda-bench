@@ -151,5 +151,5 @@ test('failure taxonomy, 60-task 7-board 10-category registry, and Claude.app Edi
   const rows = buildVendorLeaderboard([]);
   assert.ok(renderMarkdownLeaderboard(rows, []).includes('#嘉立创EDA AI生态热身赛'));
   const html = renderHtmlLeaderboard(rows, []);
-  assert.ok(html.includes('#F2F4F1') && html.includes('#0B5E42') && html.includes('#B85D19'));
+  assert.ok(html.includes('#F4F7FC') && html.includes('#155EEF') && html.includes('#EA580C'));
 });

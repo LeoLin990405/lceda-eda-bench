@@ -58,7 +58,7 @@ export const WORKBENCH_DRAWER_CSS = `
 `;
 
 export const WORKBENCH_CLIENT_JS = `
-  const savedTheme = localStorage.getItem('eda-bench-theme');
+  const savedTheme = localStorage.getItem('eda-bench-portal-theme');
   if (savedTheme === 'dark' || savedTheme === 'light') {
     document.documentElement.setAttribute('data-theme', savedTheme);
   }
@@ -70,7 +70,7 @@ export const WORKBENCH_CLIENT_JS = `
       (!cur && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     const next = isDark ? 'light' : 'dark';
     root.setAttribute('data-theme', next);
-    localStorage.setItem('eda-bench-theme', next);
+    localStorage.setItem('eda-bench-portal-theme', next);
   });
 
   const workbenchDataEl = document.getElementById('workbenchData');
@@ -147,8 +147,8 @@ export const WORKBENCH_CLIENT_JS = `
     const usedBoxes = [];
     const frontierLabels = frontier.map((p) => {
       const estW = Math.max(44, p.shortLabel.length * 6.2);
-      const preferLeft = p.cx + 10 + estW > W - 8;
-      let lx = preferLeft ? p.cx - 10 : p.cx + 10;
+      const preferLeft = p.cx + 14 + estW > W - 8;
+      let lx = preferLeft ? p.cx - 14 : p.cx + 14;
       let ly = Math.max(padT + 10, p.cy - 8);
       const anchor = preferLeft ? 'end' : 'start';
       for (let tries = 0; tries < 6; tries++) {
@@ -156,9 +156,9 @@ export const WORKBENCH_CLIENT_JS = `
         const bx2 = anchor === 'start' ? lx + estW : lx;
         const clash = usedBoxes.some((b) => bx1 < b.x2 + 4 && bx2 + 4 > b.x1 && ly - 11 < b.y2 && ly + 3 > b.y1);
         if (!clash) { usedBoxes.push({ x1: bx1, x2: bx2, y1: ly - 11, y2: ly + 3 }); break; }
-        ly += 13;
+        ly += 14;
       }
-      return '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anchor + '" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--ink-1)">' + escHtml(p.shortLabel) + '</text>';
+      return '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anchor + '" font-size="10.5" font-weight="700" font-family="var(--font-mono)" fill="var(--ink-1)" stroke="var(--bg-canvas)" stroke-width="3.5" paint-order="stroke">' + escHtml(p.shortLabel) + '</text>';
     }).join('');
 
     const dotsHtml = mapped.map((p) => {

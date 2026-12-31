@@ -1,116 +1,116 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>EDA-Bench · EDD 校准仪表盘与交互式命令生成器</title>
 <style>
   :root {
-    --bg-canvas: #F2F4F1;
-    --bg-surface: #FAFBF9;
-    --bg-recessed: #E6ECE7;
-    --bg-code: #EBF0EC;
-    --dot-grid: rgba(14, 22, 18, 0.085);
-    --ink-1: #0E1612;
-    --ink-2: #3E4F47;
-    --ink-3: #61736B;
-    --line-1: #CFD9D2;
-    --line-2: #AFC0B6;
-    --accent: #0B5E42;
-    --accent-bright: #107A56;
+    --bg-canvas: #F4F7FC;
+    --bg-surface: #FFFFFF;
+    --bg-recessed: #EEF3FA;
+    --bg-code: #F1F5FB;
+    --ink-1: #0B1324;
+    --ink-2: #334155;
+    --ink-3: #64748B;
+    --line-1: #E2E9F3;
+    --line-2: #C7D4E8;
+    --accent: #155EEF;
+    --accent-bright: #1890FF;
+    --accent-hover: #1D4ED8;
     --on-accent: #FFFFFF;
-    --accent-soft: rgba(11, 94, 66, 0.11);
-    --accent-border: rgba(11, 94, 66, 0.38);
-    --copper: #B85D19;
-    --copper-soft: rgba(184, 93, 25, 0.12);
-    --signal: #0B6B8A;
-    --signal-soft: rgba(11, 107, 138, 0.11);
-    --header-glass: rgba(250, 251, 249, 0.88);
-    --bevel-top: rgba(255, 255, 255, 0.80);
-    --ok: #0C6B47;
-    --ok-soft: #DCF3E8;
+    --accent-soft: rgba(21, 94, 239, 0.09);
+    --accent-border: rgba(21, 94, 239, 0.32);
+    --copper: #EA580C;
+    --copper-soft: #FFF7ED;
+    --signal: #0284C7;
+    --signal-soft: #E0F2FE;
+    --header-glass: rgba(255, 255, 255, 0.92);
+    --bevel-top: rgba(255, 255, 255, 0.9);
+    --ok: #15803D;
+    --ok-soft: #ECFDF3;
     --ok-bg: var(--ok-soft);
-    --warn: #924D06;
-    --warn-soft: #FDF0D5;
+    --warn: #B45309;
+    --warn-soft: #FFFBEB;
     --warn-bg: var(--warn-soft);
-    --danger: #B42318;
-    --danger-soft: #FCE7E6;
+    --danger: #DC2626;
+    --danger-soft: #FEF2F2;
     --danger-bg: var(--danger-soft);
-    --shadow-sm: 0 1px 2px rgba(14, 22, 18, 0.05);
-    --shadow-float: 0 10px 28px rgba(14, 22, 18, 0.14);
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --shadow-float: 0 10px 28px rgba(15, 23, 42, 0.14);
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-    --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   :root[data-theme="dark"] {
-    --bg-canvas: #090E0C;
-    --bg-surface: #101815;
-    --bg-recessed: #17221E;
-    --bg-code: #0C1310;
-    --dot-grid: rgba(237, 244, 240, 0.075);
-    --ink-1: #EDF4F0;
-    --ink-2: #9FB4AA;
-    --ink-3: #6E857B;
-    --line-1: #203029;
-    --line-2: #30473D;
-    --accent: #2DD49B;
-    --accent-bright: #4ADEAC;
-    --on-accent: #051A11;
-    --accent-soft: rgba(45, 212, 155, 0.15);
-    --accent-border: rgba(45, 212, 155, 0.44);
-    --copper: #F0A450;
-    --copper-soft: rgba(240, 164, 80, 0.16);
+    --bg-canvas: #141820;
+    --bg-surface: #1C212B;
+    --bg-recessed: #242A36;
+    --bg-code: #171B24;
+    --ink-1: #F1F5F9;
+    --ink-2: #A6B4C8;
+    --ink-3: #78889E;
+    --line-1: #2B3342;
+    --line-2: #3B4659;
+    --accent: #1890FF;
+    --accent-bright: #40A9FF;
+    --accent-hover: #096DD9;
+    --on-accent: #FFFFFF;
+    --accent-soft: rgba(24, 144, 255, 0.16);
+    --accent-border: rgba(24, 144, 255, 0.44);
+    --copper: #FA8C16;
+    --copper-soft: rgba(250, 140, 22, 0.16);
     --signal: #38BDF8;
-    --signal-soft: rgba(56, 189, 248, 0.15);
-    --header-glass: rgba(16, 24, 21, 0.88);
-    --bevel-top: rgba(255, 255, 255, 0.05);
-    --ok: #6EE7B7;
-    --ok-soft: rgba(45, 212, 155, 0.17);
+    --signal-soft: rgba(56, 189, 248, 0.16);
+    --header-glass: rgba(28, 33, 43, 0.92);
+    --bevel-top: rgba(255, 255, 255, 0.04);
+    --ok: #4ADE80;
+    --ok-soft: rgba(34, 197, 94, 0.16);
     --ok-bg: var(--ok-soft);
-    --warn: #FCD34D;
-    --warn-soft: rgba(251, 191, 36, 0.17);
+    --warn: #FBBF24;
+    --warn-soft: rgba(245, 158, 11, 0.16);
     --warn-bg: var(--warn-soft);
-    --danger: #FCA5A5;
-    --danger-soft: rgba(248, 113, 113, 0.18);
+    --danger: #F87171;
+    --danger-soft: rgba(239, 68, 68, 0.17);
     --danger-bg: var(--danger-soft);
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.34);
-    --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.52);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+    --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.50);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg-canvas: #090E0C;
-      --bg-surface: #101815;
-      --bg-recessed: #17221E;
-      --bg-code: #0C1310;
-      --dot-grid: rgba(237, 244, 240, 0.075);
-      --ink-1: #EDF4F0;
-      --ink-2: #9FB4AA;
-      --ink-3: #6E857B;
-      --line-1: #203029;
-      --line-2: #30473D;
-      --accent: #2DD49B;
-      --accent-bright: #4ADEAC;
-      --on-accent: #051A11;
-      --accent-soft: rgba(45, 212, 155, 0.15);
-      --accent-border: rgba(45, 212, 155, 0.44);
-      --copper: #F0A450;
-      --copper-soft: rgba(240, 164, 80, 0.16);
+      --bg-canvas: #141820;
+      --bg-surface: #1C212B;
+      --bg-recessed: #242A36;
+      --bg-code: #171B24;
+      --ink-1: #F1F5F9;
+      --ink-2: #A6B4C8;
+      --ink-3: #78889E;
+      --line-1: #2B3342;
+      --line-2: #3B4659;
+      --accent: #1890FF;
+      --accent-bright: #40A9FF;
+      --accent-hover: #096DD9;
+      --on-accent: #FFFFFF;
+      --accent-soft: rgba(24, 144, 255, 0.16);
+      --accent-border: rgba(24, 144, 255, 0.44);
+      --copper: #FA8C16;
+      --copper-soft: rgba(250, 140, 22, 0.16);
       --signal: #38BDF8;
-      --signal-soft: rgba(56, 189, 248, 0.15);
-      --header-glass: rgba(16, 24, 21, 0.88);
-      --bevel-top: rgba(255, 255, 255, 0.05);
-      --ok: #6EE7B7;
-      --ok-soft: rgba(45, 212, 155, 0.17);
+      --signal-soft: rgba(56, 189, 248, 0.16);
+      --header-glass: rgba(28, 33, 43, 0.92);
+      --bevel-top: rgba(255, 255, 255, 0.04);
+      --ok: #4ADE80;
+      --ok-soft: rgba(34, 197, 94, 0.16);
       --ok-bg: var(--ok-soft);
-      --warn: #FCD34D;
-      --warn-soft: rgba(251, 191, 36, 0.17);
+      --warn: #FBBF24;
+      --warn-soft: rgba(245, 158, 11, 0.16);
       --warn-bg: var(--warn-soft);
-      --danger: #FCA5A5;
-      --danger-soft: rgba(248, 113, 113, 0.18);
+      --danger: #F87171;
+      --danger-soft: rgba(239, 68, 68, 0.17);
       --danger-bg: var(--danger-soft);
-      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.34);
-      --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.52);
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+      --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.50);
     }
   }
   *, *::before, *::after { box-sizing: border-box; }
@@ -125,12 +125,13 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
+  /* Clean solid JLCEDA Brand Blue top bar (Cloud Portal signature — zero flashy gradient) */
   body::before {
     content: "";
     display: block;
     height: 3px;
     width: 100%;
-    background: linear-gradient(90deg, var(--accent) 0%, var(--accent) 68%, var(--copper) 68%, var(--copper) 88%, var(--signal) 88%, var(--signal) 100%);
+    background: var(--accent);
   }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   header {
@@ -156,12 +157,26 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 5px;
+    border-radius: 6px;
     background: var(--accent);
     color: var(--on-accent);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   }
-  .brand h1 { margin: 0; font-size: 17.5px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
+  .brand h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
+  .env-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .env-cloud {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid var(--accent-border);
+  }
   .tag {
     font-family: var(--font-mono);
     font-size: 11px;
@@ -170,15 +185,16 @@
     background: var(--copper-soft);
     color: var(--copper);
     font-weight: 600;
+    border: 1px solid rgba(234, 88, 12, 0.22);
   }
   .nav-pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .nav-pill {
     font-size: 12px;
     font-weight: 600;
-    padding: 5px 10px;
-    border-radius: 5px;
-    border: 1px solid var(--line-2);
-    background: var(--bg-canvas);
+    padding: 5px 11px;
+    border-radius: 6px;
+    border: 1px solid var(--line-1);
+    background: var(--bg-surface);
     color: var(--ink-2);
     text-decoration: none;
     touch-action: manipulation;
@@ -199,7 +215,7 @@
     border: 1px solid var(--line-2);
     background: var(--bg-surface);
     color: var(--ink-1);
-    border-radius: 5px;
+    border-radius: 6px;
     padding: 6px 11px;
     font-size: 12px;
     font-weight: 600;
@@ -217,46 +233,44 @@
   }
   @media (hover: hover) and (pointer: fine) {
     button:not(.active):not(.primary):hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-    button.primary:hover { background: var(--accent-bright); border-color: var(--accent-bright); }
+    button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
   }
   main { max-width: 1280px; margin: 0 auto; padding: 20px 28px 64px; }
 
-  /* PCB Drafting Hero Stage (replaces repetitive 5-box SaaS KPI grids) */
+  /* Clean Corporate-Industrial Hero Stage (JLCEDA Official Blue accent, zero noisy grid) */
   .hero-bench {
     position: relative;
-    background-color: var(--bg-surface);
-    background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
-    background-size: 20px 20px;
+    background: var(--bg-surface);
     border: 1px solid var(--line-1);
     border-left: 3px solid var(--accent);
     border-radius: 8px;
-    padding: 18px 20px 0;
+    padding: 20px 22px 0;
     margin-bottom: 18px;
     overflow: hidden;
-    box-shadow: inset 0 1px 0 var(--bevel-top), var(--shadow-sm);
+    box-shadow: var(--shadow-sm);
   }
   .hero-top {
     display: grid;
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
     gap: 18px;
     align-items: end;
-    padding-bottom: 16px;
+    padding-bottom: 18px;
   }
   @media (max-width: 900px) { .hero-top { grid-template-columns: 1fr; } }
   .hero-title {
     margin: 0;
-    font-size: clamp(20px, 2.1vw, 26px);
-    font-weight: 750;
+    font-size: clamp(20px, 2.1vw, 25px);
+    font-weight: 700;
     letter-spacing: -0.025em;
-    line-height: 1.22;
+    line-height: 1.24;
     text-wrap: balance;
   }
   .hero-desc { margin: 6px 0 0; font-size: 13px; color: var(--ink-2); max-width: 68ch; text-wrap: pretty; }
   .spectrum-wrap {
-    background: var(--bg-surface);
+    background: var(--bg-canvas);
     border: 1px solid var(--line-1);
     border-radius: 6px;
-    padding: 10px 12px;
+    padding: 11px 13px;
   }
   .spectrum-head {
     display: flex;
@@ -269,17 +283,17 @@
   }
   .spectrum-bar {
     display: flex;
-    height: 11px;
-    border-radius: 3px;
+    height: 10px;
+    border-radius: 4px;
     overflow: hidden;
     background: var(--bg-recessed);
     gap: 2px;
   }
   .spec-seg { height: 100%; min-width: 3px; transition: opacity 150ms var(--ease-out); }
-  .spec-pass { background: var(--accent); }
+  .spec-pass { background: var(--ok); }
   .spec-fail { background: var(--danger); }
   .spec-err { background: var(--copper); }
-  .spec-inc { background: var(--signal); }
+  .spec-inc { background: var(--accent); }
   .spectrum-legend {
     display: flex;
     flex-wrap: wrap;
@@ -296,12 +310,12 @@
   .gauge-strip {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
-    margin: 0 -20px;
+    margin: 0 -22px;
     border-top: 1px solid var(--line-1);
-    background: var(--bg-surface);
+    background: var(--bg-canvas);
   }
   .gauge-cell {
-    padding: 11px 16px;
+    padding: 12px 18px;
     border-right: 1px solid var(--line-1);
     min-width: 0;
   }
@@ -316,9 +330,8 @@
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
   }
-  .gauge-sub { font-size: 11px; color: var(--ink-3); margin-top: 1px; font-family: var(--font-mono); }
+  .gauge-sub { font-size: 11px; color: var(--ink-3); margin-top: 2px; font-family: var(--font-mono); }
 
-  /* Backwards-compatible .kpis alias */
   .kpis {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
@@ -329,9 +342,9 @@
     background: var(--bg-surface);
     border: 1px solid var(--line-1);
     border-radius: 8px;
-    padding: 16px 18px;
+    padding: 18px 20px;
     margin-bottom: 16px;
-    box-shadow: inset 0 1px 0 var(--bevel-top), var(--shadow-sm);
+    box-shadow: var(--shadow-sm);
   }
   .sec-head {
     display: flex;
@@ -339,7 +352,7 @@
     align-items: flex-start;
     gap: 10px 16px;
     flex-wrap: wrap;
-    margin-bottom: 12px;
+    margin-bottom: 14px;
   }
   .sec-head h2 { margin: 0; }
   .sec-head .sub { margin: 3px 0 0; }
@@ -373,14 +386,14 @@
     font-family: var(--font-mono);
     font-size: 11px;
     font-weight: 700;
-    padding: 2px 7px;
+    padding: 2px 8px;
     border-radius: 4px;
     white-space: nowrap;
   }
   .badge-pass { background: var(--ok-soft); color: var(--ok); }
   .badge-fail { background: var(--danger-soft); color: var(--danger); }
   .badge-warn { background: var(--warn-soft); color: var(--warn); }
-  .badge-signal { background: var(--signal-soft); color: var(--signal); }
+  .badge-signal { background: var(--accent-soft); color: var(--accent); }
   code {
     font-family: var(--font-mono);
     font-size: 12px;
@@ -392,9 +405,9 @@
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
   .search-input, .select-input {
     border: 1px solid var(--line-2);
-    background: var(--bg-canvas);
+    background: var(--bg-surface);
     color: var(--ink-1);
-    border-radius: 5px;
+    border-radius: 6px;
     padding: 6px 10px;
     font-size: 12.5px;
     font-family: inherit;
@@ -410,13 +423,13 @@
   .grid-cards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
-    gap: 11px;
+    gap: 12px;
   }
   .item-card {
     background: var(--bg-canvas);
     border: 1px solid var(--line-1);
     border-radius: 6px;
-    padding: 13px 14px;
+    padding: 14px 15px;
     display: flex;
     flex-direction: column;
     gap: 7px;
@@ -458,12 +471,10 @@
   }
   .cross-os-card { border-left: 3px solid var(--accent); }
 
-  /* Interactive Instrument Visualization Components */
+  /* Interactive Data Visualization Components */
   .pareto-stage {
     position: relative;
-    background-color: var(--bg-canvas);
-    background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
-    background-size: 20px 20px;
+    background: var(--bg-canvas);
     border: 1px solid var(--line-1);
     border-radius: 6px;
     padding: 8px;
@@ -507,7 +518,7 @@
     grid-template-columns: minmax(150px, 1.1fr) minmax(180px, 1.3fr) minmax(150px, 1fr);
     gap: 10px 14px;
     align-items: center;
-    padding: 9px 0;
+    padding: 10px 0;
     border-bottom: 1px solid var(--line-1);
   }
   .ablation-row:last-child { border-bottom: none; }
@@ -558,7 +569,7 @@
     position: relative;
     background: var(--bg-canvas);
     border: 1px solid var(--line-1);
-    border-top: 2px solid var(--signal);
+    border-top: 2px solid var(--accent);
     border-radius: 6px;
     padding: 9px 10px;
   }
@@ -576,7 +587,7 @@
   }
   .lat-row {
     display: grid;
-    grid-template-columns: 165px 1fr 190px;
+    grid-template-columns: 165px 1fr 195px;
     gap: 10px;
     align-items: center;
     padding: 6px 0;
@@ -629,10 +640,11 @@
 <body>
 <header>
   <div class="brand">
-    <span class="brand-mark" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><circle cx="12" cy="12" r="4" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /><rect x="4" y="4" width="16" height="16" rx="2" stroke-opacity="0.45" /></svg></span>
-    <h1>EDA-Bench · EDD 校准仪表盘 &amp; 大众评审命令台</h1>
+    <span class="brand-mark" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M8 12h8M12 8v8" /><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" /></svg></span>
+    <h1>EDA-Bench · 校准仪表盘 &amp; 形式化证书</h1>
+    <span class="env-badge env-cloud" title="GitHub Pages 公开评测门户 · 只读在线浏览">☁ 云端公开门户</span>
     <span class="tag">#嘉立创EDA AI生态热身赛</span>
-    <nav class="nav-pills" aria-label="EDA-Bench Portal 导航">
+    <nav class="nav-pills" aria-label="EDA-Bench 云端门户导航">
       <a class="nav-pill" href="index.html">证据排行榜</a>
       <a class="nav-pill" href="tasks.html">基准题库目录</a>
       <a class="nav-pill nav-pill-active" href="calibration.html" aria-current="page">校准与形式化证书</a>
@@ -895,7 +907,7 @@
     <div class="sec-head">
       <div>
         <h2>macOS / Ubuntu Linux / Windows 11 三端实机互认矩阵（实时 JSON 驱动）</h2>
-        <p class="sub">统一 <code>JLCEDA Pro v4.1.148.7025a4ca</code> 无头引擎；绿条 = P50 中位延迟，铜色包络 = P95 尾延迟。</p>
+        <p class="sub">统一 <code>JLCEDA Pro v4.1.148.7025a4ca</code> 无头引擎；蓝条 = P50 中位延迟，立创橙包络 = P95 尾延迟。</p>
       </div>
       <span class="badge badge-pass">✅ ALL PLATFORMS CALIBRATED</span>
     </div>
@@ -905,7 +917,7 @@
     <div class="latency-chart">
       <div class="row-between" style="margin-bottom:6px;font-size:11.5px;color:var(--ink-2);">
         <strong>三端无头沙箱实机延迟分布对比（60 Tasks × 2 = 120 Trials / OS）</strong>
-        <span style="font-family:var(--font-mono);"><i class="legend-dot spec-pass"></i>P50 中位 · <i class="legend-dot spec-err"></i>P95 上限</span>
+        <span style="font-family:var(--font-mono);"><i class="legend-dot spec-inc"></i>P50 中位 · <i class="legend-dot spec-err"></i>P95 上限</span>
       </div>
       <div class="lat-row">
         <div style="font-size:12px;font-weight:700;">macOS <span class="sub">(arm64)</span></div>
@@ -1111,7 +1123,7 @@
 <script>
 
   (function() {
-    const saved = localStorage.getItem('eda-bench-theme');
+    const saved = localStorage.getItem('eda-bench-portal-theme');
     if (saved === 'dark' || saved === 'light') {
       document.documentElement.setAttribute('data-theme', saved);
     }
@@ -1125,7 +1137,7 @@
           (!cur && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches);
         const next = isDark ? 'light' : 'dark';
         root.setAttribute('data-theme', next);
-        localStorage.setItem('eda-bench-theme', next);
+        localStorage.setItem('eda-bench-portal-theme', next);
       });
     }
   })();

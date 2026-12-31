@@ -513,7 +513,7 @@ test('Portal inline <script> gate: every emitted script compiles via node:vm and
   assert.ok(clickHandler, 'Expected #themeToggle click listener to be attached');
   (clickHandler as () => void)();
   assert.equal(dataTheme, 'light', 'First click under prefers-color-scheme:dark must switch to light');
-  assert.equal(storage.get('eda-bench-theme'), 'light');
+  assert.equal(storage.get('eda-bench-portal-theme'), 'light');
   (clickHandler as () => void)();
   assert.equal(dataTheme, 'dark', 'Second click must toggle back to dark');
 
