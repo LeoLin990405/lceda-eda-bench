@@ -1,0 +1,6 @@
+name = "EdaBenchFormal"
+version = "0.1.0"
+defaultTargets = ["EdaBenchFormal"]
+
+[[lean_lib]]
+name = "EdaBenchFormal"

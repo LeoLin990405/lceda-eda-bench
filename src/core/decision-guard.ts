@@ -138,6 +138,30 @@ export function buildDecisionsFromTaskSpec(task: TaskSpec): HardwareDecisionReco
   return out;
 }
 
+function normDes(s: string): string {
+  return s.trim().toUpperCase();
+}
+
+function normAttrKey(k: string): string {
+  const low = k.trim().toLowerCase().replace(/[_\s-]+/g, '');
+  if (low === 'value') return 'Value';
+  if (low === 'supplierpart') return 'Supplier Part';
+  if (low === 'manufacturerpart') return 'Manufacturer Part';
+  if (low === 'footprint' || low === 'footprintname') return 'Footprint';
+  return k.trim();
+}
+
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function lookupNormalizedOverride(overrides: Record<string, string>, canonicalKey: string): string | undefined {
+  for (const [k, v] of Object.entries(overrides)) {
+    if (normAttrKey(k) === canonicalKey) return v;
+  }
+  return undefined;
+}
+
 /**
  * Pure Pre-Write Intercept Gate (memfw write-gate pattern, SPEC-01 / INV-SDD-1).
  * Evaluates a proposed agent edit BEFORE any file is touched; returns structured violations
@@ -154,7 +178,7 @@ export function evaluatePreWriteGate(
     const rule = dec.rule;
 
     if (mutation.kind === 'override_attr') {
-      if (dec.targetType === 'component' && dec.targetId === mutation.designator) {
+      if (dec.targetType === 'component' && normDes(dec.targetId) === normDes(mutation.designator)) {
         if (rule.kind === 'lock_component' && !rule.allowValueChange) {
           violations.push({
             decisionId: dec.id,
@@ -166,7 +190,7 @@ export function evaluatePreWriteGate(
             recoveryHint: `Leave ${mutation.designator} untouched, or supersede ${dec.id} with explicit human approval.`,
           });
         } else if (rule.kind === 'require_attr_pattern') {
-          const proposed = mutation.overrides[rule.key];
+          const proposed = lookupNormalizedOverride(mutation.overrides, rule.key);
           if (proposed !== undefined) {
             const re = new RegExp(rule.pattern, 'i');
             if (!re.test(proposed)) {
@@ -186,7 +210,7 @@ export function evaluatePreWriteGate(
     } else if (mutation.kind === 'delete_component') {
       if (
         dec.targetType === 'component' &&
-        dec.targetId === mutation.designator &&
+        normDes(dec.targetId) === normDes(mutation.designator) &&
         (rule.kind === 'lock_component' || rule.kind === 'require_attr_pattern') &&
         !(rule.kind === 'lock_component' && rule.allowDelete)
       ) {
@@ -203,7 +227,7 @@ export function evaluatePreWriteGate(
     } else if (mutation.kind === 'move_component') {
       if (
         dec.targetType === 'component' &&
-        dec.targetId === mutation.designator &&
+        normDes(dec.targetId) === normDes(mutation.designator) &&
         rule.kind === 'lock_component' &&
         !rule.allowMove
       ) {
@@ -219,8 +243,10 @@ export function evaluatePreWriteGate(
       }
     } else if (mutation.kind === 'replace_token') {
       if (rule.kind === 'forbid_token_edit') {
+        const findLow = mutation.find.toLowerCase();
+        const repLow = mutation.replaceWith.toLowerCase();
         const hit = rule.forbiddenTokens.find(
-          (tok) => tok && mutation.find.includes(tok) && !mutation.replaceWith.includes(tok),
+          (tok) => tok && findLow.includes(tok.toLowerCase()) && !repLow.includes(tok.toLowerCase()),
         );
         if (hit) {
           violations.push({
@@ -235,8 +261,8 @@ export function evaluatePreWriteGate(
         }
       }
       if (rule.kind === 'lock_component' && !rule.allowValueChange) {
-        const desMarker = `"value":"${dec.targetId}"`;
-        if (mutation.find.includes(desMarker) && !mutation.replaceWith.includes(desMarker)) {
+        const desRe = new RegExp(`"value"\\s*:\\s*"${escapeRe(dec.targetId.trim())}"`, 'i');
+        if (desRe.test(mutation.find) && !desRe.test(mutation.replaceWith)) {
           violations.push({
             decisionId: dec.id,
             targetId: dec.targetId,

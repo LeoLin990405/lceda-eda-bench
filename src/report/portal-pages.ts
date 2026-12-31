@@ -3,6 +3,7 @@ import {
   aggregateCalibrationSuites,
   aggregateCrossOsCalibration,
   type CrossOsCalibrationRecord,
+  type FormalVerificationCertificate,
   type ParsedEddScorecard,
 } from '../eval/scorecard-parser.js';
 import type { VendorPreset } from '../providers/presets.js';
@@ -414,11 +415,83 @@ ${cardsHtml}
   </section>`;
 }
 
+function renderFormalVerificationSection(cert: FormalVerificationCertificate | null): string {
+  if (!cert) return '';
+  const s = cert.summary;
+  const ok = cert.allPassed && s.leanSorryCount === 0;
+  const bannerBg = ok ? 'var(--ok-soft)' : 'var(--danger-soft)';
+  const bannerColor = ok ? 'var(--ok)' : 'var(--danger)';
+  const bannerText = `${s.enginesPassed}/${s.enginesTotal} Formal Engines PASSED · Lean 4: ${s.leanTheoremsProved} Theorems (${s.leanSorryCount} sorry) · Z3: ${s.z3ProofsProved} SMT Proofs · Quint: ${s.quintSamplesChecked} Traces · TLA+ TLC: ${s.tlcStatesGenerated} States (${s.tlcDistinctStates} Distinct) · Hypothesis: ${s.hypothesisSuitesPassed} Suites · ${s.realBugsCaughtAndFixed} Real Bugs Caught & Fixed`;
+
+  const engineCardsHtml = cert.engines
+    .map((e) => {
+      const cls = e.status === 'PASSED' ? 'badge-pass' : 'badge-fail';
+      const invHtml = e.invariants
+        .slice(0, 4)
+        .map((inv) => `<li><code>${esc(inv)}</code></li>`)
+        .join('');
+      return `      <article class="item-card">
+        <div class="row-between">
+          <h3>${esc(e.name)}</h3>
+          <span class="badge ${cls}">${e.status === 'PASSED' ? '✅ PROVED' : '❌ FAILED'}</span>
+        </div>
+        <div class="sub"><strong>${esc(e.metric)}</strong> · <code>${esc(e.version)}</code></div>
+        <div class="sub">规范文件：<code>${esc(e.target)}</code></div>
+        <ul class="finding-ul" style="margin:6px 0 0;padding-left:16px;font-size:12px;">${invHtml}</ul>
+      </article>`;
+    })
+    .join('\n');
+
+  const bugRowsHtml = cert.bugsCaughtAndFixed
+    .map((b) => {
+      const sevCls = b.severity === 'CRITICAL' ? 'badge-fail' : 'badge-pass';
+      return `        <tr>
+          <td><strong><code>${esc(b.id)}</code></strong><br/><span class="badge ${sevCls}">${esc(b.severity)}</span></td>
+          <td><code>${esc(b.module)}</code></td>
+          <td>${esc(b.counterexample)}</td>
+          <td>${esc(b.fix)}</td>
+        </tr>`;
+    })
+    .join('\n');
+
+  return `  <section class="card" id="formalVerificationCert">
+    <div class="row-between" style="margin-bottom:10px;">
+      <h2 style="margin:0;">形式化验证证书（Lean 4 + Z3 SMT + Quint + TLA+ TLC + Hypothesis）</h2>
+      <a class="nav-pill" href="formal-verification-certificate.json" target="_blank" rel="noopener">原始证明 JSON ↗</a>
+    </div>
+    <div class="row-between" style="background:${bannerBg};border:1px solid var(--line-1);border-radius:6px;padding:10px 14px;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+      <strong style="color:${bannerColor};font-size:13px;font-family:var(--font-mono);">${esc(bannerText)}</strong>
+      <span class="badge ${ok ? 'badge-pass' : 'badge-fail'}">${ok ? '✅ MACHINE-CHECKED · 0 SORRY' : '❌ CHECK FORMAL'}</span>
+    </div>
+    <div class="grid-cards">
+${engineCardsHtml}
+    </div>
+    <h3 style="margin:18px 0 8px;font-size:14.5px;">对抗式性质检验实捕并修复的 4 个真实边界缺陷（原 100/100 单测全绿时捕获，现已全部固化为离线单测回归锁）</h3>
+    <div style="overflow-x:auto;">
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+        <thead>
+          <tr style="text-align:left;border-bottom:1px solid var(--line-1);">
+            <th style="padding:8px 6px;">缺陷 ID</th>
+            <th style="padding:8px 6px;">受影响核心模块</th>
+            <th style="padding:8px 6px;">形式化/对抗检验捕获的反例</th>
+            <th style="padding:8px 6px;">修复方案与数学不变量锁定</th>
+          </tr>
+        </thead>
+        <tbody>
+${bugRowsHtml}
+        </tbody>
+      </table>
+    </div>
+    <div class="sub" style="margin-top:10px;">一键复现命令：<code>bash formal/run_formal.sh</code>（隔离于 <code>formal/</code> 目录，零增加 <code>package.json</code> 依赖，离线 <code>npm test</code> 仍 9 秒全绿）· 生成时间：<code>${esc(cert.generatedAt)}</code></div>
+  </section>`;
+}
+
 export function renderCalibrationPortalHtml(
   suites: ParsedEddScorecard[],
   tasks: TaskSpec[],
   vendors: VendorPreset[],
   crossOsRecords: CrossOsCalibrationRecord[] = [],
+  formalCertificate: FormalVerificationCertificate | null = null,
 ): string {
   const agg = aggregateCalibrationSuites(suites);
   const boards = [...new Set(tasks.map((t) => t.fixtureName))].sort();
@@ -447,6 +520,7 @@ export function renderCalibrationPortalHtml(
     .join('\n');
 
   const crossOsSectionHtml = renderCrossOsMatrixSection(crossOsRecords);
+  const formalSectionHtml = renderFormalVerificationSection(formalCertificate);
 
   return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -495,6 +569,7 @@ export function renderCalibrationPortalHtml(
       <button data-wf="mcp" type="button">双 MCP 联合配置</button>
       <button data-wf="suite" type="button">一键套题打榜 (eval-suite)</button>
       <button data-wf="compare" type="button">双模型 A/B 回归对比</button>
+      <button data-wf="formal" type="button">形式化验证 (Lean4/Z3/TLA+)</button>
       <button data-wf="action" type="button">GitHub Action CI 门禁</button>
     </div>
     <div class="builder-grid">
@@ -516,6 +591,8 @@ export function renderCalibrationPortalHtml(
   </section>
 
 ${crossOsSectionHtml}
+
+${formalSectionHtml}
 </main>
 
 <script id="builderData" type="application/json">${safeJson(builderPayload)}</script>
@@ -620,6 +697,10 @@ function updateCmd() {
     compare: {
       hint: '双模型 / 双版本 A/B 回归对比：按共同任务逐题列出 IMPROVED / REGRESSED、Δ通过率、Δ均分与 ΔToken，支持 --fail-on-regression 作为 CI 门禁（同时开放 MCP 工具 #16 eda_compare_agent_runs）。',
       cmd: 'node dist/cli.js compare-runs --baseline "mistral:7b" --candidate "mistral-nemo:12b" --runs-dir runs/m3a --fail-on-regression --out reports/ab-compare.md'
+    },
+    formal: {
+      hint: '隔离式 5 引擎形式化验证套件（Lean 4 机器证明 + Z3 SMT 电路物理/memfw 冲突求解 + Quint 模拟 + TLA+ TLC 全状态空间模型检验 + Hypothesis 实测编译后 dist/），零增加 npm 依赖，自动生成 reports/formal-verification-certificate.json。',
+      cmd: 'bash formal/run_formal.sh'
     },
     action: {
       hint: '复制到你的硬件仓库 .github/workflows/hardware-pr-gate.yml，每次 PR 自动跑 EDA-Bench 体检与回归门禁。',

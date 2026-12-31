@@ -76,8 +76,28 @@ export function decideRepairLoopStep(input: {
     };
   }
 
-  // 2. Full convergence: PASS + zero immutable guardrail drift
-  if (candidateReport.verdict === 'PASS' && diff.immutableViolations.length === 0) {
+  // 1b. Strict uncertainty isolation: NEVER promote an INCONCLUSIVE candidate into the clean checkpoint
+  if (candidateReport.verdict === 'INCONCLUSIVE') {
+    return {
+      action: 'ROLLBACK_AND_RETRY',
+      reason: `Attempt ${attempt} yielded INCONCLUSIVE verdict; rolled back to checkpoint without promoting uncertain state.`,
+      feedbackPrompt: [
+        `[CONDUCTOR INCONCLUSIVE ROLLBACK — ATTEMPT ${attempt}/${maxAttempts}]`,
+        `Verification returned INCONCLUSIVE; checkpoint was preserved without promotion.`,
+        `Directly address these baseline failures so all 5 layers produce a decisive verdict:`,
+        summarizeFailingFindings(baselineReport),
+      ].join('\n'),
+    };
+  }
+
+  // 2. Full convergence: PASS + zero immutable guardrail drift + no diff regression / score drop
+  const scoreDropped = candidateReport.score < baselineReport.score;
+  if (
+    candidateReport.verdict === 'PASS' &&
+    diff.immutableViolations.length === 0 &&
+    diff.gateVerdict !== 'REGRESSION' &&
+    !scoreDropped
+  ) {
     return {
       action: 'ACCEPT_AND_STOP',
       reason: `Converged to PASS (score=${candidateReport.score}/100) on attempt ${attempt}/${maxAttempts}.`,
@@ -85,9 +105,8 @@ export function decideRepairLoopStep(input: {
     };
   }
 
-  // 3. Regression detected -> atomic rollback to last checkpoint
-  const scoreDropped = candidateReport.score < baselineReport.score;
-  if (diff.gateVerdict === 'REGRESSION' || scoreDropped) {
+  // 3. Regression or immutable guardrail drift detected -> atomic rollback to last checkpoint
+  if (diff.gateVerdict === 'REGRESSION' || diff.immutableViolations.length > 0 || scoreDropped) {
     const regDetails = [
       ...diff.newFindings.slice(0, 6).map((f) => `  * [${f.layer}] ${f.code}: ${f.message}`),
       ...diff.immutableViolations.map((v) => `  * [IMMUTABLE] ${v.designator}: ${v.detail}`),

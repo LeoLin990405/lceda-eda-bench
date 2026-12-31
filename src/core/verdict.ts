@@ -20,12 +20,26 @@ const LAYER_WEIGHTS: Record<LayerId, number> = {
   L5_EVIDENCE: 10,
 };
 
+const VERDICT_RANK: Record<Verdict, number> = {
+  PASS: 0,
+  INCONCLUSIVE: 1,
+  FAIL: 2,
+  ERROR: 3,
+};
+
 export function computeDeterministicScore(layers: LayerResult[]): number {
-  let total = 0;
+  const worstByLayer = new Map<LayerId, Verdict>();
   for (const layer of layers) {
-    const w = LAYER_WEIGHTS[layer.layer] ?? 0;
-    if (layer.verdict === 'PASS') total += w;
-    else if (layer.verdict === 'INCONCLUSIVE') total += Math.round(w * 0.5);
+    const prev = worstByLayer.get(layer.layer);
+    if (!prev || VERDICT_RANK[layer.verdict] > VERDICT_RANK[prev]) {
+      worstByLayer.set(layer.layer, layer.verdict);
+    }
   }
-  return total;
+  let total = 0;
+  for (const [layerId, v] of worstByLayer.entries()) {
+    const w = LAYER_WEIGHTS[layerId] ?? 0;
+    if (v === 'PASS') total += w;
+    else if (v === 'INCONCLUSIVE') total += Math.round(w * 0.5);
+  }
+  return Math.max(0, Math.min(100, total));
 }

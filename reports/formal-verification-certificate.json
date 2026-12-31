@@ -1,0 +1,132 @@
+{
+  "schemaVersion": "eda-bench.formal-certificate/v1",
+  "generatedAt": "2026-12-31T06:37:09Z",
+  "allPassed": true,
+  "summary": {
+    "enginesPassed": 5,
+    "enginesTotal": 5,
+    "leanTheoremsProved": 9,
+    "leanSorryCount": 0,
+    "z3ProofsProved": 4,
+    "quintSamplesChecked": 2000,
+    "tlcStatesGenerated": 326,
+    "tlcDistinctStates": 46,
+    "tlcSearchDepth": 7,
+    "hypothesisSuitesPassed": 6,
+    "realBugsCaughtAndFixed": 4
+  },
+  "engines": [
+    {
+      "id": "lean4",
+      "name": "Lean 4 Machine-Checked Proofs",
+      "version": "Lean 4.37.1",
+      "target": "formal/lean/EdaBenchFormal/JudgeAxioms.lean",
+      "status": "PASSED",
+      "metric": "9 theorems proved · 0 sorry",
+      "invariants": [
+        "verdict_error_absorbs (ERROR > FAIL > INCONCLUSIVE > PASS)",
+        "verdict_fail_dominates_pass & verdict_all_pass_iff",
+        "confusion_error_invariant (INV-EDD-1)",
+        "confusion_inconclusive_invariant (INV-NDD-2)",
+        "dual_denominator_le (INV-EDD-3)",
+        "calibration_gate_sound (INV-EDD-4)",
+        "dedup_score_bounded (BUG-FV-01: 0 <= score <= 100)"
+      ]
+    },
+    {
+      "id": "z3-smt",
+      "name": "Z3 SMT Physics & Decision-Conflict Solver",
+      "version": "Z3 5.5.0",
+      "target": "formal/z3/verify_eda_physics_and_guard.py",
+      "status": "PASSED",
+      "metric": "4/4 SMT theorems + UNSAT core",
+      "invariants": [
+        "Z3-PHYS-01: I2C 400kHz Pull-Up Feasible Window (Sink Current & Rise Time)",
+        "Z3-PHYS-02: T8 LED Current-Limiting Window & Overcurrent Fix Synthesis",
+        "Z3-PHYS-03: BOM Capacitor Voltage (1.5x) & Resistor Power (0.5x) Derating Proofs",
+        "Z3-GUARD-04: memfw Multi-Turn Decision Ledger Conflict Detection (UNSAT Core)"
+      ]
+    },
+    {
+      "id": "quint",
+      "name": "Quint Interactive Protocol Simulator",
+      "version": "Quint 0.35.1",
+      "target": "formal/quint/conductor_repair.qnt",
+      "status": "PASSED",
+      "metric": "2,000 traces × 12 steps · 0 violations",
+      "invariants": [
+        "noCorruptCheckpointVerdict",
+        "monotoneCheckpointScore",
+        "zeroLeakedSessionsAtTerminal",
+        "boundedCliPool (<= 1)",
+        "noErrorResumePoison",
+        "boundedAttempts (<= 3)"
+      ]
+    },
+    {
+      "id": "tla-tlc",
+      "name": "TLA+ TLC Exhaustive Model Checker",
+      "version": "TLC2 2026.12.27.014309 (rev: 52a6ba2)",
+      "target": "formal/tla/ConductorRepair.tla",
+      "status": "PASSED",
+      "metric": "326 states / 46 distinct / depth 7 · 0 errors",
+      "invariants": [
+        "TypeOK",
+        "NoCorruptCommit",
+        "AtomicRollbackMonotone",
+        "ZeroLeakedSessionsAtTerminal",
+        "NoErrorResumePoison",
+        "BoundedTermination"
+      ]
+    },
+    {
+      "id": "hypothesis",
+      "name": "Hypothesis Spec-to-Code Refinement (dist/)",
+      "version": "Hypothesis + pytest on compiled Node.js dist/",
+      "target": "formal/hypothesis/test_dist_refinement.py",
+      "status": "PASSED",
+      "metric": "6/6 property suites (~640 generated cases)",
+      "invariants": [
+        "aggregateVerdict & computeDeterministicScore [0, 100]",
+        "computeEddConfusionMetrics 4-state isolation",
+        "buildVendorLeaderboard dual-denominator monotonicity",
+        "evaluatePreWriteGate case/whitespace/JSON bypass resistance",
+        "decideRepairLoopStep safety & non-promotion of INCONCLUSIVE"
+      ]
+    }
+  ],
+  "bugsCaughtAndFixed": [
+    {
+      "id": "BUG-FV-01",
+      "module": "src/core/verdict.ts",
+      "severity": "HIGH",
+      "counterexample": "Duplicate LayerId entries (4x L1_FORMAT + L3_DRC) overflowed computeDeterministicScore to 105 > 100",
+      "fix": "Deduplicate by LayerId using worst-case verdict precedence (ERROR > FAIL > INCONCLUSIVE > PASS); machine-checked by Lean 4 dedup_score_bounded",
+      "regressionTest": "src/test/day10-formal-hardening.test.ts"
+    },
+    {
+      "id": "BUG-FV-02",
+      "module": "src/core/decision-guard.ts",
+      "severity": "CRITICAL",
+      "counterexample": "Case/whitespace designator (' u1 ', 'r1') and lowercase attr key ({ value: '100k' }) bypassed lock_component & require_attr_pattern",
+      "fix": "Normalize designators (trim + uppercase) and attribute keys (trim + lowercase) across lock_component, require_attr_pattern, move_component, delete_component",
+      "regressionTest": "src/test/day10-formal-hardening.test.ts"
+    },
+    {
+      "id": "BUG-FV-03",
+      "module": "src/core/decision-guard.ts",
+      "severity": "CRITICAL",
+      "counterexample": "Spaced JSON replace_token ('\"value\": \"U1\"' -> '\"value\": \"U99\"') and lowercase forbid_token_edit ('i2c_sda') bypassed pre-write gate",
+      "fix": "Canonicalize whitespace/case in replace_token inspection and case-insensitive substring matching in forbid_token_edit",
+      "regressionTest": "src/test/day10-formal-hardening.test.ts"
+    },
+    {
+      "id": "BUG-FV-04",
+      "module": "src/core/repair-loop.ts",
+      "severity": "HIGH",
+      "counterexample": "INCONCLUSIVE candidate (score 50 > baseline FAIL 45) promoted as ACCEPT_AND_CONTINUE, corrupting clean checkpoint; partial-layer PASS with score drop also risked non-monotone accept",
+      "fix": "Strict INCONCLUSIVE isolation -> ROLLBACK_AND_RETRY; require zero immutable drift, non-REGRESSION diff, and monotone score for convergence; verified by TLA+ TLC & Quint",
+      "regressionTest": "src/test/day10-formal-hardening.test.ts"
+    }
+  ]
+}

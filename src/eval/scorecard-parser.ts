@@ -250,3 +250,98 @@ export function aggregateCrossOsCalibration(
     globalFnrPct: posDenom > 0 ? Number(((falseNegative / posDenom) * 100).toFixed(1)) : 0,
   };
 }
+
+export interface FormalEngineReport {
+  id: string;
+  name: string;
+  version: string;
+  target: string;
+  status: 'PASSED' | 'FAILED';
+  metric: string;
+  invariants: string[];
+}
+
+export interface FormalBugFixRecord {
+  id: string;
+  module: string;
+  severity: 'CRITICAL' | 'HIGH' | 'MEDIUM';
+  counterexample: string;
+  fix: string;
+  regressionTest: string;
+}
+
+export interface FormalVerificationCertificate {
+  schemaVersion: 'eda-bench.formal-certificate/v1';
+  generatedAt: string;
+  allPassed: boolean;
+  summary: {
+    enginesPassed: number;
+    enginesTotal: number;
+    leanTheoremsProved: number;
+    leanSorryCount: number;
+    z3ProofsProved: number;
+    quintSamplesChecked: number;
+    tlcStatesGenerated: number;
+    tlcDistinctStates: number;
+    tlcSearchDepth: number;
+    hypothesisSuitesPassed: number;
+    realBugsCaughtAndFixed: number;
+  };
+  engines: FormalEngineReport[];
+  bugsCaughtAndFixed: FormalBugFixRecord[];
+}
+
+const FormalCertificateSchema = z.object({
+  schemaVersion: z.literal('eda-bench.formal-certificate/v1'),
+  generatedAt: z.string().trim().min(1),
+  allPassed: z.boolean(),
+  summary: z.object({
+    enginesPassed: nonNegFinite,
+    enginesTotal: nonNegFinite,
+    leanTheoremsProved: nonNegFinite,
+    leanSorryCount: nonNegFinite,
+    z3ProofsProved: nonNegFinite,
+    quintSamplesChecked: nonNegFinite,
+    tlcStatesGenerated: nonNegFinite,
+    tlcDistinctStates: nonNegFinite,
+    tlcSearchDepth: nonNegFinite,
+    hypothesisSuitesPassed: nonNegFinite,
+    realBugsCaughtAndFixed: nonNegFinite,
+  }),
+  engines: z.array(
+    z.object({
+      id: z.string().trim().min(1),
+      name: z.string().trim().min(1),
+      version: z.string().trim().min(1),
+      target: z.string().trim().min(1),
+      status: z.enum(['PASSED', 'FAILED']),
+      metric: z.string().trim().min(1),
+      invariants: z.array(z.string()),
+    }),
+  ),
+  bugsCaughtAndFixed: z.array(
+    z.object({
+      id: z.string().trim().min(1),
+      module: z.string().trim().min(1),
+      severity: z.enum(['CRITICAL', 'HIGH', 'MEDIUM']),
+      counterexample: z.string().trim().min(1),
+      fix: z.string().trim().min(1),
+      regressionTest: z.string().trim().min(1),
+    }),
+  ),
+});
+
+/**
+ * Pure Zod-validated parser for `reports/formal-verification-certificate.json`.
+ * Zero filesystem/network I/O (INV-SDD-1).
+ */
+export function parseFormalCertificateJson(rawJson: string): FormalVerificationCertificate | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return null;
+  }
+  const result = FormalCertificateSchema.safeParse(parsed);
+  return result.success ? result.data : null;
+}

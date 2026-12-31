@@ -5,3 +5,8 @@ reports/runs/
 .DS_Store
 *.log
 tmp/
+formal/lean/.lake/
+formal/.venv/
+formal/tla/states/
+.pytest_cache/
+.hypothesis/

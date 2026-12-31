@@ -6,7 +6,9 @@ import {
   aggregateCrossOsCalibration,
   parseCrossOsCalibrationJson,
   parseEddScorecardMarkdown,
+  parseFormalCertificateJson,
   type CrossOsCalibrationRecord,
+  type FormalVerificationCertificate,
   type ParsedEddScorecard,
 } from '../eval/scorecard-parser.js';
 import { VENDOR_PRESETS, type VendorPreset } from '../providers/presets.js';
@@ -40,10 +42,12 @@ export interface BuildPortalResult {
   allCalibrationReady: boolean;
   crossOsCount: number;
   crossOsTotalTrials: number;
+  formalVerificationPassed: boolean;
   tasksHtmlPath: string;
   calibrationHtmlPath: string;
   suites: ParsedEddScorecard[];
   crossOsRecords: CrossOsCalibrationRecord[];
+  formalCertificate: FormalVerificationCertificate | null;
 }
 
 export async function buildPortalSite(
@@ -96,6 +100,17 @@ export async function buildPortalSite(
     // reportsDir may not exist yet in isolated unit test runs
   }
 
+  let formalCertificate: FormalVerificationCertificate | null = null;
+  try {
+    const rawFormal = await readFile(
+      path.join(options.reportsDir, 'formal-verification-certificate.json'),
+      'utf8',
+    );
+    formalCertificate = parseFormalCertificateJson(rawFormal);
+  } catch {
+    // formal-verification-certificate.json is optional in isolated unit tests
+  }
+
   await mkdir(options.outDir, { recursive: true });
   const tasksHtmlPath = path.join(options.outDir, 'tasks.html');
   const calibrationHtmlPath = path.join(options.outDir, 'calibration.html');
@@ -103,7 +118,7 @@ export async function buildPortalSite(
   await writeFile(tasksHtmlPath, renderTaskCatalogHtml(tasks), 'utf8');
   await writeFile(
     calibrationHtmlPath,
-    renderCalibrationPortalHtml(suites, tasks, vendors, crossOsRecords),
+    renderCalibrationPortalHtml(suites, tasks, vendors, crossOsRecords, formalCertificate),
     'utf8',
   );
 
@@ -116,9 +131,11 @@ export async function buildPortalSite(
     allCalibrationReady: agg.allCalibrationReady,
     crossOsCount: crossOsAgg.osCount,
     crossOsTotalTrials: crossOsAgg.totalTrials,
+    formalVerificationPassed: formalCertificate?.allPassed ?? false,
     tasksHtmlPath,
     calibrationHtmlPath,
     suites,
     crossOsRecords,
+    formalCertificate,
   };
 }

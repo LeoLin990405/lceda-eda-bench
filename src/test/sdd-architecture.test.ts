@@ -246,6 +246,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
         'aggregateCalibrationSuites',
         'parseCrossOsCalibrationJson',
         'aggregateCrossOsCalibration',
+        'parseFormalCertificateJson',
       ],
     ],
     ['../ledger/hash-ledger.js', ['EventLedger', 'verifyEventLedger']],
