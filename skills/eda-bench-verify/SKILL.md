@@ -1,6 +1,6 @@
 ---
 name: eda-bench-verify
-description: Integrate EDA-Bench's deterministic 5-layer 4-state hardware judge (L1 Format, L2 Layout, L3 SCH/PCB DRC, L4 Netlist/BOM/DFM/SPICE/LCSC, L5 SHA-256 Ledger), Dual-MCP Synergy with official lceda-pro --mcp, Native JLCEDA Pro Desktop Live Watch Companion, Native eda.lib_Device Official Library Dual-Source Verification, Full .eprj3/.epan2/.ecfg Family & PCB_ManufactureData Export Pack Gate, memfw Pre-Write Decision Gate, Hardware PR Diff Gate, KiCad bridge, and Sim-to-Real DSLR Optical BOM Reconciliation into Claude Code, Cursor, Codex, Antigravity, or OpenClaw workflows via MCP (14 tools + 4 resources + 4 prompts) or CLI.
+description: Integrate EDA-Bench's deterministic 5-layer 4-state hardware judge (L1 Format, L2 Layout, L3 SCH/PCB DRC, L4 Netlist/BOM/DFM/SPICE/LCSC, L5 SHA-256 Ledger), Dual-MCP Synergy with official lceda-pro --mcp (20 tools total), Native JLCEDA Pro Desktop Live Watch & Bidirectional Canvas Cross-Probe (locate), Official .eext Companion Extension, Native eda.lib_Device Official Library Dual-Source Verification, Full .eprj3/.epan2/.ecfg Family & PCB_ManufactureData Export Pack Gate, memfw Pre-Write Decision Gate, Hardware PR Diff Gate, A/B Agent Run Comparator, KiCad bridge, and Sim-to-Real DSLR Optical BOM Reconciliation into Claude Code, Cursor, Codex, Antigravity, or OpenClaw workflows via MCP (17 tools + 4 resources + 4 prompts) or CLI.
 ---
 
 # EDA-Bench Hardware Verification & Decision-Guard Skill (`#嘉立创EDA AI生态热身赛`)
@@ -39,12 +39,13 @@ Or run the CLI directly from the repository root (`node dist/cli.js <command>`).
 | **(g) Live JLCEDA Pro Desktop Companion** (detect active GUI windows, watch `Cmd+S` saves) | Tool `eda_list_gui_sessions` → then `eda_verify_board` on the active `.eprj3` | `node dist/cli.js watch --include-pcb --out runs/live-watch` | [mcp-tools.md](references/mcp-tools.md) |
 | **(h) Full `.eprj3/.epan2/.ecfg` & Manufacture Pack Export** (Gerber/PnP/BOM/ODB++/3D STEP/PDF/iBOM) | Tool `eda_export_manufacture_pack` | `node dist/cli.js export-mfg --project <path> --out runs/mfg-pack` | [mcp-tools.md](references/mcp-tools.md) |
 | **(i) Benchmark task judging / EDD judge calibration / ledger audit** | Resource `eda-bench://tasks` → Tools `eda_list_tasks`, `eda_judge_task`, `eda_edd_scorecard`, `eda_verify_ledger` | `node dist/cli.js judge \| edd-eval \| verify-ledger` | [mcp-tools.md](references/mcp-tools.md) |
+| **(j) Bidirectional canvas cross-probe / `.eext` extension / A/B run comparison** | Tools `eda_locate_in_editor`, `eda_manage_extension`, `eda_compare_agent_runs` | `node dist/cli.js locate \| extension build \| eval-suite \| compare-runs` | [mcp-tools.md](references/mcp-tools.md) |
 
 ---
 
-## MCP Full Capability Triad (15 Tools · 4 Resources · 4 Prompts)
+## MCP Full Capability Triad (17 Tools · 4 Resources · 4 Prompts)
 
-### 15 Deterministic Tools
+### 17 Deterministic Tools
 1. `eda_doctor` — detect local `lceda-pro` / `easyeda-pro`, CLI version, bridge mode (`HALF_OFFLINE`/`ONLINE`), and leaked headless sessions.
 2. `eda_list_tasks` — list benchmark tasks across `T1`–`T10` (filter by `category` or `difficulty`).
 3. `eda_audit_project` — isolated L1–L5 audit + RS-274X Gerber/Excellon/Pick&Place DFM + HTML certificate (never mutates source files).
