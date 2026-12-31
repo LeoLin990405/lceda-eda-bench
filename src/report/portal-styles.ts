@@ -1,10 +1,20 @@
+import { renderJlcedaEcosystemLockup, type UiLang } from './brand-assets.js';
+
 export type PortalActivePage = 'leaderboard' | 'tasks' | 'calibration';
 
 export const PORTAL_BRAND_MARK_SVG = `<span class="brand-mark" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M8 12h8M12 8v8" /><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" /></svg></span>`;
 
-export const PORTAL_ENV_BADGE_HTML = `<span class="env-badge env-cloud" title="GitHub Pages 公开评测门户 · 只读在线浏览">☁ 云端公开门户</span>`;
+export const PORTAL_ENV_BADGE_HTML = `<span class="env-badge env-cloud" title="GitHub Pages 公开评测门户 · 在线浏览">☁ 云端公开门户</span>`;
 
-export function buildPortalNavPills(active: PortalActivePage): string {
+export function renderPortalBrandLockup(lang: UiLang = 'zh'): string {
+  return renderJlcedaEcosystemLockup(lang, 'cloud');
+}
+
+export function buildPortalNavPills(active: PortalActivePage, lang: UiLang = 'zh'): string {
+  const labels =
+    lang === 'en'
+      ? { leaderboard: 'Leaderboard', tasks: '60-Task Catalog', calibration: 'Calibration & Proofs', repo: 'GitHub ↗' }
+      : { leaderboard: '证据排行榜', tasks: '基准题库', calibration: '校准与形式化验证', repo: 'GitHub ↗' };
   const pill = (href: string, label: string, key?: PortalActivePage, external = false): string => {
     const isActive = Boolean(key && key === active);
     const cls = isActive ? 'nav-pill nav-pill-active' : 'nav-pill';
@@ -12,22 +22,41 @@ export function buildPortalNavPills(active: PortalActivePage): string {
     const extAttrs = external ? ' target="_blank" rel="noopener"' : '';
     return `<a class="${cls}" href="${href}"${currentAttr}${extAttrs}>${label}</a>`;
   };
-  return `<nav class="nav-pills" aria-label="EDA-Bench 云端门户导航">
-      ${pill('index.html', '证据排行榜', 'leaderboard')}
-      ${pill('tasks.html', '基准题库目录', 'tasks')}
-      ${pill('calibration.html', '校准与形式化证书', 'calibration')}
-      ${pill('https://github.com/LeoLin990405/lceda-eda-bench', 'GitHub Repo ↗', undefined, true)}
+  return `<nav class="nav-pills" aria-label="${lang === 'en' ? 'EDA-Bench Cloud Portal Navigation' : 'EDA-Bench 云端门户导航'}">
+      ${pill('index.html', labels.leaderboard, 'leaderboard')}
+      ${pill('tasks.html', labels.tasks, 'tasks')}
+      ${pill('calibration.html', labels.calibration, 'calibration')}
+      ${pill('https://github.com/LeoLin990405/lceda-eda-bench', labels.repo, undefined, true)}
     </nav>`;
 }
 
+export function buildPortalLangSwitch(active: PortalActivePage, lang: UiLang = 'zh'): string {
+  const pageFile = active === 'leaderboard' ? 'index.html' : active === 'tasks' ? 'tasks.html' : 'calibration.html';
+  const zhHref = lang === 'en' ? `../${pageFile}` : pageFile;
+  const enHref = lang === 'en' ? pageFile : `en/${pageFile}`;
+  return `<div class="lang-switch" role="group" aria-label="${lang === 'en' ? 'Language' : '语言切换'}">
+      <a class="lang-opt${lang === 'zh' ? ' active' : ''}" href="${zhHref}"${lang === 'zh' ? ' aria-current="true"' : ''}>中文</a>
+      <a class="lang-opt${lang === 'en' ? ' active' : ''}" href="${enHref}"${lang === 'en' ? ' aria-current="true"' : ''}>EN</a>
+    </div>`;
+}
+
+export function renderPortalFooter(lang: UiLang = 'zh'): string {
+  if (lang === 'en') {
+    return `<footer class="portal-footer">
+  <div><strong>EDA-Bench</strong> · Independent Open-Source Benchmark &amp; Deterministic Judge for the <strong>JLCEDA Pro / EasyEDA Pro</strong> Ecosystem · <code>#嘉立创EDA AI生态热身赛</code></div>
+  <div>Cloud Portal (GitHub Pages · Read-Only) · Run <code>node dist/cli.js studio</code> locally for live desktop integration</div>
+</footer>`;
+  }
+  return `<footer class="portal-footer">
+  <div><strong>EDA-Bench</strong> · 面向 <strong>嘉立创 EDA 专业版（.eprj3 / CLI）</strong> 生态的开源硬件 AI 评测基准与确定性裁判台 · <code>#嘉立创EDA AI生态热身赛</code></div>
+  <div>☁ 当前为云端公开门户（只读）· 如需直连本机嘉立创 EDA 桌面端，请本地运行 <code>node dist/cli.js studio</code></div>
+</footer>`;
+}
+
 /**
- * Portal v6 Visual System — Official JLCEDA / OSHWHub Cloud Edition (Light-First)
- * Grounded in real brand tokens sampled from oshwhub.com & prodocs.lceda.cn + StyleKit corporate-clean
- * + Emil Design Engineering motion rules:
- *   - Cloud Portal (Light-First): Glacier Blue-White (#F4F7FC), Crisp White (#FFFFFF),
- *     JLCEDA Official Brand Blue (#155EEF / #1890FF), Deep Navy Ink (#0B1324), JLC Orange (#EA580C)
- *   - Dark Mode Toggle: JLCEDA Pro Neutral Graphite (#161A22 / #1E242E) + JLC Blue (#3B82F6) — zero green tint!
- *   - Distinct from Local Studio (Dark-First Graphite + Amber Local Indicator) so Cloud vs Local is unmistakable.
+ * Portal v7 Visual System — Official JLCEDA Brand Blue (#1871FF) + Bilingual CN/EN Cloud Edition
+ * Grounded in official prodocs.lceda.cn SVG logo (#1871FF) & oshwhub.com palette (#F4F7FC / #155EEF / #EA580C)
+ * + StyleKit corporate-clean + Emil Design Engineering motion rules.
  */
 export const PORTAL_BASE_CSS = `
   :root {
@@ -40,17 +69,18 @@ export const PORTAL_BASE_CSS = `
     --ink-3: #64748B;
     --line-1: #E2E9F3;
     --line-2: #C7D4E8;
-    --accent: #155EEF;
-    --accent-bright: #1890FF;
-    --accent-hover: #1D4ED8;
+    --accent: #1871FF;
+    --accent-deep: #155EEF;
+    --accent-bright: #3B8BFF;
+    --accent-hover: #125CE0;
     --on-accent: #FFFFFF;
-    --accent-soft: rgba(21, 94, 239, 0.09);
-    --accent-border: rgba(21, 94, 239, 0.32);
+    --accent-soft: rgba(24, 113, 255, 0.09);
+    --accent-border: rgba(24, 113, 255, 0.30);
     --copper: #EA580C;
     --copper-soft: #FFF7ED;
     --signal: #0284C7;
     --signal-soft: #E0F2FE;
-    --header-glass: rgba(255, 255, 255, 0.92);
+    --header-glass: rgba(255, 255, 255, 0.94);
     --bevel-top: rgba(255, 255, 255, 0.9);
     --ok: #15803D;
     --ok-soft: #ECFDF3;
@@ -61,8 +91,8 @@ export const PORTAL_BASE_CSS = `
     --danger: #DC2626;
     --danger-soft: #FEF2F2;
     --danger-bg: var(--danger-soft);
-    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-    --shadow-float: 0 10px 28px rgba(15, 23, 42, 0.14);
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.045);
+    --shadow-float: 0 12px 30px rgba(15, 23, 42, 0.14);
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
     --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -78,17 +108,18 @@ export const PORTAL_BASE_CSS = `
     --ink-3: #78889E;
     --line-1: #2B3342;
     --line-2: #3B4659;
-    --accent: #1890FF;
-    --accent-bright: #40A9FF;
-    --accent-hover: #096DD9;
+    --accent: #2986FF;
+    --accent-deep: #1871FF;
+    --accent-bright: #529EFF;
+    --accent-hover: #1670E8;
     --on-accent: #FFFFFF;
-    --accent-soft: rgba(24, 144, 255, 0.16);
-    --accent-border: rgba(24, 144, 255, 0.44);
+    --accent-soft: rgba(41, 134, 255, 0.16);
+    --accent-border: rgba(41, 134, 255, 0.44);
     --copper: #FA8C16;
     --copper-soft: rgba(250, 140, 22, 0.16);
     --signal: #38BDF8;
     --signal-soft: rgba(56, 189, 248, 0.16);
-    --header-glass: rgba(28, 33, 43, 0.92);
+    --header-glass: rgba(28, 33, 43, 0.94);
     --bevel-top: rgba(255, 255, 255, 0.04);
     --ok: #4ADE80;
     --ok-soft: rgba(34, 197, 94, 0.16);
@@ -113,17 +144,18 @@ export const PORTAL_BASE_CSS = `
       --ink-3: #78889E;
       --line-1: #2B3342;
       --line-2: #3B4659;
-      --accent: #1890FF;
-      --accent-bright: #40A9FF;
-      --accent-hover: #096DD9;
+      --accent: #2986FF;
+      --accent-deep: #1871FF;
+      --accent-bright: #529EFF;
+      --accent-hover: #1670E8;
       --on-accent: #FFFFFF;
-      --accent-soft: rgba(24, 144, 255, 0.16);
-      --accent-border: rgba(24, 144, 255, 0.44);
+      --accent-soft: rgba(41, 134, 255, 0.16);
+      --accent-border: rgba(41, 134, 255, 0.44);
       --copper: #FA8C16;
       --copper-soft: rgba(250, 140, 22, 0.16);
       --signal: #38BDF8;
       --signal-soft: rgba(56, 189, 248, 0.16);
-      --header-glass: rgba(28, 33, 43, 0.92);
+      --header-glass: rgba(28, 33, 43, 0.94);
       --bevel-top: rgba(255, 255, 255, 0.04);
       --ok: #4ADE80;
       --ok-soft: rgba(34, 197, 94, 0.16);
@@ -150,7 +182,6 @@ export const PORTAL_BASE_CSS = `
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
-  /* Clean solid JLCEDA Brand Blue top bar (Cloud Portal signature — zero flashy gradient) */
   body::before {
     content: "";
     display: block;
@@ -159,6 +190,8 @@ export const PORTAL_BASE_CSS = `
     background: var(--accent);
   }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Single-row crisp sticky navigation header */
   header {
     position: sticky;
     top: 0;
@@ -167,14 +200,31 @@ export const PORTAL_BASE_CSS = `
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--line-1);
-    padding: 12px 28px;
+    padding: 0 28px;
+  }
+  .header-inner {
+    max-width: 1280px;
+    margin: 0 auto;
+    min-height: 58px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px 16px;
     flex-wrap: wrap;
+    padding: 8px 0;
   }
-  .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+  .brand { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
+  .eco-lockup { display: inline-flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .jlc-logo { height: 21px; width: auto; display: block; flex-shrink: 0; }
+  .jlc-logo-dark { display: none; }
+  :root[data-theme="dark"] .jlc-logo-light { display: none; }
+  :root[data-theme="dark"] .jlc-logo-dark { display: block; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .jlc-logo-light { display: none; }
+    :root:not([data-theme="light"]) .jlc-logo-dark { display: block; }
+  }
+  .eco-sep { color: var(--line-2); font-weight: 400; font-size: 14px; user-select: none; }
+  .eco-product { font-size: 16px; font-weight: 750; letter-spacing: -0.025em; color: var(--ink-1); }
   .brand-mark {
     width: 28px;
     height: 28px;
@@ -186,7 +236,7 @@ export const PORTAL_BASE_CSS = `
     background: var(--accent);
     color: var(--on-accent);
   }
-  .brand h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
+  .brand h1 { margin: 0; font-size: 16.5px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
   .env-badge {
     display: inline-flex;
     align-items: center;
@@ -211,15 +261,16 @@ export const PORTAL_BASE_CSS = `
     color: var(--copper);
     font-weight: 600;
     border: 1px solid rgba(234, 88, 12, 0.22);
+    white-space: nowrap;
   }
-  .nav-pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .nav-pills { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
   .nav-pill {
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 600;
     padding: 5px 11px;
     border-radius: 6px;
-    border: 1px solid var(--line-1);
-    background: var(--bg-surface);
+    border: 1px solid transparent;
+    background: transparent;
     color: var(--ink-2);
     text-decoration: none;
     touch-action: manipulation;
@@ -233,15 +284,40 @@ export const PORTAL_BASE_CSS = `
     font-weight: 600;
   }
   @media (hover: hover) and (pointer: fine) {
-    .nav-pill:not(.nav-pill-active):hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .nav-pill:not(.nav-pill-active):hover { color: var(--accent); background: var(--accent-soft); }
   }
-  .controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .lang-switch {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 6px;
+    background: var(--bg-recessed);
+    border: 1px solid var(--line-1);
+    gap: 2px;
+  }
+  .lang-opt {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 4px;
+    color: var(--ink-2);
+    text-decoration: none;
+    transition: background-color 130ms var(--ease-out), color 130ms var(--ease-out);
+  }
+  .lang-opt.active {
+    background: var(--bg-surface);
+    color: var(--accent);
+    box-shadow: var(--shadow-sm);
+  }
+  .lang-opt:not(.active):hover { color: var(--ink-1); }
+
   button {
     border: 1px solid var(--line-2);
     background: var(--bg-surface);
     color: var(--ink-1);
     border-radius: 6px;
-    padding: 6px 11px;
+    padding: 5px 11px;
     font-size: 12px;
     font-weight: 600;
     font-family: inherit;
@@ -260,42 +336,43 @@ export const PORTAL_BASE_CSS = `
     button:not(.active):not(.primary):hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
     button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
   }
-  main { max-width: 1280px; margin: 0 auto; padding: 20px 28px 64px; }
+  main { max-width: 1280px; margin: 0 auto; padding: 22px 28px 56px; }
 
-  /* Clean Corporate-Industrial Hero Stage (JLCEDA Official Blue accent, zero noisy grid) */
+  /* Clean Corporate-Industrial Hero Stage */
   .hero-bench {
     position: relative;
     background: var(--bg-surface);
     border: 1px solid var(--line-1);
     border-left: 3px solid var(--accent);
     border-radius: 8px;
-    padding: 20px 22px 0;
+    padding: 22px 24px 0;
     margin-bottom: 18px;
     overflow: hidden;
     box-shadow: var(--shadow-sm);
   }
+  .hero-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .hero-top {
     display: grid;
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-    gap: 18px;
+    gap: 20px;
     align-items: end;
     padding-bottom: 18px;
   }
   @media (max-width: 900px) { .hero-top { grid-template-columns: 1fr; } }
   .hero-title {
     margin: 0;
-    font-size: clamp(20px, 2.1vw, 25px);
+    font-size: clamp(20px, 2.05vw, 25px);
     font-weight: 700;
     letter-spacing: -0.025em;
     line-height: 1.24;
     text-wrap: balance;
   }
-  .hero-desc { margin: 6px 0 0; font-size: 13px; color: var(--ink-2); max-width: 68ch; text-wrap: pretty; }
+  .hero-desc { margin: 7px 0 0; font-size: 13px; color: var(--ink-2); max-width: 68ch; text-wrap: pretty; }
   .spectrum-wrap {
     background: var(--bg-canvas);
     border: 1px solid var(--line-1);
     border-radius: 6px;
-    padding: 11px 13px;
+    padding: 12px 14px;
   }
   .spectrum-head {
     display: flex;
@@ -304,7 +381,7 @@ export const PORTAL_BASE_CSS = `
     gap: 8px;
     font-size: 11.5px;
     color: var(--ink-2);
-    margin-bottom: 7px;
+    margin-bottom: 8px;
   }
   .spectrum-bar {
     display: flex;
@@ -334,13 +411,13 @@ export const PORTAL_BASE_CSS = `
   /* Unified Hairline-Divided Telemetry Gauge Strip */
   .gauge-strip {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
-    margin: 0 -22px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+    margin: 0 -24px;
     border-top: 1px solid var(--line-1);
     background: var(--bg-canvas);
   }
   .gauge-cell {
-    padding: 12px 18px;
+    padding: 13px 18px;
     border-right: 1px solid var(--line-1);
     min-width: 0;
   }
@@ -348,7 +425,7 @@ export const PORTAL_BASE_CSS = `
   .gauge-label { font-size: 11.5px; color: var(--ink-2); font-weight: 600; }
   .gauge-val {
     font-family: var(--font-mono);
-    font-size: clamp(16.5px, 1.35vw, 19px);
+    font-size: clamp(17px, 1.35vw, 19.5px);
     line-height: 1.25;
     font-weight: 700;
     margin-top: 3px;
@@ -367,8 +444,8 @@ export const PORTAL_BASE_CSS = `
     background: var(--bg-surface);
     border: 1px solid var(--line-1);
     border-radius: 8px;
-    padding: 18px 20px;
-    margin-bottom: 16px;
+    padding: 20px 22px;
+    margin-bottom: 18px;
     box-shadow: var(--shadow-sm);
   }
   .sec-head {
@@ -404,6 +481,7 @@ export const PORTAL_BASE_CSS = `
     color: var(--ink-1);
     font-family: var(--font-mono);
     font-weight: 600;
+    white-space: nowrap;
   }
   .badge {
     display: inline-flex;
@@ -582,7 +660,6 @@ export const PORTAL_BASE_CSS = `
   .savings-fill { height: 100%; background: var(--accent); border-radius: 4px; }
   .savings-fill.warn { background: var(--copper); }
 
-  /* 5-Engine Formal Verification Pipeline Diagram & Cross-OS Latency Bars */
   .formal-pipeline {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -598,7 +675,6 @@ export const PORTAL_BASE_CSS = `
     border-radius: 6px;
     padding: 9px 10px;
   }
-  .fp-node.ok { border-top-color: var(--accent); }
   .fp-step { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3); }
   .fp-name { font-size: 12.5px; font-weight: 700; margin-top: 2px; }
   .fp-stat { font-family: var(--font-mono); font-size: 11px; color: var(--accent); margin-top: 3px; font-weight: 600; }
@@ -622,7 +698,6 @@ export const PORTAL_BASE_CSS = `
   .lat-p95 { position: absolute; top: 0; left: 0; height: 100%; background: var(--copper-soft); border-right: 2px solid var(--copper); }
   .lat-p50 { position: absolute; top: 2px; left: 0; height: 10px; background: var(--accent); border-radius: 3px; }
 
-  /* Board x Category Coverage Matrix on tasks.html */
   .cov-table { width: 100%; border-collapse: collapse; font-size: 12px; }
   .cov-table th, .cov-table td { padding: 7px 6px; border-bottom: 1px solid var(--line-1); text-align: center; }
   .cov-table th:first-child, .cov-table td:first-child { text-align: left; font-family: var(--font-mono); font-size: 11.5px; padding-left: 10px; }
@@ -646,13 +721,28 @@ export const PORTAL_BASE_CSS = `
   .cov-cell.active { background: var(--accent); color: var(--on-accent); }
   .cov-zero { color: var(--ink-3); font-family: var(--font-mono); font-size: 11px; }
 
+  .portal-footer {
+    max-width: 1280px;
+    margin: 0 auto 32px;
+    padding: 16px 28px 0;
+    border-top: 1px solid var(--line-1);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 16px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
   @media (max-width: 680px) {
-    header { padding: 12px 14px; }
-    main { padding: 14px 12px 48px; }
+    header { padding: 0 14px; }
+    main { padding: 14px 12px 44px; }
     .card { padding: 14px; }
     .hero-bench { padding: 14px 14px 0; }
     .gauge-strip { margin: 0 -14px; }
     .gauge-cell { border-right: none; border-bottom: 1px solid var(--line-1); }
+    .portal-footer { padding: 14px 14px 0; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {

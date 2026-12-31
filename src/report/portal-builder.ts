@@ -112,13 +112,24 @@ export async function buildPortalSite(
   }
 
   await mkdir(options.outDir, { recursive: true });
+  const enOutDir = path.join(options.outDir, 'en');
+  await mkdir(enOutDir, { recursive: true });
+
   const tasksHtmlPath = path.join(options.outDir, 'tasks.html');
   const calibrationHtmlPath = path.join(options.outDir, 'calibration.html');
+  const enTasksHtmlPath = path.join(enOutDir, 'tasks.html');
+  const enCalibrationHtmlPath = path.join(enOutDir, 'calibration.html');
 
-  await writeFile(tasksHtmlPath, renderTaskCatalogHtml(tasks), 'utf8');
+  await writeFile(tasksHtmlPath, renderTaskCatalogHtml(tasks, 'zh'), 'utf8');
   await writeFile(
     calibrationHtmlPath,
-    renderCalibrationPortalHtml(suites, tasks, vendors, crossOsRecords, formalCertificate),
+    renderCalibrationPortalHtml(suites, tasks, vendors, crossOsRecords, formalCertificate, 'zh'),
+    'utf8',
+  );
+  await writeFile(enTasksHtmlPath, renderTaskCatalogHtml(tasks, 'en'), 'utf8');
+  await writeFile(
+    enCalibrationHtmlPath,
+    renderCalibrationPortalHtml(suites, tasks, vendors, crossOsRecords, formalCertificate, 'en'),
     'utf8',
   );
 

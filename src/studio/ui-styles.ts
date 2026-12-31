@@ -149,6 +149,42 @@ body::before {
   border-radius: 999px;
   background: var(--pass-fg);
 }
+.eco-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.eco-sep { color: var(--line-strong); font-size: 14px; user-select: none; }
+.jlc-logo { height: 21px; width: auto; display: none; flex-shrink: 0; }
+:root[data-lang="zh"][data-theme="light"] .jlc-cn-light { display: block; }
+:root[data-lang="zh"][data-theme="dark"] .jlc-cn-dark { display: block; }
+:root[data-lang="en"][data-theme="light"] .jlc-en-light { display: block; }
+:root[data-lang="en"][data-theme="dark"] .jlc-en-dark { display: block; }
+.studio-lang-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  gap: 2px;
+}
+.studio-lang-switch .lang-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.studio-lang-switch .lang-btn.active {
+  background: var(--surface);
+  color: var(--emerald);
+  box-shadow: var(--shadow-sm);
+}
 
 :focus-visible {
   outline: 2px solid var(--emerald);
@@ -845,12 +881,17 @@ iframe.cert-frame {
   font-size: 12.5px;
 }
 
-/* 5-Stage Telemetry Strip */
+/* 5-Stage Telemetry Strip — crisp single horizontal row on desktop (zero 4+1 orphan card) */
 .stage-bar {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
   margin: 14px 0;
+}
+@media (max-width: 1120px) {
+  .stage-bar {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  }
 }
 .stage-card {
   border: 1px solid var(--line);

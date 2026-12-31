@@ -28,7 +28,94 @@ export const STUDIO_APP_JS = `
     activeWatch: null,
     guiSessions: [],
     watchEventSource: null,
+    lang: 'zh',
   };
+
+  var STUDIO_I18N = {
+    zh: {
+      localBadge: '⚡ 本地实机工作台 · Local',
+      cloudPortal: '☁ 云端门户 ↗',
+      themeBtn: '深浅色',
+      tabWorkspace: '工程验证脚手架（以单板为中心）',
+      tabBenchmark: '基准评测 · 校准与 MCP 生态接入',
+      dropTitle: '拖入工程包或实板单反照片',
+      pickFile: '选择文件 / 单反原图',
+      runDesign: '运行设计验证与真值抽取',
+      watchToggle: '开启 Cmd+S 实时伴生监控',
+      copyFix: '复制 AI 修复任务包',
+      stage1: '1. 板级真值与设计验证',
+      stage2: '2. 单反实板照片逐件核销',
+      stage3: '3. 决策锁护栏与改版 PR Diff',
+      stage4: '4. 统一验收总表与修复包',
+      wsHeading: '板卡工作区',
+      newContract: '+ 新建契约',
+      fAll: '全部',
+      fContract: '实板契约',
+      fAttention: '待处理',
+      chkPcb: 'PCB + 4 层叠层 + @tracespace 实景图',
+      chkLcsc: '联动核验立创商城库存与成本',
+      chkDec: '同步校验 memfw 决策锁',
+      openCert: '新窗口打开单文件证书',
+      designLogInit: '已选中工作区。点击右上角「运行设计验证与真值抽取」提取全板 BOM、网表、实景图与立创真值。',
+      bomHeading: '板级真值 BOM（与实板核销及决策锁共享）',
+    },
+    en: {
+      localBadge: '⚡ Local Studio · 127.0.0.1',
+      cloudPortal: '☁ Cloud Portal ↗',
+      themeBtn: 'Theme',
+      tabWorkspace: 'Board Verification Scaffold (Single-Board)',
+      tabBenchmark: 'Benchmark Catalog · Calibration & MCP',
+      dropTitle: 'Drop .zip Project or DSLR Board Photo',
+      pickFile: 'Select File / DSLR Photo',
+      runDesign: 'Run Design Audit & Truth Extraction',
+      watchToggle: 'Start Cmd+S Live Watch',
+      copyFix: 'Copy AI Fix Package',
+      stage1: '1. Board Truth & Design Audit',
+      stage2: '2. DSLR Photo BOM Reconciliation',
+      stage3: '3. Decision Locks & PR Diff Gate',
+      stage4: '4. Unified Scorecard & Fix Pack',
+      wsHeading: 'Board Workspaces',
+      newContract: '+ New Contract',
+      fAll: 'All',
+      fContract: 'Contracts',
+      fAttention: 'Attention',
+      chkPcb: 'PCB + 4-Layer Stackup + @tracespace Render',
+      chkLcsc: 'Live LCSC Stock & Cost Truth Check',
+      chkDec: 'Verify memfw Decision Locks',
+      openCert: 'Open Portable HTML Certificate',
+      designLogInit: 'Workspace selected. Click "Run Design Audit & Truth Extraction" to extract BOM, netlist, stackup render, and LCSC truth.',
+      bomHeading: 'Board Truth BOM (Shared across AOI & Decision Locks)',
+    },
+  };
+
+  function applyStudioLang(lang) {
+    state.lang = lang === 'en' ? 'en' : 'zh';
+    document.documentElement.setAttribute('data-lang', state.lang);
+    document.documentElement.lang = state.lang === 'en' ? 'en' : 'zh-CN';
+    try { localStorage.setItem('eda-bench-studio-lang', state.lang); } catch (e) {}
+    var dict = STUDIO_I18N[state.lang] || STUDIO_I18N.zh;
+    document.querySelectorAll('[data-i18n]').forEach(function(el) {
+      var k = el.getAttribute('data-i18n');
+      if (k && dict[k]) el.textContent = dict[k];
+    });
+    document.querySelectorAll('.studio-lang-switch .lang-btn').forEach(function(btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-set-lang') === state.lang);
+    });
+    var cloudLink = $('cloudPortalLink');
+    if (cloudLink) {
+      cloudLink.setAttribute('href', state.lang === 'en'
+        ? 'https://leolin990405.github.io/lceda-eda-bench/en/'
+        : 'https://leolin990405.github.io/lceda-eda-bench/');
+    }
+  }
+  (function initStudioLang() {
+    var savedLang = 'zh';
+    try { savedLang = localStorage.getItem('eda-bench-studio-lang') || 'zh'; } catch (e) {}
+    applyStudioLang(savedLang);
+    document.querySelectorAll('.studio-lang-switch .lang-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() { applyStudioLang(btn.getAttribute('data-set-lang')); });
+    });
+  })();
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {

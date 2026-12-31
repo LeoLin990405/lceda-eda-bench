@@ -10,6 +10,8 @@ import { decideRepairLoopStep } from '../core/repair-loop.js';
 import { computeHardwareDiff } from '../core/hardware-diff.js';
 import { parseFormalCertificateJson } from '../eval/scorecard-parser.js';
 import { renderCalibrationPortalHtml, renderTaskCatalogHtml } from '../report/portal-pages.js';
+import { renderHtmlLeaderboard } from '../report/html-editorial.js';
+import { renderStudioHtml } from '../studio/studio-ui.js';
 import { WORKBENCH_CLIENT_JS } from '../report/workbench-script.js';
 import { TASK_REGISTRY } from '../tasks/registry.js';
 import type { JudgeReport, LayerResult } from '../core/types.js';
@@ -169,6 +171,18 @@ test('Day10 Formal Verification Certificate: Zod parser validates real JSON, Lea
   assert.match(tasksHtml, /cov-table/);
   assert.match(tasksHtml, /hero-bench/);
 
-  // Portal v5 interactive Pareto + Heatmap + Failure Taxonomy client script compiles cleanly
+  // Verify separated Bilingual CN + EN Cloud Portal + Official JLCEDA SVG logos + Local Studio CN/EN
+  const enLb = renderHtmlLeaderboard([], [], undefined, 'en');
+  assert.match(enLb, /lang="en"/);
+  assert.match(enLb, /Cloud Portal/);
+  assert.match(enLb, /data:image\/svg\+xml;base64,/);
+  const enCal = renderCalibrationPortalHtml([], [], [], [], cert, 'en');
+  assert.match(enCal, /href="\.\.\/formal-verification-certificate\.json"/);
+  const studioHtml = renderStudioHtml();
+  assert.match(studioHtml, /studio-lang-switch/);
+  assert.match(studioHtml, /jlc-cn-dark/);
+  assert.match(studioHtml, /jlc-en-dark/);
+
+  // Portal v5/v7 interactive Pareto + Heatmap + Failure Taxonomy client script compiles cleanly
   assert.doesNotThrow(() => new vm.Script(WORKBENCH_CLIENT_JS));
 });

@@ -74,7 +74,8 @@ export const WORKBENCH_CLIENT_JS = `
   });
 
   const workbenchDataEl = document.getElementById('workbenchData');
-  const WB = workbenchDataEl ? JSON.parse(workbenchDataEl.textContent || '{}') : { trials: {}, evidence: {}, pngPool: {}, paretoPoints: [] };
+  const WB = workbenchDataEl ? JSON.parse(workbenchDataEl.textContent || '{}') : { lang: 'zh', trials: {}, evidence: {}, pngPool: {}, paretoPoints: [] };
+  const IS_EN = WB.lang === 'en';
 
   let activeMode = 'all';
   let activeHmVendor = null;
@@ -104,7 +105,11 @@ export const WORKBENCH_CLIENT_JS = `
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const getX = (p) => paretoMetric === 'cost' ? Number(p.usdPerPass || 0) : (paretoMetric === 'latency' ? Number(p.avgLatencyMs || 0) : Number(p.avgTokens || 0));
     const maxX = Math.max(paretoMetric === 'cost' ? 0.005 : 1000, ...filtered.map(getX)) * 1.06;
-    const xLabel = paretoMetric === 'cost' ? 'USD / Verified PASS (越左越省钱)' : (paretoMetric === 'latency' ? 'Avg Latency ms / Trial (越左越快)' : 'Avg Tokens / Trial (越左越省 Token)');
+    const xLabel = paretoMetric === 'cost'
+      ? (IS_EN ? 'USD / Verified PASS (lower is cheaper)' : 'USD / Verified PASS (越左越省钱)')
+      : (paretoMetric === 'latency'
+        ? (IS_EN ? 'Avg Latency ms / Trial (lower is faster)' : 'Avg Latency ms / Trial (越左越快)')
+        : (IS_EN ? 'Avg Tokens / Trial (lower is leaner)' : 'Avg Tokens / Trial (越左越省 Token)'));
 
     const mapped = filtered.map((p, idx) => {
       const xv = getX(p);
@@ -183,7 +188,7 @@ export const WORKBENCH_CLIENT_JS = `
       + '<text x="' + (padL + plotW / 2) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="var(--ink-2)">' + escHtml(xLabel) + '</text>'
       + '<circle cx="' + (W - 210) + '" cy="13" r="4" fill="var(--accent)" /><text x="' + (W - 202) + '" y="16" font-size="10.5" fill="var(--ink-2)">managed</text>'
       + '<circle cx="' + (W - 135) + '" cy="13" r="4" fill="var(--copper)" /><text x="' + (W - 127) + '" y="16" font-size="10.5" fill="var(--ink-2)">raw</text>'
-      + '<line x1="' + (W - 92) + '" y1="13" x2="' + (W - 74) + '" y2="13" stroke="var(--accent)" stroke-width="2" stroke-dasharray="4 2" /><text x="' + (W - 70) + '" y="16" font-size="10.5" fill="var(--ink-2)">前沿包络</text>';
+      + '<line x1="' + (W - 92) + '" y1="13" x2="' + (W - 74) + '" y2="13" stroke="var(--accent)" stroke-width="2" stroke-dasharray="4 2" /><text x="' + (W - 70) + '" y="16" font-size="10.5" fill="var(--ink-2)">' + (IS_EN ? 'Frontier' : '前沿包络') + '</text>';
 
     const chGroup = paretoSvg.querySelector('#paretoCrosshair');
     const chX = paretoSvg.querySelector('#chX');
@@ -200,16 +205,16 @@ export const WORKBENCH_CLIENT_JS = `
         chY.setAttribute('x2', pt.cx.toFixed(1));
         chGroup.style.display = '';
       }
-      const costStr = pt.usdPerPass !== null ? '$' + Number(pt.usdPerPass).toFixed(4) : '本地/免费';
+      const costStr = pt.usdPerPass !== null ? '$' + Number(pt.usdPerPass).toFixed(4) : (IS_EN ? 'Local / Free' : '本地/免费');
       paretoTooltip.innerHTML =
         '<strong>' + escHtml(pt.vendor) + '</strong>'
-        + '<div class="sub"><code>' + escHtml(pt.model) + '</code> · ' + escHtml(pt.contextMode) + (frontierIds.has(pt.idx) ? ' · ★前沿' : '') + '</div>'
+        + '<div class="sub"><code>' + escHtml(pt.model) + '</code> · ' + escHtml(pt.contextMode) + (frontierIds.has(pt.idx) ? (IS_EN ? ' · ★Frontier' : ' · ★前沿') : '') + '</div>'
         + '<div class="tt-grid">'
-        + '<span>决断: <b>' + pt.decisivePassRate + '%</b></span>'
-        + '<span>端到端: <b>' + pt.endToEndPassRate + '%</b></span>'
-        + '<span>均分: <b>' + pt.avgScore + '</b></span>'
+        + '<span>' + (IS_EN ? 'Decisive: ' : '决断: ') + '<b>' + pt.decisivePassRate + '%</b></span>'
+        + '<span>' + (IS_EN ? 'E2E: ' : '端到端: ') + '<b>' + pt.endToEndPassRate + '%</b></span>'
+        + '<span>' + (IS_EN ? 'Score: ' : '均分: ') + '<b>' + pt.avgScore + '</b></span>'
         + '<span>Tokens: <b>' + pt.avgTokens.toLocaleString() + '</b></span>'
-        + '<span>延迟: <b>' + pt.avgLatencyMs + 'ms</b></span>'
+        + '<span>' + (IS_EN ? 'Latency: ' : '延迟: ') + '<b>' + pt.avgLatencyMs + 'ms</b></span>'
         + '<span>USD/PASS: <b>' + escHtml(costStr) + '</b></span>'
         + '</div>';
       const svgRect = paretoSvg.getBoundingClientRect();
@@ -323,7 +328,7 @@ export const WORKBENCH_CLIENT_JS = `
         activeHmVendor = v;
         activeHmCatPrefix = c;
         td.classList.add('hm-selected');
-        if (hmBadge) { hmBadge.textContent = '已筛选: ' + v + ' × ' + c; hmBadge.style.display = ''; }
+        if (hmBadge) { hmBadge.textContent = (IS_EN ? 'Filtered: ' : '已筛选: ') + v + ' × ' + c; hmBadge.style.display = ''; }
         if (clearHmBtn) clearHmBtn.style.display = '';
         document.getElementById('trialEvidenceSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
@@ -444,10 +449,10 @@ export const WORKBENCH_CLIENT_JS = `
       const cmd = btn.getAttribute('data-cmd') || '';
       try {
         await navigator.clipboard.writeText(cmd);
-        btn.textContent = '已复制 ✓';
-        setTimeout(() => (btn.textContent = '复制命令'), 1500);
+        btn.textContent = IS_EN ? 'Copied ✓' : '已复制 ✓';
+        setTimeout(() => (btn.textContent = IS_EN ? 'Copy CLI' : '复制命令'), 1500);
       } catch {
-        prompt('复制复现命令：', cmd);
+        prompt(IS_EN ? 'Copy repro command:' : '复制复现命令：', cmd);
       }
     });
   });

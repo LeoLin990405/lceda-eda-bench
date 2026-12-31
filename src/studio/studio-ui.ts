@@ -1,12 +1,17 @@
+import {
+  JLCEDA_LOGO_CN_DARK_URI,
+  JLCEDA_LOGO_CN_LIGHT_URI,
+  JLCEDA_LOGO_EN_DARK_URI,
+  JLCEDA_LOGO_EN_LIGHT_URI,
+} from '../report/brand-assets.js';
+
 /**
- * Semantic HTML shell for EDA-Bench Studio v2.2 — Precision Hardware Lab Bench & Unified Board Workspace.
- * Two cohesive top-level modes:
- *   1. 工程验证脚手架 (Unified Board Workspaces: Left Board Rail w/ Instant Search + Right All-in-One Pipeline)
- *   2. 基准评测与生态接入 (Oracle Catalog, 3-OS Calibration Analytics, 11 MCP Tools / Resources / Prompts)
+ * Semantic HTML shell for EDA-Bench Studio v2.5 — Official JLCEDA Pro Graphite Local Workbench.
+ * Two cohesive top-level modes + live CN/EN bilingual toggle + Official JLCEDA CN/EN SVG brand lockup.
  */
 export function renderStudioHtml(): string {
   return `<!doctype html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="dark" data-lang="zh">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -18,16 +23,14 @@ export function renderStudioHtml(): string {
 <div class="shell">
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">
-          <circle cx="12" cy="12" r="4" />
-          <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
-          <rect x="4" y="4" width="16" height="16" rx="2" stroke-opacity="0.45" />
-        </svg>
-      </span>
-      <div class="brand-title-wrap">
+      <div class="eco-lockup">
+        <img class="jlc-logo jlc-cn-light" src="${JLCEDA_LOGO_CN_LIGHT_URI}" alt="嘉立创EDA专业版" height="21" />
+        <img class="jlc-logo jlc-cn-dark" src="${JLCEDA_LOGO_CN_DARK_URI}" alt="嘉立创EDA专业版" height="21" />
+        <img class="jlc-logo jlc-en-light" src="${JLCEDA_LOGO_EN_LIGHT_URI}" alt="EasyEDA / JLCEDA Pro" height="21" />
+        <img class="jlc-logo jlc-en-dark" src="${JLCEDA_LOGO_EN_DARK_URI}" alt="EasyEDA / JLCEDA Pro" height="21" />
+        <span class="eco-sep" aria-hidden="true">×</span>
         <h1>EDA-Bench Studio</h1>
-        <span class="env-local-badge" title="运行在本机 127.0.0.1，直连本机嘉立创 EDA 专业版桌面客户端"><span class="env-local-dot"></span>⚡ 本地实机工作台 · Local</span>
+        <span class="env-local-badge" id="envLocalBadge" title="运行在本机 127.0.0.1，直连本机嘉立创 EDA 专业版桌面客户端"><span class="env-local-dot"></span><span data-i18n="localBadge">⚡ 本地实机工作台 · Local</span></span>
         <span class="ver" id="verTag">v1.0.0-rc1</span>
         <span class="tag">#嘉立创EDA AI生态热身赛</span>
       </div>
@@ -38,14 +41,18 @@ export function renderStudioHtml(): string {
       <span class="pill" id="spicePill">检测仿真器...</span>
       <span class="pill ok" id="taskPill">基准目录加载中...</span>
       <span class="pill" id="decPill">决策锁: 0</span>
-      <a class="btn sm" href="https://leolin990405.github.io/lceda-eda-bench/" target="_blank" rel="noopener">☁ 云端门户 ↗</a>
-      <button class="btn sm" id="themeBtn" type="button">深浅色切换</button>
+      <a class="btn sm" id="cloudPortalLink" href="https://leolin990405.github.io/lceda-eda-bench/" target="_blank" rel="noopener" data-i18n="cloudPortal">☁ 云端门户 ↗</a>
+      <div class="studio-lang-switch" role="group" aria-label="Language">
+        <button type="button" class="lang-btn active" data-set-lang="zh">中文</button>
+        <button type="button" class="lang-btn" data-set-lang="en">EN</button>
+      </div>
+      <button class="btn sm" id="themeBtn" type="button" data-i18n="themeBtn">深浅色</button>
     </div>
   </header>
 
   <nav class="tabs" id="mainModeTabs" role="tablist" aria-label="Studio 主视图">
-    <button class="tab active" data-mode="workspace" type="button" role="tab" aria-selected="true" aria-controls="mode-workspace">工程验证脚手架（以单板为中心）</button>
-    <button class="tab" data-mode="benchmark" type="button" role="tab" aria-selected="false" aria-controls="mode-benchmark">基准评测 · 校准与 MCP 生态接入</button>
+    <button class="tab active" data-mode="workspace" type="button" role="tab" aria-selected="true" aria-controls="mode-workspace" data-i18n="tabWorkspace">工程验证脚手架（以单板为中心）</button>
+    <button class="tab" data-mode="benchmark" type="button" role="tab" aria-selected="false" aria-controls="mode-benchmark" data-i18n="tabBenchmark">基准评测 · 校准与 MCP 生态接入</button>
   </nav>
 
   <!-- ==================== MODE 1: UNIFIED BOARD WORKSPACE SCAFFOLD ==================== -->
@@ -54,16 +61,16 @@ export function renderStudioHtml(): string {
       <!-- Left Rail: Board Workspaces + Instant Search + Dropzone + New Contract -->
       <aside class="ws-sidebar" aria-label="板卡工作区列表">
         <div class="ws-drop-mini" id="universalDropzone">
-          <div style="font-weight:700;font-size:13px;">拖入工程包或实板单反照片</div>
-          <div class="sub" style="font-size:11.5px;margin:4px 0 8px;"><code>.zip</code> (.eprj3 / Gerber) 建新工作区<br/><code>.jpg/.png/.webp</code> 直接挂到当前板卡核销</div>
-          <label class="btn primary sm" for="universalFileInput">选择文件 / 单反原图</label>
+          <div style="font-weight:700;font-size:13px;" data-i18n="dropTitle">拖入工程包或实板单反照片</div>
+          <div class="sub" style="font-size:11.5px;margin:4px 0 8px;" data-i18n="dropSub"><code>.zip</code> (.eprj3 / Gerber) 建新工作区<br/><code>.jpg/.png/.webp</code> 直接挂到当前板卡核销</div>
+          <label class="btn primary sm" for="universalFileInput" data-i18n="pickFile">选择文件 / 单反原图</label>
           <input type="file" id="universalFileInput" accept=".zip,.jpg,.jpeg,.png,.webp" class="hidden" />
           <div id="universalUploadStatus" class="sub hidden" style="margin-top:6px;color:var(--emerald);font-weight:600;font-size:11.5px;"></div>
         </div>
 
         <div class="row between" style="margin-top:2px;">
-          <strong style="font-size:12.5px;">板卡工作区 (<span id="wsVisibleCount">0</span>/<span id="wsCount">0</span>)</strong>
-          <button class="btn sm" id="toggleNewWsBtn" type="button">+ 新建契约</button>
+          <strong style="font-size:12.5px;"><span data-i18n="wsHeading">板卡工作区</span> (<span id="wsVisibleCount">0</span>/<span id="wsCount">0</span>)</strong>
+          <button class="btn sm" id="toggleNewWsBtn" type="button" data-i18n="newContract">+ 新建契约</button>
         </div>
 
         <div class="search-wrap">
@@ -72,10 +79,10 @@ export function renderStudioHtml(): string {
         </div>
 
         <div class="filter-chips" id="wsFilterBar" role="group" aria-label="板卡分类筛选">
-          <button type="button" class="filter-chip active" data-ws-filter="all" aria-pressed="true">全部</button>
+          <button type="button" class="filter-chip active" data-ws-filter="all" aria-pressed="true" data-i18n="fAll">全部</button>
           <button type="button" class="filter-chip" data-ws-filter="eprj3" aria-pressed="false">.eprj3</button>
-          <button type="button" class="filter-chip" data-ws-filter="real_board_contract" aria-pressed="false">实板契约</button>
-          <button type="button" class="filter-chip" data-ws-filter="attention" aria-pressed="false">待处理</button>
+          <button type="button" class="filter-chip" data-ws-filter="real_board_contract" aria-pressed="false" data-i18n="fContract">实板契约</button>
+          <button type="button" class="filter-chip" data-ws-filter="attention" aria-pressed="false" data-i18n="fAttention">待处理</button>
         </div>
 
         <div id="newWsForm" class="panel hidden" style="padding:10px;margin:0;background:var(--surface-2);box-shadow:none;">
@@ -102,30 +109,30 @@ export function renderStudioHtml(): string {
               <p class="sub" id="wsSubtitle" style="margin-top:4px;">所有设计验证、立创 BOM、决策锁、改版 Diff 与实板照片核销均共享当前板卡的同一份真值底座。</p>
             </div>
             <div class="row">
-              <button class="btn primary" id="wsRunDesignBtn" type="button">运行设计验证与真值抽取</button>
-              <button class="btn sm" id="wsWatchToggleBtn" type="button">开启 Cmd+S 实时伴生监控</button>
-              <button class="btn sm" id="wsCopyFixBtn" type="button">复制 AI 修复任务包</button>
+              <button class="btn primary" id="wsRunDesignBtn" type="button" data-i18n="runDesign">运行设计验证与真值抽取</button>
+              <button class="btn sm" id="wsWatchToggleBtn" type="button" data-i18n="watchToggle">开启 Cmd+S 实时伴生监控</button>
+              <button class="btn sm" id="wsCopyFixBtn" type="button" data-i18n="copyFix">复制 AI 修复任务包</button>
             </div>
           </div>
 
           <div id="wsStageBar" class="stage-bar"></div>
 
           <div class="subtabs" id="wsStageTabs" role="tablist" aria-label="单板验证阶段">
-            <button class="subtab active" data-stage="design" type="button" role="tab" aria-selected="true" aria-controls="stage-design">1. 板级真值与设计验证</button>
-            <button class="subtab" data-stage="reconcile" type="button" role="tab" aria-selected="false" aria-controls="stage-reconcile">2. 单反实板照片逐件核销</button>
-            <button class="subtab" data-stage="change" type="button" role="tab" aria-selected="false" aria-controls="stage-change">3. 决策锁护栏与改版 PR Diff</button>
-            <button class="subtab" data-stage="scorecard" type="button" role="tab" aria-selected="false" aria-controls="stage-scorecard">4. 统一验收总表与修复包</button>
+            <button class="subtab active" data-stage="design" type="button" role="tab" aria-selected="true" aria-controls="stage-design" data-i18n="stage1">1. 板级真值与设计验证</button>
+            <button class="subtab" data-stage="reconcile" type="button" role="tab" aria-selected="false" aria-controls="stage-reconcile" data-i18n="stage2">2. 单反实板照片逐件核销</button>
+            <button class="subtab" data-stage="change" type="button" role="tab" aria-selected="false" aria-controls="stage-change" data-i18n="stage3">3. 决策锁护栏与改版 PR Diff</button>
+            <button class="subtab" data-stage="scorecard" type="button" role="tab" aria-selected="false" aria-controls="stage-scorecard" data-i18n="stage4">4. 统一验收总表与修复包</button>
           </div>
 
           <!-- Stage 1: Design Verification & Extracted Board Truth -->
           <div id="stage-design" role="tabpanel">
             <div class="row" style="margin-bottom:10px;">
-              <label class="row" style="gap:6px;font-size:12.5px;"><input type="checkbox" id="wsIncludePcbChk" checked /> PCB + 4 层叠层 + @tracespace 实景图</label>
-              <label class="row" style="gap:6px;font-size:12.5px;"><input type="checkbox" id="wsVerifyLcscChk" checked /> 联动核验立创商城库存与成本</label>
-              <label class="row" style="gap:6px;font-size:12.5px;"><input type="checkbox" id="wsDecisionChk" checked /> 同步校验 memfw 决策锁</label>
-              <a id="wsOpenCertLink" class="btn sm hidden" href="#" target="_blank" rel="noopener">新窗口打开单文件证书</a>
+              <label class="row" style="gap:6px;font-size:12.5px;"><input type="checkbox" id="wsIncludePcbChk" checked /> <span data-i18n="chkPcb">PCB + 4 层叠层 + @tracespace 实景图</span></label>
+              <label class="row" style="gap:6px;font-size:12.5px;"><input type="checkbox" id="wsVerifyLcscChk" checked /> <span data-i18n="chkLcsc">联动核验立创商城库存与成本</span></label>
+              <label class="row" style="gap:6px;font-size:12.5px;"><input type="checkbox" id="wsDecisionChk" checked /> <span data-i18n="chkDec">同步校验 memfw 决策锁</span></label>
+              <a id="wsOpenCertLink" class="btn sm hidden" href="#" target="_blank" rel="noopener" data-i18n="openCert">新窗口打开单文件证书</a>
             </div>
-            <div id="wsDesignLog" class="log-box">已选中工作区。点击右上角「运行设计验证与真值抽取」提取全板 BOM、网表、实景图与立创真值。</div>
+            <div id="wsDesignLog" class="log-box" data-i18n="designLogInit">已选中工作区。点击右上角「运行设计验证与真值抽取」提取全板 BOM、网表、实景图与立创真值。</div>
             <div id="wsAuditLayers" class="layer-strip hidden"></div>
             <div id="wsPcbBox" class="pcb-grid hidden"></div>
             <div id="wsWaveBox" class="wave-box hidden"></div>
@@ -133,7 +140,7 @@ export function renderStudioHtml(): string {
             <div style="margin-top:16px;">
               <div class="bom-toolbar">
                 <div>
-                  <h3 style="margin:0;">板级真值 BOM（与实板核销及决策锁共享）</h3>
+                  <h3 style="margin:0;" data-i18n="bomHeading">板级真值 BOM（与实板核销及决策锁共享）</h3>
                   <span class="sub" id="wsBomCountText">0 颗器件</span>
                 </div>
                 <input type="search" id="wsBomSearchInput" class="bom-search" placeholder="过滤位号、型号、封装、立创编号或丝印..." aria-label="过滤板级真值 BOM" />

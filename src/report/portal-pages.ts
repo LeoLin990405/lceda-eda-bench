@@ -7,12 +7,14 @@ import {
   type ParsedEddScorecard,
 } from '../eval/scorecard-parser.js';
 import type { VendorPreset } from '../providers/presets.js';
+import type { UiLang } from './brand-assets.js';
 import {
+  buildPortalLangSwitch,
   buildPortalNavPills,
   PORTAL_BASE_CSS,
-  PORTAL_BRAND_MARK_SVG,
-  PORTAL_ENV_BADGE_HTML,
   PORTAL_THEME_SYNC_JS,
+  renderPortalBrandLockup,
+  renderPortalFooter,
 } from './portal-styles.js';
 import { WORKBENCH_DRAWER_CSS } from './workbench-script.js';
 
@@ -172,7 +174,8 @@ function serializeTask(t: TaskSpec): SerializedTaskCard {
   };
 }
 
-export function renderTaskCatalogHtml(tasks: TaskSpec[]): string {
+export function renderTaskCatalogHtml(tasks: TaskSpec[], lang: UiLang = 'zh'): string {
+  const isEn = lang === 'en';
   const serialized = tasks.map(serializeTask);
   const categories = [...new Set(serialized.map((t) => t.category))].sort((a, b) => {
     const na = Number(/^T(\d+)/.exec(a)?.[1] ?? 999);
@@ -231,8 +234,8 @@ export function renderTaskCatalogHtml(tasks: TaskSpec[]): string {
           <span class="badge ${diffCls}">${esc(t.difficulty)}</span>
         </div>
         <h3>${esc(t.title)}</h3>
-        <div class="sub">板卡：<code>${esc(t.fixtureName)}</code> · 类别：<code>${esc(t.category)}</code></div>
-        <div class="sub">预期拦截层：<code>${esc(t.expectedFailingLayer ?? 'NONE')}</code> · 断言：${t.counts.connections} 连通 / ${t.counts.noShorts} 防短路 / ${t.counts.bomConstraints} BOM</div>
+        <div class="sub">${isEn ? 'Board' : '板卡'}：<code>${esc(t.fixtureName)}</code> · ${isEn ? 'Category' : '类别'}：<code>${esc(t.category)}</code></div>
+        <div class="sub">${isEn ? 'Expected Catch Layer' : '预期拦截层'}：<code>${esc(t.expectedFailingLayer ?? 'NONE')}</code> · ${isEn ? 'Assertions' : '断言'}：${t.counts.connections} ${isEn ? 'nets' : '连通'} / ${t.counts.noShorts} ${isEn ? 'no-short' : '防短路'} / ${t.counts.bomConstraints} BOM</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;">${flags}</div>
       </article>`;
     })
@@ -242,38 +245,45 @@ export function renderTaskCatalogHtml(tasks: TaskSpec[]): string {
   for (const t of serialized) taskMap[t.id] = t;
 
   return `<!DOCTYPE html>
-<html lang="zh-CN" data-theme="light">
+<html lang="${isEn ? 'en' : 'zh-CN'}" data-theme="light">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>EDA-Bench · ${tasks.length} 题真实 .eprj3 基准题库目录</title>
+<title>${isEn ? `EDA-Bench Cloud Portal · ${tasks.length}-Task Real .eprj3 Benchmark Catalog` : `EDA-Bench 云端门户 · ${tasks.length} 题真实 .eprj3 基准题库`}</title>
 <style>${PORTAL_BASE_CSS}${WORKBENCH_DRAWER_CSS}
-  .nav-pill { border-radius: 6px; padding: 4px 10px; }
-  .nav-pill-active { border-color: var(--accent); color: #FFFFFF; background: var(--accent); font-weight: 600; }
+  .nav-pill { border-radius: 6px; padding: 5px 11px; border-color: transparent; }
+  .nav-pill-active { border-color: var(--accent); color: var(--on-accent); background: var(--accent); font-weight: 600; }
 </style>
 </head>
 <body>
 <header>
-  <div class="brand">
-    ${PORTAL_BRAND_MARK_SVG}
-    <h1>EDA-Bench · ${tasks.length} 题真实 .eprj3 基准题库</h1>
-    ${PORTAL_ENV_BADGE_HTML}
-    <span class="tag">#嘉立创EDA AI生态热身赛</span>
-    ${buildPortalNavPills('tasks')}
+  <div class="header-inner">
+    <div class="brand">
+      ${renderPortalBrandLockup(lang)}
+      ${buildPortalNavPills('tasks', lang)}
+    </div>
+    <div class="controls">
+      ${buildPortalLangSwitch('tasks', lang)}
+      <button id="themeToggle" type="button">${isEn ? 'Theme' : '深浅色'}</button>
+    </div>
   </div>
-  <div class="controls"><button id="themeToggle" type="button">深浅色切换</button></div>
 </header>
 
 <main>
-  <section class="hero-bench" aria-label="基准题库总览">
+  <section class="hero-bench" aria-label="${isEn ? 'Task Catalog Overview' : '基准题库总览'}">
     <div class="hero-top">
       <div>
-        <h2 class="hero-title">${tasks.length} 道真实 .eprj3 硬件工程基准题库</h2>
-        <p class="hero-desc">覆盖 ${boards.length} 块立创在售真板（含原生 4 层 JLC04161H-7628）× ${categories.length} 大硬件评测维度。每题均绑定双态 Oracle（洁净 PASS + 故障注入 FAIL）并在三端 <code>lceda-pro v4.1.148</code> 完成零误差校准。</p>
+        <div class="hero-meta">
+          <span class="tag">#嘉立创EDA AI生态热身赛</span>
+          <span class="chip">${boards.length} ${isEn ? 'Real Boards' : '块真实硬件板'}</span>
+          <span class="chip">T1–T10</span>
+        </div>
+        <h2 class="hero-title">${isEn ? `${tasks.length} Real .eprj3 Hardware Engineering Benchmark Tasks` : `${tasks.length} 道真实 .eprj3 硬件工程基准题库`}</h2>
+        <p class="hero-desc">${isEn ? `Spans ${boards.length} production-grade JLCEDA boards (including a native 4-layer JLC04161H-7628 hub) × ${categories.length} evaluation tiers. Every task ships paired clean (PASS) + fault-injected (FAIL) oracles verified with 0% FPR/FNR across 3 operating systems.` : `覆盖 ${boards.length} 块立创在售真板（含原生 4 层 JLC04161H-7628）× ${categories.length} 大硬件评测维度。每题均绑定双态 Oracle（洁净 PASS + 故障注入 FAIL）并在三端 <code>lceda-pro v4.1.148</code> 完成零误差校准。`}</p>
       </div>
       <div class="spectrum-wrap">
         <div class="spectrum-head">
-          <strong>题库难度梯度分布</strong>
+          <strong>${isEn ? 'Difficulty Distribution' : '题库难度梯度分布'}</strong>
           <span style="font-family:var(--font-mono);">${tasks.length} Tasks</span>
         </div>
         <div class="spectrum-bar" role="img" aria-label="Easy ${easyCount}, Medium ${medCount}, Hard ${hardCount}">
@@ -289,59 +299,61 @@ export function renderTaskCatalogHtml(tasks: TaskSpec[]): string {
       </div>
     </div>
     <div class="gauge-strip">
-      <div class="gauge-cell"><div class="gauge-label">基准任务总数</div><div class="gauge-val">${tasks.length}</div><div class="gauge-sub">${categories.length} 大评测维度</div></div>
-      <div class="gauge-cell"><div class="gauge-label">真实 .eprj3 板卡</div><div class="gauge-val">${boards.length}</div><div class="gauge-sub">含原生 4 层工业板</div></div>
-      <div class="gauge-cell"><div class="gauge-label">PCB / DFM 门禁题</div><div class="gauge-val">${pcbCount}</div><div class="gauge-sub">含 RS-274X &amp; PnP</div></div>
-      <div class="gauge-cell"><div class="gauge-label">L4-SIM 物理仿真题</div><div class="gauge-val">${simCount}</div><div class="gauge-sub">NGspice-47 + MNA</div></div>
-      <div class="gauge-cell"><div class="gauge-label">多轮约束保持题</div><div class="gauge-val">${multiTurnCount}</div><div class="gauge-sub">raw vs managed 消融</div></div>
+      <div class="gauge-cell"><div class="gauge-label">${isEn ? 'Total Tasks' : '基准任务总数'}</div><div class="gauge-val">${tasks.length}</div><div class="gauge-sub">${categories.length} ${isEn ? 'categories' : '大评测维度'}</div></div>
+      <div class="gauge-cell"><div class="gauge-label">${isEn ? 'Real .eprj3 Boards' : '真实 .eprj3 板卡'}</div><div class="gauge-val">${boards.length}</div><div class="gauge-sub">${isEn ? 'Incl. 4-layer industrial' : '含原生 4 层工业板'}</div></div>
+      <div class="gauge-cell"><div class="gauge-label">${isEn ? 'PCB / DFM Gate' : 'PCB / DFM 门禁题'}</div><div class="gauge-val">${pcbCount}</div><div class="gauge-sub">RS-274X &amp; PnP</div></div>
+      <div class="gauge-cell"><div class="gauge-label">${isEn ? 'L4-SIM Physics' : 'L4-SIM 物理仿真题'}</div><div class="gauge-val">${simCount}</div><div class="gauge-sub">NGspice-47 + MNA</div></div>
+      <div class="gauge-cell"><div class="gauge-label">${isEn ? 'Multi-Turn Retention' : '多轮约束保持题'}</div><div class="gauge-val">${multiTurnCount}</div><div class="gauge-sub">raw vs managed</div></div>
     </div>
   </section>
 
   <section class="card">
     <div class="sec-head">
       <div>
-        <h2>真实板卡 × 能力分档覆盖矩阵（点击任意数字格联动筛选下方题库）</h2>
-        <p class="sub">直观呈现 7 块真实硬件板在 T1–T10 十类场景上的题目分布，再次点击可重置筛选。</p>
+        <h2>${isEn ? 'Real Hardware Boards × Capability Tiers Matrix (Click any count to filter)' : '真实板卡 × 能力分档覆盖矩阵（点击任意数字格联动筛选下方题库）'}</h2>
+        <p class="sub">${isEn ? 'Distribution of 60 tasks across 7 real boards and T1–T10 tiers; click again to clear.' : '直观呈现 7 块真实硬件板在 T1–T10 十类场景上的题目分布，再次点击可重置筛选。'}</p>
       </div>
-      <button id="clearCovBtn" type="button" style="display:none;">重置矩阵筛选</button>
+      <button id="clearCovBtn" type="button" style="display:none;">${isEn ? 'Reset Matrix Filter' : '重置矩阵筛选'}</button>
     </div>
     <div style="overflow-x:auto;border:1px solid var(--line-1);border-radius:6px;">
       <table class="cov-table">
-        <thead><tr><th>真实 .eprj3 硬件板卡</th>${covHeadCols}</tr></thead>
+        <thead><tr><th>${isEn ? 'Real .eprj3 Hardware Board' : '真实 .eprj3 硬件板卡'}</th>${covHeadCols}</tr></thead>
         <tbody>${covRowsHtml}</tbody>
       </table>
     </div>
   </section>
 
   <section class="card">
-    <h2>交互式题库筛选（点击任意任务卡展开完整 Prompt、故障注入与一键复现命令）</h2>
+    <h2>${isEn ? 'Interactive Task Explorer (Click any card for Prompt, Fault Injection & Repro CLI)' : '交互式题库筛选（点击任意任务卡展开完整 Prompt、故障注入与一键复现命令）'}</h2>
     <div class="toolbar">
-      <input id="taskSearch" class="search-input" type="search" placeholder="搜索任务 ID、器件、故障描述、物理仿真…" aria-label="搜索基准任务" />
-      <select id="taskCat" class="select-input" aria-label="按类别筛选">
-        <option value="all">全部类别 (${categories.length})</option>
+      <input id="taskSearch" class="search-input" type="search" placeholder="${isEn ? 'Search task ID, component, fault, physics sim…' : '搜索任务 ID、器件、故障描述、物理仿真…'}" aria-label="${isEn ? 'Search tasks' : '搜索基准任务'}" />
+      <select id="taskCat" class="select-input" aria-label="${isEn ? 'Filter by category' : '按类别筛选'}">
+        <option value="all">${isEn ? `All Categories (${categories.length})` : `全部类别 (${categories.length})`}</option>
         ${categories.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
       </select>
-      <select id="taskBoard" class="select-input" aria-label="按板卡筛选">
-        <option value="all">全部板卡 (${boards.length})</option>
+      <select id="taskBoard" class="select-input" aria-label="${isEn ? 'Filter by board' : '按板卡筛选'}">
+        <option value="all">${isEn ? `All Boards (${boards.length})` : `全部板卡 (${boards.length})`}</option>
         ${boards.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join('')}
       </select>
-      <select id="taskDiff" class="select-input" aria-label="按难度筛选">
-        <option value="all">全部难度</option>
+      <select id="taskDiff" class="select-input" aria-label="${isEn ? 'Filter by difficulty' : '按难度筛选'}">
+        <option value="all">${isEn ? 'All Difficulties' : '全部难度'}</option>
         <option value="easy">easy</option>
         <option value="medium">medium</option>
         <option value="hard">hard</option>
       </select>
-      <span class="sub">显示 <strong id="taskVisibleCount">${tasks.length}</strong> / ${tasks.length} 题</span>
+      <span class="sub">${isEn ? 'Showing' : '显示'} <strong id="taskVisibleCount">${tasks.length}</strong> / ${tasks.length}</span>
     </div>
     <div id="taskGrid" class="grid-cards">${cardsHtml}</div>
   </section>
 </main>
 
+${renderPortalFooter(lang)}
+
 <div id="drawerBackdrop" class="drawer-backdrop"></div>
 <aside id="taskDrawer" class="drawer" role="dialog" aria-label="Task Specification Inspector">
   <div class="drawer-head">
     <div><h3 id="tdTitle">Task Spec</h3><div id="tdSub" class="sub"></div></div>
-    <button id="closeDrawerBtn" type="button">关闭 ✕</button>
+    <button id="closeDrawerBtn" type="button">${isEn ? 'Close ✕' : '关闭 ✕'}</button>
   </div>
   <div id="tdBody" class="drawer-body"></div>
 </aside>
@@ -452,22 +464,24 @@ document.querySelectorAll('.task-card').forEach((card) => {
 `;
 }
 
-function renderCrossOsMatrixSection(records: CrossOsCalibrationRecord[]): string {
+function renderCrossOsMatrixSection(records: CrossOsCalibrationRecord[], lang: UiLang = 'zh'): string {
+  const isEn = lang === 'en';
+  const hrefPrefix = isEn ? '../' : '';
   if (records.length === 0) {
     return `  <section class="card">
-    <h2>macOS / Ubuntu Linux / Windows 11 三端实机互认矩阵</h2>
+    <h2>${isEn ? 'macOS / Ubuntu Linux / Windows 11 Cross-Platform Calibration Matrix' : 'macOS / Ubuntu Linux / Windows 11 三端实机互认矩阵'}</h2>
     <div class="os-grid">
       <div class="item-card cross-os-card">
-        <div class="row-between"><strong>macOS arm64 (Apple Silicon)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
-        <div class="sub"><code>lceda-pro v4.1.148</code> · 全量校准（含 PCB/DFM/SPICE/双页）</div>
+        <div class="row-between"><strong>macOS arm64 (Apple Silicon)</strong><span class="badge badge-pass">${isEn ? 'PASS · 0 Leaked' : 'PASS · 0 泄漏'}</span></div>
+        <div class="sub"><code>lceda-pro v4.1.148</code> · ${isEn ? 'Full PCB/DFM/SPICE calibration' : '全量校准（含 PCB/DFM/SPICE/双页）'}</div>
       </div>
       <div class="item-card cross-os-card">
-        <div class="row-between"><strong>Ubuntu Linux x86_64 (xvfb-run)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
-        <div class="sub"><code>lceda-pro v4.1.148</code> · <code>xvfb-run</code> 无头实机 0% FPR/FNR</div>
+        <div class="row-between"><strong>Ubuntu Linux x86_64 (xvfb-run)</strong><span class="badge badge-pass">${isEn ? 'PASS · 0 Leaked' : 'PASS · 0 泄漏'}</span></div>
+        <div class="sub"><code>lceda-pro v4.1.148</code> · ${isEn ? 'Headless 0% FPR/FNR' : '<code>xvfb-run</code> 无头实机 0% FPR/FNR'}</div>
       </div>
       <div class="item-card cross-os-card">
-        <div class="row-between"><strong>Windows 11 x64 (Intel N305)</strong><span class="badge badge-pass">PASS · 0 泄漏</span></div>
-        <div class="sub"><code>lceda-pro.exe v4.1.148</code> · CRLF 兼容 + 0% FPR/FNR</div>
+        <div class="row-between"><strong>Windows 11 x64 (Intel N305)</strong><span class="badge badge-pass">${isEn ? 'PASS · 0 Leaked' : 'PASS · 0 泄漏'}</span></div>
+        <div class="sub"><code>lceda-pro.exe v4.1.148</code> · ${isEn ? 'CRLF safe + 0% FPR/FNR' : 'CRLF 兼容 + 0% FPR/FNR'}</div>
       </div>
     </div>
   </section>`;
@@ -495,12 +509,12 @@ function renderCrossOsMatrixSection(records: CrossOsCalibrationRecord[]): string
           <span class="badge ${badgeCls}">${esc(badgeLabel)}</span>
         </div>
         <div class="sub">CLI: <code>${esc(r.cliVersion)}</code> · Node: <code>${esc(r.nodeVersion)}</code>${modeChip}</div>
-        <div class="sub">单元测试：<strong>${r.unitTestsPassed}/${r.unitTestsTotal}</strong> · 任务/轮次：<strong>${r.tasksVerified} Tasks / ${r.trialsTotal} Trials</strong></div>
-        <div class="sub">混淆矩阵：TP <strong>${r.truePositive}</strong> / TN <strong>${r.trueNegative}</strong> / FP <strong>${r.falsePositive}</strong> / FN <strong>${r.falseNegative}</strong> · FPR <strong>${r.fprPct}%</strong> / FNR <strong>${r.fnrPct}%</strong></div>
-        <div class="sub">延迟 P50/P95：<strong>${r.latencyP50Ms}ms / ${r.latencyP95Ms}ms</strong> · Error: <strong>${r.errorCount}</strong> · Leaked Sessions: <strong>${r.activeSessionsRemaining}</strong></div>
+        <div class="sub">${isEn ? 'Unit Tests' : '单元测试'}：<strong>${r.unitTestsPassed}/${r.unitTestsTotal}</strong> · ${isEn ? 'Coverage' : '任务/轮次'}：<strong>${r.tasksVerified} Tasks / ${r.trialsTotal} Trials</strong></div>
+        <div class="sub">${isEn ? 'Confusion' : '混淆矩阵'}：TP <strong>${r.truePositive}</strong> / TN <strong>${r.trueNegative}</strong> / FP <strong>${r.falsePositive}</strong> / FN <strong>${r.falseNegative}</strong> · FPR <strong>${r.fprPct}%</strong> / FNR <strong>${r.fnrPct}%</strong></div>
+        <div class="sub">${isEn ? 'Latency P50/P95' : '延迟 P50/P95'}：<strong>${r.latencyP50Ms}ms / ${r.latencyP95Ms}ms</strong> · Error: <strong>${r.errorCount}</strong> · Leaked: <strong>${r.activeSessionsRemaining}</strong></div>
         <div class="row-between" style="margin-top:auto;">
           <span class="sub">Verified: <code>${esc(r.verifiedAt)}</code></span>
-          <a class="nav-pill" href="${safeReportHref(r.scorecardFile)}" target="_blank" rel="noopener">${esc(r.scorecardFile)} ↗</a>
+          <a class="nav-pill" href="${hrefPrefix}${safeReportHref(r.scorecardFile)}" target="_blank" rel="noopener">${esc(r.scorecardFile)} ↗</a>
         </div>
       </article>`;
     })
@@ -525,8 +539,8 @@ function renderCrossOsMatrixSection(records: CrossOsCalibrationRecord[]): string
   return `  <section class="card" id="crossOsMatrix">
     <div class="sec-head">
       <div>
-        <h2>macOS / Ubuntu Linux / Windows 11 三端实机互认矩阵（实时 JSON 驱动）</h2>
-        <p class="sub">统一 <code>JLCEDA Pro v4.1.148.7025a4ca</code> 无头引擎；蓝条 = P50 中位延迟，立创橙包络 = P95 尾延迟。</p>
+        <h2>${isEn ? 'macOS / Ubuntu Linux / Windows 11 Cross-OS Calibration Matrix (Live JSON)' : 'macOS / Ubuntu Linux / Windows 11 三端实机互认矩阵（实时 JSON 驱动）'}</h2>
+        <p class="sub">${isEn ? 'Unified <code>JLCEDA Pro v4.1.148.7025a4ca</code> headless engine · Blue bar = P50 median latency · Orange cap = P95 tail latency.' : '统一 <code>JLCEDA Pro v4.1.148.7025a4ca</code> 无头引擎；蓝条 = P50 中位延迟，立创橙包络 = P95 尾延迟。'}</p>
       </div>
       <span class="badge ${bannerReady ? 'badge-pass' : 'badge-fail'}">${bannerReady ? '✅ ALL PLATFORMS CALIBRATED' : '❌ CHECK PLATFORMS'}</span>
     </div>
@@ -535,8 +549,8 @@ function renderCrossOsMatrixSection(records: CrossOsCalibrationRecord[]): string
     </div>
     <div class="latency-chart">
       <div class="row-between" style="margin-bottom:6px;font-size:11.5px;color:var(--ink-2);">
-        <strong>三端无头沙箱实机延迟分布对比（60 Tasks × 2 = 120 Trials / OS）</strong>
-        <span style="font-family:var(--font-mono);"><i class="legend-dot spec-inc"></i>P50 中位 · <i class="legend-dot spec-err"></i>P95 上限</span>
+        <strong>${isEn ? 'Cross-OS Headless Sandbox Latency Comparison (60 Tasks × 2 = 120 Trials / OS)' : '三端无头沙箱实机延迟分布对比（60 Tasks × 2 = 120 Trials / OS）'}</strong>
+        <span style="font-family:var(--font-mono);"><i class="legend-dot spec-inc"></i>${isEn ? 'P50 Median · ' : 'P50 中位 · '}<i class="legend-dot spec-err"></i>${isEn ? 'P95 Tail' : 'P95 上限'}</span>
       </div>
 ${latencyRowsHtml}
     </div>
@@ -546,8 +560,10 @@ ${cardsHtml}
   </section>`;
 }
 
-function renderFormalVerificationSection(cert: FormalVerificationCertificate | null): string {
+function renderFormalVerificationSection(cert: FormalVerificationCertificate | null, lang: UiLang = 'zh'): string {
   if (!cert) return '';
+  const isEn = lang === 'en';
+  const hrefPrefix = isEn ? '../' : '';
   const s = cert.summary;
   const ok = cert.allPassed && s.leanSorryCount === 0;
   const bannerBg = ok ? 'var(--ok-soft)' : 'var(--danger-soft)';
@@ -599,30 +615,30 @@ function renderFormalVerificationSection(cert: FormalVerificationCertificate | n
   return `  <section class="card" id="formalVerificationCert">
     <div class="sec-head">
       <div>
-        <h2>形式化验证证书（Lean 4 + Z3 SMT + Quint + TLA+ TLC + Hypothesis）</h2>
-        <p class="sub">从数学公理 → 电路物理可行域 → 状态机全空间穷举 → 编译后 <code>dist/</code> 对抗精化，五层互补锁定裁判器正确性。</p>
+        <h2>${isEn ? 'Formal Verification Certificate (Lean 4 + Z3 SMT + Quint + TLA+ TLC + Hypothesis)' : '形式化验证证书（Lean 4 + Z3 SMT + Quint + TLA+ TLC + Hypothesis）'}</h2>
+        <p class="sub">${isEn ? 'Five complementary verification layers: machine-checked judge axioms → circuit physics SMT bounds → exhaustive state-space model checking → compiled <code>dist/</code> adversarial refinement.' : '从数学公理 → 电路物理可行域 → 状态机全空间穷举 → 编译后 <code>dist/</code> 对抗精化，五层互补锁定裁判器正确性。'}</p>
       </div>
-      <a class="nav-pill" href="formal-verification-certificate.json" target="_blank" rel="noopener">原始证明 JSON ↗</a>
+      <a class="nav-pill" href="${hrefPrefix}formal-verification-certificate.json" target="_blank" rel="noopener">${isEn ? 'Raw Proof JSON ↗' : '原始证明 JSON ↗'}</a>
     </div>
     <div class="row-between" style="background:${bannerBg};border:1px solid var(--line-1);border-radius:6px;padding:10px 14px;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
       <strong style="color:${bannerColor};font-size:13px;font-family:var(--font-mono);">${esc(bannerText)}</strong>
       <span class="badge ${ok ? 'badge-pass' : 'badge-fail'}">${ok ? '✅ MACHINE-CHECKED · 0 SORRY' : '❌ CHECK FORMAL'}</span>
     </div>
-    <div class="formal-pipeline" aria-label="五引擎形式化验证流水线">
+    <div class="formal-pipeline" aria-label="${isEn ? '5-Engine Formal Verification Pipeline' : '五引擎形式化验证流水线'}">
 ${pipelineNodesHtml}
     </div>
     <div class="grid-cards">
 ${engineCardsHtml}
     </div>
-    <h3 style="margin:18px 0 8px;font-size:14.5px;">对抗式性质检验实捕并修复的 4 个真实边界缺陷（原 100/100 单测全绿时捕获，现已全部固化为离线单测回归锁）</h3>
+    <h3 style="margin:18px 0 8px;font-size:14.5px;">${isEn ? '4 Real Edge-Case Bugs Caught by Formal Adversarial Testing & Permanently Locked as Offline Unit Tests' : '对抗式性质检验实捕并修复的 4 个真实边界缺陷（原 100/100 单测全绿时捕获，现已全部固化为离线单测回归锁）'}</h3>
     <div style="overflow-x:auto;">
       <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
         <thead>
           <tr style="text-align:left;border-bottom:1px solid var(--line-1);">
-            <th style="padding:8px 6px;">缺陷 ID</th>
-            <th style="padding:8px 6px;">受影响核心模块</th>
-            <th style="padding:8px 6px;">形式化/对抗检验捕获的反例</th>
-            <th style="padding:8px 6px;">修复方案与数学不变量锁定</th>
+            <th style="padding:8px 6px;">${isEn ? 'Bug ID' : '缺陷 ID'}</th>
+            <th style="padding:8px 6px;">${isEn ? 'Core Module' : '受影响核心模块'}</th>
+            <th style="padding:8px 6px;">${isEn ? 'Formal Counterexample Caught' : '形式化/对抗检验捕获的反例'}</th>
+            <th style="padding:8px 6px;">${isEn ? 'Fix & Locked Invariant' : '修复方案与数学不变量锁定'}</th>
           </tr>
         </thead>
         <tbody>
@@ -630,7 +646,7 @@ ${bugRowsHtml}
         </tbody>
       </table>
     </div>
-    <div class="sub" style="margin-top:10px;">一键复现命令：<code>bash formal/run_formal.sh</code>（隔离于 <code>formal/</code> 目录，零增加 <code>package.json</code> 依赖，离线 <code>npm test</code> 仍 9 秒全绿）· 生成时间：<code>${esc(cert.generatedAt)}</code></div>
+    <div class="sub" style="margin-top:10px;">${isEn ? `Reproduce all 5 engines: <code>bash formal/run_formal.sh</code> (isolated in <code>formal/</code>, zero extra npm deps) · Generated: <code>${esc(cert.generatedAt)}</code>` : `一键复现命令：<code>bash formal/run_formal.sh</code>（隔离于 <code>formal/</code> 目录，零增加 <code>package.json</code> 依赖，离线 <code>npm test</code> 仍 9 秒全绿）· 生成时间：<code>${esc(cert.generatedAt)}</code>`}</div>
   </section>`;
 }
 
@@ -640,7 +656,10 @@ export function renderCalibrationPortalHtml(
   vendors: VendorPreset[],
   crossOsRecords: CrossOsCalibrationRecord[] = [],
   formalCertificate: FormalVerificationCertificate | null = null,
+  lang: UiLang = 'zh',
 ): string {
+  const isEn = lang === 'en';
+  const hrefPrefix = isEn ? '../' : '';
   const agg = aggregateCalibrationSuites(suites);
   const boards = [...new Set(tasks.map((t) => t.fixtureName))].sort();
   const builderPayload = {
@@ -657,49 +676,56 @@ export function renderCalibrationPortalHtml(
           <h3>${esc(s.suiteName)}</h3>
           <span class="badge ${gateCls}">${s.calibrationReady ? '✅ CALIBRATION READY' : '❌ NOT READY'}</span>
         </div>
-        <div class="sub">样本：<strong>${s.total}</strong> 轮（TP ${s.truePositive} / TN ${s.trueNegative} / FP ${s.falsePositive} / FN ${s.falseNegative}）</div>
+        <div class="sub">${isEn ? 'Trials' : '样本'}：<strong>${s.total}</strong>（TP ${s.truePositive} / TN ${s.trueNegative} / FP ${s.falsePositive} / FN ${s.falseNegative}）</div>
         <div class="sub">FPR: <strong>${s.fprPct}%</strong> · FNR: <strong>${s.fnrPct}%</strong> · Precision/Recall: <strong>${s.precisionPct}% / ${s.recallPct}%</strong></div>
         <div class="row-between">
-          <span class="sub">延迟 P50/P95：${s.latencyP50Ms}ms / ${s.latencyP95Ms}ms</span>
-          <a class="nav-pill" href="${safeReportHref(s.filename)}" target="_blank" rel="noopener">原始 Scorecard ↗</a>
+          <span class="sub">${isEn ? 'Latency P50/P95' : '延迟 P50/P95'}：${s.latencyP50Ms}ms / ${s.latencyP95Ms}ms</span>
+          <a class="nav-pill" href="${hrefPrefix}${safeReportHref(s.filename)}" target="_blank" rel="noopener">${isEn ? 'Scorecard ↗' : '原始 Scorecard ↗'}</a>
         </div>
       </article>`;
     })
     .join('\n');
 
-  const crossOsSectionHtml = renderCrossOsMatrixSection(crossOsRecords);
-  const formalSectionHtml = renderFormalVerificationSection(formalCertificate);
+  const crossOsSectionHtml = renderCrossOsMatrixSection(crossOsRecords, lang);
+  const formalSectionHtml = renderFormalVerificationSection(formalCertificate, lang);
 
   return `<!DOCTYPE html>
-<html lang="zh-CN" data-theme="light">
+<html lang="${isEn ? 'en' : 'zh-CN'}" data-theme="light">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>EDA-Bench · EDD 校准仪表盘与交互式命令生成器</title>
+<title>${isEn ? 'EDA-Bench Cloud Portal · Calibration, Formal Proofs & CLI Command Builder' : 'EDA-Bench 云端门户 · 校准仪表盘、形式化证明与命令台'}</title>
 <style>${PORTAL_BASE_CSS}</style>
 </head>
 <body>
 <header>
-  <div class="brand">
-    ${PORTAL_BRAND_MARK_SVG}
-    <h1>EDA-Bench · 校准仪表盘 &amp; 形式化证书</h1>
-    ${PORTAL_ENV_BADGE_HTML}
-    <span class="tag">#嘉立创EDA AI生态热身赛</span>
-    ${buildPortalNavPills('calibration')}
+  <div class="header-inner">
+    <div class="brand">
+      ${renderPortalBrandLockup(lang)}
+      ${buildPortalNavPills('calibration', lang)}
+    </div>
+    <div class="controls">
+      ${buildPortalLangSwitch('calibration', lang)}
+      <button id="themeToggle" type="button">${isEn ? 'Theme' : '深浅色'}</button>
+    </div>
   </div>
-  <div class="controls"><button id="themeToggle" type="button">深浅色切换</button></div>
 </header>
 
 <main>
-  <section class="hero-bench" aria-label="校准与形式化验证总览">
+  <section class="hero-bench" aria-label="${isEn ? 'Calibration and Formal Verification Overview' : '校准与形式化验证总览'}">
     <div class="hero-top">
       <div>
-        <h2 class="hero-title">裁判器零误差校准 · 三端互认与形式化证明台</h2>
-        <p class="hero-desc">所有 Oracle 成绩单均在真实无头 <code>lceda-pro</code> 沙箱中成对校验洁净 PASS 与故障注入 FAIL，并叠加 Lean 4 / Z3 / Quint / TLA+ / Hypothesis 五引擎形式化证明证书。</p>
+        <div class="hero-meta">
+          <span class="tag">#嘉立创EDA AI生态热身赛</span>
+          <span class="chip">3 OS × 60 Tasks = 360/360</span>
+          <span class="chip">Lean 4 · Z3 · Quint · TLA+ · Hypothesis</span>
+        </div>
+        <h2 class="hero-title">${isEn ? 'Zero-Error Oracle Calibration & 5-Engine Formal Verification' : '裁判器零误差校准 · 三端互认与形式化证明台'}</h2>
+        <p class="hero-desc">${isEn ? 'Every oracle suite is verified end-to-end inside real headless <code>lceda-pro</code> sandboxes with paired clean PASS & fault-injected FAIL cases, backed by machine-checked Lean 4 / Z3 / Quint / TLA+ TLC / Hypothesis certificates.' : '所有 Oracle 成绩单均在真实无头 <code>lceda-pro</code> 沙箱中成对校验洁净 PASS 与故障注入 FAIL，并叠加 Lean 4 / Z3 / Quint / TLA+ / Hypothesis 五引擎形式化证明证书。'}</p>
       </div>
       <div class="spectrum-wrap">
         <div class="spectrum-head">
-          <strong>校准门禁 &amp; 形式化证明状态</strong>
+          <strong>${isEn ? 'Calibration Gate & Proof Status' : '校准门禁 & 形式化证明状态'}</strong>
           <span style="font-family:var(--font-mono);color:var(--ok);">${agg.allCalibrationReady ? 'ALL READY' : 'CHECK'}</span>
         </div>
         <div class="spectrum-bar" role="img" aria-label="TP ${agg.truePositive}, TN ${agg.trueNegative}, FP ${agg.falsePositive}, FN ${agg.falseNegative}">
@@ -714,49 +740,49 @@ export function renderCalibrationPortalHtml(
       </div>
     </div>
     <div class="gauge-strip">
-      <div class="gauge-cell"><div class="gauge-label">INV-EDD-4 校准门禁</div><div class="gauge-val" style="color:${agg.allCalibrationReady ? 'var(--ok)' : 'var(--danger)'};">${agg.allCalibrationReady ? 'ALL READY' : 'CHECK'}</div><div class="gauge-sub">0 误报 · 0 漏报</div></div>
-      <div class="gauge-cell"><div class="gauge-label">里程碑校准 / 轮次</div><div class="gauge-val">${agg.suiteCount} 套 / ${agg.totalTrials} 轮</div><div class="gauge-sub">最高 P95 ${agg.maxP95Ms} ms</div></div>
-      <div class="gauge-cell"><div class="gauge-label">全局 FPR / FNR</div><div class="gauge-val" style="color:var(--ok);">${agg.globalFprPct}% / ${agg.globalFnrPct}%</div><div class="gauge-sub">ERROR 隔离 ${agg.totalError}/${agg.totalTrials}</div></div>
-      <div class="gauge-cell"><div class="gauge-label">形式化证明引擎</div><div class="gauge-val" style="color:${formalCertificate?.allPassed ? 'var(--ok)' : 'var(--ink-2)'};">${formalCertificate ? `${formalCertificate.summary.enginesPassed}/${formalCertificate.summary.enginesTotal} PASS` : '—'}</div><div class="gauge-sub">${formalCertificate ? `Lean4 ${formalCertificate.summary.leanTheoremsProved} 定理 · 0 sorry` : '运行 formal/run_formal.sh'}</div></div>
+      <div class="gauge-cell"><div class="gauge-label">${isEn ? 'INV-EDD-4 Calibration Gate' : 'INV-EDD-4 校准门禁'}</div><div class="gauge-val" style="color:${agg.allCalibrationReady ? 'var(--ok)' : 'var(--danger)'};">${agg.allCalibrationReady ? 'ALL READY' : 'CHECK'}</div><div class="gauge-sub">${isEn ? '0 FP · 0 FN' : '0 误报 · 0 漏报'}</div></div>
+      <div class="gauge-cell"><div class="gauge-label">${isEn ? 'Milestone Suites / Trials' : '里程碑校准 / 轮次'}</div><div class="gauge-val">${isEn ? `${agg.suiteCount} Suites / ${agg.totalTrials}` : `${agg.suiteCount} 套 / ${agg.totalTrials} 轮`}</div><div class="gauge-sub">Max P95 ${agg.maxP95Ms} ms</div></div>
+      <div class="gauge-cell"><div class="gauge-label">${isEn ? 'Global FPR / FNR' : '全局 FPR / FNR'}</div><div class="gauge-val" style="color:var(--ok);">${agg.globalFprPct}% / ${agg.globalFnrPct}%</div><div class="gauge-sub">ERROR ${agg.totalError}/${agg.totalTrials}</div></div>
+      <div class="gauge-cell"><div class="gauge-label">${isEn ? 'Formal Proof Engines' : '形式化证明引擎'}</div><div class="gauge-val" style="color:${formalCertificate?.allPassed ? 'var(--ok)' : 'var(--ink-2)'};">${formalCertificate ? `${formalCertificate.summary.enginesPassed}/${formalCertificate.summary.enginesTotal} PASS` : '—'}</div><div class="gauge-sub">${formalCertificate ? `Lean4 ${formalCertificate.summary.leanTheoremsProved} Thm · 0 sorry` : 'bash formal/run_formal.sh'}</div></div>
     </div>
   </section>
 
   <section class="card">
-    <h2>交互式 CLI / Studio / MCP / GitHub Action 命令生成器（大众评审 1 分钟复现）</h2>
+    <h2>${isEn ? 'Interactive CLI / Studio / MCP / GitHub Action Command Builder' : '交互式 CLI / Studio / MCP / GitHub Action 命令生成器（1 分钟复现）'}</h2>
     <div class="builder-tabs" id="wfTabs" role="tablist">
-      <button class="active" data-wf="quickstart" type="button">15 秒极速体验</button>
-      <button data-wf="studio" type="button">启动本地 Studio</button>
-      <button data-wf="watch" type="button">桌面 Cmd+S 实时伴生</button>
-      <button data-wf="extension" type="button">原生扩展 (.eext)</button>
-      <button data-wf="locate" type="button">画布交叉探针定位</button>
-      <button data-wf="mfg" type="button">官方库与制造包</button>
-      <button data-wf="audit" type="button">单工程一键体检</button>
-      <button data-wf="diff" type="button">双版本 PR 回归评审</button>
-      <button data-wf="oracle" type="button">Oracle 校准验签</button>
-      <button data-wf="fuzz" type="button">反刷题变异题合成</button>
-      <button data-wf="decision" type="button">设计决策防误改账本</button>
-      <button data-wf="repair" type="button">Conductor 自动回滚修复</button>
-      <button data-wf="mcp" type="button">双 MCP 联合配置</button>
-      <button data-wf="suite" type="button">一键套题打榜 (eval-suite)</button>
-      <button data-wf="compare" type="button">双模型 A/B 回归对比</button>
-      <button data-wf="formal" type="button">形式化验证 (Lean4/Z3/TLA+)</button>
-      <button data-wf="action" type="button">GitHub Action CI 门禁</button>
+      <button class="active" data-wf="quickstart" type="button">${isEn ? '15s Quickstart' : '15 秒极速体验'}</button>
+      <button data-wf="studio" type="button">${isEn ? 'Local Studio' : '启动本地 Studio'}</button>
+      <button data-wf="watch" type="button">${isEn ? 'Desktop Live Watch' : '桌面 Cmd+S 伴生'}</button>
+      <button data-wf="extension" type="button">${isEn ? 'Native .eext' : '原生扩展 (.eext)'}</button>
+      <button data-wf="locate" type="button">${isEn ? 'Canvas Cross-Probe' : '画布交叉探针'}</button>
+      <button data-wf="mfg" type="button">${isEn ? 'Official Lib & Mfg' : '官方库与制造包'}</button>
+      <button data-wf="audit" type="button">${isEn ? 'Single-Board Audit' : '单工程一键体检'}</button>
+      <button data-wf="diff" type="button">${isEn ? 'Hardware PR Diff' : '双版本 PR 回归'}</button>
+      <button data-wf="oracle" type="button">${isEn ? 'Oracle Calibration' : 'Oracle 校准验签'}</button>
+      <button data-wf="fuzz" type="button">${isEn ? 'Seeded Anti-Gaming' : '反刷题变异合成'}</button>
+      <button data-wf="decision" type="button">${isEn ? 'Decision Guard' : '设计决策防误改'}</button>
+      <button data-wf="repair" type="button">${isEn ? 'Conductor Repair' : 'Conductor 自愈'}</button>
+      <button data-wf="mcp" type="button">${isEn ? 'Dual-MCP Config' : '双 MCP 联合配置'}</button>
+      <button data-wf="suite" type="button">${isEn ? 'Eval Suite' : '一键套题打榜'}</button>
+      <button data-wf="compare" type="button">${isEn ? 'A/B Compare' : '双模型 A/B 对比'}</button>
+      <button data-wf="formal" type="button">${isEn ? 'Formal Suite' : '形式化验证套件'}</button>
+      <button data-wf="action" type="button">${isEn ? 'GitHub Action' : 'GitHub Action CI'}</button>
     </div>
     <div class="builder-grid">
-      <div class="field"><label for="bBoard">目标硬件板卡（${boards.length} 块真板）</label><select id="bBoard" class="select-input"></select></div>
-      <div class="field"><label for="bTask">基准任务（${tasks.length} 题）</label><select id="bTask" class="select-input"></select></div>
-      <div class="field"><label for="bVendor">模型厂商（${vendors.length} 家预设）</label><select id="bVendor" class="select-input"></select></div>
-      <div class="field"><label for="bSeed">随机种子 / 选项</label><input id="bSeed" class="search-input" value="20270212" /></div>
+      <div class="field"><label for="bBoard">${isEn ? `Target Hardware Board (${boards.length})` : `目标硬件板卡（${boards.length} 块真板）`}</label><select id="bBoard" class="select-input"></select></div>
+      <div class="field"><label for="bTask">${isEn ? `Benchmark Task (${tasks.length})` : `基准任务（${tasks.length} 题）`}</label><select id="bTask" class="select-input"></select></div>
+      <div class="field"><label for="bVendor">${isEn ? `Model Vendor (${vendors.length} presets)` : `模型厂商（${vendors.length} 家预设）`}</label><select id="bVendor" class="select-input"></select></div>
+      <div class="field"><label for="bSeed">${isEn ? 'Seed / Option' : '随机种子 / 选项'}</label><input id="bSeed" class="search-input" value="20270212" /></div>
     </div>
     <div class="row-between">
-      <span id="builderHint" class="sub">无需配置 API Key，15 秒内即可完成全链路验证并生成便携 HTML 体检证书。</span>
-      <button id="copyBuilderBtn" class="primary" type="button">复制命令 / 配置</button>
+      <span id="builderHint" class="sub">${isEn ? 'Zero API key required — verify end-to-end in 15 seconds and emit a portable HTML certificate.' : '无需配置 API Key，15 秒内即可完成全链路验证并生成便携 HTML 体检证书。'}</span>
+      <button id="copyBuilderBtn" class="primary" type="button">${isEn ? 'Copy Command' : '复制命令 / 配置'}</button>
     </div>
     <pre id="builderOut" class="pre-box"></pre>
   </section>
 
   <section class="card">
-    <h2>分里程碑 EDD Oracle 校准成绩单（全量由真实 <code>lceda-pro</code> 无头沙箱生成）</h2>
+    <h2>${isEn ? 'Milestone EDD Oracle Scorecards (Generated via Real Headless <code>lceda-pro</code>)' : '分里程碑 EDD Oracle 校准成绩单（全量由真实 <code>lceda-pro</code> 无头沙箱生成）'}</h2>
     <div class="grid-cards">${suiteCardsHtml}</div>
   </section>
 
@@ -764,6 +790,8 @@ ${crossOsSectionHtml}
 
 ${formalSectionHtml}
 </main>
+
+${renderPortalFooter(lang)}
 
 <script id="builderData" type="application/json">${safeJson(builderPayload)}</script>
 <script>

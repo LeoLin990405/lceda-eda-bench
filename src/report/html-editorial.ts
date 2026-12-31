@@ -3,16 +3,18 @@ import path from 'node:path';
 import type { TrialSummaryRecord } from '../core/types.js';
 import { buildVendorLeaderboard, type VendorLeaderboardRow } from '../eval/edd-metrics.js';
 import { buildVendorCategoryHeatmap, type VendorCategoryHeatmap } from '../eval/suite-profiles.js';
+import type { UiLang } from './brand-assets.js';
 import {
   collectTrialEvidenceBundle,
   collectTrialSummaries,
   type EvidenceBundle,
 } from './collector.js';
 import {
+  buildPortalLangSwitch,
   buildPortalNavPills,
   PORTAL_BASE_CSS,
-  PORTAL_BRAND_MARK_SVG,
-  PORTAL_ENV_BADGE_HTML,
+  renderPortalBrandLockup,
+  renderPortalFooter,
 } from './portal-styles.js';
 import { WORKBENCH_CLIENT_JS, WORKBENCH_DRAWER_CSS } from './workbench-script.js';
 
@@ -164,7 +166,8 @@ function buildParetoSvgFallback(rows: VendorLeaderboardRow[]): string {
   </svg>`;
 }
 
-function renderAblationDumbbellSection(rows: VendorLeaderboardRow[]): string {
+function renderAblationDumbbellSection(rows: VendorLeaderboardRow[], lang: UiLang): string {
+  const isEn = lang === 'en';
   const rawMap = new Map<string, VendorLeaderboardRow>();
   const managedMap = new Map<string, VendorLeaderboardRow>();
   for (const r of rows) {
@@ -202,11 +205,11 @@ function renderAblationDumbbellSection(rows: VendorLeaderboardRow[]): string {
         p.passDelta > 0
           ? `<span class="badge badge-pass">+${p.passDelta}%</span>`
           : p.passDelta === 0
-            ? `<span class="chip">持平</span>`
+            ? `<span class="chip">${isEn ? 'Even' : '持平'}</span>`
             : `<span class="badge badge-fail">${p.passDelta}%</span>`;
       const tokBarW = p.tokPct !== null ? Math.min(100, Math.abs(p.tokPct)) : 0;
       const tokLabel =
-        p.tokPct !== null ? `${p.tokPct > 0 ? '+' : ''}${p.tokPct}% Token` : 'Token —';
+        p.tokPct !== null ? `${p.tokPct > 0 ? '+' : ''}${p.tokPct}% Tokens` : 'Tokens —';
       const tokCls = p.tokPct !== null && p.tokPct > 0 ? 'savings-fill warn' : 'savings-fill';
 
       return `<div class="ablation-row">
@@ -239,17 +242,18 @@ function renderAblationDumbbellSection(rows: VendorLeaderboardRow[]): string {
   return `<section class="card" id="ablationChart">
     <div class="sec-head">
       <div>
-        <h2>长程上下文托管消融对比（<code>raw</code> vs <code>managed</code> · 哑铃通过率 + Token 降本条）</h2>
-        <p class="sub">立创橙点 = <code>raw</code> 原始长对话直灌 · 立创蓝点 = <code>managed</code> 结构化压缩 + 钉选硬件约束账本（共 ${paired.length} 组对称实测）</p>
+        <h2>${isEn ? 'Long-Horizon Context Ablation (<code>raw</code> vs <code>managed</code>)' : '长程上下文托管消融对比（<code>raw</code> vs <code>managed</code>）'}</h2>
+        <p class="sub">${isEn ? `Orange dot = <code>raw</code> full-history baseline · JLC Blue dot = <code>managed</code> structured compaction + pinned constraint ledger (${paired.length} paired models)` : `立创橙点 = <code>raw</code> 原始长对话直灌 · 嘉立创蓝点 = <code>managed</code> 结构化压缩 + 钉选硬件约束账本（共 ${paired.length} 组对称实测）`}</p>
       </div>
-      <span class="badge badge-pass">平均降本 ${esc(avgSaveStr)} Token</span>
+      <span class="badge badge-pass">${isEn ? `Avg ${esc(avgSaveStr)} Token Savings` : `平均降本 ${esc(avgSaveStr)} Token`}</span>
     </div>
     <div class="ablation-grid">${rowsHtml}</div>
   </section>`;
 }
 
-function renderVendorHeatmapHtml(heatmap: VendorCategoryHeatmap): string {
+function renderVendorHeatmapHtml(heatmap: VendorCategoryHeatmap, lang: UiLang): string {
   if (heatmap.rows.length === 0 || heatmap.categories.length === 0) return '';
+  const isEn = lang === 'en';
   const headCols = heatmap.categories.map((c) => `<th class="num hm-col">${esc(c)}</th>`).join('');
   const colPass: Record<string, number> = {};
   const colDecisive: Record<string, number> = {};
@@ -266,14 +270,14 @@ function renderVendorHeatmapHtml(heatmap: VendorCategoryHeatmap): string {
           colPass[c] = (colPass[c] ?? 0) + cell.passCount;
           colDecisive[c] = (colDecisive[c] ?? 0) + cell.decisiveCount;
           if (cell.totalCount === 0) {
-            return `<td class="num hm-cell hm-empty" title="${esc(r.vendor)} · ${esc(c)}: 未测">—</td>`;
+            return `<td class="num hm-cell hm-empty" title="${esc(r.vendor)} · ${esc(c)}: ${isEn ? 'Not tested' : '未测'}">—</td>`;
           }
           if (cell.decisiveCount === 0 && cell.errorCount > 0) {
-            return `<td class="num hm-cell hm-err hm-clickable" data-hm-vendor="${esc(r.vendor)}" data-hm-cat="${esc(c)}" title="${esc(r.vendor)} · ${esc(c)}: ${cell.errorCount} INFRA ERROR (点击筛选)">ERR</td>`;
+            return `<td class="num hm-cell hm-err hm-clickable" data-hm-vendor="${esc(r.vendor)}" data-hm-cat="${esc(c)}" title="${esc(r.vendor)} · ${esc(c)}: ${cell.errorCount} INFRA ERROR (${isEn ? 'Click to filter' : '点击筛选'})">ERR</td>`;
           }
           const pct = cell.passRatePct ?? 0;
           const cls = pct >= 99 ? 'hm-100' : pct >= 50 ? 'hm-mid' : 'hm-0';
-          return `<td class="num hm-cell ${cls} hm-clickable" data-hm-vendor="${esc(r.vendor)}" data-hm-cat="${esc(c)}" title="${esc(r.vendor)} · ${esc(c)}: ${cell.passCount}/${cell.decisiveCount} PASS (${pct}%) · 点击下钻试次">${cell.passCount}/${cell.decisiveCount}</td>`;
+          return `<td class="num hm-cell ${cls} hm-clickable" data-hm-vendor="${esc(r.vendor)}" data-hm-cat="${esc(c)}" title="${esc(r.vendor)} · ${esc(c)}: ${cell.passCount}/${cell.decisiveCount} PASS (${pct}%) · ${isEn ? 'Click to inspect trials' : '点击下钻试次'}">${cell.passCount}/${cell.decisiveCount}</td>`;
         })
         .join('');
       return `<tr>
@@ -296,22 +300,22 @@ function renderVendorHeatmapHtml(heatmap: VendorCategoryHeatmap): string {
   return `<section class="card" id="vendorHeatmap">
     <div class="sec-head">
       <div>
-        <h2>多厂商 × 难度分档能力热力矩阵（T1–T10 · 点击任意格子下钻到对应实测试次）</h2>
-        <p class="sub">阻焊绿 = 100% 决断通过 · 琥珀 = 部分通过 · 告警红 = 0% 通过 · 虚线 ERR = 基础设施故障按 INV-NDD-2 隔离</p>
+        <h2>${isEn ? 'Vendor × Difficulty Tier Capability Heatmap (T1–T10 · Click any cell to drill down)' : '多厂商 × 难度分档能力热力矩阵（T1–T10 · 点击任意格子下钻到对应试次）'}</h2>
+        <p class="sub">${isEn ? 'Green = 100% decisive pass · Amber = partial · Red = 0% · Dashed ERR = infrastructure failure isolated under INV-NDD-2' : '绿色 = 100% 决断通过 · 琥珀 = 部分通过 · 红色 = 0% 通过 · 虚线 ERR = 基础设施故障按 INV-NDD-2 隔离'}</p>
       </div>
       <div class="controls">
         <span id="hmActiveFilter" class="badge badge-signal" style="display:none;"></span>
-        <button id="clearHmFilterBtn" type="button" style="display:none;">清除矩阵筛选</button>
+        <button id="clearHmFilterBtn" type="button" style="display:none;">${isEn ? 'Clear Matrix Filter' : '清除矩阵筛选'}</button>
       </div>
     </div>
     <div class="table-wrap">
       <table class="hm-table">
         <thead>
-          <tr><th>厂商 / Agent</th><th class="num">总计</th>${headCols}</tr>
+          <tr><th>${isEn ? 'Vendor / Agent' : '厂商 / Agent'}</th><th class="num">${isEn ? 'Total' : '总计'}</th>${headCols}</tr>
         </thead>
         <tbody>${bodyRows}</tbody>
         <tfoot>
-          <tr><td colspan="2" style="font-weight:700;background:var(--bg-recessed);">各分档全局决断通过率</td>${summaryCols}</tr>
+          <tr><td colspan="2" style="font-weight:700;background:var(--bg-recessed);">${isEn ? 'Overall Decisive Pass Rate by Tier' : '各分档全局决断通过率'}</td>${summaryCols}</tr>
         </tfoot>
       </table>
     </div>
@@ -322,7 +326,9 @@ export function renderHtmlLeaderboard(
   rows: VendorLeaderboardRow[],
   records: TrialSummaryRecord[],
   evidence?: EvidenceBundle,
+  lang: UiLang = 'zh',
 ): string {
+  const isEn = lang === 'en';
   const totalPass = records.filter((r) => r.verdict === 'PASS').length;
   const totalFail = records.filter((r) => r.verdict === 'FAIL').length;
   const totalError = records.filter((r) => r.verdict === 'ERROR').length;
@@ -370,13 +376,13 @@ export function renderHtmlLeaderboard(
 
   const taxonomyBarsHtml =
     Object.keys(failureTotals).length === 0
-      ? '<p class="sub">No failures recorded in this run set.</p>'
+      ? `<p class="sub">${isEn ? 'No failures recorded in this run set.' : '本批次暂无失效记录。'}</p>`
       : Object.entries(failureTotals)
           .sort((a, b) => b[1] - a[1])
           .map(([mode, count]) => {
             const pct = Math.round((count / maxFailCount) * 100);
-            return `<button class="tax-row tax-btn" type="button" data-tax-mode="${esc(mode)}" title="点击筛选失效类型 ${esc(mode)}">
-              <div class="tax-lbl"><code>${esc(mode)}</code><span>${count} 次</span></div>
+            return `<button class="tax-row tax-btn" type="button" data-tax-mode="${esc(mode)}" title="${isEn ? `Filter trials by ${esc(mode)}` : `点击筛选失效类型 ${esc(mode)}`}">
+              <div class="tax-lbl"><code>${esc(mode)}</code><span>${isEn ? `${count} trials` : `${count} 次`}</span></div>
               <div class="tax-track"><div class="tax-fill" style="width:${pct}%"></div></div>
             </button>`;
           })
@@ -424,13 +430,14 @@ export function renderHtmlLeaderboard(
         <td class="num">${r.score}</td>
         <td><code>${esc(r.failureMode)}</code></td>
         <td>${r.ledgerVerified ? '<span class="ok-txt">✓ SHA-256</span>' : '<span class="err-txt">Unverified</span>'}</td>
-        <td><button class="copy-btn" type="button" data-cmd="${esc(r.reproCommand)}">复制命令</button></td>
+        <td><button class="copy-btn" type="button" data-cmd="${esc(r.reproCommand)}">${isEn ? 'Copy CLI' : '复制命令'}</button></td>
       </tr>`;
     })
     .join('\n');
 
   const catOptionsHtml = categories.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
   const wbJson = safeJsonForScript({
+    lang,
     trials: trialsPayload,
     evidence: evidence?.byRunId ?? {},
     pngPool: evidence?.pngPool ?? {},
@@ -438,21 +445,21 @@ export function renderHtmlLeaderboard(
   });
 
   return `<!DOCTYPE html>
-<html lang="zh-CN" data-theme="light">
+<html lang="${isEn ? 'en' : 'zh-CN'}" data-theme="light">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>EDA-Bench 云端评测门户 · 嘉立创EDA硬件AI四态确定性评测证据工作台</title>
+<title>${isEn ? 'EDA-Bench Cloud Portal · Deterministic Hardware AI Benchmark for JLCEDA Pro' : 'EDA-Bench 云端评测门户 · 嘉立创EDA硬件AI确定性评测工作台'}</title>
 <style>
   ${PORTAL_BASE_CSS}
-  .grid-2 { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .grid-2 { display: grid; grid-template-columns: 1.45fr 1fr; gap: 18px; margin-bottom: 18px; }
   .grid-2 > * { min-width: 0; margin-bottom: 0; }
   @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 9px 10px; border-bottom: 1px solid var(--line-1); text-align: left; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 9px 8px; border-bottom: 1px solid var(--line-1); text-align: left; }
   tbody tr:last-child td { border-bottom: none; }
-  th { font-size: 11.5px; color: var(--ink-2); font-weight: 700; background: var(--bg-recessed); }
-  .num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  th { font-size: 11.5px; color: var(--ink-2); font-weight: 700; background: var(--bg-recessed); white-space: nowrap; }
+  .num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .chip-muted { color: var(--ink-2); }
   .badge-err { background: var(--bg-recessed); color: var(--ink-2); border: 1px dashed var(--line-2); }
   .tax-btn {
@@ -480,42 +487,44 @@ export function renderHtmlLeaderboard(
   .hm-mid { background: var(--warn-soft); color: var(--warn); font-weight: 700; }
   .hm-0 { background: var(--danger-soft); color: var(--danger); font-weight: 700; }
   .hm-err { background: var(--bg-recessed); color: var(--ink-2); font-style: italic; }
-  .hm-clickable { cursor: pointer; transition: outline-color 120ms var(--ease-out), filter 120ms var(--ease-out); }
+  .hm-clickable { cursor: pointer; transition: outline-color 120ms var(--ease-out); }
   .hm-clickable:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
   .hm-clickable.hm-selected { outline: 2px solid var(--signal); outline-offset: -2px; }
   ${WORKBENCH_DRAWER_CSS}
-  .nav-pill { border-radius: 5px; padding: 5px 10px; }
+  .nav-pill { border-radius: 6px; padding: 5px 11px; border-color: transparent; }
   .nav-pill-active { border-color: var(--accent); color: var(--on-accent); background: var(--accent); font-weight: 600; }
 </style>
 </head>
 <body>
 <header>
-  <div class="brand">
-    ${PORTAL_BRAND_MARK_SVG}
-    <h1>EDA-Bench · 硬件 AI 评测证据工作台</h1>
-    ${PORTAL_ENV_BADGE_HTML}
-    <span class="tag">#嘉立创EDA AI生态热身赛</span>
-    ${buildPortalNavPills('leaderboard')}
-  </div>
-  <div class="controls">
-    <button class="filter-btn active" data-filter="all" type="button">全部模式</button>
-    <button class="filter-btn" data-filter="managed" type="button">managed (托管)</button>
-    <button class="filter-btn" data-filter="raw" type="button">raw (基线)</button>
-    <button id="themeToggle" type="button">深浅色切换</button>
+  <div class="header-inner">
+    <div class="brand">
+      ${renderPortalBrandLockup(lang)}
+      ${buildPortalNavPills('leaderboard', lang)}
+    </div>
+    <div class="controls">
+      ${buildPortalLangSwitch('leaderboard', lang)}
+      <button id="themeToggle" type="button">${isEn ? 'Theme' : '深浅色'}</button>
+    </div>
   </div>
 </header>
 
 <main>
-  <section class="hero-bench" aria-label="评测总览仪表面板">
+  <section class="hero-bench" aria-label="${isEn ? 'Benchmark Telemetry Overview' : '评测总览仪表面板'}">
     <div class="hero-top">
       <div>
-        <h2 class="hero-title">嘉立创 EDA 专业版硬件 AI 实证基准</h2>
-        <p class="hero-desc">所有试次均在隔离无头 <code>lceda-pro</code> 沙箱内完成五层裁决并签署 SHA-256 哈希链。遵循 SPEC-02 双分母与四态隔离公理（已由 Lean 4 / Z3 / TLA+ 机器证明）。</p>
+        <div class="hero-meta">
+          <span class="tag">#嘉立创EDA AI生态热身赛</span>
+          <span class="chip">JLCEDA Pro v4.1.148</span>
+          <span class="chip">SPEC-02 · Lean 4 / Z3 / TLA+</span>
+        </div>
+        <h2 class="hero-title">${isEn ? 'Deterministic Hardware AI Benchmark for JLCEDA Pro' : '嘉立创 EDA 专业版硬件 AI 确定性实证基准'}</h2>
+        <p class="hero-desc">${isEn ? 'Every trial executes inside an isolated headless <code>lceda-pro</code> sandbox through 5 deterministic layers with SHA-256 hash-chained audit ledgers, strict 4-state verdict isolation, and dual-denominator scoring.' : '所有试次均在隔离无头 <code>lceda-pro</code> 沙箱内完成五层裁决并签署 SHA-256 哈希链。遵循 SPEC-02 双分母与四态隔离公理（已由 Lean 4 / Z3 / TLA+ 机器证明）。'}</p>
       </div>
       <div class="spectrum-wrap">
         <div class="spectrum-head">
-          <strong>四态裁决分布谱（SPEC-02 隔离）</strong>
-          <span style="font-family:var(--font-mono);">${records.length} 轮总试次</span>
+          <strong>${isEn ? '4-State Verdict Spectrum (SPEC-02)' : '四态裁决分布谱（SPEC-02 隔离）'}</strong>
+          <span style="font-family:var(--font-mono);">${records.length} ${isEn ? 'Trials' : '轮总试次'}</span>
         </div>
         <div class="spectrum-bar" role="img" aria-label="PASS ${passPct}%, FAIL ${failPct}%, ERROR ${errPct}%, INCONCLUSIVE ${incPct}%">
           ${totalPass > 0 ? `<div class="spec-seg spec-pass" style="width:${passPct}%;" title="PASS: ${totalPass} (${passPct}%)"></div>` : ''}
@@ -533,24 +542,24 @@ export function renderHtmlLeaderboard(
     </div>
     <div class="gauge-strip">
       <div class="gauge-cell">
-        <div class="gauge-label">总实测次数（沙箱隔离）</div>
+        <div class="gauge-label">${isEn ? 'Sandboxed Live Trials' : '总实测次数（沙箱隔离）'}</div>
         <div class="gauge-val">${records.length}</div>
-        <div class="gauge-sub">${distinctTasks} 道真实 .eprj3 任务</div>
+        <div class="gauge-sub">${distinctTasks} ${isEn ? 'real .eprj3 tasks' : '道真实 .eprj3 任务'}</div>
       </div>
       <div class="gauge-cell">
-        <div class="gauge-label">决断通过率 (INV-EDD-3)</div>
+        <div class="gauge-label">${isEn ? 'Decisive Pass Rate (INV-EDD-3)' : '决断通过率 (INV-EDD-3)'}</div>
         <div class="gauge-val" style="color:var(--ok);">${totalDecisive > 0 ? ((totalPass / totalDecisive) * 100).toFixed(1) : '0.0'}%</div>
         <div class="gauge-sub">${totalPass} PASS / ${totalDecisive} Decisive</div>
       </div>
       <div class="gauge-cell">
-        <div class="gauge-label">参测厂商 / 实测通过</div>
-        <div class="gauge-val">${distinctVendors} 家 / ${passingVendors} 家</div>
-        <div class="gauge-sub">同一版本 · 同一评测协议</div>
+        <div class="gauge-label">${isEn ? 'Vendors Tested / Passing' : '参测厂商 / 实测通过'}</div>
+        <div class="gauge-val">${isEn ? `${distinctVendors} / ${passingVendors}` : `${distinctVendors} 家 / ${passingVendors} 家`}</div>
+        <div class="gauge-sub">${isEn ? 'Same version · Same harness' : '同一版本 · 同一评测协议'}</div>
       </div>
       <div class="gauge-cell">
-        <div class="gauge-label">SHA-256 账本防篡改验签</div>
+        <div class="gauge-label">${isEn ? 'SHA-256 Ledger Attestation' : 'SHA-256 账本防篡改验签'}</div>
         <div class="gauge-val" style="color:var(--ok);">${totalVerifiedLedger}/${records.length}</div>
-        <div class="gauge-sub">100% 哈希链完整可审计</div>
+        <div class="gauge-sub">${isEn ? '100% tamper-evident chain' : '100% 哈希链完整可审计'}</div>
       </div>
     </div>
   </section>
@@ -558,23 +567,28 @@ export function renderHtmlLeaderboard(
   <section class="card">
     <div class="sec-head">
       <div>
-        <h2>多模型厂商 &amp; BYO-Agent 排行榜（点击表头排序 · SPEC-02 双分母 · Jev Cost-to-Outcome）</h2>
-        <p class="sub">按厂商与上下文模式聚合；基础设施 <code>ERROR</code> 单独暴露于端到端通过率，绝不污染模型能力分母。</p>
+        <h2>${isEn ? 'Multi-Vendor & BYO-Agent Leaderboard (Click Headers to Sort)' : '多模型厂商 & BYO-Agent 排行榜（点击表头排序 · SPEC-02 双分母）'}</h2>
+        <p class="sub">${isEn ? 'Aggregated by vendor & context policy; infrastructure <code>ERROR</code> is exposed via End-to-End rate without polluting Capability.' : '按厂商与上下文模式聚合；基础设施 <code>ERROR</code> 单独暴露于端到端通过率，绝不污染模型能力分母。'}</p>
+      </div>
+      <div class="controls">
+        <button class="filter-btn active" data-filter="all" type="button">${isEn ? 'All Modes' : '全部模式'}</button>
+        <button class="filter-btn" data-filter="managed" type="button">${isEn ? 'Managed' : 'managed (托管)'}</button>
+        <button class="filter-btn" data-filter="raw" type="button">${isEn ? 'Raw Baseline' : 'raw (基线)'}</button>
       </div>
     </div>
     <div class="table-wrap">
       <table id="lbTable">
         <thead>
           <tr>
-            <th>厂商 / 模型</th>
-            <th>模式 / 类型</th>
-            <th class="num sortable" data-col="2">决断通过率 ↕</th>
-            <th class="num sortable" data-col="3">端到端可用率 ↕</th>
-            <th class="num sortable" data-col="4">五层均分 ↕</th>
-            <th class="num sortable" data-col="5">约束保持率 ↕</th>
-            <th class="num sortable" data-col="6">USD / PASS ↕</th>
+            <th>${isEn ? 'Vendor / Model' : '厂商 / 模型'}</th>
+            <th>${isEn ? 'Mode / Kind' : '模式 / 类型'}</th>
+            <th class="num sortable" data-col="2">${isEn ? 'Decisive Pass ↕' : '决断通过率 ↕'}</th>
+            <th class="num sortable" data-col="3">${isEn ? 'End-to-End ↕' : '端到端可用率 ↕'}</th>
+            <th class="num sortable" data-col="4">${isEn ? 'Avg Score ↕' : '五层均分 ↕'}</th>
+            <th class="num sortable" data-col="5">${isEn ? 'Retention ↕' : '约束保持率 ↕'}</th>
+            <th class="num sortable" data-col="6">${isEn ? 'USD / PASS ↕' : 'USD / PASS ↕'}</th>
             <th class="num sortable" data-col="7">P50/P95 ↕</th>
-            <th class="num sortable" data-col="8">ERROR 率 ↕</th>
+            <th class="num sortable" data-col="8">${isEn ? 'ERROR % ↕' : 'ERROR 率 ↕'}</th>
           </tr>
         </thead>
         <tbody>${tableRowsHtml}</tbody>
@@ -582,18 +596,18 @@ export function renderHtmlLeaderboard(
     </div>
   </section>
 
-  ${renderAblationDumbbellSection(rows)}
+  ${renderAblationDumbbellSection(rows, lang)}
 
-  ${renderVendorHeatmapHtml(buildVendorCategoryHeatmap(records))}
+  ${renderVendorHeatmapHtml(buildVendorCategoryHeatmap(records), lang)}
 
   <section class="grid-2">
     <div class="card">
       <div class="sec-head">
         <div>
-          <h2>交互式帕累托效率前沿（悬停读数 · 蓝线为非支配最优前沿）</h2>
-          <p class="sub">越靠左上角代表「更低开销 + 更高端到端通过率」；点击右上切换横轴维度。</p>
+          <h2>${isEn ? 'Interactive Pareto Efficiency Frontier' : '交互式帕累托效率前沿（悬停读数 · 蓝线为最优前沿）'}</h2>
+          <p class="sub">${isEn ? 'Top-left = lower overhead + higher End-to-End pass rate. Hover any dot for live crosshair telemetry.' : '越靠左上角代表「更低开销 + 更高端到端通过率」；点击右上切换横轴维度。'}</p>
         </div>
-        <div class="controls" id="paretoMetricTabs" role="group" aria-label="帕累托横轴指标">
+        <div class="controls" id="paretoMetricTabs" role="group" aria-label="${isEn ? 'Pareto X-Axis Metric' : '帕累托横轴指标'}">
           <button type="button" class="pareto-metric-btn active" data-metric="tokens">Avg Tokens</button>
           <button type="button" class="pareto-metric-btn" data-metric="latency">Latency ms</button>
           <button type="button" class="pareto-metric-btn" data-metric="cost">USD / PASS</button>
@@ -607,10 +621,10 @@ export function renderHtmlLeaderboard(
     <div class="card">
       <div class="sec-head">
         <div>
-          <h2>硬件 AI 失效分类分布（点击条目筛选下方试次）</h2>
-          <p class="sub">区分电路/DRC 能力失效与基础设施故障，定位高频短板。</p>
+          <h2>${isEn ? 'Hardware AI Failure Taxonomy (Click to Filter)' : '硬件 AI 失效分类分布（点击条目筛选下方试次）'}</h2>
+          <p class="sub">${isEn ? 'Separates circuit/DRC capability faults from infrastructure failures.' : '区分电路/DRC 能力失效与基础设施故障，定位高频短板。'}</p>
         </div>
-        <button id="clearTaxFilterBtn" type="button" style="display:none;">清除失效筛选</button>
+        <button id="clearTaxFilterBtn" type="button" style="display:none;">${isEn ? 'Clear Filter' : '清除失效筛选'}</button>
       </div>
       <div id="taxonomyList">${taxonomyBarsHtml}</div>
     </div>
@@ -619,37 +633,37 @@ export function renderHtmlLeaderboard(
   <section class="card" id="trialEvidenceSection">
     <div class="sec-head">
       <div>
-        <h2>单次沙箱实测证据明细（点击任意行展开 L1–L5 / 原理图 PNG / SHA-256 抽屉检察器）</h2>
-        <p class="sub">支持关键词搜索、四态裁决、任务分档、热力矩阵格子与失效类型联动过滤。</p>
+        <h2>${isEn ? 'Per-Trial Sandboxed Evidence Ledger (Click Any Row for L1–L5 & Schematic Inspector)' : '单次沙箱实测证据明细（点击任意行展开 L1–L5 / 原理图 PNG / SHA-256 抽屉检察器）'}</h2>
+        <p class="sub">${isEn ? 'Filter by keyword, verdict, category, heatmap cell, or failure mode.' : '支持关键词搜索、四态裁决、任务分档、热力矩阵格子与失效类型联动过滤。'}</p>
       </div>
     </div>
     <div class="toolbar">
-      <input id="trialSearch" class="search-input" type="search" placeholder="搜索厂商、模型、任务 ID、失效类型…" aria-label="搜索实测证据" />
-      <select id="verdictFilter" class="select-input" aria-label="按裁决筛选">
-        <option value="all">全部裁决</option>
+      <input id="trialSearch" class="search-input" type="search" placeholder="${isEn ? 'Search vendor, model, task ID, failure mode…' : '搜索厂商、模型、任务 ID、失效类型…'}" aria-label="${isEn ? 'Search trials' : '搜索实测证据'}" />
+      <select id="verdictFilter" class="select-input" aria-label="${isEn ? 'Filter by verdict' : '按裁决筛选'}">
+        <option value="all">${isEn ? 'All Verdicts' : '全部裁决'}</option>
         <option value="PASS">PASS</option>
         <option value="FAIL">FAIL</option>
         <option value="ERROR">ERROR</option>
         <option value="INCONCLUSIVE">INCONCLUSIVE</option>
       </select>
-      <select id="catFilter" class="select-input" aria-label="按任务类别筛选">
-        <option value="all">全部任务类别</option>
+      <select id="catFilter" class="select-input" aria-label="${isEn ? 'Filter by category' : '按任务类别筛选'}">
+        <option value="all">${isEn ? 'All Categories' : '全部任务类别'}</option>
         ${catOptionsHtml}
       </select>
-      <span class="sub">显示 <strong id="trialVisibleCount">${displayedRecords.length}</strong> / ${displayedRecords.length} 条</span>
+      <span class="sub">${isEn ? 'Showing' : '显示'} <strong id="trialVisibleCount">${displayedRecords.length}</strong> / ${displayedRecords.length}</span>
     </div>
     <div class="table-wrap">
       <table id="trialTable">
         <thead>
           <tr>
-            <th>任务 ID</th>
-            <th>厂商 / 模型</th>
-            <th>模式</th>
-            <th>四态裁决</th>
-            <th class="num">得分</th>
-            <th>失效归因</th>
-            <th>审计账本</th>
-            <th>复现</th>
+            <th>${isEn ? 'Task ID' : '任务 ID'}</th>
+            <th>${isEn ? 'Vendor / Model' : '厂商 / 模型'}</th>
+            <th>${isEn ? 'Mode' : '模式'}</th>
+            <th>${isEn ? 'Verdict' : '四态裁决'}</th>
+            <th class="num">${isEn ? 'Score' : '得分'}</th>
+            <th>${isEn ? 'Failure Mode' : '失效归因'}</th>
+            <th>${isEn ? 'Ledger' : '审计账本'}</th>
+            <th>${isEn ? 'Repro' : '复现'}</th>
           </tr>
         </thead>
         <tbody>${trialRowsHtml}</tbody>
@@ -658,6 +672,8 @@ export function renderHtmlLeaderboard(
   </section>
 </main>
 
+${renderPortalFooter(lang)}
+
 <div id="drawerBackdrop" class="drawer-backdrop"></div>
 <aside id="evidenceDrawer" class="drawer" role="dialog" aria-label="Trial Evidence Inspector">
   <div class="drawer-head">
@@ -665,7 +681,7 @@ export function renderHtmlLeaderboard(
       <h3 id="drawerTitle">Evidence Inspector</h3>
       <div id="drawerSub" class="sub"></div>
     </div>
-    <button id="closeDrawerBtn" type="button">关闭 ✕</button>
+    <button id="closeDrawerBtn" type="button">${isEn ? 'Close ✕' : '关闭 ✕'}</button>
   </div>
   <div id="drawerBody" class="drawer-body"></div>
 </aside>
@@ -685,6 +701,7 @@ export async function generateReports(
 ): Promise<{
   mdPath: string;
   htmlPath: string;
+  enHtmlPath: string;
   recordCount: number;
   rowCount: number;
   evidenceCount: number;
@@ -693,14 +710,19 @@ export async function generateReports(
   const records = await collectTrialSummaries(runsDir);
   const evidence = await collectTrialEvidenceBundle(runsDir);
   const rows = buildVendorLeaderboard(records);
+  const enDir = path.join(outDir, 'en');
   await mkdir(outDir, { recursive: true });
+  await mkdir(enDir, { recursive: true });
   const mdPath = path.join(outDir, 'leaderboard.md');
   const htmlPath = path.join(outDir, 'leaderboard.html');
+  const enHtmlPath = path.join(enDir, 'index.html');
   await writeFile(mdPath, renderMarkdownLeaderboard(rows, records), 'utf8');
-  await writeFile(htmlPath, renderHtmlLeaderboard(rows, records, evidence), 'utf8');
+  await writeFile(htmlPath, renderHtmlLeaderboard(rows, records, evidence, 'zh'), 'utf8');
+  await writeFile(enHtmlPath, renderHtmlLeaderboard(rows, records, evidence, 'en'), 'utf8');
   return {
     mdPath,
     htmlPath,
+    enHtmlPath,
     recordCount: records.length,
     rowCount: rows.length,
     evidenceCount: Object.keys(evidence.byRunId).length,

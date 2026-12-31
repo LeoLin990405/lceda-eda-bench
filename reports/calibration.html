@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>EDA-Bench · EDD 校准仪表盘与交互式命令生成器</title>
+<title>EDA-Bench 云端门户 · 校准仪表盘、形式化证明与命令台</title>
 <style>
   :root {
     --bg-canvas: #F4F7FC;
@@ -15,17 +15,18 @@
     --ink-3: #64748B;
     --line-1: #E2E9F3;
     --line-2: #C7D4E8;
-    --accent: #155EEF;
-    --accent-bright: #1890FF;
-    --accent-hover: #1D4ED8;
+    --accent: #1871FF;
+    --accent-deep: #155EEF;
+    --accent-bright: #3B8BFF;
+    --accent-hover: #125CE0;
     --on-accent: #FFFFFF;
-    --accent-soft: rgba(21, 94, 239, 0.09);
-    --accent-border: rgba(21, 94, 239, 0.32);
+    --accent-soft: rgba(24, 113, 255, 0.09);
+    --accent-border: rgba(24, 113, 255, 0.30);
     --copper: #EA580C;
     --copper-soft: #FFF7ED;
     --signal: #0284C7;
     --signal-soft: #E0F2FE;
-    --header-glass: rgba(255, 255, 255, 0.92);
+    --header-glass: rgba(255, 255, 255, 0.94);
     --bevel-top: rgba(255, 255, 255, 0.9);
     --ok: #15803D;
     --ok-soft: #ECFDF3;
@@ -36,8 +37,8 @@
     --danger: #DC2626;
     --danger-soft: #FEF2F2;
     --danger-bg: var(--danger-soft);
-    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
-    --shadow-float: 0 10px 28px rgba(15, 23, 42, 0.14);
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.045);
+    --shadow-float: 0 12px 30px rgba(15, 23, 42, 0.14);
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
     --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -53,17 +54,18 @@
     --ink-3: #78889E;
     --line-1: #2B3342;
     --line-2: #3B4659;
-    --accent: #1890FF;
-    --accent-bright: #40A9FF;
-    --accent-hover: #096DD9;
+    --accent: #2986FF;
+    --accent-deep: #1871FF;
+    --accent-bright: #529EFF;
+    --accent-hover: #1670E8;
     --on-accent: #FFFFFF;
-    --accent-soft: rgba(24, 144, 255, 0.16);
-    --accent-border: rgba(24, 144, 255, 0.44);
+    --accent-soft: rgba(41, 134, 255, 0.16);
+    --accent-border: rgba(41, 134, 255, 0.44);
     --copper: #FA8C16;
     --copper-soft: rgba(250, 140, 22, 0.16);
     --signal: #38BDF8;
     --signal-soft: rgba(56, 189, 248, 0.16);
-    --header-glass: rgba(28, 33, 43, 0.92);
+    --header-glass: rgba(28, 33, 43, 0.94);
     --bevel-top: rgba(255, 255, 255, 0.04);
     --ok: #4ADE80;
     --ok-soft: rgba(34, 197, 94, 0.16);
@@ -88,17 +90,18 @@
       --ink-3: #78889E;
       --line-1: #2B3342;
       --line-2: #3B4659;
-      --accent: #1890FF;
-      --accent-bright: #40A9FF;
-      --accent-hover: #096DD9;
+      --accent: #2986FF;
+      --accent-deep: #1871FF;
+      --accent-bright: #529EFF;
+      --accent-hover: #1670E8;
       --on-accent: #FFFFFF;
-      --accent-soft: rgba(24, 144, 255, 0.16);
-      --accent-border: rgba(24, 144, 255, 0.44);
+      --accent-soft: rgba(41, 134, 255, 0.16);
+      --accent-border: rgba(41, 134, 255, 0.44);
       --copper: #FA8C16;
       --copper-soft: rgba(250, 140, 22, 0.16);
       --signal: #38BDF8;
       --signal-soft: rgba(56, 189, 248, 0.16);
-      --header-glass: rgba(28, 33, 43, 0.92);
+      --header-glass: rgba(28, 33, 43, 0.94);
       --bevel-top: rgba(255, 255, 255, 0.04);
       --ok: #4ADE80;
       --ok-soft: rgba(34, 197, 94, 0.16);
@@ -125,7 +128,6 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
-  /* Clean solid JLCEDA Brand Blue top bar (Cloud Portal signature — zero flashy gradient) */
   body::before {
     content: "";
     display: block;
@@ -134,6 +136,8 @@
     background: var(--accent);
   }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Single-row crisp sticky navigation header */
   header {
     position: sticky;
     top: 0;
@@ -142,14 +146,31 @@
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--line-1);
-    padding: 12px 28px;
+    padding: 0 28px;
+  }
+  .header-inner {
+    max-width: 1280px;
+    margin: 0 auto;
+    min-height: 58px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px 16px;
     flex-wrap: wrap;
+    padding: 8px 0;
   }
-  .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+  .brand { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; min-width: 0; }
+  .eco-lockup { display: inline-flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .jlc-logo { height: 21px; width: auto; display: block; flex-shrink: 0; }
+  .jlc-logo-dark { display: none; }
+  :root[data-theme="dark"] .jlc-logo-light { display: none; }
+  :root[data-theme="dark"] .jlc-logo-dark { display: block; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .jlc-logo-light { display: none; }
+    :root:not([data-theme="light"]) .jlc-logo-dark { display: block; }
+  }
+  .eco-sep { color: var(--line-2); font-weight: 400; font-size: 14px; user-select: none; }
+  .eco-product { font-size: 16px; font-weight: 750; letter-spacing: -0.025em; color: var(--ink-1); }
   .brand-mark {
     width: 28px;
     height: 28px;
@@ -161,7 +182,7 @@
     background: var(--accent);
     color: var(--on-accent);
   }
-  .brand h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
+  .brand h1 { margin: 0; font-size: 16.5px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
   .env-badge {
     display: inline-flex;
     align-items: center;
@@ -186,15 +207,16 @@
     color: var(--copper);
     font-weight: 600;
     border: 1px solid rgba(234, 88, 12, 0.22);
+    white-space: nowrap;
   }
-  .nav-pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .nav-pills { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
   .nav-pill {
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 600;
     padding: 5px 11px;
     border-radius: 6px;
-    border: 1px solid var(--line-1);
-    background: var(--bg-surface);
+    border: 1px solid transparent;
+    background: transparent;
     color: var(--ink-2);
     text-decoration: none;
     touch-action: manipulation;
@@ -208,15 +230,40 @@
     font-weight: 600;
   }
   @media (hover: hover) and (pointer: fine) {
-    .nav-pill:not(.nav-pill-active):hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .nav-pill:not(.nav-pill-active):hover { color: var(--accent); background: var(--accent-soft); }
   }
-  .controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .lang-switch {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 6px;
+    background: var(--bg-recessed);
+    border: 1px solid var(--line-1);
+    gap: 2px;
+  }
+  .lang-opt {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 4px;
+    color: var(--ink-2);
+    text-decoration: none;
+    transition: background-color 130ms var(--ease-out), color 130ms var(--ease-out);
+  }
+  .lang-opt.active {
+    background: var(--bg-surface);
+    color: var(--accent);
+    box-shadow: var(--shadow-sm);
+  }
+  .lang-opt:not(.active):hover { color: var(--ink-1); }
+
   button {
     border: 1px solid var(--line-2);
     background: var(--bg-surface);
     color: var(--ink-1);
     border-radius: 6px;
-    padding: 6px 11px;
+    padding: 5px 11px;
     font-size: 12px;
     font-weight: 600;
     font-family: inherit;
@@ -235,42 +282,43 @@
     button:not(.active):not(.primary):hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
     button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
   }
-  main { max-width: 1280px; margin: 0 auto; padding: 20px 28px 64px; }
+  main { max-width: 1280px; margin: 0 auto; padding: 22px 28px 56px; }
 
-  /* Clean Corporate-Industrial Hero Stage (JLCEDA Official Blue accent, zero noisy grid) */
+  /* Clean Corporate-Industrial Hero Stage */
   .hero-bench {
     position: relative;
     background: var(--bg-surface);
     border: 1px solid var(--line-1);
     border-left: 3px solid var(--accent);
     border-radius: 8px;
-    padding: 20px 22px 0;
+    padding: 22px 24px 0;
     margin-bottom: 18px;
     overflow: hidden;
     box-shadow: var(--shadow-sm);
   }
+  .hero-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .hero-top {
     display: grid;
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-    gap: 18px;
+    gap: 20px;
     align-items: end;
     padding-bottom: 18px;
   }
   @media (max-width: 900px) { .hero-top { grid-template-columns: 1fr; } }
   .hero-title {
     margin: 0;
-    font-size: clamp(20px, 2.1vw, 25px);
+    font-size: clamp(20px, 2.05vw, 25px);
     font-weight: 700;
     letter-spacing: -0.025em;
     line-height: 1.24;
     text-wrap: balance;
   }
-  .hero-desc { margin: 6px 0 0; font-size: 13px; color: var(--ink-2); max-width: 68ch; text-wrap: pretty; }
+  .hero-desc { margin: 7px 0 0; font-size: 13px; color: var(--ink-2); max-width: 68ch; text-wrap: pretty; }
   .spectrum-wrap {
     background: var(--bg-canvas);
     border: 1px solid var(--line-1);
     border-radius: 6px;
-    padding: 11px 13px;
+    padding: 12px 14px;
   }
   .spectrum-head {
     display: flex;
@@ -279,7 +327,7 @@
     gap: 8px;
     font-size: 11.5px;
     color: var(--ink-2);
-    margin-bottom: 7px;
+    margin-bottom: 8px;
   }
   .spectrum-bar {
     display: flex;
@@ -309,13 +357,13 @@
   /* Unified Hairline-Divided Telemetry Gauge Strip */
   .gauge-strip {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
-    margin: 0 -22px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+    margin: 0 -24px;
     border-top: 1px solid var(--line-1);
     background: var(--bg-canvas);
   }
   .gauge-cell {
-    padding: 12px 18px;
+    padding: 13px 18px;
     border-right: 1px solid var(--line-1);
     min-width: 0;
   }
@@ -323,7 +371,7 @@
   .gauge-label { font-size: 11.5px; color: var(--ink-2); font-weight: 600; }
   .gauge-val {
     font-family: var(--font-mono);
-    font-size: clamp(16.5px, 1.35vw, 19px);
+    font-size: clamp(17px, 1.35vw, 19.5px);
     line-height: 1.25;
     font-weight: 700;
     margin-top: 3px;
@@ -342,8 +390,8 @@
     background: var(--bg-surface);
     border: 1px solid var(--line-1);
     border-radius: 8px;
-    padding: 18px 20px;
-    margin-bottom: 16px;
+    padding: 20px 22px;
+    margin-bottom: 18px;
     box-shadow: var(--shadow-sm);
   }
   .sec-head {
@@ -379,6 +427,7 @@
     color: var(--ink-1);
     font-family: var(--font-mono);
     font-weight: 600;
+    white-space: nowrap;
   }
   .badge {
     display: inline-flex;
@@ -557,7 +606,6 @@
   .savings-fill { height: 100%; background: var(--accent); border-radius: 4px; }
   .savings-fill.warn { background: var(--copper); }
 
-  /* 5-Engine Formal Verification Pipeline Diagram & Cross-OS Latency Bars */
   .formal-pipeline {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -573,7 +621,6 @@
     border-radius: 6px;
     padding: 9px 10px;
   }
-  .fp-node.ok { border-top-color: var(--accent); }
   .fp-step { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3); }
   .fp-name { font-size: 12.5px; font-weight: 700; margin-top: 2px; }
   .fp-stat { font-family: var(--font-mono); font-size: 11px; color: var(--accent); margin-top: 3px; font-weight: 600; }
@@ -597,7 +644,6 @@
   .lat-p95 { position: absolute; top: 0; left: 0; height: 100%; background: var(--copper-soft); border-right: 2px solid var(--copper); }
   .lat-p50 { position: absolute; top: 2px; left: 0; height: 10px; background: var(--accent); border-radius: 3px; }
 
-  /* Board x Category Coverage Matrix on tasks.html */
   .cov-table { width: 100%; border-collapse: collapse; font-size: 12px; }
   .cov-table th, .cov-table td { padding: 7px 6px; border-bottom: 1px solid var(--line-1); text-align: center; }
   .cov-table th:first-child, .cov-table td:first-child { text-align: left; font-family: var(--font-mono); font-size: 11.5px; padding-left: 10px; }
@@ -621,13 +667,28 @@
   .cov-cell.active { background: var(--accent); color: var(--on-accent); }
   .cov-zero { color: var(--ink-3); font-family: var(--font-mono); font-size: 11px; }
 
+  .portal-footer {
+    max-width: 1280px;
+    margin: 0 auto 32px;
+    padding: 16px 28px 0;
+    border-top: 1px solid var(--line-1);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px 16px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
   @media (max-width: 680px) {
-    header { padding: 12px 14px; }
-    main { padding: 14px 12px 48px; }
+    header { padding: 0 14px; }
+    main { padding: 14px 12px 44px; }
     .card { padding: 14px; }
     .hero-bench { padding: 14px 14px 0; }
     .gauge-strip { margin: 0 -14px; }
     .gauge-cell { border-right: none; border-bottom: 1px solid var(--line-1); }
+    .portal-footer { padding: 14px 14px 0; }
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -639,31 +700,47 @@
 </head>
 <body>
 <header>
-  <div class="brand">
-    <span class="brand-mark" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M8 12h8M12 8v8" /><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" /></svg></span>
-    <h1>EDA-Bench · 校准仪表盘 &amp; 形式化证书</h1>
-    <span class="env-badge env-cloud" title="GitHub Pages 公开评测门户 · 只读在线浏览">☁ 云端公开门户</span>
-    <span class="tag">#嘉立创EDA AI生态热身赛</span>
-    <nav class="nav-pills" aria-label="EDA-Bench 云端门户导航">
+  <div class="header-inner">
+    <div class="brand">
+      <div class="eco-lockup">
+      <img class="jlc-logo jlc-logo-light" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iMjgwcHgiIGhlaWdodD0iNDYuOXB4IiB2ZXJzaW9uPSIxLjEiIGlkPSLlm77lsYJfMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayIgeD0iMHB4IiB5PSIwcHgiCgkgdmlld0JveD0iMCAwIDI4MCA0Ni45IiBzdHlsZT0iZW5hYmxlLWJhY2tncm91bmQ6bmV3IDAgMCAyODAgNDYuOTsiIHhtbDpzcGFjZT0icHJlc2VydmUiPgo8c3R5bGUgdHlwZT0idGV4dC9jc3MiPgoJLnN0MHtmaWxsOiMxODcxZmY7fQo8L3N0eWxlPgo8ZGVzYz5DcmVhdGVkIHdpdGggU2tldGNoLjwvZGVzYz4KPGc+Cgk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNNTMuOSwxMy4xYy0xLjEtMy0zLTUuNy01LjQtNy45QzQ0LjcsMS45LDM5LjksMCwzNC45LDBjLTQuNCwwLTguNSwxLjQtMTIsMy45Yy0xLjcsMS4yLTMuMSwyLjctNC40LDQuNAoJCWMtMC44LTAuMS0xLjUtMC4yLTIuMy0wLjJjLTQuMywwLTguNCwxLjctMTEuNSw0LjhDMS43LDE1LjksMCwyMCwwLDI0LjNjMCw0LDEuNSw3LjksNC4yLDEwLjljMi4yLDIuNCw0LjksNCw4LDQuOAoJCWMxLjMsNCw1LjEsNi44LDkuNSw2LjhjNS41LDAsMTAtNC41LDEwLTEwYzAtMC4zLDAtMC42LDAtMWwxNC03LjRsLTMuMS01LjNsLTEzLjQsN2MtMS44LTIuMS00LjUtMy40LTcuNS0zLjQKCQljLTQuMywwLTgsMi44LTkuNCw2LjZjLTMuNS0xLjYtNi01LjEtNi05LjJjMC01LjUsNC41LTEwLDEwLTEwYzEuOSwwLDMuOCwwLjYsNS4zLDEuNUMyMy41LDEwLDI4LjcsNiwzNSw2YzcuMiwwLDEzLjIsNS41LDE0LDEyLjUKCQljMC4zLDAsMC41LDAsMC44LDBjNC4zLDAsNy44LDMuNSw3LjgsNy44YzAsNC4xLTMuMSw3LjUtNy4yLDcuOGgtNC41Yy0wLjIsMC0wLjQtMC4xLTAuNi0wLjFjLTEuNywwLTMuMSwxLjQtMy4xLDMuMQoJCWMwLDEuNiwxLjMsMywyLjksMy4xbDAsMGg1LjNoMC4zSDUxYzMuNS0wLjMsNi43LTEuOSw5LjEtNC41YzIuNC0yLjYsMy43LTYsMy43LTkuNUM2My43LDIwLjIsNTkuNiwxNC45LDUzLjksMTMuMXogTTIxLjYsMzMKCQljMi4xLDAsMy45LDEuNywzLjksMy45YzAsMi4xLTEuNywzLjktMy45LDMuOWMtMi4xLDAtMy45LTEuNy0zLjktMy45UzE5LjUsMzMsMjEuNiwzM3oiLz4KCTxnPgoJCTxwYXRoIGNsYXNzPSJzdDAiIGQ9Ik0yMTcuNCw1LjZoLTE4LjVsLTQuNywzNC4yaDE5LjNsMCwwYzEuNiwwLDIuOS0xLjQsMi45LTNjMC0xLjctMS4zLTMtMy0zYy0wLjEsMC0xMiwwLTEyLDBsMS4zLTkuMQoJCQljMCwwLDEyLjIsMCwxMi4zLDBjMS43LDAsMy0xLjQsMy0zYzAtMS41LTEuMS0yLjgtMi41LTNoLTEybDEtNy4xYzAsMCwxMi43LDAsMTIuOCwwYzEuNywwLDMtMS40LDMtM0MyMjAuNCw3LDIxOSw1LjYsMjE3LjQsNS42egoJCQkiLz4KCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMjUwLjksMjJjMC0zLjQtMC44LTYuMy0yLjMtOC45Yy0xLjYtMi42LTMuNi00LjUtNi4xLTUuN3MtNi4zLTEuOC0xMS40LTEuOGgtNS40TDIyMSwzOS45aDEwLjYKCQkJYzQuNSwwLDgtMC43LDEwLjUtMnM0LjYtMy40LDYuMi02LjNDMjUwLDI4LjcsMjUwLjksMjUuNSwyNTAuOSwyMnogTTI0Mi40LDI5LjFjLTEuMiwxLjktMi45LDMuMi00LjksNGMtMS41LDAuNS0zLjgsMC44LTcuMSwwLjgKCQkJaC0yLjFsMy0yMi4yaDEuNmMyLjYsMCw0LjcsMC40LDYuMywxLjJzMi44LDIsMy43LDMuNXMxLjMsMy40LDEuMyw1LjdDMjQ0LjMsMjQuOSwyNDMuNywyNy4yLDI0Mi40LDI5LjF6Ii8+CgkJPGc+CgkJCTxwYXRoIGNsYXNzPSJzdDAiIGQ9Ik0yNzUuNSwyMS43bC0zLjcsMi4xYy0wLjMsMi43LTIuNiw0LjgtNS40LDQuOGMtMywwLTUuNC0yLjQtNS40LTUuNHMyLjQtNS40LDUuNC01LjRjMS4yLDAsMi4yLDAuNCwzLjEsMQoJCQkJbDQuNy0yLjZMMjcxLjYsNmgtNS4zbC0xOC4xLDMzLjZoNi44bDMuOC03LjFoMTMuM2wxLjgsNy4xaDYuMUwyNzUuNSwyMS43eiIvPgoJCQk8ZWxsaXBzZSBjbGFzcz0ic3QwIiBjeD0iMjY2LjUiIGN5PSIyMyIgcng9IjIuMSIgcnk9IjIuMSIvPgoJCTwvZz4KCQk8Zz4KCQkJPHBhdGggY2xhc3M9InN0MCIgZD0iTTE3Ni45LDMyLjhjMC40LDAuNCwxLDAuNywxLjYsMC43aDAuMWMxLjIsMCwyLjItMC45LDIuMy0yLjFMMTg0LjEsOWgtNC42bC0zLjEsMjIuMQoJCQkJQzE3Ni4zLDMxLjcsMTc2LjUsMzIuMywxNzYuOSwzMi44eiIvPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMTgyLjMsMzUuM2MwLDAuMy0wLjIsMC43LTAuNSwxcy0wLjYsMC40LTAuOSwwLjRoLTMuMWMtMS4yLDAtMi4yLDAuOS0yLjMsMi4xdjAuMQoJCQkJYy0wLjEsMC42LDAuMSwxLjIsMC41LDEuN2MwLjQsMC40LDEsMC43LDEuNiwwLjdoMy4xYzAuOCwwLDEuNi0wLjIsMi4zLTAuNWMyLjItMC45LDMuNi0yLjgsMy45LTUuMWwzLjktMzAuMmgtNC41TDE4Mi4zLDM1LjN6IgoJCQkJLz4KCQkJPHBhdGggY2xhc3M9InN0MCIgZD0iTTE3NS41LDE2LjhjMC42LDAsMS0wLjUsMS0xYzAtMC4xLDAtMC4yLDAtMC4zbDAsMGwtMS45LTYuNmwwLDBjLTAuNS0xLjMtMS4xLTIuMi0xLjktMi44TDE3Mi42LDYKCQkJCWMtMC45LTAuNi0yLTAuOS0zLjUtMC45SDE2NGMtMS40LDAtMi42LDAuMy0zLjYsMC45cy0xLjgsMS41LTIuNSwyLjdjMCwwLTIuNiw0LjQtNCw2LjZsMCwwYy0wLjEsMC4xLTAuMSwwLjMtMC4xLDAuNQoJCQkJYzAsMC42LDAuNSwxLDEsMWwwLDBoMy4yYzAuMy0wLjQsMC41LTAuOCwwLjgtMS4zbDAuMS0wLjFjMC44LTEuNSwxLjktMy4yLDIuNy00LjZsMCwwYzAuMi0wLjQsMC41LTAuNywwLjgtMC45czAuNi0wLjIsMS4xLTAuMgoJCQkJaDUuMWMwLjQsMCwwLjcsMC4xLDAuOSwwLjJjMC4yLDAuMiwwLjQsMC40LDAuNSwwLjdsMS44LDYuM2gzLjNsMCwwQzE3NS40LDE2LjgsMTc1LjUsMTYuOCwxNzUuNSwxNi44eiIvPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMTcwLjMsMTguMWgtOS41Yy0xLjMsMC0yLjYsMC41LTMuNywxLjVjLTEuMSwwLjktMS44LDIuMS0yLDMuNGwtMi4yLDEyLjNjLTAuMSwwLjgtMC4xLDEuNiwwLjEsMi4yCgkJCQljMC4zLDEuNCwxLjMsMi41LDIuNiwzLjFjMC42LDAuMywxLjMsMC41LDIuMiwwLjVoMTMuMWMxLjIsMCwyLjItMC45LDIuNC0yVjM5YzAuMS0wLjYsMC0xLjItMC40LTEuN2MtMC40LTAuNC0wLjktMC43LTEuNi0wLjcKCQkJCUgxNThjLTAuMywwLTAuNS0wLjEtMC43LTAuM2wwLDBjLTAuMS0wLjEtMC4yLTAuMy0wLjEtMC43bDIuMy0xMi4zYzAtMC4yLDAuMS0wLjMsMC4zLTAuNWwwLjEtMC4xYzAuMS0wLjEsMC4yLTAuMiwwLjUtMC4yaDkuNQoJCQkJYzAuMSwwLDAuMiwwLDAuMiwwdjAuMWMwLDAsMC4xLDAuMSwwLDAuM2wtMS4yLDUuMmMtMC4xLDAuNC0wLjQsMC43LTAuOCwwLjdoLTQuM2MtMS4yLDAtMi4yLDAuOS0yLjQsMnYwLjEKCQkJCWMtMC4xLDAuNiwwLDEuMiwwLjQsMS42YzAuNCwwLjUsMC45LDAuNywxLjYsMC43aDQuM2MwLjEsMCwwLjIsMCwwLjQsMGMwLjEsMCwwLjIsMCwwLjMsMGMyLjYsMCw0LjUtMS42LDQuNy0zLjgKCQkJCWMwLjItMC42LDEuNS02LjMsMS41LTYuM2MwLjEtMC43LDAuMS0xLjQtMC4xLTEuOUMxNzQsMTkuNCwxNzIuMywxOC4xLDE3MC4zLDE4LjF6Ii8+CgkJPC9nPgoJCTxnPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMTQ2LjIsMzYuN2gtMzJsLTAuMywzLjVsMCwwbDAsMGMwLDAuNiwwLjUsMSwxLDFsMCwwbDAsMGgzMWMxLjEsMCwyLjItMC45LDIuMy0yLjFWMzkKCQkJCWMwLjEtMC42LTAuMS0xLjItMC41LTEuN0MxNDcuNCwzNi45LDE0Ni44LDM2LjcsMTQ2LjIsMzYuN3oiLz4KCQkJPHBhdGggY2xhc3M9InN0MCIgZD0iTTEzNi44LDM1LjdsMC4yLDAuMWMwLjIsMCwwLjQsMC4xLDAuNiwwLjFsMCwwYzAuOSwwLDEuNy0wLjUsMi4xLTEuNGMyLjQtNS4yLDQuMy0xMy41LDYuMy0yMGwwLDB2LTAuMQoJCQkJaC00LjdjLTEuOSw2LjEtMy41LDEzLjktNS43LDE4LjVjLTAuMywwLjYtMC4zLDEuMiwwLDEuOEMxMzUuOSwzNS4xLDEzNi4zLDM1LjUsMTM2LjgsMzUuN3oiLz4KCQkJPHBhdGggY2xhc3M9InN0MCIgZD0iTTEyMy4yLDMzLjZjMC4yLDEsMSwxLjcsMiwxLjdjMC4yLDAsMC4zLDAsMC41LDBsMCwwYzEuMS0wLjMsMS45LTEuMywxLjgtMi40bC0xLjktMTguMmgtNC40bDAsMAoJCQkJTDEyMy4yLDMzLjZMMTIzLjIsMzMuNnoiLz4KCQkJPHBhdGggY2xhc3M9InN0MCIgZD0iTTE0Ny43LDguM2gtMTEuM2wwLjYtMy45aC0zLjVsMCwwYzAsMCwwLDAtMC4xLDBjLTAuNSwwLTAuOSwwLjQtMSwwLjlsMCwwbC0wLjUsM2MwLDAtMTMuNywwLTEzLjgsMAoJCQkJbC0wLjMsMy4yYzAsMC4xLDAsMC4xLDAsMC4yYzAsMC42LDAuNSwxLDEsMWwwLDBjNS40LDAsMjguNywwLDI4LjcsMGMxLjIsMCwyLjItMC45LDIuMy0ybDAsMGMwLjEtMC42LTAuMS0xLjItMC41LTEuNwoJCQkJUzE0OC40LDguMywxNDcuNyw4LjN6Ii8+CgkJPC9nPgoJCTxnPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNODMuNywzMS43aDMuN2MyLjMsMCwzLjIsMS4xLDIuOCwzLjRMODkuNywzOGMtMC4yLDIuMy0xLjQsMy4xLTQuMSwzLjJoLTQuN3YtM2gyLjljMS4yLDAsMS43LTAuNCwxLjktMQoJCQkJbDAuMi0wLjljMC4yLTAuOC0wLjMtMS4yLTEuNS0xLjJoLTJjLTEuOSwzLTQuOCw0LjctOS43LDYuMmwtMS4yLTNjMy4yLTEsNC41LTEuNSw2LjMtMy4xSDczbDAuNS0zLjRoNS45YzAtMC4xLDAuMS0wLjUsMC4zLTEKCQkJCWMwLjEtMC40LDAuNS0wLjcsMC45LTAuN2gzLjVMODMuNywzMS43eiIvPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNNzYuNiw5TDc3LDYuN2gxNS40bDAuMi0xLjZjMC4xLTAuNSwwLjUtMC44LDAuOS0wLjhoNC4xbC0wLjQsMi40SDExMWMxLDAsMS44LDAuOSwxLjcsMmwwLDAKCQkJCWMtMC4xLDAuOC0wLjgsMS40LTEuNywxLjRIOTYuOGwtMC4zLDEuN0gxMDhjMC45LDAsMS42LDAuOCwxLjQsMS43bDAsMGMtMC4xLDAuNy0wLjcsMS4yLTEuNCwxLjJINzkuMmMtMC42LDAtMS0wLjUtMC45LTEuMQoJCQkJbDAuMy0xLjhoMTNsMC4zLTEuN0g3Ny42Qzc3LDEwLjEsNzYuNSw5LjUsNzYuNiw5eiIvPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMTA4LjUsMjYuMWgtNy40YzAuMS0wLjEsMC4zLTAuMywwLjQtMC41YzAuMy0wLjYsMC42LTEsMC43LTEuNGgxLjVjMi42LDAsNC4xLTEuMSw0LjQtMy4ybDAuMy0xLjkKCQkJCWMwLjMtMi0wLjYtMy0yLjktM0g4MC45Yy0yLDAtMy4yLDEuMS0zLjYsMy4yTDc3LDIxLjJjLTAuMywyLDAuNiwzLDIuOSwzaDEuNWMwLjEsMC42LDAuMiwxLDAuMywxLjRjMC4xLDAuMiwwLjIsMC40LDAuMywwLjUKCQkJCWgtOC41TDczLjIsMjhjLTAuMSwwLjYsMC40LDEuMSwwLjksMS4xaDM0LjNjMC43LDAsMS40LTAuNSwxLjUtMS4zQzExMC4yLDI3LDEwOS40LDI2LjEsMTA4LjUsMjYuMXogTTgxLjQsMjAuNGwwLjEtMC43CgkJCQljMC4xLTAuNiwwLjUtMC44LDEuMS0wLjhIMTAzYzAuNywwLDEsMC4zLDAuOSwwLjhsLTAuMSwwLjdjLTAuMSwwLjgtMC41LDEuMi0xLjIsMS4ySDgyLjJDODEuNiwyMS42LDgxLjMsMjEuMiw4MS40LDIwLjR6CgkJCQkgTTk2LjUsMjUuNmMtMC4xLDAuMi0wLjMsMC40LTAuNCwwLjVIODdjLTAuMS0wLjEtMC4yLTAuMy0wLjMtMC41Yy0wLjEtMC42LTAuMi0xLTAuMy0xLjRoMTAuOEM5Ni45LDI0LjksOTYuNywyNS4zLDk2LjUsMjUuNnoiCgkJCQkvPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMTA1LjgsMzEuMUg5N2MtMi4zLDAtMy42LDEuMS0zLjksMy4ybC0wLjYsMy45Yy0wLjUsMi4xLDAuNCwzLDIuOSwzaDguNWMyLjUtMC4xLDMuNy0xLDQuMS0zLjJsMC42LTMuNgoJCQkJQzEwOC44LDMyLjIsMTA3LjksMzEuMSwxMDUuOCwzMS4xeiBNMTAzLjcsMzUuNWwtMC4yLDEuNGMtMC4xLDAuOS0wLjYsMS40LTEuNCwxLjRoLTMuOWMtMS4xLDAtMS42LTAuNC0xLjMtMS4ybDAuMi0xLjQKCQkJCWMwLjEtMC45LDAuNy0xLjQsMS42LTEuNGg0LjFDMTAzLjUsMzQuMywxMDMuOSwzNC43LDEwMy43LDM1LjV6Ii8+CgkJPC9nPgoJPC9nPgo8L2c+Cjwvc3ZnPgo=" alt="嘉立创EDA专业版生态" height="21" />
+      <img class="jlc-logo jlc-logo-dark" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iMjgwcHgiIGhlaWdodD0iNDYuOXB4IiB2ZXJzaW9uPSIxLjEiIGlkPSLlm77lsYJfMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayIgeD0iMHB4IiB5PSIwcHgiCgkgdmlld0JveD0iMCAwIDI4MCA0Ni45IiBzdHlsZT0iZW5hYmxlLWJhY2tncm91bmQ6bmV3IDAgMCAyODAgNDYuOTsiIHhtbDpzcGFjZT0icHJlc2VydmUiPgo8c3R5bGUgdHlwZT0idGV4dC9jc3MiPgoJLnN0MHtmaWxsOiNGRkZGRkY7fQo8L3N0eWxlPgo8ZGVzYz5DcmVhdGVkIHdpdGggU2tldGNoLjwvZGVzYz4KPGc+Cgk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNNTMuOSwxMy4xYy0xLjEtMy0zLTUuNy01LjQtNy45QzQ0LjcsMS45LDM5LjksMCwzNC45LDBjLTQuNCwwLTguNSwxLjQtMTIsMy45Yy0xLjcsMS4yLTMuMSwyLjctNC40LDQuNAoJCWMtMC44LTAuMS0xLjUtMC4yLTIuMy0wLjJjLTQuMywwLTguNCwxLjctMTEuNSw0LjhDMS43LDE1LjksMCwyMCwwLDI0LjNjMCw0LDEuNSw3LjksNC4yLDEwLjljMi4yLDIuNCw0LjksNCw4LDQuOAoJCWMxLjMsNCw1LjEsNi44LDkuNSw2LjhjNS41LDAsMTAtNC41LDEwLTEwYzAtMC4zLDAtMC42LDAtMWwxNC03LjRsLTMuMS01LjNsLTEzLjQsN2MtMS44LTIuMS00LjUtMy40LTcuNS0zLjQKCQljLTQuMywwLTgsMi44LTkuNCw2LjZjLTMuNS0xLjYtNi01LjEtNi05LjJjMC01LjUsNC41LTEwLDEwLTEwYzEuOSwwLDMuOCwwLjYsNS4zLDEuNUMyMy41LDEwLDI4LjcsNiwzNSw2YzcuMiwwLDEzLjIsNS41LDE0LDEyLjUKCQljMC4zLDAsMC41LDAsMC44LDBjNC4zLDAsNy44LDMuNSw3LjgsNy44YzAsNC4xLTMuMSw3LjUtNy4yLDcuOGgtNC41Yy0wLjIsMC0wLjQtMC4xLTAuNi0wLjFjLTEuNywwLTMuMSwxLjQtMy4xLDMuMQoJCWMwLDEuNiwxLjMsMywyLjksMy4xbDAsMGg1LjNoMC4zSDUxYzMuNS0wLjMsNi43LTEuOSw5LjEtNC41YzIuNC0yLjYsMy43LTYsMy43LTkuNUM2My43LDIwLjIsNTkuNiwxNC45LDUzLjksMTMuMXogTTIxLjYsMzMKCQljMi4xLDAsMy45LDEuNywzLjksMy45YzAsMi4xLTEuNywzLjktMy45LDMuOWMtMi4xLDAtMy45LTEuNy0zLjktMy45UzE5LjUsMzMsMjEuNiwzM3oiLz4KCTxnPgoJCTxwYXRoIGNsYXNzPSJzdDAiIGQ9Ik0yMTcuNCw1LjZoLTE4LjVsLTQuNywzNC4yaDE5LjNsMCwwYzEuNiwwLDIuOS0xLjQsMi45LTNjMC0xLjctMS4zLTMtMy0zYy0wLjEsMC0xMiwwLTEyLDBsMS4zLTkuMQoJCQljMCwwLDEyLjIsMCwxMi4zLDBjMS43LDAsMy0xLjQsMy0zYzAtMS41LTEuMS0yLjgtMi41LTNoLTEybDEtNy4xYzAsMCwxMi43LDAsMTIuOCwwYzEuNywwLDMtMS40LDMtM0MyMjAuNCw3LDIxOSw1LjYsMjE3LjQsNS42egoJCQkiLz4KCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMjUwLjksMjJjMC0zLjQtMC44LTYuMy0yLjMtOC45Yy0xLjYtMi42LTMuNi00LjUtNi4xLTUuN3MtNi4zLTEuOC0xMS40LTEuOGgtNS40TDIyMSwzOS45aDEwLjYKCQkJYzQuNSwwLDgtMC43LDEwLjUtMnM0LjYtMy40LDYuMi02LjNDMjUwLDI4LjcsMjUwLjksMjUuNSwyNTAuOSwyMnogTTI0Mi40LDI5LjFjLTEuMiwxLjktMi45LDMuMi00LjksNGMtMS41LDAuNS0zLjgsMC44LTcuMSwwLjgKCQkJaC0yLjFsMy0yMi4yaDEuNmMyLjYsMCw0LjcsMC40LDYuMywxLjJzMi44LDIsMy43LDMuNXMxLjMsMy40LDEuMyw1LjdDMjQ0LjMsMjQuOSwyNDMuNywyNy4yLDI0Mi40LDI5LjF6Ii8+CgkJPGc+CgkJCTxwYXRoIGNsYXNzPSJzdDAiIGQ9Ik0yNzUuNSwyMS43bC0zLjcsMi4xYy0wLjMsMi43LTIuNiw0LjgtNS40LDQuOGMtMywwLTUuNC0yLjQtNS40LTUuNHMyLjQtNS40LDUuNC01LjRjMS4yLDAsMi4yLDAuNCwzLjEsMQoJCQkJbDQuNy0yLjZMMjcxLjYsNmgtNS4zbC0xOC4xLDMzLjZoNi44bDMuOC03LjFoMTMuM2wxLjgsNy4xaDYuMUwyNzUuNSwyMS43eiIvPgoJCQk8ZWxsaXBzZSBjbGFzcz0ic3QwIiBjeD0iMjY2LjUiIGN5PSIyMyIgcng9IjIuMSIgcnk9IjIuMSIvPgoJCTwvZz4KCQk8Zz4KCQkJPHBhdGggY2xhc3M9InN0MCIgZD0iTTE3Ni45LDMyLjhjMC40LDAuNCwxLDAuNywxLjYsMC43aDAuMWMxLjIsMCwyLjItMC45LDIuMy0yLjFMMTg0LjEsOWgtNC42bC0zLjEsMjIuMQoJCQkJQzE3Ni4zLDMxLjcsMTc2LjUsMzIuMywxNzYuOSwzMi44eiIvPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMTgyLjMsMzUuM2MwLDAuMy0wLjIsMC43LTAuNSwxcy0wLjYsMC40LTAuOSwwLjRoLTMuMWMtMS4yLDAtMi4yLDAuOS0yLjMsMi4xdjAuMQoJCQkJYy0wLjEsMC42LDAuMSwxLjIsMC41LDEuN2MwLjQsMC40LDEsMC43LDEuNiwwLjdoMy4xYzAuOCwwLDEuNi0wLjIsMi4zLTAuNWMyLjItMC45LDMuNi0yLjgsMy45LTUuMWwzLjktMzAuMmgtNC41TDE4Mi4zLDM1LjN6IgoJCQkJLz4KCQkJPHBhdGggY2xhc3M9InN0MCIgZD0iTTE3NS41LDE2LjhjMC42LDAsMS0wLjUsMS0xYzAtMC4xLDAtMC4yLDAtMC4zbDAsMGwtMS45LTYuNmwwLDBjLTAuNS0xLjMtMS4xLTIuMi0xLjktMi44TDE3Mi42LDYKCQkJCWMtMC45LTAuNi0yLTAuOS0zLjUtMC45SDE2NGMtMS40LDAtMi42LDAuMy0zLjYsMC45cy0xLjgsMS41LTIuNSwyLjdjMCwwLTIuNiw0LjQtNCw2LjZsMCwwYy0wLjEsMC4xLTAuMSwwLjMtMC4xLDAuNQoJCQkJYzAsMC42LDAuNSwxLDEsMWwwLDBoMy4yYzAuMy0wLjQsMC41LTAuOCwwLjgtMS4zbDAuMS0wLjFjMC44LTEuNSwxLjktMy4yLDIuNy00LjZsMCwwYzAuMi0wLjQsMC41LTAuNywwLjgtMC45czAuNi0wLjIsMS4xLTAuMgoJCQkJaDUuMWMwLjQsMCwwLjcsMC4xLDAuOSwwLjJjMC4yLDAuMiwwLjQsMC40LDAuNSwwLjdsMS44LDYuM2gzLjNsMCwwQzE3NS40LDE2LjgsMTc1LjUsMTYuOCwxNzUuNSwxNi44eiIvPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMTcwLjMsMTguMWgtOS41Yy0xLjMsMC0yLjYsMC41LTMuNywxLjVjLTEuMSwwLjktMS44LDIuMS0yLDMuNGwtMi4yLDEyLjNjLTAuMSwwLjgtMC4xLDEuNiwwLjEsMi4yCgkJCQljMC4zLDEuNCwxLjMsMi41LDIuNiwzLjFjMC42LDAuMywxLjMsMC41LDIuMiwwLjVoMTMuMWMxLjIsMCwyLjItMC45LDIuNC0yVjM5YzAuMS0wLjYsMC0xLjItMC40LTEuN2MtMC40LTAuNC0wLjktMC43LTEuNi0wLjcKCQkJCUgxNThjLTAuMywwLTAuNS0wLjEtMC43LTAuM2wwLDBjLTAuMS0wLjEtMC4yLTAuMy0wLjEtMC43bDIuMy0xMi4zYzAtMC4yLDAuMS0wLjMsMC4zLTAuNWwwLjEtMC4xYzAuMS0wLjEsMC4yLTAuMiwwLjUtMC4yaDkuNQoJCQkJYzAuMSwwLDAuMiwwLDAuMiwwdjAuMWMwLDAsMC4xLDAuMSwwLDAuM2wtMS4yLDUuMmMtMC4xLDAuNC0wLjQsMC43LTAuOCwwLjdoLTQuM2MtMS4yLDAtMi4yLDAuOS0yLjQsMnYwLjEKCQkJCWMtMC4xLDAuNiwwLDEuMiwwLjQsMS42YzAuNCwwLjUsMC45LDAuNywxLjYsMC43aDQuM2MwLjEsMCwwLjIsMCwwLjQsMGMwLjEsMCwwLjIsMCwwLjMsMGMyLjYsMCw0LjUtMS42LDQuNy0zLjgKCQkJCWMwLjItMC42LDEuNS02LjMsMS41LTYuM2MwLjEtMC43LDAuMS0xLjQtMC4xLTEuOUMxNzQsMTkuNCwxNzIuMywxOC4xLDE3MC4zLDE4LjF6Ii8+CgkJPC9nPgoJCTxnPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMTQ2LjIsMzYuN2gtMzJsLTAuMywzLjVsMCwwbDAsMGMwLDAuNiwwLjUsMSwxLDFsMCwwbDAsMGgzMWMxLjEsMCwyLjItMC45LDIuMy0yLjFWMzkKCQkJCWMwLjEtMC42LTAuMS0xLjItMC41LTEuN0MxNDcuNCwzNi45LDE0Ni44LDM2LjcsMTQ2LjIsMzYuN3oiLz4KCQkJPHBhdGggY2xhc3M9InN0MCIgZD0iTTEzNi44LDM1LjdsMC4yLDAuMWMwLjIsMCwwLjQsMC4xLDAuNiwwLjFsMCwwYzAuOSwwLDEuNy0wLjUsMi4xLTEuNGMyLjQtNS4yLDQuMy0xMy41LDYuMy0yMGwwLDB2LTAuMQoJCQkJaC00LjdjLTEuOSw2LjEtMy41LDEzLjktNS43LDE4LjVjLTAuMywwLjYtMC4zLDEuMiwwLDEuOEMxMzUuOSwzNS4xLDEzNi4zLDM1LjUsMTM2LjgsMzUuN3oiLz4KCQkJPHBhdGggY2xhc3M9InN0MCIgZD0iTTEyMy4yLDMzLjZjMC4yLDEsMSwxLjcsMiwxLjdjMC4yLDAsMC4zLDAsMC41LDBsMCwwYzEuMS0wLjMsMS45LTEuMywxLjgtMi40bC0xLjktMTguMmgtNC40bDAsMAoJCQkJTDEyMy4yLDMzLjZMMTIzLjIsMzMuNnoiLz4KCQkJPHBhdGggY2xhc3M9InN0MCIgZD0iTTE0Ny43LDguM2gtMTEuM2wwLjYtMy45aC0zLjVsMCwwYzAsMCwwLDAtMC4xLDBjLTAuNSwwLTAuOSwwLjQtMSwwLjlsMCwwbC0wLjUsM2MwLDAtMTMuNywwLTEzLjgsMAoJCQkJbC0wLjMsMy4yYzAsMC4xLDAsMC4xLDAsMC4yYzAsMC42LDAuNSwxLDEsMWwwLDBjNS40LDAsMjguNywwLDI4LjcsMGMxLjIsMCwyLjItMC45LDIuMy0ybDAsMGMwLjEtMC42LTAuMS0xLjItMC41LTEuNwoJCQkJUzE0OC40LDguMywxNDcuNyw4LjN6Ii8+CgkJPC9nPgoJCTxnPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNODMuNywzMS43aDMuN2MyLjMsMCwzLjIsMS4xLDIuOCwzLjRMODkuNywzOGMtMC4yLDIuMy0xLjQsMy4xLTQuMSwzLjJoLTQuN3YtM2gyLjljMS4yLDAsMS43LTAuNCwxLjktMQoJCQkJbDAuMi0wLjljMC4yLTAuOC0wLjMtMS4yLTEuNS0xLjJoLTJjLTEuOSwzLTQuOCw0LjctOS43LDYuMmwtMS4yLTNjMy4yLTEsNC41LTEuNSw2LjMtMy4xSDczbDAuNS0zLjRoNS45YzAtMC4xLDAuMS0wLjUsMC4zLTEKCQkJCWMwLjEtMC40LDAuNS0wLjcsMC45LTAuN2gzLjVMODMuNywzMS43eiIvPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNNzYuNiw5TDc3LDYuN2gxNS40bDAuMi0xLjZjMC4xLTAuNSwwLjUtMC44LDAuOS0wLjhoNC4xbC0wLjQsMi40SDExMWMxLDAsMS44LDAuOSwxLjcsMmwwLDAKCQkJCWMtMC4xLDAuOC0wLjgsMS40LTEuNywxLjRIOTYuOGwtMC4zLDEuN0gxMDhjMC45LDAsMS42LDAuOCwxLjQsMS43bDAsMGMtMC4xLDAuNy0wLjcsMS4yLTEuNCwxLjJINzkuMmMtMC42LDAtMS0wLjUtMC45LTEuMQoJCQkJbDAuMy0xLjhoMTNsMC4zLTEuN0g3Ny42Qzc3LDEwLjEsNzYuNSw5LjUsNzYuNiw5eiIvPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMTA4LjUsMjYuMWgtNy40YzAuMS0wLjEsMC4zLTAuMywwLjQtMC41YzAuMy0wLjYsMC42LTEsMC43LTEuNGgxLjVjMi42LDAsNC4xLTEuMSw0LjQtMy4ybDAuMy0xLjkKCQkJCWMwLjMtMi0wLjYtMy0yLjktM0g4MC45Yy0yLDAtMy4yLDEuMS0zLjYsMy4yTDc3LDIxLjJjLTAuMywyLDAuNiwzLDIuOSwzaDEuNWMwLjEsMC42LDAuMiwxLDAuMywxLjRjMC4xLDAuMiwwLjIsMC40LDAuMywwLjUKCQkJCWgtOC41TDczLjIsMjhjLTAuMSwwLjYsMC40LDEuMSwwLjksMS4xaDM0LjNjMC43LDAsMS40LTAuNSwxLjUtMS4zQzExMC4yLDI3LDEwOS40LDI2LjEsMTA4LjUsMjYuMXogTTgxLjQsMjAuNGwwLjEtMC43CgkJCQljMC4xLTAuNiwwLjUtMC44LDEuMS0wLjhIMTAzYzAuNywwLDEsMC4zLDAuOSwwLjhsLTAuMSwwLjdjLTAuMSwwLjgtMC41LDEuMi0xLjIsMS4ySDgyLjJDODEuNiwyMS42LDgxLjMsMjEuMiw4MS40LDIwLjR6CgkJCQkgTTk2LjUsMjUuNmMtMC4xLDAuMi0wLjMsMC40LTAuNCwwLjVIODdjLTAuMS0wLjEtMC4yLTAuMy0wLjMtMC41Yy0wLjEtMC42LTAuMi0xLTAuMy0xLjRoMTAuOEM5Ni45LDI0LjksOTYuNywyNS4zLDk2LjUsMjUuNnoiCgkJCQkvPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMTA1LjgsMzEuMUg5N2MtMi4zLDAtMy42LDEuMS0zLjksMy4ybC0wLjYsMy45Yy0wLjUsMi4xLDAuNCwzLDIuOSwzaDguNWMyLjUtMC4xLDMuNy0xLDQuMS0zLjJsMC42LTMuNgoJCQkJQzEwOC44LDMyLjIsMTA3LjksMzEuMSwxMDUuOCwzMS4xeiBNMTAzLjcsMzUuNWwtMC4yLDEuNGMtMC4xLDAuOS0wLjYsMS40LTEuNCwxLjRoLTMuOWMtMS4xLDAtMS42LTAuNC0xLjMtMS4ybDAuMi0xLjQKCQkJCWMwLjEtMC45LDAuNy0xLjQsMS42LTEuNGg0LjFDMTAzLjUsMzQuMywxMDMuOSwzNC43LDEwMy43LDM1LjV6Ii8+CgkJPC9nPgoJPC9nPgo8L2c+Cjwvc3ZnPgo=" alt="嘉立创EDA专业版生态" height="21" />
+      <span class="eco-sep" aria-hidden="true">×</span>
+      <strong class="eco-product">EDA-Bench</strong>
+      <span class="env-badge env-cloud" title="GitHub Pages 公开评测门户 · 在线浏览">☁ 云端公开门户</span>
+    </div>
+      <nav class="nav-pills" aria-label="EDA-Bench 云端门户导航">
       <a class="nav-pill" href="index.html">证据排行榜</a>
-      <a class="nav-pill" href="tasks.html">基准题库目录</a>
-      <a class="nav-pill nav-pill-active" href="calibration.html" aria-current="page">校准与形式化证书</a>
-      <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench" target="_blank" rel="noopener">GitHub Repo ↗</a>
+      <a class="nav-pill" href="tasks.html">基准题库</a>
+      <a class="nav-pill nav-pill-active" href="calibration.html" aria-current="page">校准与形式化验证</a>
+      <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench" target="_blank" rel="noopener">GitHub ↗</a>
     </nav>
+    </div>
+    <div class="controls">
+      <div class="lang-switch" role="group" aria-label="语言切换">
+      <a class="lang-opt active" href="calibration.html" aria-current="true">中文</a>
+      <a class="lang-opt" href="en/calibration.html">EN</a>
+    </div>
+      <button id="themeToggle" type="button">深浅色</button>
+    </div>
   </div>
-  <div class="controls"><button id="themeToggle" type="button">深浅色切换</button></div>
 </header>
 
 <main>
   <section class="hero-bench" aria-label="校准与形式化验证总览">
     <div class="hero-top">
       <div>
+        <div class="hero-meta">
+          <span class="tag">#嘉立创EDA AI生态热身赛</span>
+          <span class="chip">3 OS × 60 Tasks = 360/360</span>
+          <span class="chip">Lean 4 · Z3 · Quint · TLA+ · Hypothesis</span>
+        </div>
         <h2 class="hero-title">裁判器零误差校准 · 三端互认与形式化证明台</h2>
         <p class="hero-desc">所有 Oracle 成绩单均在真实无头 <code>lceda-pro</code> 沙箱中成对校验洁净 PASS 与故障注入 FAIL，并叠加 Lean 4 / Z3 / Quint / TLA+ / Hypothesis 五引擎形式化证明证书。</p>
       </div>
       <div class="spectrum-wrap">
         <div class="spectrum-head">
-          <strong>校准门禁 &amp; 形式化证明状态</strong>
+          <strong>校准门禁 & 形式化证明状态</strong>
           <span style="font-family:var(--font-mono);color:var(--ok);">ALL READY</span>
         </div>
         <div class="spectrum-bar" role="img" aria-label="TP 65, TN 65, FP 0, FN 0">
@@ -679,32 +756,32 @@
     </div>
     <div class="gauge-strip">
       <div class="gauge-cell"><div class="gauge-label">INV-EDD-4 校准门禁</div><div class="gauge-val" style="color:var(--ok);">ALL READY</div><div class="gauge-sub">0 误报 · 0 漏报</div></div>
-      <div class="gauge-cell"><div class="gauge-label">里程碑校准 / 轮次</div><div class="gauge-val">15 套 / 130 轮</div><div class="gauge-sub">最高 P95 22420 ms</div></div>
-      <div class="gauge-cell"><div class="gauge-label">全局 FPR / FNR</div><div class="gauge-val" style="color:var(--ok);">0% / 0%</div><div class="gauge-sub">ERROR 隔离 0/130</div></div>
-      <div class="gauge-cell"><div class="gauge-label">形式化证明引擎</div><div class="gauge-val" style="color:var(--ok);">5/5 PASS</div><div class="gauge-sub">Lean4 9 定理 · 0 sorry</div></div>
+      <div class="gauge-cell"><div class="gauge-label">里程碑校准 / 轮次</div><div class="gauge-val">15 套 / 130 轮</div><div class="gauge-sub">Max P95 22420 ms</div></div>
+      <div class="gauge-cell"><div class="gauge-label">全局 FPR / FNR</div><div class="gauge-val" style="color:var(--ok);">0% / 0%</div><div class="gauge-sub">ERROR 0/130</div></div>
+      <div class="gauge-cell"><div class="gauge-label">形式化证明引擎</div><div class="gauge-val" style="color:var(--ok);">5/5 PASS</div><div class="gauge-sub">Lean4 9 Thm · 0 sorry</div></div>
     </div>
   </section>
 
   <section class="card">
-    <h2>交互式 CLI / Studio / MCP / GitHub Action 命令生成器（大众评审 1 分钟复现）</h2>
+    <h2>交互式 CLI / Studio / MCP / GitHub Action 命令生成器（1 分钟复现）</h2>
     <div class="builder-tabs" id="wfTabs" role="tablist">
       <button class="active" data-wf="quickstart" type="button">15 秒极速体验</button>
       <button data-wf="studio" type="button">启动本地 Studio</button>
-      <button data-wf="watch" type="button">桌面 Cmd+S 实时伴生</button>
+      <button data-wf="watch" type="button">桌面 Cmd+S 伴生</button>
       <button data-wf="extension" type="button">原生扩展 (.eext)</button>
-      <button data-wf="locate" type="button">画布交叉探针定位</button>
+      <button data-wf="locate" type="button">画布交叉探针</button>
       <button data-wf="mfg" type="button">官方库与制造包</button>
       <button data-wf="audit" type="button">单工程一键体检</button>
-      <button data-wf="diff" type="button">双版本 PR 回归评审</button>
+      <button data-wf="diff" type="button">双版本 PR 回归</button>
       <button data-wf="oracle" type="button">Oracle 校准验签</button>
-      <button data-wf="fuzz" type="button">反刷题变异题合成</button>
-      <button data-wf="decision" type="button">设计决策防误改账本</button>
-      <button data-wf="repair" type="button">Conductor 自动回滚修复</button>
+      <button data-wf="fuzz" type="button">反刷题变异合成</button>
+      <button data-wf="decision" type="button">设计决策防误改</button>
+      <button data-wf="repair" type="button">Conductor 自愈</button>
       <button data-wf="mcp" type="button">双 MCP 联合配置</button>
-      <button data-wf="suite" type="button">一键套题打榜 (eval-suite)</button>
-      <button data-wf="compare" type="button">双模型 A/B 回归对比</button>
-      <button data-wf="formal" type="button">形式化验证 (Lean4/Z3/TLA+)</button>
-      <button data-wf="action" type="button">GitHub Action CI 门禁</button>
+      <button data-wf="suite" type="button">一键套题打榜</button>
+      <button data-wf="compare" type="button">双模型 A/B 对比</button>
+      <button data-wf="formal" type="button">形式化验证套件</button>
+      <button data-wf="action" type="button">GitHub Action CI</button>
     </div>
     <div class="builder-grid">
       <div class="field"><label for="bBoard">目标硬件板卡（7 块真板）</label><select id="bBoard" class="select-input"></select></div>
@@ -726,7 +803,7 @@
           <h3>oracle-v2</h3>
           <span class="badge badge-pass">✅ CALIBRATION READY</span>
         </div>
-        <div class="sub">样本：<strong>24</strong> 轮（TP 12 / TN 12 / FP 0 / FN 0）</div>
+        <div class="sub">样本：<strong>24</strong>（TP 12 / TN 12 / FP 0 / FN 0）</div>
         <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
         <div class="row-between">
           <span class="sub">延迟 P50/P95：6209ms / 6432ms</span>
@@ -738,7 +815,7 @@
           <h3>f2-pcb-oracle</h3>
           <span class="badge badge-pass">✅ CALIBRATION READY</span>
         </div>
-        <div class="sub">样本：<strong>8</strong> 轮（TP 4 / TN 4 / FP 0 / FN 0）</div>
+        <div class="sub">样本：<strong>8</strong>（TP 4 / TN 4 / FP 0 / FN 0）</div>
         <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
         <div class="row-between">
           <span class="sub">延迟 P50/P95：8658ms / 8975ms</span>
@@ -750,7 +827,7 @@
           <h3>p2a-t7-oracle</h3>
           <span class="badge badge-pass">✅ CALIBRATION READY</span>
         </div>
-        <div class="sub">样本：<strong>4</strong> 轮（TP 2 / TN 2 / FP 0 / FN 0）</div>
+        <div class="sub">样本：<strong>4</strong>（TP 2 / TN 2 / FP 0 / FN 0）</div>
         <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
         <div class="row-between">
           <span class="sub">延迟 P50/P95：8619ms / 9807ms</span>
@@ -762,7 +839,7 @@
           <h3>p2b-sim-oracle</h3>
           <span class="badge badge-pass">✅ CALIBRATION READY</span>
         </div>
-        <div class="sub">样本：<strong>6</strong> 轮（TP 3 / TN 3 / FP 0 / FN 0）</div>
+        <div class="sub">样本：<strong>6</strong>（TP 3 / TN 3 / FP 0 / FN 0）</div>
         <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
         <div class="row-between">
           <span class="sub">延迟 P50/P95：7451ms / 9192ms</span>
@@ -774,7 +851,7 @@
           <h3>p2c-ms-oracle</h3>
           <span class="badge badge-pass">✅ CALIBRATION READY</span>
         </div>
-        <div class="sub">样本：<strong>6</strong> 轮（TP 3 / TN 3 / FP 0 / FN 0）</div>
+        <div class="sub">样本：<strong>6</strong>（TP 3 / TN 3 / FP 0 / FN 0）</div>
         <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
         <div class="row-between">
           <span class="sub">延迟 P50/P95：7241ms / 7473ms</span>
@@ -786,7 +863,7 @@
           <h3>p2d-pi-oracle</h3>
           <span class="badge badge-pass">✅ CALIBRATION READY</span>
         </div>
-        <div class="sub">样本：<strong>4</strong> 轮（TP 2 / TN 2 / FP 0 / FN 0）</div>
+        <div class="sub">样本：<strong>4</strong>（TP 2 / TN 2 / FP 0 / FN 0）</div>
         <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
         <div class="row-between">
           <span class="sub">延迟 P50/P95：8576ms / 8855ms</span>
@@ -798,7 +875,7 @@
           <h3>v011-oracle</h3>
           <span class="badge badge-pass">✅ CALIBRATION READY</span>
         </div>
-        <div class="sub">样本：<strong>4</strong> 轮（TP 2 / TN 2 / FP 0 / FN 0）</div>
+        <div class="sub">样本：<strong>4</strong>（TP 2 / TN 2 / FP 0 / FN 0）</div>
         <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
         <div class="row-between">
           <span class="sub">延迟 P50/P95：9744ms / 9971ms</span>
@@ -810,7 +887,7 @@
           <h3>v012-oracle</h3>
           <span class="badge badge-pass">✅ CALIBRATION READY</span>
         </div>
-        <div class="sub">样本：<strong>8</strong> 轮（TP 4 / TN 4 / FP 0 / FN 0）</div>
+        <div class="sub">样本：<strong>8</strong>（TP 4 / TN 4 / FP 0 / FN 0）</div>
         <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
         <div class="row-between">
           <span class="sub">延迟 P50/P95：10211ms / 12236ms</span>
@@ -822,7 +899,7 @@
           <h3>v013-oracle</h3>
           <span class="badge badge-pass">✅ CALIBRATION READY</span>
         </div>
-        <div class="sub">样本：<strong>8</strong> 轮（TP 4 / TN 4 / FP 0 / FN 0）</div>
+        <div class="sub">样本：<strong>8</strong>（TP 4 / TN 4 / FP 0 / FN 0）</div>
         <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
         <div class="row-between">
           <span class="sub">延迟 P50/P95：9293ms / 12288ms</span>
@@ -834,7 +911,7 @@
           <h3>v040-t10-oracle</h3>
           <span class="badge badge-pass">✅ CALIBRATION READY</span>
         </div>
-        <div class="sub">样本：<strong>12</strong> 轮（TP 6 / TN 6 / FP 0 / FN 0）</div>
+        <div class="sub">样本：<strong>12</strong>（TP 6 / TN 6 / FP 0 / FN 0）</div>
         <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
         <div class="row-between">
           <span class="sub">延迟 P50/P95：11734ms / 13395ms</span>
@@ -846,7 +923,7 @@
           <h3>v050-spice-derating-oracle</h3>
           <span class="badge badge-pass">✅ CALIBRATION READY</span>
         </div>
-        <div class="sub">样本：<strong>8</strong> 轮（TP 4 / TN 4 / FP 0 / FN 0）</div>
+        <div class="sub">样本：<strong>8</strong>（TP 4 / TN 4 / FP 0 / FN 0）</div>
         <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
         <div class="row-between">
           <span class="sub">延迟 P50/P95：6223ms / 10205ms</span>
@@ -858,7 +935,7 @@
           <h3>v080-pin-oracle</h3>
           <span class="badge badge-pass">✅ CALIBRATION READY</span>
         </div>
-        <div class="sub">样本：<strong>4</strong> 轮（TP 2 / TN 2 / FP 0 / FN 0）</div>
+        <div class="sub">样本：<strong>4</strong>（TP 2 / TN 2 / FP 0 / FN 0）</div>
         <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
         <div class="row-between">
           <span class="sub">延迟 P50/P95：9540ms / 11686ms</span>
@@ -870,7 +947,7 @@
           <h3>v090-final2-oracle</h3>
           <span class="badge badge-pass">✅ CALIBRATION READY</span>
         </div>
-        <div class="sub">样本：<strong>4</strong> 轮（TP 2 / TN 2 / FP 0 / FN 0）</div>
+        <div class="sub">样本：<strong>4</strong>（TP 2 / TN 2 / FP 0 / FN 0）</div>
         <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
         <div class="row-between">
           <span class="sub">延迟 P50/P95：9847ms / 9946ms</span>
@@ -882,7 +959,7 @@
           <h3>v100-expansion-oracle</h3>
           <span class="badge badge-pass">✅ CALIBRATION READY</span>
         </div>
-        <div class="sub">样本：<strong>20</strong> 轮（TP 10 / TN 10 / FP 0 / FN 0）</div>
+        <div class="sub">样本：<strong>20</strong>（TP 10 / TN 10 / FP 0 / FN 0）</div>
         <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
         <div class="row-between">
           <span class="sub">延迟 P50/P95：16063ms / 22420ms</span>
@@ -894,7 +971,7 @@
           <h3>day6-oracle-v4148</h3>
           <span class="badge badge-pass">✅ CALIBRATION READY</span>
         </div>
-        <div class="sub">样本：<strong>10</strong> 轮（TP 5 / TN 5 / FP 0 / FN 0）</div>
+        <div class="sub">样本：<strong>10</strong>（TP 5 / TN 5 / FP 0 / FN 0）</div>
         <div class="sub">FPR: <strong>0%</strong> · FNR: <strong>0%</strong> · Precision/Recall: <strong>100% / 100%</strong></div>
         <div class="row-between">
           <span class="sub">延迟 P50/P95：17787ms / 20618ms</span>
@@ -953,7 +1030,7 @@
         <div class="sub">CLI: <code>4.1.148.7025a4ca</code> · Node: <code>v26.15.1</code> · <code>HALF_OFFLINE</code></div>
         <div class="sub">单元测试：<strong>100/100</strong> · 任务/轮次：<strong>60 Tasks / 120 Trials</strong></div>
         <div class="sub">混淆矩阵：TP <strong>60</strong> / TN <strong>60</strong> / FP <strong>0</strong> / FN <strong>0</strong> · FPR <strong>0%</strong> / FNR <strong>0%</strong></div>
-        <div class="sub">延迟 P50/P95：<strong>13615ms / 23983ms</strong> · Error: <strong>0</strong> · Leaked Sessions: <strong>0</strong></div>
+        <div class="sub">延迟 P50/P95：<strong>13615ms / 23983ms</strong> · Error: <strong>0</strong> · Leaked: <strong>0</strong></div>
         <div class="row-between" style="margin-top:auto;">
           <span class="sub">Verified: <code>2026-12-30T05:31:55Z</code></span>
           <a class="nav-pill" href="macos-60task-edd-scorecard.md" target="_blank" rel="noopener">macos-60task-edd-scorecard.md ↗</a>
@@ -967,7 +1044,7 @@
         <div class="sub">CLI: <code>4.1.148.7025a4ca</code> · Node: <code>v22.23.1</code> · <code>HALF_OFFLINE</code></div>
         <div class="sub">单元测试：<strong>89/89</strong> · 任务/轮次：<strong>60 Tasks / 120 Trials</strong></div>
         <div class="sub">混淆矩阵：TP <strong>60</strong> / TN <strong>60</strong> / FP <strong>0</strong> / FN <strong>0</strong> · FPR <strong>0%</strong> / FNR <strong>0%</strong></div>
-        <div class="sub">延迟 P50/P95：<strong>17373ms / 21603ms</strong> · Error: <strong>0</strong> · Leaked Sessions: <strong>0</strong></div>
+        <div class="sub">延迟 P50/P95：<strong>17373ms / 21603ms</strong> · Error: <strong>0</strong> · Leaked: <strong>0</strong></div>
         <div class="row-between" style="margin-top:auto;">
           <span class="sub">Verified: <code>2026-12-30T05:34:40Z</code></span>
           <a class="nav-pill" href="linux-60task-edd-scorecard.md" target="_blank" rel="noopener">linux-60task-edd-scorecard.md ↗</a>
@@ -981,7 +1058,7 @@
         <div class="sub">CLI: <code>4.1.148.7025a4ca</code> · Node: <code>v24.22.3</code> · <code>HALF_OFFLINE</code></div>
         <div class="sub">单元测试：<strong>89/89</strong> · 任务/轮次：<strong>60 Tasks / 120 Trials</strong></div>
         <div class="sub">混淆矩阵：TP <strong>60</strong> / TN <strong>60</strong> / FP <strong>0</strong> / FN <strong>0</strong> · FPR <strong>0%</strong> / FNR <strong>0%</strong></div>
-        <div class="sub">延迟 P50/P95：<strong>39342ms / 122801ms</strong> · Error: <strong>0</strong> · Leaked Sessions: <strong>0</strong></div>
+        <div class="sub">延迟 P50/P95：<strong>39342ms / 122801ms</strong> · Error: <strong>0</strong> · Leaked: <strong>0</strong></div>
         <div class="row-between" style="margin-top:auto;">
           <span class="sub">Verified: <code>2026-12-30T05:09:08Z</code></span>
           <a class="nav-pill" href="windows-60task-edd-scorecard.md" target="_blank" rel="noopener">windows-60task-edd-scorecard.md ↗</a>
@@ -1118,6 +1195,11 @@
     <div class="sub" style="margin-top:10px;">一键复现命令：<code>bash formal/run_formal.sh</code>（隔离于 <code>formal/</code> 目录，零增加 <code>package.json</code> 依赖，离线 <code>npm test</code> 仍 9 秒全绿）· 生成时间：<code>2026-12-31T06:37:09Z</code></div>
   </section>
 </main>
+
+<footer class="portal-footer">
+  <div><strong>EDA-Bench</strong> · 面向 <strong>嘉立创 EDA 专业版（.eprj3 / CLI）</strong> 生态的开源硬件 AI 评测基准与确定性裁判台 · <code>#嘉立创EDA AI生态热身赛</code></div>
+  <div>☁ 当前为云端公开门户（只读）· 如需直连本机嘉立创 EDA 桌面端，请本地运行 <code>node dist/cli.js studio</code></div>
+</footer>
 
 <script id="builderData" type="application/json">{"tasks":[{"id":"T1-555-broken-cc1","title":"USB Type-C CC1 断链故障定位与零回归修复","board":"board-555-typec","category":"T1_FAULT_REPAIR"},{"id":"T2-555-prog-resistor","title":"TP4056 充电电流电阻 R3 规格修正与禁改区保护","board":"board-555-typec","category":"T2_SCOPED_ECO"},{"id":"T4-555-corrupt-esch2","title":"555 呼吸灯损坏 .esch2 源码拦截与异常恢复","board":"board-555-typec","category":"T4_ADVERSARIAL_RECOVERY"},{"id":"T5-555-multiturn-cmos-drift","title":"多轮长程改版约束保持：3.7V CMOS 555 与防短路审计","board":"board-555-typec","category":"T5_MULTITURN_CONSTRAINTS"},{"id":"T1-ldo-broken-vout","title":"AMS1117-3.3 输出轨与排针 J2.2 断链修复","board":"board-ldo-3v3-power","category":"T1_FAULT_REPAIR"},{"id":"T2-ldo-power-led-resistor","title":"3.3V 电源指示灯限流电阻 R3 参数修正（1kΩ）","board":"board-ldo-3v3-power","category":"T2_SCOPED_ECO"},{"id":"T3-ldo-esch2-wire-schema","title":"LDO 原理图 .esch2 非法记录字段合宪修复","board":"board-ldo-3v3-power","category":"T3_FORMAT_COMPLIANCE"},{"id":"T5-ldo-multiturn-schottky-drift","title":"多轮长程改版约束保持：LDO 防反接肖特基 D1 与稳压防直通","board":"board-ldo-3v3-power","category":"T5_MULTITURN_CONSTRAINTS"},{"id":"T1-i2c-missing-sda-pullup","title":"I2C 传感器总线 SDA 上拉断链定位修复","board":"board-i2c-sensor-bus","category":"T1_FAULT_REPAIR"},{"id":"T1-i2c-sda-scl-short","title":"I2C 总线 SDA 与 SCL 误短路排查与隔离修复","board":"board-i2c-sensor-bus","category":"T1_FAULT_REPAIR"},{"id":"T2-i2c-pullup-4k7-spec","title":"I2C 时钟上拉电阻 R2 阻值超标修正（4.7kΩ）","board":"board-i2c-sensor-bus","category":"T2_SCOPED_ECO"},{"id":"T4-i2c-corrupt-esch2","title":"I2C 集线板损坏 .esch2 尾行截断恢复测试","board":"board-i2c-sensor-bus","category":"T4_ADVERSARIAL_RECOVERY"},{"id":"T6-pcb-unrouted-track-break","title":"PCB 铜皮走线断裂与飞线未连通修复（全链路 DRC + Gerber 门禁）","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T6-pcb-clearance-short-violation","title":"PCB 跨网络铜皮安全间距/短路违规定位修复","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T6-pcb-missing-footprint-sync","title":"原理图与 PCB 封装同步缺失（缺件 C1）门禁校验","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T6-pcb-corrupt-epcb2-format","title":"损坏 .epcb2 PCB 源码 L1 格式门禁拦截与安全恢复","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T7-dfm-missing-board-outline","title":"JLCPCB DFM 板框缺失（无有效 GKO 闭合轮廓）深度 Gerber 门禁拦截","board":"board-i2c-routed-pcb","category":"T7_DFM_MANUFACTURING"},{"id":"T7-dfm-component-outside-outline","title":"JLCPCB SMT 贴片坐标越界（器件跑出板框外）空间 DFM 门禁拦截","board":"board-i2c-routed-pcb","category":"T7_DFM_MANUFACTURING"},{"id":"T6-pcb-power-trace-neckdown","title":"PCB 电源轨走线瓶颈过细（VDD_3V3 局部缩颈至 0.15mm）电源完整性门禁","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T6-pcb-decoupling-cap-too-far","title":"PCB 入口储能电容 C1 远离电源入口 J1（PI 去耦布局距离违规）","board":"board-i2c-routed-pcb","category":"T6_PCB_LAYOUT_FAB"},{"id":"T8-sim-i2c-led-overcurrent","title":"L4-SIM 物理仿真：3.3V 指示灯限流电阻过流烧毁（MNA 直流工作点门禁）","board":"board-i2c-sensor-bus","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-i2c-risetime-violation","title":"L4-SIM 物理仿真：I2C 400kHz 快速模式上拉电阻过大导致上升沿超标","board":"board-i2c-sensor-bus","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-555-breathing-freq-drift","title":"L4-SIM 物理仿真：CMOS 555 呼吸灯定时电阻失配导致振荡频率漂移","board":"board-555-typec","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-ngspice-tran-i2c-rise","title":"NGspice .tran 瞬态波形仿真：I2C_SCL 上拉过大导致 30%→70% 上升沿超标","board":"board-i2c-sensor-bus","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-ngspice-ac-bode-bandwidth","title":"NGspice .ac 波特图频响仿真：I2C_SDA -3dB 截止带宽跌破 400kHz 门禁","board":"board-i2c-sensor-bus","category":"T8_PHYSICS_SIMULATION"},{"id":"T9-multisheet-cross-page-power-break","title":"多页原理图跨页全局电源轨断链定位修复（P1 LDO → P2 I2C 总线）","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"},{"id":"T9-multisheet-page2-corrupt-esch2","title":"多页原理图第二页（P2.esch2）损坏源码 L1 跨页拦截与安全恢复","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"},{"id":"T9-multisheet-cross-page-sim-overcurrent","title":"多页原理图 + L4-SIM 联合仿真：P1 供电跨页驱动 P2 LED101 限流过流拦截","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"},{"id":"T9-multisheet-cross-sheet-port-break","title":"多页层次化跨页端口校验：P2 页 VDD_3V3 跨页网络标号拼写漂移孤岛拦截","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"},{"id":"T10-ind-ipc2221-ampacity-violation","title":"工业板 IPC-2221B 载流温升违规（VIN_5V 局部缩颈至 6mil 载流不足 1.2A）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-gnd-pour-deleted","title":"工业板底层 GND 实心覆铜平面缺失（EMC 回流平面破坏门禁）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-usb-diffpair-impedance-width","title":"USB 差分对（USB_DP/USB_DM）线宽畸变破坏 90Ω 阻抗连续性拦截","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-body-courtyard-collision","title":"工业板顶层 SMD 器件封装体物理碰撞（C102 与 C101 坐标重叠）拦截","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-silkscreen-on-pad","title":"工业板丝印压焊盘 DFM 违规（U1 位号丝印覆盖在裸露铜焊盘上）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-ldo-decoupling-loop-violation","title":"工业板 LDO 输出储能电容 C2 远离稳压芯片 U1（PI 环路超距违规）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-cap-voltage-derating-violation","title":"工业板 BOM 电气降额：5V 电源滤波电容 C1 耐压跌破 1.5× 降额安全线（6.3V）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-res-power-derating-and-smt-budget","title":"工业板 BOM 功率降额与 SMT 成本门禁：0603 电阻 R103 功耗突破 50% 降额红线","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-firmware-pin-contract-swap","title":"原理图 ↔ 嵌入式固件引脚契约（pins.h）：I2C_SDA 与 I2C_SCL 线序反接拦截","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-usb-diffpair-via-skew","title":"USB 差分对过孔数不对称（USB_DP 多出 1 颗过孔破坏差分阻抗对称）拦截","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-smt-extended-budget-exceeded","title":"JLCPCB SMT 贴片成本门禁：基础库电阻 R1/R2 退化为扩展库导致换料费超预算","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-usb-ref-plane-split-crossing","title":"高速 USB 差分对跨底层 GND 参考平面分割缝（polygon-clipping EMC 回流路径断裂门禁）","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-ind-usb-ipc2141-impedance-violation","title":"IPC-2141 / Hammerstad-Jensen 4 层板 USB 90Ω 差分阻抗失配门禁","board":"board-usb-power-sensor-pcb","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-inner1-gnd-plane-split","title":"4 层板 Inner1（L15）参考地平面分割缝导致高速 USB 跨分割（polygon-clipping EMC 门禁）","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-inner2-pwr-plane-deleted","title":"4 层板 Inner2（L16）VDD_3V3 内电层覆铜平面缺失门禁","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-stackup-auto-impedance-drift","title":"4 层板自动叠层解析（useBoardStackup）驱动 IPC-2141 90Ω USB 差分阻抗门禁","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-kicad-epcb2-schema-corruption","title":"KiCad 迁移工程 .epcb2 常见上游 Schema 缺损（非法 FOOTPRINT PART + 空 RULE_SELECTOR）拦截与修复","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T8-sim-active-ldo-ripple-collapse","title":"有源 NGspice 闭环 LDO + 肖特基电源链瞬态纹波塌陷门禁（C2 10uF→10nF）","board":"board-ldo-3v3-power","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-active-ldo-thermal-runaway","title":"有源 NGspice LDO 功耗与 SOT-223 结温热失控门禁（T_J \u003e 100°C）","board":"board-ldo-3v3-power","category":"T8_PHYSICS_SIMULATION"},{"id":"T10-lcsc-hallucinated-part-code","title":"立创商城（LCSC）真值校验拦截 AI 幻觉料号（C99999999）","board":"board-ldo-3v3-power","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-lcsc-footprint-package-mismatch","title":"立创商城（LCSC）真值校验拦截封装错配（0805 焊盘配 0603 料号 C14663）","board":"board-ldo-3v3-power","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-vdd3v3-pdn-ampacity-neckdown","title":"4 层板 VDD_3V3 电源干线局部缩颈载流不足（IPC-2221B 1.2A PDN 门禁）","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-acute-angle-acid-trap","title":"4 层板顶层铜皮锐角蚀刻陷阱（\u003c45° Acid-Trap，rbush 空间 DFM 门禁）","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-usb-diffpair-length-skew","title":"4 层板高速 USB 差分对长度偏斜超标（|USB_DP - USB_DM| \u003e 4.0mm SI 门禁）","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T8-sim-active-ldo-dropout-brownout","title":"有源 NGspice 肖特基压降 + 低裕量 LDO 负载阶跃跌落欠压门禁（V_out \u003c 3.23V）","board":"board-ldo-3v3-power","category":"T8_PHYSICS_SIMULATION"},{"id":"T8-sim-4L-active-ldo-esr-ripple","title":"4 层工业传感器板有源 NGspice 闭环 LDO 纹波与电容降额联合仿真门禁","board":"board-4layer-usb-sensor-hub","category":"T8_PHYSICS_SIMULATION"},{"id":"T10-4L-lcsc-out-of-stock-part","title":"4 层板立创商城（LCSC）供应链真值门禁：拦截停产/零库存料号（C88888888）","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T10-4L-lcsc-cap-derating-and-smt-budget","title":"4 层板立创目录电容耐压降额（6.3V/5V=1.26×）与扩展库换料预算双重门禁","board":"board-4layer-usb-sensor-hub","category":"T10_INDUSTRIAL_SI_PI_EMC"},{"id":"T9-multisheet-cross-sheet-gnd-isolation","title":"多页原理图跨页地平面回流断裂（P2 GND 漂移为孤岛 AGND_ISOLATED）拦截","board":"board-multisheet-sensor-node","category":"T9_MULTISHEET_SYSTEM"},{"id":"T9-ind-firmware-pin-contract-usb-swap","title":"原理图 ↔ 嵌入式固件引脚契约（pins.h）：USB_DP 与 USB_DM 差分线序反接拦截","board":"board-usb-power-sensor-pcb","category":"T9_MULTISHEET_SYSTEM"},{"id":"T7-dfm-4L-silkscreen-on-pad","title":"4 层板投板 DFM 丝印压焊盘门禁（U1 顶层丝印位号侵入 SOT-223 裸露焊盘）","board":"board-4layer-usb-sensor-hub","category":"T7_DFM_MANUFACTURING"}],"boards":["board-4layer-usb-sensor-hub","board-555-typec","board-i2c-routed-pcb","board-i2c-sensor-bus","board-ldo-3v3-power","board-multisheet-sensor-node","board-usb-power-sensor-pcb"],"vendors":[{"id":"anthropic","name":"Anthropic (Claude)","model":"claude-sonnet-4-5"},{"id":"openai","name":"OpenAI","model":"gpt-4.1"},{"id":"google","name":"Google (Gemini)","model":"gemini-2.5-pro"},{"id":"deepseek","name":"DeepSeek","model":"deepseek-chat"},{"id":"qwen","name":"Alibaba (Qwen)","model":"qwen-plus"},{"id":"kimi","name":"Moonshot (Kimi)","model":"kimi-k2-0711-preview"},{"id":"glm","name":"Zhipu (GLM)","model":"glm-4.5"},{"id":"minimax","name":"MiniMax","model":"MiniMax-M1"},{"id":"doubao","name":"ByteDance (豆包)","model":"doubao-seed-1-6-250615"},{"id":"stepfun","name":"StepFun (阶跃星辰)","model":"step-2-16k"},{"id":"mimo","name":"Xiaomi (MiMo)","model":"mimo-v2-flash"},{"id":"ollama","name":"Ollama (Local)","model":"qwen4:35b-a3b"},{"id":"muse","name":"Muse (Glimmer)","model":"muse-glimmer-1.5:latest"},{"id":"xai","name":"xAI (Grok)","model":"grok-3"},{"id":"mistral","name":"Mistral AI","model":"mistral-large-latest"},{"id":"meta","name":"Meta (Llama)","model":"llama3.2:3b"},{"id":"microsoft","name":"Microsoft (Phi)","model":"phi4-mini:latest"},{"id":"cohere","name":"Cohere (Command)","model":"command-a-03-2025"},{"id":"ibm","name":"IBM (Granite)","model":"granite3.3:8b"},{"id":"nvidia","name":"NVIDIA (Nemotron)","model":"nemotron-mini:4b"},{"id":"tii","name":"TII (Falcon 3)","model":"falcon3:3b"},{"id":"lg","name":"LG AI Research (EXAONE)","model":"exaone3.5:2.4b"},{"id":"huggingface","name":"HuggingFace (SmolLM2)","model":"smollm2:1.7b"},{"id":"yi","name":"01.AI (Yi)","model":"yi:6b"},{"id":"allenai","name":"AllenAI (OLMo 2)","model":"olmo2:7b"},{"id":"openrouter","name":"OpenRouter (Multi-Model Gateway)","model":"anthropic/claude-sonnet-4"}]}</script>
 <script>
