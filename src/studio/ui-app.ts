@@ -41,13 +41,15 @@ export const STUDIO_APP_JS = `
       menuBenchmark: 'MCP 接入与基准校准',
       menuToolbox: '⚙ 工程调试工具箱',
       backKanban: '← 返回极简看板',
-      kbDropPrompt: '把工程 .zip 或实板照片拖到这里，让 AI 自动跑完',
+      kbDropPrompt: '把工程 .zip 或实板照片拖到这里，选本机原生 Agent 开跑',
       kbDropPick: '选择文件',
-      kbCopyBrief: '复制 AI 提示词',
+      kbRunAgent: '开始运行',
+      kbCopyBrief: '复制提示词',
       kbVerdictLbl: '验收结论',
       kbCertLink: '证书 ↗',
-      kbFoldSummary: '展开详情（5 阶段 · 决策锁 · AI 提示词）',
+      kbFoldSummary: '展开详情（5 阶段 · 决策锁 · 日志与提示词）',
       kbFoldStages: '5 阶段验证状态',
+      kbFoldAgentLog: '原生 Agent 输出摘要',
       kbFoldPrompt: '封装给 AI 的运行提示词（drop-and-run）',
       tabWorkspace: '工程验证脚手架（以单板为中心）',
       dropTitle: '拖入工程包或实板单反照片',
@@ -79,13 +81,15 @@ export const STUDIO_APP_JS = `
       menuBenchmark: 'MCP & Benchmarks',
       menuToolbox: '⚙ Engineering Toolbox',
       backKanban: '← Back to Minimal Board',
-      kbDropPrompt: 'Drop a .zip project or real-board photo here for AI to run',
+      kbDropPrompt: 'Drop a .zip or board photo here & run with your native Agent',
       kbDropPick: 'Choose File',
-      kbCopyBrief: 'Copy AI Prompt',
+      kbRunAgent: 'Run Agent',
+      kbCopyBrief: 'Copy Prompt',
       kbVerdictLbl: 'Verdict',
       kbCertLink: 'Certificate ↗',
-      kbFoldSummary: 'Details (5 Stages · Locks · AI Prompt)',
+      kbFoldSummary: 'Details (5 Stages · Locks · Logs & Prompt)',
       kbFoldStages: '5-Stage Verification',
+      kbFoldAgentLog: 'Native Agent Output Summary',
       kbFoldPrompt: 'Encapsulated AI Run Prompt (drop-and-run)',
       tabWorkspace: 'Board Verification Scaffold (Single-Board)',
       dropTitle: 'Drop .zip Project or DSLR Board Photo',
@@ -131,6 +135,7 @@ export const STUDIO_APP_JS = `
         : 'https://leolin990405.github.io/lceda-eda-bench/');
     }
     if (typeof renderKanbanBoard === 'function') renderKanbanBoard();
+    if (typeof renderNativeAgentSelect === 'function') renderNativeAgentSelect();
   }
   (function initStudioLang() {
     var savedLang = 'zh';
@@ -730,6 +735,128 @@ export const STUDIO_APP_JS = `
     var promptTxt = buildDropAndRunPrompt(ws, sc, isEn);
     state.currentAiPrompt = promptTxt;
     if ($('kbPromptPreview')) $('kbPromptPreview').textContent = promptTxt;
+
+    // 6. Native Agent Attribution (quiet 1-line strip + folded output tail)
+    var nrun = ws.latestNativeAgentRun || null;
+    if ($('kbAgentMeta')) {
+      if (nrun) {
+        var sec = (Number(nrun.durationMs || 0) / 1000).toFixed(1) + 's';
+        var tokTotal = Number(nrun.inputTokens || 0) + Number(nrun.outputTokens || 0);
+        var tokPart = tokTotal > 0 ? (' · ' + tokTotal + ' tok') : '';
+        var exitPart = nrun.timedOut ? ' · TIMEOUT' : (nrun.exitCode === 0 ? '' : (' · exit ' + nrun.exitCode));
+        $('kbAgentMeta').textContent = (isEn ? 'Native Agent: ' : '执行引擎：') + nrun.agentName + ' · ' + sec + tokPart + exitPart;
+        $('kbAgentMeta').classList.remove('hidden');
+      } else {
+        $('kbAgentMeta').classList.add('hidden');
+      }
+    }
+    if ($('kbAgentLogPre') && $('kbAgentLogTitle')) {
+      var logTxt = nrun ? (nrun.stdoutTail || nrun.stderrTail || '') : '';
+      if (logTxt) {
+        $('kbAgentLogPre').textContent = logTxt;
+        $('kbAgentLogPre').classList.remove('hidden');
+        $('kbAgentLogTitle').classList.remove('hidden');
+      } else {
+        $('kbAgentLogPre').classList.add('hidden');
+        $('kbAgentLogTitle').classList.add('hidden');
+      }
+    }
+  }
+
+  function renderNativeAgentSelect() {
+    var sel = $('kbAgentSelect');
+    var btn = $('kbRunAgentBtn');
+    if (!sel) return;
+    var isEn = state.lang === 'en';
+    var agents = state.nativeAgents || [];
+    var avail = agents.filter(function(a) { return a.available; });
+    if (!avail.length) {
+      sel.innerHTML = '<option value="">' + (isEn ? 'No local CLI Agent' : '未检测到本地 Agent') + '</option>';
+      if (btn) btn.disabled = true;
+      return;
+    }
+    var prev = sel.value;
+    sel.innerHTML = avail.map(function(a) {
+      return '<option value="' + esc(a.id) + '">' + esc(a.displayName) + '</option>';
+    }).join('');
+    if (prev && avail.some(function(a) { return a.id === prev; })) sel.value = prev;
+    if (btn && !state.nativeAgentRunning) btn.disabled = false;
+  }
+
+  async function refreshNativeAgents() {
+    try {
+      var r = await fetch('/api/native-agents', { cache: 'no-store' });
+      if (!r.ok) return;
+      var j = await r.json();
+      state.nativeAgents = j.agents || [];
+      renderNativeAgentSelect();
+    } catch (e) {}
+  }
+
+  if ($('kbRunAgentBtn')) {
+    $('kbRunAgentBtn').addEventListener('click', async function() {
+      var active = getActiveEntry();
+      var agentId = $('kbAgentSelect') ? $('kbAgentSelect').value : '';
+      if (!active || !agentId) {
+        showToast(state.lang === 'en' ? 'No native Agent CLI selected' : '未选择可用的本地原生 Agent', 'copper');
+        return;
+      }
+      var btn = $('kbRunAgentBtn');
+      var st = $('kbDropStatus');
+      state.nativeAgentRunning = true;
+      btn.disabled = true;
+      if (st) {
+        st.classList.remove('hidden');
+        st.textContent = state.lang === 'en' ? ('Starting ' + agentId + ' in sandbox...') : ('正在隔离沙箱启动 ' + agentId + '...');
+      }
+      try {
+        var res = await fetch('/api/workspaces/' + encodeURIComponent(active.workspace.id) + '/run-native-agent', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ agentId: agentId, includePcb: true, verifyLcsc: true }),
+        });
+        var j = await res.json();
+        if (!res.ok || !j.ok) {
+          throw new Error(j.error || ('HTTP ' + res.status));
+        }
+        var es = new EventSource('/api/events/' + encodeURIComponent(j.jobId));
+        es.addEventListener('stage', function(ev) {
+          try {
+            var d = JSON.parse(ev.data);
+            var msg = d.payload && d.payload.message ? d.payload.message : '';
+            if (st && msg) st.textContent = msg;
+          } catch (e) {}
+        });
+        es.addEventListener('done', async function() {
+          es.close();
+          state.nativeAgentRunning = false;
+          btn.disabled = false;
+          if (st) st.textContent = state.lang === 'en' ? 'Done — judged deterministically' : '已完成原生 Agent 运行与确定性裁决';
+          showToast(state.lang === 'en' ? (j.agentName + ' finished & judged') : (j.agentName + ' 已跑完并完成客观裁决'));
+          await refreshAll(active.workspace.id);
+        });
+        es.addEventListener('error', function(ev) {
+          es.close();
+          state.nativeAgentRunning = false;
+          btn.disabled = false;
+          var errMsg = state.lang === 'en' ? 'Native agent run failed' : '原生 Agent 运行异常';
+          try {
+            if (ev && ev.data) {
+              var ed = JSON.parse(ev.data);
+              if (ed.payload && ed.payload.message) errMsg = ed.payload.message;
+            }
+          } catch (e) {}
+          if (st) st.textContent = errMsg;
+          showToast(errMsg, 'err');
+        });
+      } catch (err) {
+        state.nativeAgentRunning = false;
+        btn.disabled = false;
+        var m = err && err.message ? err.message : String(err);
+        if (st) st.textContent = m;
+        showToast(m, 'err');
+      }
+    });
   }
 
   if ($('kbBoardSelect')) {
@@ -1731,6 +1858,7 @@ export const STUDIO_APP_JS = `
     } catch (e) {}
   }
 
+  refreshNativeAgents();
   refreshJlcGuiSessions();
   refreshAll().then(function() {
     pollWorkspaceRevision();

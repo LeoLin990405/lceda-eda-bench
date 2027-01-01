@@ -70,7 +70,9 @@ export function renderStudioHtml(): string {
         <span class="kb-drop-status hidden" id="kbDropStatus"></span>
       </div>
       <div class="kb-drop-right">
-        <button class="btn primary sm" id="kbCopyBriefBtn" type="button" data-i18n="kbCopyBrief">复制 AI 提示词</button>
+        <select id="kbAgentSelect" class="kb-agent-select" aria-label="选择本机原生 Agent"></select>
+        <button class="btn primary sm" id="kbRunAgentBtn" type="button" data-i18n="kbRunAgent">开始运行</button>
+        <button class="btn sm" id="kbCopyBriefBtn" type="button" data-i18n="kbCopyBrief">复制提示词</button>
       </div>
     </div>
 
@@ -101,15 +103,18 @@ export function renderStudioHtml(): string {
           </div>
         </div>
 
+        <div id="kbAgentMeta" class="kb-agent-meta hidden"></div>
         <div id="kbRisksBody" class="kb-risks-body"></div>
 
         <!-- Secondary Details Folded by Default -->
         <details class="kb-fold" id="kbDetailsFold">
-          <summary data-i18n="kbFoldSummary">展开详情（5 阶段 · 决策锁 · AI 提示词）</summary>
+          <summary data-i18n="kbFoldSummary">展开详情（5 阶段 · 决策锁 · 日志与提示词）</summary>
           <div class="kb-fold-inner">
             <div class="kb-fold-sec-title" data-i18n="kbFoldStages">5 阶段验证状态</div>
             <div class="kb-stepper-compact" id="kbStepper"></div>
             <div class="kb-fold-meta" id="kbFoldMeta"></div>
+            <div class="kb-fold-sec-title hidden" id="kbAgentLogTitle" style="margin-top:12px;" data-i18n="kbFoldAgentLog">原生 Agent 输出摘要</div>
+            <pre class="kb-prompt-pre hidden" id="kbAgentLogPre"></pre>
             <div class="kb-fold-sec-title" style="margin-top:12px;" data-i18n="kbFoldPrompt">封装给 AI 的运行提示词（drop-and-run）</div>
             <pre class="kb-prompt-pre" id="kbPromptPreview"></pre>
           </div>

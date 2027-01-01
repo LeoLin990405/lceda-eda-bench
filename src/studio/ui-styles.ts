@@ -300,7 +300,29 @@ body::before {
 .kb-drop-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
 .kb-drop-title { font-size: 13px; color: var(--ink-2); }
 .kb-drop-status { font-size: 12px; color: var(--emerald); font-weight: 600; }
-.kb-drop-right { display: flex; align-items: center; gap: 8px; }
+.kb-drop-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kb-agent-select {
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 190px;
+  cursor: pointer;
+}
+.kb-agent-select:focus { outline: none; border-color: var(--emerald); }
+.kb-agent-meta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+}
 
 .kb-stage {
   display: grid;

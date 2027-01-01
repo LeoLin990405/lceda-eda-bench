@@ -30,6 +30,7 @@ import { verifyProjectBomWithLcsc } from '../runners/bom-verifier.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
 import { auditProject } from '../runners/project-auditor.js';
+import type { NativeAgentExecFn, NativeAgentProbeFn } from '../runners/native-agent-runner.js';
 import { findTask, TASK_REGISTRY } from '../tasks/registry.js';
 import { StudioJobBus } from './job-bus.js';
 import { buildEcosystemIntegrationKit } from './routes-ecosystem.js';
@@ -69,6 +70,8 @@ export interface StudioServerOptions {
   cliVersionOverride?: string;
   vlmInspector?: (req: unknown) => Promise<VisionInspectResponse>;
   lcscSearchFn?: (query: string) => Promise<LcscCatalogPart[]>;
+  nativeAgentProbeFn?: NativeAgentProbeFn;
+  nativeAgentExecFn?: NativeAgentExecFn;
 }
 
 export interface StudioServerHandle {
@@ -425,6 +428,8 @@ export function createStudioApp(
     cliVersionOverride: opts.cliVersionOverride,
     vlmInspector: opts.vlmInspector as never,
     lcscSearchFn: opts.lcscSearchFn,
+    nativeAgentProbeFn: opts.nativeAgentProbeFn,
+    nativeAgentExecFn: opts.nativeAgentExecFn,
     listWorkspacesFn,
   });
 

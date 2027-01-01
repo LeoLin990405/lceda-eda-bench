@@ -8,7 +8,8 @@ export type StudioJobKind =
   | 'decision-check'
   | 'diff-judge'
   | 'verify-bom'
-  | 'vision-inspect';
+  | 'vision-inspect'
+  | 'native-agent';
 
 export interface StudioSseEvent {
   type: 'stage' | 'log' | 'done' | 'error';

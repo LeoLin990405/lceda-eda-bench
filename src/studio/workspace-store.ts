@@ -93,6 +93,19 @@ export interface BoardWorkspaceRecord {
     reconciliation: BomReconciliationReport;
     ranAt: string;
   };
+  latestNativeAgentRun?: {
+    agentId: string;
+    agentName: string;
+    exitCode: number;
+    timedOut: boolean;
+    durationMs: number;
+    inputTokens: number;
+    outputTokens: number;
+    estimatedUsd?: number;
+    stdoutTail: string;
+    stderrTail?: string;
+    ranAt: string;
+  };
 }
 
 export interface WorkspaceWithScorecard {

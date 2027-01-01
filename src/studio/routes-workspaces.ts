@@ -15,7 +15,14 @@ import { appendDecision, loadDecisionLedger } from '../ledger/decision-store.js'
 import type { VisionImageInput, VisionInspectRequest, VisionInspectResponse } from '../providers/vision-inspector.js';
 import { runBoardPhotoInspection, runMultiTileBoardInspection } from '../runners/board-photo-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
+import {
+  detectNativeAgents,
+  runNativeAgentInSandbox,
+  type NativeAgentExecFn,
+  type NativeAgentProbeFn,
+} from '../runners/native-agent-runner.js';
 import { auditProject } from '../runners/project-auditor.js';
+import { getNativeAgentAdapter } from '../core/native-agents.js';
 import type { StudioJobBus } from './job-bus.js';
 import { findUploadedBoardPhoto, saveUploadedBoardPhoto } from './upload-store.js';
 import {
@@ -24,6 +31,7 @@ import {
   getWorkspacesRevision,
   loadWorkspace,
   saveWorkspace,
+  syncVerifyBoardToStudioWorkspace,
   type BoardWorkspaceRecord,
 } from './workspace-store.js';
 
@@ -37,6 +45,8 @@ export interface WorkspaceRouteDeps {
   cliVersionOverride?: string;
   vlmInspector?: (req: VisionInspectRequest) => Promise<VisionInspectResponse>;
   lcscSearchFn?: (query: string) => Promise<LcscCatalogPart[]>;
+  nativeAgentProbeFn?: NativeAgentProbeFn;
+  nativeAgentExecFn?: NativeAgentExecFn;
   listWorkspacesFn: () => Promise<Array<{ workspace: BoardWorkspaceRecord; scorecard: ReturnType<typeof computeWorkspaceScorecard> }>>;
 }
 
@@ -102,6 +112,14 @@ const WorkspaceDiffBodySchema = z.object({
   immutableDesignators: z.array(z.string().trim().min(1)).optional(),
 });
 
+const RunNativeAgentBodySchema = z.object({
+  agentId: z.string().trim().min(1),
+  goal: z.string().trim().max(2000).optional(),
+  includePcb: z.boolean().optional(),
+  verifyLcsc: z.boolean().optional(),
+  timeoutMs: z.number().int().min(5000).max(600000).optional(),
+});
+
 async function fileExists(p: string): Promise<boolean> {
   try {
     await access(p);
@@ -133,6 +151,94 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
   app.get('/api/workspaces/revision', async (c) => {
     const rev = await getWorkspacesRevision(deps.runsDir);
     return c.json(rev, 200, { 'cache-control': 'no-store' });
+  });
+
+  app.get('/api/native-agents', async (c) => {
+    const agents = await detectNativeAgents(deps.nativeAgentProbeFn);
+    return c.json({ agents }, 200, { 'cache-control': 'no-store' });
+  });
+
+  app.post('/api/workspaces/:id/run-native-agent', async (c) => {
+    await deps.listWorkspacesFn();
+    const ws = await loadWorkspace(deps.runsDir, c.req.param('id'));
+    if (!ws) return c.json({ ok: false, error: 'Workspace not found.' }, 404);
+    const parsed = RunNativeAgentBodySchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ ok: false, error: parsed.error.issues.map((i) => i.message).join('; ') }, 400);
+    }
+    const adapter = getNativeAgentAdapter(parsed.data.agentId);
+    if (!adapter) {
+      return c.json({ ok: false, error: `Unknown native agent: ${parsed.data.agentId}` }, 400);
+    }
+
+    const job = deps.jobBus.create('native-agent', ws.id);
+    const includePcb = parsed.data.includePcb ?? Boolean(ws.hasPcb);
+    const verifyLcsc = parsed.data.verifyLcsc !== false;
+
+    void (async () => {
+      try {
+        const outDir = path.join(deps.runsDir, `studio-native-${ws.id}-${job.id}`);
+        let firstPhotoAbs: string | undefined;
+        if (ws.photos.length > 0) {
+          const found = await findUploadedBoardPhoto(deps.runsDir, ws.photos[0]!.photoId);
+          if (found) firstPhotoAbs = found.absPath;
+        }
+        const runRes = await runNativeAgentInSandbox({
+          agentId: adapter.id,
+          repoRoot: deps.repoRoot,
+          boardName: ws.name,
+          projectPath: ws.eprj3Path,
+          contractId: !ws.eprj3Path ? ws.id : undefined,
+          photoPath: !ws.eprj3Path ? firstPhotoAbs : undefined,
+          goal: parsed.data.goal,
+          includePcb,
+          verifyLcsc,
+          decisionsStorePath: deps.decisionsStorePath,
+          outDir,
+          timeoutMs: parsed.data.timeoutMs,
+          driver: deps.driver,
+          catalogClient: deps.catalogClient,
+          vlmInspector: deps.vlmInspector as never,
+          lcscSearchFn: deps.lcscSearchFn,
+          execAgentFn: deps.nativeAgentExecFn,
+          onStage: (step, message) => deps.jobBus.emit(job, 'stage', { step, message }),
+        });
+
+        await syncVerifyBoardToStudioWorkspace(deps.runsDir, {
+          boardName: ws.name,
+          projectPath: ws.eprj3Path,
+          contractId: !ws.eprj3Path ? ws.id : undefined,
+          expectedBom: runRes.verifyResult.expectedBom,
+          designAuditDetail: runRes.verifyResult.designAuditDetail,
+        });
+
+        const updated = (await loadWorkspace(deps.runsDir, ws.id)) ?? ws;
+        updated.latestNativeAgentRun = {
+          agentId: runRes.agentId,
+          agentName: runRes.agentName,
+          exitCode: runRes.exitCode,
+          timedOut: runRes.timedOut,
+          durationMs: runRes.durationMs,
+          inputTokens: runRes.inputTokens,
+          outputTokens: runRes.outputTokens,
+          estimatedUsd: runRes.estimatedUsd,
+          stdoutTail: runRes.stdoutTail,
+          stderrTail: runRes.stderrTail || undefined,
+          ranAt: new Date().toISOString(),
+        };
+        await saveWorkspace(deps.runsDir, updated);
+
+        deps.jobBus.emit(job, 'done', {
+          workspace: updated,
+          scorecard: computeWorkspaceScorecard(updated),
+          nativeRun: updated.latestNativeAgentRun,
+        });
+      } catch (err) {
+        deps.jobBus.emit(job, 'error', { message: err instanceof Error ? err.message : String(err) });
+      }
+    })();
+
+    return c.json({ ok: true, jobId: job.id, agentId: adapter.id, agentName: adapter.displayName }, 202);
   });
 
   app.post('/api/workspaces', async (c) => {
