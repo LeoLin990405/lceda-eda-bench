@@ -111,11 +111,13 @@ export function renderStudioHtml(): string {
 
         <!-- Secondary Details Folded by Default -->
         <details class="kb-fold" id="kbDetailsFold">
-          <summary data-i18n="kbFoldSummary">展开详情（5 阶段 · 决策锁 · 日志与提示词）</summary>
+          <summary data-i18n="kbFoldSummary">展开详情（5 阶段 · 多 Agent 对比 · 日志与提示词）</summary>
           <div class="kb-fold-inner">
             <div class="kb-fold-sec-title" data-i18n="kbFoldStages">5 阶段验证状态</div>
             <div class="kb-stepper-compact" id="kbStepper"></div>
             <div class="kb-fold-meta" id="kbFoldMeta"></div>
+            <div class="kb-fold-sec-title hidden" id="kbAgentHistoryTitle" style="margin-top:12px;" data-i18n="kbFoldHistory">多原生 Agent 同板横向对比</div>
+            <div id="kbAgentHistoryBox" class="kb-history-box hidden"></div>
             <div class="kb-fold-sec-title hidden" id="kbAgentLogTitle" style="margin-top:12px;" data-i18n="kbFoldAgentLog">原生 Agent 输出摘要</div>
             <pre class="kb-prompt-pre hidden" id="kbAgentLogPre"></pre>
             <div class="kb-fold-sec-title" style="margin-top:12px;" data-i18n="kbFoldPrompt">封装给 AI 的运行提示词（drop-and-run）</div>

@@ -323,6 +323,27 @@ body::before {
   padding: 6px 10px;
   margin-bottom: 10px;
 }
+.kb-history-box {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  overflow-x: auto;
+}
+.kb-history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.kb-history-table th, .kb-history-table td {
+  padding: 6px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.kb-history-table tr:last-child td { border-bottom: none; }
+.kb-history-table th { color: var(--ink-3); font-weight: 600; font-size: 11px; }
+.kb-history-best { color: var(--pass-fg); font-weight: 700; }
 
 .kb-stage {
   display: grid;

@@ -55,7 +55,7 @@ export const NATIVE_AGENT_ADAPTERS: readonly NativeAgentAdapter[] = [
     versionArgs: ['--version'],
     supportsMcpConfig: false,
     homepage: 'https://github.com/openai/codex',
-    buildArgs: ({ prompt }) => ['exec', '--json', prompt],
+    buildArgs: ({ prompt }) => ['exec', '--sandbox', 'workspace-write', '--skip-git-repo-check', '--json', prompt],
   },
   {
     id: 'cursor-agent',

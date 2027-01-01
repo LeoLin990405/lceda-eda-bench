@@ -218,11 +218,13 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
         if (runRes.verifiedBundleZipPath) {
           const artRoot = path.join(deps.runsDir, 'studio-workspaces', 'artifacts', updated.id);
           await mkdir(artRoot, { recursive: true });
-          const destZip = path.join(artRoot, 'verified-project.zip');
+          const zipName = `verified-project-${job.id}.zip`;
+          const destZip = path.join(artRoot, zipName);
           await copyFile(runRes.verifiedBundleZipPath, destZip);
-          fixedBundleUrl = `/runs/studio-workspaces/artifacts/${updated.id}/verified-project.zip`;
+          fixedBundleUrl = `/runs/studio-workspaces/artifacts/${updated.id}/${zipName}`;
         }
-        updated.latestNativeAgentRun = {
+        const runRecord = {
+          runId: job.id,
           agentId: runRes.agentId,
           agentName: runRes.agentName,
           exitCode: runRes.exitCode,
@@ -235,10 +237,13 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           fixedBundleUrl,
           beforeScore,
           afterScore: updated.latestAudit?.score,
+          verdict: updated.latestAudit?.verdict,
           stdoutTail: runRes.stdoutTail,
           stderrTail: runRes.stderrTail || undefined,
           ranAt: new Date().toISOString(),
         };
+        updated.latestNativeAgentRun = runRecord;
+        updated.nativeAgentHistory = [runRecord, ...(updated.nativeAgentHistory ?? [])].slice(0, 12);
         await saveWorkspace(deps.runsDir, updated);
 
         deps.jobBus.emit(job, 'done', {

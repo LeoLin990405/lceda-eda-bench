@@ -93,7 +93,7 @@ test('Native Agent pure registry builds safe argv arrays without shell interpola
 
   const codexInv = buildNativeAgentInvocation('codex', { prompt: 'Check PCB' });
   assert.equal(codexInv.command, 'codex');
-  assert.deepEqual(codexInv.args, ['exec', '--json', 'Check PCB']);
+  assert.deepEqual(codexInv.args, ['exec', '--sandbox', 'workspace-write', '--skip-git-repo-check', '--json', 'Check PCB']);
 
   assert.equal(parseNativeAgentVersion('\u001B[32m2.1.352 (Claude Code)\u001B[0m\nextra'), '2.1.352 (Claude Code)');
   assert.throws(() => buildNativeAgentInvocation('nonexistent-agent', { prompt: 'hi' }), /UNKNOWN_NATIVE_AGENT/);
@@ -221,7 +221,7 @@ test('Studio v4.1 Native Agent shell detects local agents, runs sandboxed agent 
     assert.equal(afterJson.workspace.latestNativeAgentRun?.inputTokens, 1200);
     assert.equal(afterJson.workspace.latestNativeAgentRun?.outputTokens, 340);
     assert.ok(afterJson.workspace.latestNativeAgentRun?.modifiedFiles.includes('AGENT_REPAIR_NOTE.txt'));
-    assert.ok(afterJson.workspace.latestNativeAgentRun?.fixedBundleUrl?.endsWith('/verified-project.zip'));
+    assert.ok(afterJson.workspace.latestNativeAgentRun?.fixedBundleUrl?.includes('/verified-project-'));
     assert.ok(typeof afterJson.workspace.latestAudit?.score === 'number');
 
     // 6. Verify downloadable verified-project.zip is served as valid application/zip (PK header)
@@ -231,6 +231,34 @@ test('Studio v4.1 Native Agent shell detects local agents, runs sandboxed agent 
     const zipBytes = new Uint8Array(await zipRes.arrayBuffer());
     assert.equal(zipBytes[0], 0x50); // 'P'
     assert.equal(zipBytes[1], 0x4b); // 'K'
+
+    // 7. Run a SECOND native Agent (codex) on the SAME board and verify nativeAgentHistory comparison table
+    const run2Res = await fetch(`${handle.url}/api/workspaces/${boardWs.workspace.id}/run-native-agent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ agentId: 'codex', includePcb: false, verifyLcsc: false }),
+    });
+    assert.equal(run2Res.status, 202);
+    const { jobId: jobId2 } = (await run2Res.json()) as { jobId: string };
+    const sse2 = await (await fetch(`${handle.url}/api/events/${jobId2}`)).text();
+    assert.ok(sse2.includes('event: done'));
+
+    const histJson = (await (await fetch(`${handle.url}/api/workspaces/${boardWs.workspace.id}`)).json()) as {
+      workspace: {
+        nativeAgentHistory?: Array<{
+          runId: string;
+          agentId: string;
+          fixedBundleUrl?: string;
+        }>;
+      };
+    };
+    assert.equal(histJson.workspace.nativeAgentHistory?.length, 2);
+    assert.equal(histJson.workspace.nativeAgentHistory?.[0]?.agentId, 'codex');
+    assert.equal(histJson.workspace.nativeAgentHistory?.[1]?.agentId, 'claude');
+    assert.notEqual(
+      histJson.workspace.nativeAgentHistory?.[0]?.fixedBundleUrl,
+      histJson.workspace.nativeAgentHistory?.[1]?.fixedBundleUrl,
+    );
   } finally {
     await handle.close();
     await rm(tmpDir, { recursive: true, force: true });

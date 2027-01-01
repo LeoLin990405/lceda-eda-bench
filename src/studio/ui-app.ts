@@ -48,8 +48,9 @@ export const STUDIO_APP_JS = `
       kbVerdictLbl: '验收结论',
       kbBundleLink: '下载已验证工程 ⬇',
       kbCertLink: '证书 ↗',
-      kbFoldSummary: '展开详情（5 阶段 · 决策锁 · 日志与提示词）',
+      kbFoldSummary: '展开详情（5 阶段 · 多 Agent 对比 · 日志与提示词）',
       kbFoldStages: '5 阶段验证状态',
+      kbFoldHistory: '多原生 Agent 同板横向对比',
       kbFoldAgentLog: '原生 Agent 输出摘要',
       kbFoldPrompt: '封装给 AI 的运行提示词（drop-and-run）',
       tabWorkspace: '工程验证脚手架（以单板为中心）',
@@ -89,8 +90,9 @@ export const STUDIO_APP_JS = `
       kbVerdictLbl: 'Verdict',
       kbBundleLink: 'Download Verified .zip ⬇',
       kbCertLink: 'Certificate ↗',
-      kbFoldSummary: 'Details (5 Stages · Locks · Logs & Prompt)',
+      kbFoldSummary: 'Details (5 Stages · Agent Compare · Logs & Prompt)',
       kbFoldStages: '5-Stage Verification',
+      kbFoldHistory: 'Native Agent Same-Board Comparison',
       kbFoldAgentLog: 'Native Agent Output Summary',
       kbFoldPrompt: 'Encapsulated AI Run Prompt (drop-and-run)',
       tabWorkspace: 'Board Verification Scaffold (Single-Board)',
@@ -777,6 +779,46 @@ export const STUDIO_APP_JS = `
       } else {
         $('kbAgentLogPre').classList.add('hidden');
         $('kbAgentLogTitle').classList.add('hidden');
+      }
+    }
+
+    // 7. Folded Multi-Native-Agent Same-Board Comparison Table
+    var hist = Array.isArray(ws.nativeAgentHistory) && ws.nativeAgentHistory.length
+      ? ws.nativeAgentHistory
+      : (nrun ? [nrun] : []);
+    if ($('kbAgentHistoryBox') && $('kbAgentHistoryTitle')) {
+      if (hist.length > 0) {
+        var bestScore = Math.max.apply(null, hist.map(function(h) { return typeof h.afterScore === 'number' ? h.afterScore : -1; }));
+        var rowsHtml = hist.map(function(h) {
+          var s = typeof h.afterScore === 'number'
+            ? ((typeof h.beforeScore === 'number' && h.beforeScore !== h.afterScore) ? (h.beforeScore + '→' + h.afterScore) : String(h.afterScore))
+            : '—';
+          var isBest = typeof h.afterScore === 'number' && h.afterScore === bestScore && bestScore >= 0;
+          var tok = Number(h.inputTokens || 0) + Number(h.outputTokens || 0);
+          var modCnt = Array.isArray(h.modifiedFiles) ? h.modifiedFiles.length : 0;
+          var zipCell = h.fixedBundleUrl
+            ? ('<a href="' + esc(h.fixedBundleUrl) + '" download style="color:var(--emerald);font-weight:600;text-decoration:none;">.zip ⬇</a>')
+            : '—';
+          return '<tr>'
+            + '<td><strong>' + esc(h.agentName) + '</strong>' + (h.exitCode !== 0 ? (' <span class="sub">(exit ' + h.exitCode + ')</span>') : '') + '</td>'
+            + '<td>' + (h.verdict ? badge(h.verdict) : '—') + '</td>'
+            + '<td class="' + (isBest ? 'kb-history-best' : '') + '">' + esc(s) + '</td>'
+            + '<td>' + modCnt + '</td>'
+            + '<td>' + (Number(h.durationMs || 0) / 1000).toFixed(1) + 's</td>'
+            + '<td>' + (tok > 0 ? tok : '—') + '</td>'
+            + '<td>' + zipCell + '</td>'
+            + '</tr>';
+        }).join('');
+        $('kbAgentHistoryBox').innerHTML = '<table class="kb-history-table"><thead><tr>'
+          + '<th>Agent</th><th>' + (isEn ? 'Verdict' : '裁决') + '</th><th>' + (isEn ? 'Score' : '得分') + '</th>'
+          + '<th>' + (isEn ? 'Edits' : '改动') + '</th><th>' + (isEn ? 'Time' : '耗时') + '</th>'
+          + '<th>Tokens</th><th>' + (isEn ? 'Bundle' : '产物') + '</th>'
+          + '</tr></thead><tbody>' + rowsHtml + '</tbody></table>';
+        $('kbAgentHistoryBox').classList.remove('hidden');
+        $('kbAgentHistoryTitle').classList.remove('hidden');
+      } else {
+        $('kbAgentHistoryBox').classList.add('hidden');
+        $('kbAgentHistoryTitle').classList.add('hidden');
       }
     }
   }

@@ -21,6 +21,26 @@ export interface WorkspacePhotoRef {
   uploadedAt: string;
 }
 
+export interface NativeAgentRunRecord {
+  runId: string;
+  agentId: string;
+  agentName: string;
+  exitCode: number;
+  timedOut: boolean;
+  durationMs: number;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedUsd?: number;
+  modifiedFiles: string[];
+  fixedBundleUrl?: string;
+  beforeScore?: number;
+  afterScore?: number;
+  verdict?: string;
+  stdoutTail: string;
+  stderrTail?: string;
+  ranAt: string;
+}
+
 export interface BoardWorkspaceRecord {
   id: string;
   name: string;
@@ -93,23 +113,8 @@ export interface BoardWorkspaceRecord {
     reconciliation: BomReconciliationReport;
     ranAt: string;
   };
-  latestNativeAgentRun?: {
-    agentId: string;
-    agentName: string;
-    exitCode: number;
-    timedOut: boolean;
-    durationMs: number;
-    inputTokens: number;
-    outputTokens: number;
-    estimatedUsd?: number;
-    modifiedFiles: string[];
-    fixedBundleUrl?: string;
-    beforeScore?: number;
-    afterScore?: number;
-    stdoutTail: string;
-    stderrTail?: string;
-    ranAt: string;
-  };
+  latestNativeAgentRun?: NativeAgentRunRecord;
+  nativeAgentHistory?: NativeAgentRunRecord[];
 }
 
 export interface WorkspaceWithScorecard {
