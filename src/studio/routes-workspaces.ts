@@ -1,4 +1,4 @@
-import { access, mkdir, readFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Hono } from 'hono';
 import { z } from 'zod';
@@ -174,6 +174,7 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
     const job = deps.jobBus.create('native-agent', ws.id);
     const includePcb = parsed.data.includePcb ?? Boolean(ws.hasPcb);
     const verifyLcsc = parsed.data.verifyLcsc !== false;
+    const beforeScore = ws.latestAudit?.score;
 
     void (async () => {
       try {
@@ -213,6 +214,14 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
         });
 
         const updated = (await loadWorkspace(deps.runsDir, ws.id)) ?? ws;
+        let fixedBundleUrl: string | undefined;
+        if (runRes.verifiedBundleZipPath) {
+          const artRoot = path.join(deps.runsDir, 'studio-workspaces', 'artifacts', updated.id);
+          await mkdir(artRoot, { recursive: true });
+          const destZip = path.join(artRoot, 'verified-project.zip');
+          await copyFile(runRes.verifiedBundleZipPath, destZip);
+          fixedBundleUrl = `/runs/studio-workspaces/artifacts/${updated.id}/verified-project.zip`;
+        }
         updated.latestNativeAgentRun = {
           agentId: runRes.agentId,
           agentName: runRes.agentName,
@@ -222,6 +231,10 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           inputTokens: runRes.inputTokens,
           outputTokens: runRes.outputTokens,
           estimatedUsd: runRes.estimatedUsd,
+          modifiedFiles: runRes.modifiedFiles,
+          fixedBundleUrl,
+          beforeScore,
+          afterScore: updated.latestAudit?.score,
           stdoutTail: runRes.stdoutTail,
           stderrTail: runRes.stderrTail || undefined,
           ranAt: new Date().toISOString(),

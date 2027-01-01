@@ -102,6 +102,10 @@ export interface BoardWorkspaceRecord {
     inputTokens: number;
     outputTokens: number;
     estimatedUsd?: number;
+    modifiedFiles: string[];
+    fixedBundleUrl?: string;
+    beforeScore?: number;
+    afterScore?: number;
     stdoutTail: string;
     stderrTail?: string;
     ranAt: string;

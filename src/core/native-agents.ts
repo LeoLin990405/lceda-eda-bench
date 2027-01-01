@@ -158,3 +158,64 @@ export function buildSandboxNativeAgentPrompt(opts: {
   }
   return lines.join('\n');
 }
+
+/**
+ * Pure parser that extracts a clean human-readable summary from native Agent JSON / JSONL
+ * stdout/stderr (Claude Code, Codex CLI, Cursor Agent, OpenCode, Gemini CLI) so the folded
+ * Studio log drawer never shows raw telemetry JSON blobs when structured fields exist.
+ */
+export function extractNativeAgentSummary(stdout: string, stderr: string, maxChars = 1400): string {
+  const clip = (s: string): string => {
+    const t = s.trim();
+    return t.length <= maxChars ? t : `${t.slice(0, maxChars - 1)}…`;
+  };
+  const tryObj = (obj: Record<string, unknown>): string | undefined => {
+    if (typeof obj.result === 'string' && obj.result.trim()) return obj.result.trim();
+    if (typeof obj.response === 'string' && obj.response.trim()) return obj.response.trim();
+    if (typeof obj.text === 'string' && obj.text.trim()) return obj.text.trim();
+    if (typeof obj.message === 'string' && obj.message.trim()) return obj.message.trim();
+    if (obj.item && typeof obj.item === 'object' && typeof (obj.item as Record<string, unknown>).text === 'string') {
+      return String((obj.item as Record<string, unknown>).text).trim();
+    }
+    if (typeof obj.error === 'string' && obj.error.trim()) return `ERROR: ${obj.error.trim()}`;
+    if (obj.error && typeof obj.error === 'object' && typeof (obj.error as Record<string, unknown>).message === 'string') {
+      return `ERROR: ${String((obj.error as Record<string, unknown>).message).trim()}`;
+    }
+    if (typeof obj.terminal_reason === 'string' && obj.terminal_reason.trim()) {
+      return `Agent terminated (${obj.terminal_reason.trim()})`;
+    }
+    return undefined;
+  };
+
+  const rawOut = stdout.trim();
+  if (rawOut.startsWith('{') && rawOut.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(rawOut) as Record<string, unknown>;
+      const msg = tryObj(parsed);
+      if (msg) return clip(msg);
+    } catch {
+      // fall through to JSONL parsing
+    }
+  }
+
+  const extractedLines: string[] = [];
+  for (const line of rawOut.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) continue;
+    try {
+      const parsed = JSON.parse(trimmed) as Record<string, unknown>;
+      const msg = tryObj(parsed);
+      if (msg) extractedLines.push(msg);
+    } catch {
+      // ignore non-JSON line
+    }
+  }
+  if (extractedLines.length > 0) {
+    return clip(extractedLines.slice(-3).join('\n'));
+  }
+
+  if (rawOut) return clip(rawOut);
+  if (stderr.trim()) return clip(stderr);
+  return '';
+}
+

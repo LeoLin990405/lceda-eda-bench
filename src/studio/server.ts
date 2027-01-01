@@ -109,6 +109,7 @@ const MIME_BY_EXT: Record<string, string> = {
   '.jsonl': 'application/x-ndjson; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
+  '.zip': 'application/zip',
 };
 
 const AddDecisionBodySchema = z.object({

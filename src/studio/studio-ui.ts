@@ -99,7 +99,10 @@ export function renderStudioHtml(): string {
                 <span class="kb-score-num" id="kbScoreNum">—</span>
               </div>
             </div>
-            <a class="btn sm hidden" id="kbCertLink" href="#" target="_blank" rel="noopener" data-i18n="kbCertLink">证书 ↗</a>
+            <div class="row" style="gap:6px;">
+              <a class="btn primary sm hidden" id="kbBundleLink" href="#" download data-i18n="kbBundleLink">下载已验证工程 ⬇</a>
+              <a class="btn sm hidden" id="kbCertLink" href="#" target="_blank" rel="noopener" data-i18n="kbCertLink">证书 ↗</a>
+            </div>
           </div>
         </div>
 

@@ -1,12 +1,15 @@
 import { execFile, spawn } from 'node:child_process';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { zipSync } from 'fflate';
 import { parseCliAgentUsage } from '../core/cli-token-parser.js';
 import {
   buildNativeAgentInvocation,
   buildSandboxNativeAgentPrompt,
+  extractNativeAgentSummary,
   NATIVE_AGENT_ADAPTERS,
   parseNativeAgentVersion,
   type NativeAgentId,
@@ -71,8 +74,60 @@ export interface NativeAgentSandboxRunResult {
   stdoutTail: string;
   stderrTail: string;
   prompt: string;
+  modifiedFiles: string[];
+  verifiedBundleZipPath?: string;
   verifyResult: Awaited<ReturnType<typeof verifyBoardUnified>>;
   summaryPath: string;
+}
+
+async function snapshotDirHashes(rootDir: string): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const walk = async (cur: string): Promise<void> => {
+    const entries = await readdir(cur, { withFileTypes: true }).catch(() => []);
+    for (const ent of entries) {
+      if (ent.name === '.git' || ent.name === 'node_modules') continue;
+      const full = path.join(cur, ent.name);
+      if (ent.isDirectory()) {
+        await walk(full);
+      } else if (ent.isFile()) {
+        const rel = path.relative(rootDir, full).split(path.sep).join('/');
+        const buf = await readFile(full).catch(() => null);
+        if (buf) out.set(rel, createHash('sha256').update(buf).digest('hex'));
+      }
+    }
+  };
+  await walk(rootDir);
+  return out;
+}
+
+function diffFileSnapshots(before: Map<string, string>, after: Map<string, string>): string[] {
+  const changed = new Set<string>();
+  for (const [k, h] of after) {
+    if (before.get(k) !== h) changed.add(k);
+  }
+  for (const k of before.keys()) {
+    if (!after.has(k)) changed.add(k);
+  }
+  return [...changed].sort((a, b) => a.localeCompare(b));
+}
+
+async function packSandboxToZip(sandboxDir: string, destZipPath: string): Promise<void> {
+  const files: Record<string, Uint8Array> = {};
+  const walk = async (cur: string): Promise<void> => {
+    const entries = await readdir(cur, { withFileTypes: true }).catch(() => []);
+    for (const ent of entries) {
+      if (ent.name === '.git' || ent.name === 'node_modules') continue;
+      const full = path.join(cur, ent.name);
+      if (ent.isDirectory()) {
+        await walk(full);
+      } else if (ent.isFile()) {
+        const rel = path.relative(sandboxDir, full).split(path.sep).join('/');
+        files[rel] = new Uint8Array(await readFile(full));
+      }
+    }
+  };
+  await walk(sandboxDir);
+  await writeFile(destZipPath, zipSync(files, { level: 6 }));
 }
 
 async function defaultProbeCommand(command: string, args: string[]): Promise<{ ok: boolean; version?: string }> {
@@ -258,6 +313,7 @@ export async function runNativeAgentInSandbox(
     cleanEnv.EDA_BENCH_SANDBOX_DIR = sandboxDir;
     if (sandboxEprj3Path) cleanEnv.EDA_BENCH_PROJECT = sandboxEprj3Path;
 
+    const beforeHashes = sandboxEprj3Path ? await snapshotDirHashes(sandboxDir) : new Map<string, string>();
     const execFn = opts.execAgentFn ?? defaultExecAgent;
     const agentRes = await execFn({
       command: invocation.command,
@@ -271,7 +327,22 @@ export async function runNativeAgentInSandbox(
     await writeFile(path.join(outDir, 'native-agent-stdout.log'), agentRes.stdout, 'utf8');
     await writeFile(path.join(outDir, 'native-agent-stderr.log'), agentRes.stderr, 'utf8');
 
-    opts.onStage?.('DETERMINISTIC_JUDGE', '原生 Agent 已结束，正在用确定性 5 层引擎客观裁决…');
+    const afterHashes = sandboxEprj3Path ? await snapshotDirHashes(sandboxDir) : new Map<string, string>();
+    const modifiedFiles = diffFileSnapshots(beforeHashes, afterHashes);
+
+    let verifiedBundleZipPath: string | undefined;
+    if (sandboxEprj3Path && modifiedFiles.length > 0) {
+      const zipDest = path.join(outDir, 'verified-sandbox-project.zip');
+      await packSandboxToZip(sandboxDir, zipDest);
+      verifiedBundleZipPath = zipDest;
+    }
+
+    opts.onStage?.(
+      'DETERMINISTIC_JUDGE',
+      modifiedFiles.length > 0
+        ? `原生 Agent 修改了 ${modifiedFiles.length} 个文件，正在用确定性 5 层引擎客观裁决…`
+        : '原生 Agent 已结束，正在用确定性 5 层引擎客观裁决…',
+    );
 
     const verifyResult = await verifyBoardUnified({
       projectPath: sandboxEprj3Path,
@@ -300,9 +371,11 @@ export async function runNativeAgentInSandbox(
       outputTokens: usage.outputTokens,
       estimatedUsd: usage.estimatedUsd,
       turns: usage.turns,
-      stdoutTail: tailText(agentRes.stdout),
+      stdoutTail: extractNativeAgentSummary(agentRes.stdout, agentRes.stderr),
       stderrTail: tailText(agentRes.stderr, 800),
       prompt,
+      modifiedFiles,
+      verifiedBundleZipPath,
       verifyResult,
       summaryPath: path.join(outDir, 'native-agent-run.json'),
     };

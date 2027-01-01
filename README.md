@@ -2,13 +2,13 @@
 
 [![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/badge/Release-v1.0.0--rc1-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
-[![Unit Tests](https://img.shields.io/badge/Unit_Tests-104%2F104_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
+[![Unit Tests](https://img.shields.io/badge/Unit_Tests-107%2F107_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Formal Verification](https://img.shields.io/badge/Formal_Verification-Lean4_Z3_Quint_TLA%2B_5%2F5-2D6A4F)](docs/FORMAL_VERIFICATION.md)
 [![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-181_Trials_24_Vendors-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
 [![60-Task Catalog](https://img.shields.io/badge/60--Task_Catalog-T1--T10-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
 [![3-OS Oracle Calibration](https://img.shields.io/badge/3--OS_Oracle-360%2F360_v4.1.148-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
-> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v1.0.0-rc1` 发布候选** · **macOS / Ubuntu Linux / Windows 11 三端统一 `JLCEDA Pro v4.1.148.7025a4ca` × 60 题 = 360/360 + 15 套里程碑 / 130 轮实机零误差校准（`0% FPR / 0% FNR / 0 ERROR / 0 泄漏会话`）+ 24 家独立全球模型厂商（20 家实测通过）181 轮真机实测 + 5 引擎形式化验证（Lean 4 · 9 定理 0 `sorry` / Z3 SMT / Quint / TLA+ TLC / Hypothesis 实捕并修复 4 个真实边界缺陷）+ 上游官方仓实证缺陷报告 [easyeda/kicad-to-easyeda-eprj3#5](https://github.com/easyeda/kicad-to-easyeda-eprj3/issues/5)** · **7 块真实 `.eprj3` 硬件板（含原生 4 层 JLC04161H-7628）× 60 题（`T1`–`T10`）+ 17 MCP Tools（Dual-MCP 共 20 工具）/ 4 Resources / 4 Prompts + 官方 `.eext` 伴生扩展 + 双向画布交叉探针 `locate` + `eval-suite` / `compare-runs` + Studio v2.2 + GitHub Pages Portal v4 + 104/104 离线单测**）
+> **#嘉立创EDA AI生态热身赛** · 工具生态赛道参赛作品（**`v1.0.0-rc1` 发布候选** · **macOS / Ubuntu Linux / Windows 11 三端统一 `JLCEDA Pro v4.1.148.7025a4ca` × 60 题 = 360/360 + 15 套里程碑 / 130 轮实机零误差校准（`0% FPR / 0% FNR / 0 ERROR / 0 泄漏会话`）+ 24 家独立全球模型厂商（20 家实测通过）181 轮真机实测 + 5 引擎形式化验证（Lean 4 · 9 定理 0 `sorry` / Z3 SMT / Quint / TLA+ TLC / Hypothesis 实捕并修复 4 个真实边界缺陷）+ 上游官方仓实证缺陷报告 [easyeda/kicad-to-easyeda-eprj3#5](https://github.com/easyeda/kicad-to-easyeda-eprj3/issues/5)** · **7 块真实 `.eprj3` 硬件板（含原生 4 层 JLC04161H-7628）× 60 题（`T1`–`T10`）+ 17 MCP Tools（Dual-MCP 共 20 工具）/ 4 Resources / 6 Prompts（含万能 `drop-and-run` 与 `locate-and-fix-in-editor`）+ 官方 `.eext` 伴生扩展 + 双向画布交叉探针 `locate` + Studio v4.2 原生 Agent 极简可视化外壳（零自造 Agent，自动接管本机 Claude Code / Codex / Cursor / OpenCode / Gemini CLI 隔离沙箱改板、自动裁判与已验证 `.zip` 导出 + MCP 实时免刷新同步）+ 嘉立创品牌色中英双语云端门户（`/` 与 `/en/`）+ 107/107 离线单测**）
 
 **EDA-Bench** 是面向嘉立创 EDA 专业版（`.eprj3` 工程格式 + `lceda-pro` 内置 CLI）的**开源、中立硬件 AI 自动化评测基准、五层四态确定性裁判台与多模型长程回归平台**——首个面向嘉立创 EDA 专业版原生引擎（对比现有 KiCad-only 学术基准如 PCBWorld-Bench / Open-Schematics-Eval / HWE-Bench）打通 **原理图 → PCB DRC → 飞线 → 封装同步 → Gerber & SMT 坐标制造门禁** 的全链路评测与审计基础设施。
 
@@ -61,7 +61,7 @@ npm run build
 # 0. 大众评审 / 新手一键 5 步快速体验（自动检测客户端 + 全链路 PCB/DFM 体检 + 决策闸门演示 + 输出 MCP 配置）
 node dist/cli.js quickstart --out runs/quickstart
 
-# 0b. 启动本地 Studio v2.2 统一板卡工作台（默认监听 http://127.0.0.1:4546：实时发现桌面上打开的嘉立创 EDA GUI 窗口并一键挂载 Cmd+S 实时伴生监控、实时搜索与快捷过滤、主动提示 Toast、@tracespace/core 正反面实景图、离线 Chart.js、PR 前后 Diff、LCSC BOM 真值、决策账本、4 套内置真板参考契约与单反高清 ROI/多块自动扫描核销）
+# 0b. 启动本地 Studio v4.2 原生 Agent 极简可视化外壳（默认监听 http://127.0.0.1:4546：自动探测本机 Claude Code / Codex / Cursor Agent / OpenCode / Gemini CLI，拖入 .zip 或实板照片即可一键在隔离沙箱中运行原生 Agent、实时同步 @tracespace/core PCB 实景图与 NGspice 波形、客观裁决并导出已验证 .zip 产物包；支持中/英实时切换，工程调试工具箱按需折叠展开）
 node dist/cli.js studio --port 4546
 
 # 0c. 嘉立创 EDA 桌面实时伴生监控（不传 --project 自动吸附当前桌面 GUI 打开的 .eprj3；每次 Cmd+S 秒级增量 L1 校验 + 沙箱审计 + 决策锁守卫，绝不触碰用户窗口）
@@ -82,7 +82,7 @@ node dist/cli.js locate --clear-markers
 # 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor
 
-# 2. 运行离线单元测试（104 组全覆盖 SDD/EDD/NDD/AIDD、形式化加固回归锁、60 题基准、4 层叠层、@tracespace/core、rbush/polygon-clipping SI/EMC、决策闸门、闭环自愈、MCP 17T+4R+4P、Cross-OS 与 Portal v4 测试，无需启动客户端）
+# 2. 运行离线单元测试（107 组全覆盖 SDD/EDD/NDD/AIDD、形式化加固回归锁、60 题基准、4 层叠层、@tracespace/core、rbush/polygon-clipping SI/EMC、决策闸门、闭环自愈、MCP 17T+4R+6P、原生 Agent 隔离沙箱与验证包导出、Cross-OS 与双语门户测试，无需启动客户端）
 npm test
 
 # 2-formal. 一键复现 5 引擎形式化验证套件（Lean 4 + Z3 SMT + Quint + TLA+ TLC + Hypothesis -> reports/formal-verification-certificate.json）

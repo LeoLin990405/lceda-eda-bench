@@ -46,6 +46,7 @@ export const STUDIO_APP_JS = `
       kbRunAgent: '开始运行',
       kbCopyBrief: '复制提示词',
       kbVerdictLbl: '验收结论',
+      kbBundleLink: '下载已验证工程 ⬇',
       kbCertLink: '证书 ↗',
       kbFoldSummary: '展开详情（5 阶段 · 决策锁 · 日志与提示词）',
       kbFoldStages: '5 阶段验证状态',
@@ -86,6 +87,7 @@ export const STUDIO_APP_JS = `
       kbRunAgent: 'Run Agent',
       kbCopyBrief: 'Copy Prompt',
       kbVerdictLbl: 'Verdict',
+      kbBundleLink: 'Download Verified .zip ⬇',
       kbCertLink: 'Certificate ↗',
       kbFoldSummary: 'Details (5 Stages · Locks · Logs & Prompt)',
       kbFoldStages: '5-Stage Verification',
@@ -736,22 +738,38 @@ export const STUDIO_APP_JS = `
     state.currentAiPrompt = promptTxt;
     if ($('kbPromptPreview')) $('kbPromptPreview').textContent = promptTxt;
 
-    // 6. Native Agent Attribution (quiet 1-line strip + folded output tail)
+    // 6. Native Agent Attribution (quiet 1-line strip + verified bundle download + folded output tail)
     var nrun = ws.latestNativeAgentRun || null;
+    if ($('kbBundleLink')) {
+      if (nrun && nrun.fixedBundleUrl) {
+        $('kbBundleLink').href = nrun.fixedBundleUrl;
+        $('kbBundleLink').classList.remove('hidden');
+      } else {
+        $('kbBundleLink').classList.add('hidden');
+      }
+    }
     if ($('kbAgentMeta')) {
       if (nrun) {
         var sec = (Number(nrun.durationMs || 0) / 1000).toFixed(1) + 's';
         var tokTotal = Number(nrun.inputTokens || 0) + Number(nrun.outputTokens || 0);
         var tokPart = tokTotal > 0 ? (' · ' + tokTotal + ' tok') : '';
+        var modLen = Array.isArray(nrun.modifiedFiles) ? nrun.modifiedFiles.length : 0;
+        var modPart = modLen > 0 ? (isEn ? (' · ' + modLen + ' edited') : (' · 改动 ' + modLen + ' 文件')) : '';
+        var deltaPart = (typeof nrun.beforeScore === 'number' && typeof nrun.afterScore === 'number' && nrun.beforeScore !== nrun.afterScore)
+          ? (' · ' + nrun.beforeScore + '→' + nrun.afterScore)
+          : '';
         var exitPart = nrun.timedOut ? ' · TIMEOUT' : (nrun.exitCode === 0 ? '' : (' · exit ' + nrun.exitCode));
-        $('kbAgentMeta').textContent = (isEn ? 'Native Agent: ' : '执行引擎：') + nrun.agentName + ' · ' + sec + tokPart + exitPart;
+        $('kbAgentMeta').textContent = (isEn ? 'Native Agent: ' : '执行引擎：') + nrun.agentName + ' · ' + sec + tokPart + modPart + deltaPart + exitPart;
         $('kbAgentMeta').classList.remove('hidden');
       } else {
         $('kbAgentMeta').classList.add('hidden');
       }
     }
     if ($('kbAgentLogPre') && $('kbAgentLogTitle')) {
-      var logTxt = nrun ? (nrun.stdoutTail || nrun.stderrTail || '') : '';
+      var modList = (nrun && Array.isArray(nrun.modifiedFiles) && nrun.modifiedFiles.length)
+        ? ((isEn ? 'Modified in sandbox: ' : '沙箱内已修改文件：') + nrun.modifiedFiles.join(', ') + '\\n\\n')
+        : '';
+      var logTxt = nrun ? (modList + (nrun.stdoutTail || nrun.stderrTail || '')) : '';
       if (logTxt) {
         $('kbAgentLogPre').textContent = logTxt;
         $('kbAgentLogPre').classList.remove('hidden');

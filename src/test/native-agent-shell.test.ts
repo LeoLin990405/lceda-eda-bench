@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   buildNativeAgentInvocation,
   buildSandboxNativeAgentPrompt,
+  extractNativeAgentSummary,
   NATIVE_AGENT_ADAPTERS,
   parseNativeAgentVersion,
 } from '../core/native-agents.js';
@@ -113,6 +114,15 @@ test('Native Agent pure registry builds safe argv arrays without shell interpola
   });
   assert.ok(photoPrompt.includes('eda_reconcile_photo'));
   assert.ok(photoPrompt.includes('UNVERIFIED'));
+
+  assert.equal(
+    extractNativeAgentSummary(JSON.stringify({ type: 'result', result: 'Fixed R1 pull-up.' }), ''),
+    'Fixed R1 pull-up.',
+  );
+  assert.equal(
+    extractNativeAgentSummary(JSON.stringify({ duration_api_ms: 0, terminal_reason: 'api_error' }), ''),
+    'Agent terminated (api_error)',
+  );
 });
 
 test('Studio v4.1 Native Agent shell detects local agents, runs sandboxed agent via SSE, and judges deterministically', async () => {
@@ -143,12 +153,14 @@ test('Studio v4.1 Native Agent shell detects local agents, runs sandboxed agent 
       capturedCwd = opts.cwd;
       capturedCmd = opts.command;
       opts.onChunk?.('Inspecting isolated sandbox .eprj3...');
+      // Simulate the native Agent fixing/writing a file inside the isolated sandbox
+      await writeFile(path.join(opts.cwd, 'AGENT_REPAIR_NOTE.txt'), 'Fixed I2C pull-up inside sandbox.\n', 'utf8');
       return {
         exitCode: 0,
         timedOut: false,
         stdout: JSON.stringify({
           type: 'result',
-          result: 'Verified board inside isolated sandbox. No blockers found.',
+          result: 'Verified board inside isolated sandbox. Applied fix.',
           usage: { input_tokens: 1200, output_tokens: 340 },
           total_cost_usd: 0.012,
         }),
@@ -193,14 +205,32 @@ test('Studio v4.1 Native Agent shell detects local agents, runs sandboxed agent 
     const afterJson = (await afterRes.json()) as {
       workspace: {
         latestAudit?: { score: number; verdict: string };
-        latestNativeAgentRun?: { agentId: string; agentName: string; exitCode: number; inputTokens: number; outputTokens: number };
+        latestNativeAgentRun?: {
+          agentId: string;
+          agentName: string;
+          exitCode: number;
+          inputTokens: number;
+          outputTokens: number;
+          modifiedFiles: string[];
+          fixedBundleUrl?: string;
+        };
       };
     };
     assert.equal(afterJson.workspace.latestNativeAgentRun?.agentId, 'claude');
     assert.equal(afterJson.workspace.latestNativeAgentRun?.exitCode, 0);
     assert.equal(afterJson.workspace.latestNativeAgentRun?.inputTokens, 1200);
     assert.equal(afterJson.workspace.latestNativeAgentRun?.outputTokens, 340);
+    assert.ok(afterJson.workspace.latestNativeAgentRun?.modifiedFiles.includes('AGENT_REPAIR_NOTE.txt'));
+    assert.ok(afterJson.workspace.latestNativeAgentRun?.fixedBundleUrl?.endsWith('/verified-project.zip'));
     assert.ok(typeof afterJson.workspace.latestAudit?.score === 'number');
+
+    // 6. Verify downloadable verified-project.zip is served as valid application/zip (PK header)
+    const zipRes = await fetch(`${handle.url}${afterJson.workspace.latestNativeAgentRun!.fixedBundleUrl}`);
+    assert.equal(zipRes.status, 200);
+    assert.ok((zipRes.headers.get('content-type') ?? '').includes('application/zip'));
+    const zipBytes = new Uint8Array(await zipRes.arrayBuffer());
+    assert.equal(zipBytes[0], 0x50); // 'P'
+    assert.equal(zipBytes[1], 0x4b); // 'K'
   } finally {
     await handle.close();
     await rm(tmpDir, { recursive: true, force: true });
