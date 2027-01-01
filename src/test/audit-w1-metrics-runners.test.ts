@@ -288,6 +288,10 @@ test('BUG-AUD-15: BYO timeout and spawn error set verdict=ERROR with explicit fa
     const badDriver = makeBadFormatDriver();
     const cleanDriver = makeCleanPassDriver();
 
+    const sleepCmd = `"${process.execPath}" -e "setTimeout(()=>{}, 5000)"`;
+    const isNotFoundExit = (code: number): boolean =>
+      code === 127 || (process.platform === 'win32' && (code === 1 || code === 9009));
+
     // 1) Timeout + bad board -> summary ERROR / INFRA_AGENT_TIMEOUT; diagnostic report remains FAIL
     const timeoutBad = await runByoAgent({
       task,
@@ -296,8 +300,8 @@ test('BUG-AUD-15: BYO timeout and spawn error set verdict=ERROR with explicit fa
       agentName: 'dummy-byo',
       modelLabel: 'local',
       injectFault: true,
-      command: 'exec /bin/sleep 2',
-      timeoutMs: 35,
+      command: sleepCmd,
+      timeoutMs: 120,
       driver: badDriver,
     });
     assert.equal(timeoutBad.timedOut, true);
@@ -324,8 +328,8 @@ test('BUG-AUD-15: BYO timeout and spawn error set verdict=ERROR with explicit fa
       agentName: 'dummy-byo',
       modelLabel: 'local',
       injectFault: false,
-      command: 'exec /bin/sleep 2',
-      timeoutMs: 35,
+      command: sleepCmd,
+      timeoutMs: 120,
       driver: cleanDriver,
     });
     assert.equal(timeoutGood.timedOut, true);
@@ -348,7 +352,7 @@ test('BUG-AUD-15: BYO timeout and spawn error set verdict=ERROR with explicit fa
     });
     assert.equal(spawnFail.timedOut, false);
     assert.ok(spawnFail.spawnError && spawnFail.spawnError.length > 0);
-    assert.equal(spawnFail.agentExitCode, 127);
+    assert.ok(isNotFoundExit(spawnFail.agentExitCode), `Expected not-found exit code, got ${spawnFail.agentExitCode}`);
     assert.equal(spawnFail.summary.verdict, 'ERROR');
     assert.equal(spawnFail.summary.score, 0);
     assert.equal(spawnFail.summary.failureMode, 'INFRA_AGENT_SPAWN_ERROR');
@@ -405,11 +409,11 @@ test('BUG-AUD-15: BYO timeout and spawn error set verdict=ERROR with explicit fa
       suiteId: 'smoke-3',
       outDir: suiteDir,
       repoRoot: REPO_ROOT,
-      byoCmd: 'exec /bin/sleep 2',
+      byoCmd: sleepCmd,
       byoName: 'dummy-byo',
       model: 'local',
       resume: true,
-      timeoutMs: 35,
+      timeoutMs: 120,
       driver: badDriver,
     });
     assert.equal(suiteRes.tasksTotal, 3);
@@ -477,6 +481,8 @@ test('BUG-AUD-16: compareSkillAbRuns and runSkillAbBenchmark isolate exitCode=12
     await writeFile(skillPath, '# Empty Skill\n- Be careful.\n', 'utf8');
 
     // 1) Both arms absent command (exact audit repro: --custom-cmd eda-bench-nonexistent-task-07893f8)
+    const isNotFoundExit16 = (code: number | undefined): boolean =>
+      code === 127 || (process.platform === 'win32' && (code === 1 || code === 9009));
     const absentBoth = await runSkillAbBenchmark({
       repoRoot: REPO_ROOT,
       projectPath,
@@ -485,8 +491,8 @@ test('BUG-AUD-16: compareSkillAbRuns and runSkillAbBenchmark isolate exitCode=12
       outDir: path.join(tmpDir, 'out-absent-both'),
       customJudge: async ({ eprj3Path }) => makeJudgeReport(eprj3Path, 'PASS', 100, passLayers),
     });
-    assert.equal(absentBoth.report.comparison.baseline.exitCode, 127);
-    assert.equal(absentBoth.report.comparison.withSkill.exitCode, 127);
+    assert.ok(isNotFoundExit16(absentBoth.report.comparison.baseline.exitCode));
+    assert.ok(isNotFoundExit16(absentBoth.report.comparison.withSkill.exitCode));
     assert.equal(absentBoth.report.comparison.baseline.verdict, 'ERROR');
     assert.equal(absentBoth.report.comparison.withSkill.verdict, 'ERROR');
     assert.ok(absentBoth.report.comparison.baseline.infraError);
@@ -519,12 +525,13 @@ test('BUG-AUD-16: compareSkillAbRuns and runSkillAbBenchmark isolate exitCode=12
     assert.ok(patchMd.includes('INFRA_ERROR'));
 
     // 3) Real shell command timeout via defaultExecuteAgent
+    const sleepCmd16 = `"${process.execPath}" -e "setTimeout(()=>{}, 5000)"`;
     const timedOutBoth = await runSkillAbBenchmark({
       repoRoot: REPO_ROOT,
       projectPath,
       skillPath,
-      customCommand: 'exec /bin/sleep 2',
-      timeoutMs: 35,
+      customCommand: sleepCmd16,
+      timeoutMs: 120,
       outDir: path.join(tmpDir, 'out-timeout-both'),
       customJudge: async ({ eprj3Path }) => makeJudgeReport(eprj3Path, 'FAIL', 45, failLayers),
     });
@@ -566,7 +573,7 @@ test('BUG-AUD-16: compareSkillAbRuns and runSkillAbBenchmark isolate exitCode=12
       repoRoot: REPO_ROOT,
       projectPath,
       skillPath,
-      customCommand: 'true',
+      customCommand: `"${process.execPath}" -e "process.exit(0)"`,
       outDir: path.join(tmpDir, 'out-valid-tie'),
       customJudge: async ({ eprj3Path }) => makeJudgeReport(eprj3Path, 'PASS', 100, passLayers),
     });

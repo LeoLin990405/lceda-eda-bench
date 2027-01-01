@@ -31,7 +31,10 @@ async function isExecutable(filePath: string): Promise<boolean> {
 
 async function runRaw(executable: string, args: string[], timeoutMs = 30_000): Promise<ExecResult> {
   try {
-    const { stdout, stderr } = await execFileAsync(executable, args, {
+    const isWinBatch = process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(executable);
+    const cmd = isWinBatch ? (process.env.ComSpec || 'cmd.exe') : executable;
+    const cmdArgs = isWinBatch ? ['/d', '/c', executable, ...args] : args;
+    const { stdout, stderr } = await execFileAsync(cmd, cmdArgs, {
       timeout: timeoutMs,
       maxBuffer: 64 * 1024 * 1024,
       windowsHide: true,

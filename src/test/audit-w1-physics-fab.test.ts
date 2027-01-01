@@ -463,11 +463,16 @@ test('BUG-AUD-08: NGspice execution failure/timeout never silently falls back to
     assert.equal(acFallbackLayer.metrics.simEngine, 'pure-ts-fallback');
 
     // 5. NgspiceCliDriver captures timeout stderr cleanly even when child produces empty stderr
-    const slowBin = path.join(tmpDir, 'fake-slow-ngspice.sh');
-    await writeFile(slowBin, '#!/bin/sh\nsleep 2\n', 'utf8');
-    await chmod(slowBin, 0o755);
+    const isWin = process.platform === 'win32';
+    const slowBin = path.join(tmpDir, isWin ? 'fake-slow-ngspice.cmd' : 'fake-slow-ngspice.sh');
+    if (isWin) {
+      await writeFile(slowBin, `@echo off\r\n"${process.execPath}" -e "setTimeout(()=>{}, 5000)"\r\n`, 'utf8');
+    } else {
+      await writeFile(slowBin, '#!/bin/sh\nsleep 2\n', 'utf8');
+      await chmod(slowBin, 0o755);
+    }
     const cliDriver = new NgspiceCliDriver({ available: true, executable: slowBin, version: 'ngspice-fake' });
-    const runRes = await cliDriver.runDeck('* test\n.end\n', 60);
+    const runRes = await cliDriver.runDeck('* test\n.end\n', isWin ? 150 : 60);
     assert.equal(runRes.ok, false);
     assert.equal(runRes.engine, 'ngspice');
     assert.match(runRes.stderr, /timed out/i);

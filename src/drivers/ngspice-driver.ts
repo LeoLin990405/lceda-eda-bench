@@ -69,9 +69,13 @@ export class NgspiceCliDriver implements SpiceEnginePort {
     const cirPath = path.join(tmpDir, 'deck.cir');
     try {
       await writeFile(cirPath, cirText, 'utf8');
-      const { stdout, stderr } = await execFileAsync(this.executable, ['-b', cirPath], {
+      const isWinBatch = process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(this.executable);
+      const cmd = isWinBatch ? (process.env.ComSpec || 'cmd.exe') : this.executable;
+      const cmdArgs = isWinBatch ? ['/d', '/c', this.executable, '-b', cirPath] : ['-b', cirPath];
+      const { stdout, stderr } = await execFileAsync(cmd, cmdArgs, {
         timeout: timeoutMs,
         maxBuffer: 4 * 1024 * 1024,
+        windowsHide: true,
       });
       return {
         ok: true,

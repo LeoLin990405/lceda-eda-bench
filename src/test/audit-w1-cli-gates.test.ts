@@ -16,7 +16,36 @@ const PROJECT_REL = path.join('fixtures', 'board-i2c-sensor-bus', 'I2C_Sensor_Bu
 
 function buildStubCliScript(probePath: string, formatPath: string, sessionListJson: string): string {
   if (process.platform === 'win32') {
-    return `@echo off\r\nif "%1"=="--help" (echo JLCEDA Pro v4.1.148 & exit /b 0)\r\nif "%1"=="open" (echo {"ok":true,"value":{"sessionId":"owned"}} & exit /b 0)\r\nif "%1"=="invoke" (type "${probePath}" & exit /b 0)\r\nif "%1"=="format" (type "${formatPath}" & exit /b 0)\r\nif "%1"=="session" (\r\n  if "%2"=="list" (echo ${sessionListJson} & exit /b 0)\r\n  echo {"ok":true,"value":{}} & exit /b 0\r\n)\r\necho {"ok":true,"value":{}}\r\n`;
+    return [
+      '@echo off',
+      'if "%~1"=="--help" goto do_help',
+      'if "%~1"=="open" goto do_open',
+      'if "%~1"=="invoke" goto do_invoke',
+      'if "%~1"=="format" goto do_format',
+      'if "%~1"=="session" goto do_session',
+      'echo {"ok":true,"value":{}}',
+      'exit /b 0',
+      ':do_help',
+      'echo JLCEDA Pro v4.1.148',
+      'exit /b 0',
+      ':do_open',
+      'echo {"ok":true,"value":{"sessionId":"owned"}}',
+      'exit /b 0',
+      ':do_invoke',
+      `type "${probePath}"`,
+      'exit /b 0',
+      ':do_format',
+      `type "${formatPath}"`,
+      'exit /b 0',
+      ':do_session',
+      'if "%~2"=="list" goto do_session_list',
+      'echo {"ok":true,"value":{}}',
+      'exit /b 0',
+      ':do_session_list',
+      `echo ${sessionListJson}`,
+      'exit /b 0',
+      '',
+    ].join('\r\n');
   }
   return `#!/bin/sh
 case "$1" in
