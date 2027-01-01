@@ -216,6 +216,18 @@ export const DIAGNOSTIC_CODE_CATALOG: Record<string, DiagnosticRuleTemplate> = {
     zhAction: '上传 Gerber 后在板厂预览中核对槽孔形状。',
     enTitle: 'Routed slot fabrication sign-off',
   },
+  'SIGNOFF-ROUTED-SLOTS': {
+    zhTitle: 'Excellon G85 异形槽孔工艺签核',
+    zhExplain: '钻孔文件包含 G85 铣槽路径，需确认槽宽（金属化 ≥0.5mm / 非金属化 ≥1.0mm）及沉铜属性。',
+    zhAction: '在嘉立创 Gerber/钻孔在线 CAM 预览中核对槽孔几何与金属化属性并签核。',
+    enTitle: 'Excellon G85 routed slot CAM sign-off',
+  },
+  'SIGNOFF-NON-ORTHOGONAL-ROT': {
+    zhTitle: '贴片元件非 90° 旋转角度签核',
+    zhExplain: '矩形 SMT 封装存在非正交角度，需人工确认是否刻意斜放并防止贴片坐标偏移。',
+    zhAction: '在嘉立创 3D SMT 预览中核对斜放器件角度与焊盘对齐无误后签核。',
+    enTitle: 'Non-orthogonal SMT rotation sign-off',
+  },
   DRC_ALLOWED_ATTRMATCHCODE: {
     zhTitle: '良性器件属性匹配提示（白名单允许）',
     zhExplain: '嘉立创提示器件自定义属性与标准库编码略有差异，属于非阻断良性提示。',
@@ -346,5 +358,47 @@ export const DIAGNOSTIC_CODE_CATALOG: Record<string, DiagnosticRuleTemplate> = {
     zhExplain: '五层裁判未通过、存在硬错误、缺少制板文件或人工签核未完成，禁止生成可投产压缩包。',
     zhAction: '按阻断清单逐项修复并完成全部签核后重新运行 export-pcba-pack。',
     enTitle: 'PCBA release pack export blocked by release gate',
+  },
+  SIGNOFF_HARD_FAIL_BLOCKED: {
+    zhTitle: '硬错误禁止通过人工签核豁免',
+    zhExplain: '当前板卡存在不可豁免的硬性制板/电气错误（如 DNP 混入贴片表或降额超限），必须先修复设计。',
+    zhAction: '修复对应硬性错误并重跑审计，待门禁转为 NEEDS_SIGN_OFF 或 PASS 后再签核。',
+    enTitle: 'Hard failure cannot be waived by human sign-off',
+  },
+  SIGN_OFF_ROTATION: {
+    zhTitle: '贴片元件旋转角度人工签核',
+    zhExplain: '检测到非 90° 整数倍或需人工复核的 SMT 旋转角度，需结合器件零度角规范确认贴装方向。',
+    zhAction: '在嘉立创 3D SMT 预览中核对器件朝向与引脚位置无误后确认签核。',
+    enTitle: 'SMT rotation angle human sign-off',
+  },
+  SIGN_OFF_POLARITY: {
+    zhTitle: '极性器件朝向与 1 脚人工签核',
+    zhExplain: '同规格极性器件朝向存在差异或需对照手册确认阴极杠/1 脚点，防止贴反烧毁。',
+    zhAction: '对照器件规格书与 3D SMT 预览逐颗核对极性标记后签核。',
+    enTitle: 'Polarized component orientation sign-off',
+  },
+  SIGN_OFF_G85_SLOTS: {
+    zhTitle: 'Excellon G85 异形槽孔人工签核',
+    zhExplain: '钻孔文件含 G85 铣槽指令，需人工确认金属化/非金属化槽孔属性与最小铣刀宽。',
+    zhAction: '在嘉立创 Gerber/CAM 预览中核对槽孔形状及镀铜属性后签核。',
+    enTitle: 'Excellon G85 routed slots sign-off',
+  },
+  SIGN_OFF_THERMAL_PAD: {
+    zhTitle: '散热焊盘钢网开窗与过孔签核',
+    zhExplain: '底部散热焊盘锡膏开窗比例（50–70%）及热过孔塞孔工艺需结合钢网层人工确认。',
+    zhAction: '投板前核对 GTP/GBP 钢网开窗和热过孔盖油设置后签核。',
+    enTitle: 'Exposed thermal pad stencil sign-off',
+  },
+  SIGN_OFF_MLCC_DC_BIAS: {
+    zhTitle: 'MLCC 陶瓷电容直流偏置降额签核',
+    zhExplain: '严格/车规档位下 II 类陶瓷电容在工作偏压下有效容值会显著衰减，需核对原厂 C(V) 曲线。',
+    zhAction: '按工作电压与最高结温复核电容规格书直流偏置曲线后签核。',
+    enTitle: 'MLCC DC-bias derating sign-off',
+  },
+  SIGN_OFF_MECH: {
+    zhTitle: '机械结构、接插件与外壳干涉签核',
+    zhExplain: '接插件伸出量、插拔空间与安装孔避让超出 2D DRC 范围，需对照结构图人工确认。',
+    zhAction: '结合 3D STEP 装配图核对接口悬伸与外壳净空无干涉后签核。',
+    enTitle: 'Mechanical & enclosure clearance sign-off',
   },
 };

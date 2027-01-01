@@ -3,7 +3,7 @@
  * Turns raw EDA/CLI/SPICE/DFM error codes and English stderr logs into plain-Chinese human
  * explanations while preserving the exact verbatim raw log for on-demand `<details>` inspection.
  */
-import { DIAGNOSTIC_CODE_CATALOG, LAYER_ZH_NAMES } from './error-catalog.js';
+import { DIAGNOSTIC_CODE_CATALOG, LAYER_ZH_NAMES, type DiagnosticRuleTemplate } from './error-catalog.js';
 
 export interface DiagnosticLogInput {
   code?: string;
@@ -137,6 +137,23 @@ export function translateRawLogToZh(raw: string): string {
   return `底层工具返回英文日志（概览：${compact}），需要排查细节请展开下方原始日志。`;
 }
 
+function lookupDiagnosticTemplate(code: string): DiagnosticRuleTemplate | undefined {
+  const exact = DIAGNOSTIC_CODE_CATALOG[code];
+  if (exact) return exact;
+  const upper = code.toUpperCase();
+  if (DIAGNOSTIC_CODE_CATALOG[upper]) return DIAGNOSTIC_CODE_CATALOG[upper];
+  if (upper.startsWith('SIGN_OFF_') || upper.startsWith('SIGNOFF-') || upper.startsWith('SIGNOFF_')) {
+    let cur = upper;
+    while (cur.length > 8) {
+      const cut = Math.max(cur.lastIndexOf('_'), cur.lastIndexOf('-'));
+      if (cut <= 0) break;
+      cur = cur.slice(0, cut);
+      if (DIAGNOSTIC_CODE_CATALOG[cur]) return DIAGNOSTIC_CODE_CATALOG[cur];
+    }
+  }
+  return undefined;
+}
+
 /**
  * Produces a clean bilingual explanation for any diagnostic finding or sign-off item.
  */
@@ -147,7 +164,7 @@ export function explainDiagnosticEntry(input: DiagnosticLogInput): ExplainedDiag
   const rawLogInput = typeof input.rawLog === 'string' ? input.rawLog : '';
   const hasVerbatimRawLog = rawLogInput.trim().length > 0;
   const verbatimRawLog = hasVerbatimRawLog ? rawLogInput : '';
-  const tpl = DIAGNOSTIC_CODE_CATALOG[code];
+  const tpl = lookupDiagnosticTemplate(code);
 
   const zhTitle = tpl
     ? tpl.zhTitle
@@ -299,6 +316,21 @@ function __edaTranslateRawZh(raw) {
   var first = (t.split(/\\r?\\n/).find(function(l){ return l.trim(); }) || t).slice(0, 130);
   return '底层引擎返回英文日志（概览：' + first + '），需要排查细节请展开下方原始日志。';
 }
+function __edaLookupErrCat(code) {
+  if (__EDA_ERR_CAT[code]) return __EDA_ERR_CAT[code];
+  var up = String(code || '').toUpperCase();
+  if (__EDA_ERR_CAT[up]) return __EDA_ERR_CAT[up];
+  if (up.indexOf('SIGN_OFF_') === 0 || up.indexOf('SIGNOFF-') === 0 || up.indexOf('SIGNOFF_') === 0) {
+    var cur = up;
+    while (cur.length > 8) {
+      var cut = Math.max(cur.lastIndexOf('_'), cur.lastIndexOf('-'));
+      if (cut <= 0) break;
+      cur = cur.slice(0, cut);
+      if (__EDA_ERR_CAT[cur]) return __EDA_ERR_CAT[cur];
+    }
+  }
+  return null;
+}
 function __edaExplainDiag(item, isEn) {
   var obj = (typeof item === 'string') ? { code: 'DIAGNOSTIC', message: item } : (item || {});
   var code = String(obj.code || obj.id || obj.layer || 'DIAGNOSTIC').trim();
@@ -306,7 +338,7 @@ function __edaExplainDiag(item, isEn) {
   var rawExtra = typeof obj.rawLog === 'string' ? obj.rawLog : '';
   var hasVerbatimRawLog = rawExtra.trim().length > 0;
   var loc = obj.location ? String(obj.location) : '';
-  var tpl = __EDA_ERR_CAT[code];
+  var tpl = __edaLookupErrCat(code);
   var title = isEn ? code : (tpl ? tpl[0] : (__EDA_LAYER_ZH[code] || (__edaHasCjk(msg) ? msg.slice(0, 34) : ('工程告警（' + code + '）'))));
   var trMsg = (!isEn && msg && !__edaHasCjk(msg)) ? __edaTranslateRawZh(msg) : '';
   var usefulTr = trMsg && trMsg.indexOf('底层引擎返回英文日志') !== 0 ? trMsg : '';
