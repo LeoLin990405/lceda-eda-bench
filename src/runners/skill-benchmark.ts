@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -157,6 +157,16 @@ async function defaultExecuteAgent(ctx: SkillAgentExecContext, useShellCommand: 
           return;
         } catch {
           // fall back to direct signal
+        }
+      } else if (!isPosix && typeof child.pid === 'number') {
+        try {
+          spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+            windowsHide: true,
+            stdio: 'ignore',
+          });
+          return;
+        } catch {
+          // fall back to child.kill
         }
       }
       try {

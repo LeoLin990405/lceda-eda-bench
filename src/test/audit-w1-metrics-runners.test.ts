@@ -269,7 +269,7 @@ test('BUG-AUD-11: collectOracleLabeledTrials records truncated, empty, and inval
     assert.equal(badKindMetrics.calibrationReady, false);
     assert.equal(badKindMetrics.unreadablePaths?.length, 3);
   } finally {
-    await rm(tmpDir, { recursive: true, force: true });
+    await rm(tmpDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
   }
 });
 
@@ -434,7 +434,7 @@ test('BUG-AUD-15: BYO timeout and spawn error set verdict=ERROR with explicit fa
   } finally {
     if (prevSandboxRoot === undefined) delete process.env.EDA_BENCH_SANDBOX_ROOT;
     else process.env.EDA_BENCH_SANDBOX_ROOT = prevSandboxRoot;
-    await rm(tmpDir, { recursive: true, force: true });
+    await rm(tmpDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
   }
 });
 
@@ -585,6 +585,6 @@ test('BUG-AUD-16: compareSkillAbRuns and runSkillAbBenchmark isolate exitCode=12
   } finally {
     if (prevSandboxRoot === undefined) delete process.env.EDA_BENCH_SANDBOX_ROOT;
     else process.env.EDA_BENCH_SANDBOX_ROOT = prevSandboxRoot;
-    await rm(tmpDir, { recursive: true, force: true });
+    await rm(tmpDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
   }
 });
