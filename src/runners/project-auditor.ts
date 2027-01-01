@@ -1,6 +1,13 @@
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { evaluateTaskAgnosticHealth, type AuditHealthSummary } from '../core/audit-health.js';
+import { parsePickAndPlaceBuffer, type PickAndPlaceAnalysis } from '../core/dfm-parser.js';
+import {
+  evaluateFabSignOffGate,
+  type DeratingProfile,
+  type FabSignOffGateResult,
+} from '../core/fab-verify.js';
+import { parseGerberArchive, type GerberArchiveAnalysis } from '../core/gerber-parser.js';
 import {
   extractGerberScene,
   mapFindingsToBoardMarkers,
@@ -9,17 +16,58 @@ import {
 } from '../core/gerber-primitives.js';
 import { evaluateLcscPartTruth, normalizeLcscCode, type LcscTruthResult } from '../core/lcsc-truth.js';
 import { parseEpcb2StackupSummary, type PcbStackupSummary } from '../core/pcb-stackup.js';
+import type { PowerTreeNode } from '../core/power-tree.js';
 import { renderGerberStackupSvgs, type TracespaceStackupResult } from '../core/tracespace-render.js';
+import { readZipEntries } from '../core/zip-reader.js';
 import { discoverEprj3Files } from '../drivers/eprj3-fs.js';
 import { DualSourceLcscCatalogClient } from '../drivers/jlc-native-lib.js';
-import { parseBomCsv, parseJlcNetlist } from '../core/netlist-parser.js';
+import { parseBomCsv, parseJlcNetlist, type BomRow, type ParsedNetlist } from '../core/netlist-parser.js';
 import { classifyFailure } from '../core/taxonomy.js';
 import type { EdaDriverPort, FailureMode, JudgeReport, LcscCatalogPort, Verdict } from '../core/types.js';
 import { createSandboxCopy } from '../drivers/eprj3-fs.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
+import {
+  runAutoPowerTreeAndAnalogAudit,
+  type AnalogRcSimResult,
+} from '../judge/powertree-sim.js';
 import { buildAutoAuditEnhancements } from '../judge/sim-runner.js';
 import { verifyEventLedger, type LedgerVerification } from '../ledger/hash-ledger.js';
 import { renderAuditCertificateHtml } from '../report/audit-certificate.js';
+
+export interface AuditRcSimSummary extends AnalogRcSimResult {
+  id: string;
+  kind: 'low_pass' | 'high_pass';
+  resistorDesignator: string;
+  capacitorDesignator: string;
+}
+
+export interface AuditPowerTreeSummary {
+  nodes: PowerTreeNode[];
+  asciiTree: string;
+  rcSimResults: AuditRcSimSummary[];
+  discoveredStagesCount: number;
+  engine: 'ngspice' | 'analytical';
+  ngspiceVersion: string;
+  passed: boolean;
+  warnings: string[];
+}
+
+export interface AuditFabSignOffSummary {
+  profile: DeratingProfile;
+  passed: boolean;
+  jlcFreeProtoEligible: boolean;
+  slotHoleCount: number;
+  dnpDesignators: string[];
+  dnpLeakedInPnp: string[];
+  nonOrthogonalCount: number;
+  polarizedDriftCount: number;
+  nonOrthogonalRotations: FabSignOffGateResult['nonOrthogonalRotations'];
+  polarizedRotationDrifts: FabSignOffGateResult['polarizedRotationDrifts'];
+  findings: FabSignOffGateResult['findings'];
+  humanSignOffItems: FabSignOffGateResult['humanSignOffItems'];
+  checklist: FabSignOffGateResult['checklist'];
+  summary: string;
+}
 
 export interface AuditProjectOptions {
   /** Path to any .eprj3 file OR a project directory containing a single .eprj3 file */
@@ -30,6 +78,8 @@ export interface AuditProjectOptions {
   includePcb?: boolean;
   /** Enable live/cached LCSC catalog truth verification during audit (v0.13.0) */
   verifyLcsc?: boolean;
+  /** Optional reliability derating profile for Fab Sign-Off Gate */
+  profile?: DeratingProfile;
   /** Optional injected port for deterministic NDD testing (SPEC-03 / INV-NDD-1) */
   driver?: EdaDriverPort;
   catalogClient?: LcscCatalogPort;
@@ -59,6 +109,8 @@ export interface AuditSummaryRecord {
   certificateHtmlPath: string;
   reportJsonPath: string;
   reproCommand: string;
+  powerTree?: AuditPowerTreeSummary | null;
+  fabSignOff?: AuditFabSignOffSummary | null;
 }
 
 export interface AuditProjectResult {
@@ -66,6 +118,8 @@ export interface AuditProjectResult {
   report: JudgeReport;
   health: AuditHealthSummary | null;
   ledger: LedgerVerification;
+  powerTree?: AuditPowerTreeSummary | null;
+  fabSignOff?: AuditFabSignOffSummary | null;
 }
 
 async function resolveEprj3Target(inputPath: string): Promise<{ projectDir: string; eprj3Filename: string; eprj3Path: string }> {
@@ -120,17 +174,21 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
   const ledger = await verifyEventLedger(ledgerPath);
 
   let health: AuditHealthSummary | null = null;
+  let parsedNetlist: ParsedNetlist | null = null;
+  let parsedBom: BomRow[] | null = null;
   let autoEnhancements: Awaited<ReturnType<typeof buildAutoAuditEnhancements>> | null = null;
   let lcscTruth: LcscTruthResult | null = null;
+  let powerTree: AuditPowerTreeSummary | null = null;
   if (report.artifacts.netlistPath) {
     try {
       const nlText = await readFile(report.artifacts.netlistPath, 'utf8');
       const bomText = report.artifacts.bomPath
         ? await readFile(report.artifacts.bomPath, 'utf8').catch(() => undefined)
         : undefined;
-      const parsedNl = parseJlcNetlist(nlText);
-      health = evaluateTaskAgnosticHealth(parsedNl, bomText ? parseBomCsv(bomText) : undefined);
-      autoEnhancements = await buildAutoAuditEnhancements(parsedNl);
+      parsedNetlist = parseJlcNetlist(nlText);
+      parsedBom = bomText ? parseBomCsv(bomText) : null;
+      health = evaluateTaskAgnosticHealth(parsedNetlist, parsedBom ?? undefined);
+      autoEnhancements = await buildAutoAuditEnhancements(parsedNetlist);
       if (autoEnhancements.waveformSvg) {
         await writeFile(path.join(outDir, 'artifacts', 'waveform.svg'), autoEnhancements.waveformSvg, 'utf8');
       }
@@ -139,8 +197,34 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
         `${JSON.stringify(autoEnhancements.derating, null, 2)}\n`,
         'utf8',
       );
+      try {
+        const ptRes = await runAutoPowerTreeAndAnalogAudit(parsedNetlist);
+        powerTree = {
+          nodes: ptRes.powerTree.nodes,
+          asciiTree: ptRes.powerTreeAscii,
+          rcSimResults: ptRes.rcSimulations.map((r) => ({
+            ...r,
+            id: r.stage.id,
+            kind: r.stage.kind,
+            resistorDesignator: r.stage.resistorDesignator,
+            capacitorDesignator: r.stage.capacitorDesignator,
+          })),
+          discoveredStagesCount: ptRes.discoveredStagesCount,
+          engine: ptRes.engine,
+          ngspiceVersion: ptRes.ngspiceVersion,
+          passed: ptRes.passed,
+          warnings: ptRes.warnings,
+        };
+        await writeFile(
+          path.join(outDir, 'artifacts', 'power-tree.json'),
+          `${JSON.stringify(powerTree, null, 2)}\n`,
+          'utf8',
+        );
+      } catch {
+        powerTree = null;
+      }
       if (opts.verifyLcsc || opts.catalogClient) {
-        const codes = [...parsedNl.componentsByDesignator.values()]
+        const codes = [...parsedNetlist.componentsByDesignator.values()]
           .map((c) => normalizeLcscCode(c.supplierPart))
           .filter((c): c is string => Boolean(c));
         const client =
@@ -149,7 +233,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
             driver: opts.driver,
           });
         const lookup = await client.lookupParts(codes);
-        lcscTruth = evaluateLcscPartTruth(parsedNl, lookup.parts);
+        lcscTruth = evaluateLcscPartTruth(parsedNetlist, lookup.parts);
         await writeFile(
           path.join(outDir, 'artifacts', 'lcsc-truth.json'),
           `${JSON.stringify(lcscTruth, null, 2)}\n`,
@@ -175,6 +259,9 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
   let gerberStackup: TracespaceStackupResult | null = null;
   let pcbStackup: PcbStackupSummary | null = null;
   let boardMarkers: BoardViolationMarker[] = [];
+  let parsedGerber: GerberArchiveAnalysis | null = null;
+  let parsedPnp: PickAndPlaceAnalysis | null = null;
+  let rawExcellonText: string | null = null;
   if (opts.includePcb) {
     try {
       const files = await discoverEprj3Files(target.eprj3Path);
@@ -199,6 +286,25 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
       const pnpBuf = report.artifacts.pickAndPlacePath
         ? await readFile(report.artifacts.pickAndPlacePath).catch(() => null)
         : null;
+      try {
+        parsedGerber = parseGerberArchive(zipBuf);
+        const drlChunks: string[] = [];
+        for (const [entryName, entry] of readZipEntries(zipBuf).entries()) {
+          if (/\.(?:drl|xln|txt)$/i.test(entryName) && /drill|pth|npth|m48|g85/i.test(`${entryName}\n${entry.data.subarray(0, 256).toString('utf8')}`)) {
+            drlChunks.push(entry.data.toString('utf8'));
+          }
+        }
+        rawExcellonText = drlChunks.length > 0 ? drlChunks.join('\n') : null;
+      } catch {
+        parsedGerber = null;
+      }
+      if (pnpBuf && pnpBuf.length > 0 && !(pnpBuf[0] === 0x50 && pnpBuf[1] === 0x4b)) {
+        try {
+          parsedPnp = parsePickAndPlaceBuffer(pnpBuf);
+        } catch {
+          parsedPnp = null;
+        }
+      }
       gerberScene = extractGerberScene(zipBuf, pnpBuf);
       boardMarkers = mapFindingsToBoardMarkers(report, gerberScene);
       try {
@@ -213,9 +319,57 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     } catch {
       gerberScene = null;
     }
+  } else if (report.artifacts.pickAndPlacePath) {
+    const pnpBuf = await readFile(report.artifacts.pickAndPlacePath).catch(() => null);
+    if (pnpBuf && pnpBuf.length > 0 && !(pnpBuf[0] === 0x50 && pnpBuf[1] === 0x4b)) {
+      try {
+        parsedPnp = parsePickAndPlaceBuffer(pnpBuf);
+      } catch {
+        parsedPnp = null;
+      }
+    }
   }
 
-  const reproCommand = `node dist/cli.js audit --project "${target.eprj3Path}"${opts.includePcb ? ' --include-pcb' : ''} --out "${outDir}"`;
+  let fabSignOff: AuditFabSignOffSummary | null = null;
+  if (parsedNetlist || parsedGerber || parsedPnp) {
+    try {
+      const fabRes = evaluateFabSignOffGate({
+        netlist: parsedNetlist,
+        bom: parsedBom,
+        pickAndPlace: parsedPnp,
+        gerber: parsedGerber,
+        rawExcellonText,
+        profile: opts.profile ?? 'desktop',
+      });
+      fabSignOff = {
+        profile: fabRes.profile,
+        passed: fabRes.passed,
+        jlcFreeProtoEligible: fabRes.jlcFreeProtoEligible,
+        slotHoleCount: fabRes.slotHoleCount,
+        dnpDesignators: fabRes.dnpDesignators,
+        dnpLeakedInPnp: fabRes.dnpLeakedInPnp,
+        nonOrthogonalCount: fabRes.nonOrthogonalRotations.length,
+        polarizedDriftCount: fabRes.polarizedRotationDrifts.length,
+        nonOrthogonalRotations: fabRes.nonOrthogonalRotations,
+        polarizedRotationDrifts: fabRes.polarizedRotationDrifts,
+        findings: fabRes.findings,
+        humanSignOffItems: fabRes.humanSignOffItems,
+        checklist: fabRes.checklist,
+        summary: fabRes.summary,
+      };
+      await mkdir(path.join(outDir, 'artifacts'), { recursive: true });
+      await writeFile(
+        path.join(outDir, 'artifacts', 'fab-signoff.json'),
+        `${JSON.stringify(fabSignOff, null, 2)}\n`,
+        'utf8',
+      );
+    } catch {
+      fabSignOff = null;
+    }
+  }
+
+  const profileFlag = opts.profile && opts.profile !== 'desktop' ? ` --profile ${opts.profile}` : '';
+  const reproCommand = `node dist/cli.js audit --project "${target.eprj3Path}"${opts.includePcb ? ' --include-pcb' : ''}${profileFlag} --out "${outDir}"`;
   const certificateHtmlPath = path.join(outDir, 'audit-certificate.html');
   const certHtml = renderAuditCertificateHtml({
     projectName,
@@ -228,6 +382,8 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     lcscTruth,
     waveformSvg: autoEnhancements?.waveformSvg,
     simEngine: autoEnhancements?.simEngine,
+    powerTree,
+    fabSignOff,
     gerberScene,
     gerberStackup,
     pcbStackup,
@@ -263,8 +419,10 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     certificateHtmlPath,
     reportJsonPath: report.artifacts.reportJsonPath ?? path.join(outDir, 'report.json'),
     reproCommand,
+    powerTree,
+    fabSignOff,
   };
 
   await writeFile(path.join(outDir, 'audit-summary.json'), `${JSON.stringify(summary, null, 2)}\n`, 'utf8');
-  return { summary, report, health, ledger };
+  return { summary, report, health, ledger, powerTree, fabSignOff };
 }

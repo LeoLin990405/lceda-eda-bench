@@ -1,0 +1,34 @@
+{
+  "name": "eda-bench-marketplace",
+  "owner": {
+    "name": "LeoLin990405",
+    "url": "https://github.com/LeoLin990405"
+  },
+  "metadata": {
+    "description": "EDA-Bench deterministic hardware verification and Dual-MCP engineering plugins for JLCEDA Pro / EasyEDA Pro (.eprj3).",
+    "version": "1.0.0-rc1"
+  },
+  "plugins": [
+    {
+      "name": "eda-bench",
+      "source": "./",
+      "version": "1.0.0-rc1",
+      "description": "Deterministic 5-layer hardware judge (17 MCP tools + 4 resources + 6 prompts), Dual-MCP Synergy with official lceda-pro, memfw pre-write decision guardrails, LCSC BOM verification, and Sim-to-Real AOI.",
+      "category": "hardware-engineering",
+      "homepage": "https://github.com/LeoLin990405/lceda-eda-bench",
+      "repository": "https://github.com/LeoLin990405/lceda-eda-bench",
+      "license": "MIT",
+      "skills": ["./skills/eda-bench-verify"],
+      "mcpServers": "./.mcp.json",
+      "keywords": [
+        "easyeda",
+        "lceda-pro",
+        "eprj3",
+        "eda-bench",
+        "hardware-ai",
+        "drc",
+        "mcp"
+      ]
+    }
+  ]
+}

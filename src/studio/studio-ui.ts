@@ -71,6 +71,10 @@ export function renderStudioHtml(): string {
       </div>
       <div class="kb-drop-right">
         <select id="kbAgentSelect" class="kb-agent-select" aria-label="选择本机原生 Agent"></select>
+        <select id="kbSkillSelect" class="kb-agent-select" aria-label="选择伴生 Skill">
+          <option value="">无 Skill</option>
+          <option value="skills/eda-bench-verify/SKILL.md">Skill: eda-bench-verify</option>
+        </select>
         <button class="btn primary sm" id="kbRunAgentBtn" type="button" data-i18n="kbRunAgent">开始运行</button>
         <button class="btn sm" id="kbCopyBriefBtn" type="button" data-i18n="kbCopyBrief">复制提示词</button>
       </div>
@@ -111,11 +115,15 @@ export function renderStudioHtml(): string {
 
         <!-- Secondary Details Folded by Default -->
         <details class="kb-fold" id="kbDetailsFold">
-          <summary data-i18n="kbFoldSummary">展开详情（5 阶段 · 多 Agent 对比 · 日志与提示词）</summary>
+          <summary data-i18n="kbFoldSummary">展开详情（5 阶段 · 电源树 · 制板签核 · 多 Agent 对比与日志）</summary>
           <div class="kb-fold-inner">
             <div class="kb-fold-sec-title" data-i18n="kbFoldStages">5 阶段验证状态</div>
             <div class="kb-stepper-compact" id="kbStepper"></div>
             <div class="kb-fold-meta" id="kbFoldMeta"></div>
+            <div class="kb-fold-sec-title hidden" id="kbPowerTreeTitle" style="margin-top:12px;" data-i18n="kbFoldPowerTree">电源树与模拟 RC SPICE 仿真</div>
+            <div id="kbPowerTreeBox" class="kb-history-box kb-info-box hidden"></div>
+            <div class="kb-fold-sec-title hidden" id="kbFabSignOffTitle" style="margin-top:12px;" data-i18n="kbFoldFabSignOff">制板签核门禁与人工确认项</div>
+            <div id="kbFabSignOffBox" class="kb-history-box kb-info-box hidden"></div>
             <div class="kb-fold-sec-title hidden" id="kbAgentHistoryTitle" style="margin-top:12px;" data-i18n="kbFoldHistory">多原生 Agent 同板横向对比</div>
             <div id="kbAgentHistoryBox" class="kb-history-box hidden"></div>
             <div class="kb-fold-sec-title hidden" id="kbAgentLogTitle" style="margin-top:12px;" data-i18n="kbFoldAgentLog">原生 Agent 输出摘要</div>

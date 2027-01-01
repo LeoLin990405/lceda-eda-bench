@@ -1,3 +1,8 @@
+import {
+  BENCHMARK_FIXTURE_BOARDS,
+  buildEasyedaViewerLinks,
+  SUPPORTED_AGENT_TARGETS,
+} from '../core/agent-distribution.js';
 import type { TaskSpec } from '../core/types.js';
 import {
   aggregateCalibrationSuites,
@@ -7,6 +12,7 @@ import {
   type ParsedEddScorecard,
 } from '../eval/scorecard-parser.js';
 import type { RealWorldStressReport } from '../eval/real-world-parser.js';
+import type { ParsedSkillAbReport } from '../eval/skill-ab-parser.js';
 import type { VendorPreset } from '../providers/presets.js';
 import type { UiLang } from './brand-assets.js';
 import {
@@ -245,6 +251,26 @@ export function renderTaskCatalogHtml(tasks: TaskSpec[], lang: UiLang = 'zh'): s
   const taskMap: Record<string, SerializedTaskCard> = {};
   for (const t of serialized) taskMap[t.id] = t;
 
+  const viewerBundle = buildEasyedaViewerLinks(BENCHMARK_FIXTURE_BOARDS);
+  const viewerBoardsHtml = viewerBundle.boards
+    .map(
+      (b) => `        <article class="item-card" style="padding:12px;">
+          <div class="row-between">
+            <strong style="font-size:13px;">${esc(b.title)}</strong>
+            <span class="chip">${esc(b.layers)}</span>
+          </div>
+          <div class="sub"><code>${esc(b.repoRelativePath)}</code></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <a class="nav-pill" href="${esc(b.githubTreeUrl)}" target="_blank" rel="noopener">${isEn ? 'GitHub Folder ↗' : 'GitHub 工程目录 ↗'}</a>
+            <a class="nav-pill" href="${esc(b.githubRawEprj3Url)}" target="_blank" rel="noopener">${isEn ? 'Raw .eprj3 ↗' : '原始 .eprj3 ↗'}</a>
+          </div>
+        </article>`,
+    )
+    .join('\n');
+  const viewerGuideHtml = (isEn ? viewerBundle.offlineGuide.en : viewerBundle.offlineGuide.zh)
+    .map((step) => `<li>${esc(step)}</li>`)
+    .join('');
+
   return `<!DOCTYPE html>
 <html lang="${isEn ? 'en' : 'zh-CN'}" data-theme="light">
 <head>
@@ -306,6 +332,21 @@ export function renderTaskCatalogHtml(tasks: TaskSpec[], lang: UiLang = 'zh'): s
       <div class="gauge-cell"><div class="gauge-label">${isEn ? 'L4-SIM Physics' : 'L4-SIM 物理仿真题'}</div><div class="gauge-val">${simCount}</div><div class="gauge-sub">NGspice-47 + MNA</div></div>
       <div class="gauge-cell"><div class="gauge-label">${isEn ? 'Multi-Turn Retention' : '多轮约束保持题'}</div><div class="gauge-val">${multiTurnCount}</div><div class="gauge-sub">raw vs managed</div></div>
     </div>
+  </section>
+
+  <section class="card" id="easyedaViewerBar">
+    <div class="sec-head">
+      <div>
+        <h2>${isEn ? 'Native <code>.eprj3</code> Interactive Preview (<code>easyeda-viewer</code>) &amp; 7-Board Matrix' : '原生 <code>.eprj3</code> 离线交互预览（<code>easyeda-viewer</code>）与 7 块真板矩阵'}</h2>
+        <p class="sub">${isEn ? 'Zero third-party CDN assumptions — open any of the 7 real benchmark boards offline in official <code>easyeda/easyeda-viewer</code> or inspect directly on GitHub.' : '零外部 CDN 假设：直接用官方开源 <code>easyeda/easyeda-viewer</code> 离线拖入查看全部 7 块真实 <code>.eprj3</code> 基准板，或直达 GitHub 源码。'}</p>
+      </div>
+      <a class="nav-pill" href="${esc(viewerBundle.viewerReleaseUrl)}" target="_blank" rel="noopener">${isEn ? 'Official easyeda-viewer Release ↗' : '下载官方 easyeda-viewer ↗'}</a>
+    </div>
+    <details>
+      <summary style="cursor:pointer;font-weight:600;font-size:13px;color:var(--accent);padding:4px 0;">${isEn ? `Expand all ${viewerBundle.boards.length} real .eprj3 boards & offline drag-and-drop guide` : `展开全部 ${viewerBundle.boards.length} 块真实 .eprj3 板卡直链与离线拖入指南`}</summary>
+      <ol class="sub" style="margin:10px 0 12px 18px;line-height:1.6;">${viewerGuideHtml}</ol>
+      <div class="grid-cards">${viewerBoardsHtml}</div>
+    </details>
   </section>
 
   <section class="card">
@@ -699,6 +740,106 @@ ${rowsHtml}
   </section>`;
 }
 
+function renderSkillAbSection(report: ParsedSkillAbReport | null, lang: UiLang = 'zh'): string {
+  const isEn = lang === 'en';
+  const hrefPrefix = isEn ? '../' : '';
+  if (!report) {
+    return `  <section class="card" id="skillAbSection">
+    <div class="sec-head">
+      <div>
+        <h2>${isEn ? 'Skill A/B Benchmark &amp; Verifier-Guided Skill Evolver (<code>Trace2Skill</code>)' : 'Skill A/B 评测基准与裁判驱动 Skill 进化器（<code>Trace2Skill</code>）'}</h2>
+        <p class="sub">${isEn ? 'Measures real delta between Baseline (no Skill) vs With-Skill inside isolated sandboxes and synthesizes deterministic Markdown patch rules from L1–L5 verifier findings.' : '在双隔离沙箱内量化裸跑基线 vs 挂载 <code>SKILL.md</code> 的真实收益，并从 L1–L5 确定性裁判失败证据中自动合成可落盘的 Skill 补丁规则。'}</p>
+      </div>
+      <span class="chip">MCP #18 · eda_eval_skill</span>
+    </div>
+    <pre class="pre-box">node dist/cli.js eval-skill --project fixtures/board-i2c-sensor-bus --skill skills/eda-bench-verify/SKILL.md --agent codex --out runs/skill-ab</pre>
+  </section>`;
+  }
+
+  const c = report.comparison;
+  const vCls =
+    c.verdict === 'SKILL_IMPROVED'
+      ? 'badge-pass'
+      : c.verdict === 'SKILL_REGRESSED' || c.verdict === 'INFRA_ERROR'
+        ? 'badge-fail'
+        : 'badge-warn';
+  const scoreSign = c.scoreDelta >= 0 ? '+' : '';
+  const suggRows = report.suggestions
+    .slice(0, 6)
+    .map(
+      (s) => `        <tr>
+          <td><code>${esc(s.ruleId)}</code><br/><span class="chip">${esc(s.layer)}</span></td>
+          <td><code>${esc(s.code)}</code> (${s.evidenceCount}×)</td>
+          <td><strong>${esc(s.title)}</strong><div class="sub">${esc(s.ruleMarkdown)}</div></td>
+        </tr>`,
+    )
+    .join('\n');
+
+  return `  <section class="card" id="skillAbSection">
+    <div class="sec-head">
+      <div>
+        <h2>${isEn ? 'Skill A/B Benchmark &amp; Verifier-Guided Skill Evolver (<code>Trace2Skill</code>)' : 'Skill A/B 实测基准与裁判驱动 Skill 进化器（<code>Trace2Skill</code>）'}</h2>
+        <p class="sub">${isEn ? `Live sandbox A/B run · Agent: <code>${esc(report.agentId)}</code> · Target: <code>${esc(report.taskOrBoard)}</code> · Skill: <code>${esc(report.skillMeta.name)}</code> · CLI: <code>${esc(report.cliVersion)}</code>` : `真实隔离沙箱 A/B 对照 · Agent：<code>${esc(report.agentId)}</code> · 目标：<code>${esc(report.taskOrBoard)}</code> · Skill：<code>${esc(report.skillMeta.name)}</code> · CLI：<code>${esc(report.cliVersion)}</code>`}</p>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span class="badge ${vCls}">${esc(c.verdict)}</span>
+        <a class="nav-pill" href="${hrefPrefix}skill-benchmark-ab.json" target="_blank" rel="noopener">${isEn ? 'Raw A/B JSON ↗' : 'A/B 原始 JSON ↗'}</a>
+      </div>
+    </div>
+    <div class="grid-cards" style="margin-bottom:12px;">
+      <article class="item-card">
+        <div class="row-between"><strong>${isEn ? 'Arm A · Baseline (No Skill)' : '对照组 A · 裸跑基线（无 Skill）'}</strong><span class="badge ${report.baseline.verdict === 'PASS' ? 'badge-pass' : 'badge-fail'}">${esc(report.baseline.verdict)}</span></div>
+        <div class="sub">${isEn ? 'Score: ' : '得分：'}<strong>${report.baseline.score}/100</strong> · ${isEn ? 'Duration: ' : '耗时：'}<strong>${(report.baseline.durationMs / 1000).toFixed(1)}s</strong></div>
+      </article>
+      <article class="item-card">
+        <div class="row-between"><strong>${isEn ? `Arm B · With Skill (${report.skillMeta.name})` : `实验组 B · 挂载 Skill（${report.skillMeta.name}）`}</strong><span class="badge ${report.withSkill.verdict === 'PASS' ? 'badge-pass' : 'badge-fail'}">${esc(report.withSkill.verdict)}</span></div>
+        <div class="sub">${isEn ? 'Score: ' : '得分：'}<strong>${report.withSkill.score}/100</strong> (<strong>${scoreSign}${c.scoreDelta}</strong>) · ${isEn ? 'Duration: ' : '耗时：'}<strong>${(report.withSkill.durationMs / 1000).toFixed(1)}s</strong></div>
+      </article>
+      <article class="item-card">
+        <div class="row-between"><strong>${isEn ? 'Verifier Delta Summary' : '裁判差分结论'}</strong><span class="chip">${c.layersFixed.length} ${isEn ? 'layers fixed' : '层修复'}</span></div>
+        <div class="sub">${esc(c.summary)}</div>
+        ${c.findingsResolved.length ? `<div class="sub">${isEn ? 'Resolved: ' : '已消除缺陷：'}<code>${esc(c.findingsResolved.join(', '))}</code></div>` : ''}
+      </article>
+    </div>
+    ${
+      suggRows
+        ? `<h3 style="margin:12px 0 6px;font-size:14px;">${isEn ? `Trace2Skill Synthesized Patch Rules (${report.suggestions.length})` : `Trace2Skill 裁判驱动合成规则建议（${report.suggestions.length} 条）`}</h3>
+    <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+      <thead><tr style="text-align:left;border-bottom:1px solid var(--line-1);"><th style="padding:6px;">Rule ID</th><th style="padding:6px;">Code</th><th style="padding:6px;">${isEn ? 'Synthesized Guidance' : '合成规则建议'}</th></tr></thead>
+      <tbody>${suggRows}</tbody>
+    </table></div>`
+        : ''
+    }
+  </section>`;
+}
+
+function renderAgentKitSection(lang: UiLang = 'zh'): string {
+  const isEn = lang === 'en';
+  const judgesGuideUrl = 'https://github.com/LeoLin990405/lceda-eda-bench/blob/main/docs/JUDGES_GUIDE.md';
+  const targetCardsHtml = SUPPORTED_AGENT_TARGETS.map(
+    (t) => `      <article class="item-card" style="padding:12px;">
+        <div class="row-between">
+          <strong style="font-size:13.5px;">${esc(t.displayName)}</strong>
+          <span class="chip">Dual-MCP</span>
+        </div>
+        <div class="sub">${isEn ? 'Project: ' : '项目清单：'}<code>${esc(t.configPaths.project)}</code></div>
+        <div class="sub">${isEn ? 'User Config: ' : '用户配置：'}<code>${esc(t.configPaths.user)}</code></div>
+        <div class="sub" style="margin-top:4px;"><code>${esc(t.installCommands[0] ?? '')}</code></div>
+      </article>`,
+  ).join('\n');
+
+  return `  <section class="card" id="agentKitSection">
+    <div class="sec-head">
+      <div>
+        <h2>${isEn ? '1-Click Multi-Agent Native Plugin Kit (Claude Code / Codex / Cursor / OpenCode / Antigravity)' : '一键多 Agent 原生插件分发套件（Claude Code / Codex / Cursor / OpenCode / Antigravity）'}</h2>
+        <p class="sub">${isEn ? 'Ships root <code>.mcp.json</code>, <code>.claude-plugin/</code>, <code>.codex-plugin/</code>, <code>.cursor/</code>, <code>.opencode/</code> manifests plus zero-dependency <code>scripts/install-agent-kit.mjs</code>.' : '仓库内置标准 <code>.mcp.json</code>、<code>.claude-plugin/</code>、<code>.codex-plugin/</code>、<code>.cursor/</code>、<code>.opencode/</code> 原生清单与零依赖 <code>scripts/install-agent-kit.mjs</code> 一键安装脚本。'}</p>
+      </div>
+      <a class="nav-pill" href="${judgesGuideUrl}" target="_blank" rel="noopener">${isEn ? '3-Minute Judges Guide ↗' : '评委 3 分钟验收指南 ↗'}</a>
+    </div>
+    <div class="grid-cards">${targetCardsHtml}</div>
+  </section>`;
+}
+
 export function renderCalibrationPortalHtml(
   suites: ParsedEddScorecard[],
   tasks: TaskSpec[],
@@ -707,6 +848,7 @@ export function renderCalibrationPortalHtml(
   formalCertificate: FormalVerificationCertificate | null = null,
   lang: UiLang = 'zh',
   realWorldStress: RealWorldStressReport | null = null,
+  skillAbReport: ParsedSkillAbReport | null = null,
 ): string {
   const isEn = lang === 'en';
   const hrefPrefix = isEn ? '../' : '';
@@ -739,6 +881,8 @@ export function renderCalibrationPortalHtml(
   const crossOsSectionHtml = renderCrossOsMatrixSection(crossOsRecords, lang);
   const formalSectionHtml = renderFormalVerificationSection(formalCertificate, lang);
   const realWorldSectionHtml = renderRealWorldStressSection(realWorldStress, lang);
+  const skillAbSectionHtml = renderSkillAbSection(skillAbReport, lang);
+  const agentKitSectionHtml = renderAgentKitSection(lang);
 
   return `<!DOCTYPE html>
 <html lang="${isEn ? 'en' : 'zh-CN'}" data-theme="light">
@@ -816,6 +960,7 @@ export function renderCalibrationPortalHtml(
       <button data-wf="mcp" type="button">${isEn ? 'Dual-MCP Config' : '双 MCP 联合配置'}</button>
       <button data-wf="suite" type="button">${isEn ? 'Eval Suite' : '一键套题打榜'}</button>
       <button data-wf="compare" type="button">${isEn ? 'A/B Compare' : '双模型 A/B 对比'}</button>
+      <button data-wf="skill-kit" type="button">${isEn ? 'Skill A/B &amp; Agent Kit' : 'Skill 评测与插件套件'}</button>
       <button data-wf="formal" type="button">${isEn ? 'Formal Suite' : '形式化验证套件'}</button>
       <button data-wf="action" type="button">${isEn ? 'GitHub Action' : 'GitHub Action CI'}</button>
     </div>
@@ -838,6 +983,10 @@ export function renderCalibrationPortalHtml(
   </section>
 
 ${crossOsSectionHtml}
+
+${skillAbSectionHtml}
+
+${agentKitSectionHtml}
 
 ${formalSectionHtml}
 
@@ -933,13 +1082,21 @@ function updateCmd() {
       cmd: 'node dist/cli.js repair-loop --vendor ' + vendor + ' --task ' + task + ' --max-attempts 3 --out runs/repair-loop'
     },
     mcp: {
-      hint: ${isEn ? "'Dual-MCP Synergy (official lceda-pro --mcp stdio 3 builder tools + eda-bench mcp 17 tools · 4 resources · 6 prompts incl. drop-and-run & locate-and-fix-in-editor = 20 tools, 0 collisions). Verify live via dual-mcp --verify.'" : "'双 MCP 联合协同（官方 lceda-pro --mcp stdio 3 工具画图 + eda-bench mcp 17 工具 · 4 资源 · 6 Prompts 含万能 drop-and-run 与画布定位 locate-and-fix-in-editor，共 20 工具 0 冲突），可直接运行 dual-mcp --verify 实机验活。'"},
+      hint: ${isEn ? "'Dual-MCP Synergy (official lceda-pro --mcp stdio 3 builder tools + eda-bench mcp 18 tools · 4 resources · 6 prompts incl. eda_eval_skill, drop-and-run & locate-and-fix-in-editor = 21 tools, 0 collisions). Verify live via dual-mcp --verify.'" : "'双 MCP 联合协同（官方 lceda-pro --mcp stdio 3 工具画图 + eda-bench mcp 18 工具 · 4 资源 · 6 Prompts 含 eda_eval_skill、万能 drop-and-run 与画布定位 locate-and-fix-in-editor，共 21 工具 0 冲突），可直接运行 dual-mcp --verify 实机验活。'"},
       cmd: JSON.stringify({
         mcpServers: {
           'lceda-pro': { command: 'lceda-pro', args: ['--mcp', 'stdio'] },
           'eda-bench': { command: 'node', args: ['/ABS/PATH/TO/lceda-eda-bench/dist/cli.js', 'mcp'] }
         }
       }, null, 2)
+    },
+    'skill-kit': {
+      hint: ${isEn ? "'Run isolated Baseline vs With-Skill A/B benchmark (Trace2Skill patch synthesizer) and preview/apply the 1-Click Multi-Agent Plugin Kit for Claude Code, Codex, Cursor, and OpenCode.'" : "'运行双沙箱 Baseline vs With-Skill 实测对比（Trace2Skill 规则自动合成），并用零依赖脚本一键预览/安装 Claude Code、Codex、Cursor、OpenCode 多 Agent 原生插件套件。'"},
+      cmd: [
+        'node dist/cli.js eval-skill --project fixtures/' + board + ' --skill skills/eda-bench-verify/SKILL.md --agent codex --out runs/skill-ab',
+        'node scripts/install-agent-kit.mjs --target all --dry-run --print-json',
+        'node scripts/install-agent-kit.mjs --target all --apply'
+      ].join('\\n')
     },
     suite: {
       hint: '一键运行精选套题（smoke-3 / core-6 / hard-4 / industrial-4L / full-10），支持 --resume 断点续跑、自动校验 SHA-256 账本，并直出可嵌入 README 的 badge.svg 与 suite-scorecard.md 证书。',

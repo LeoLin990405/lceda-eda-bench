@@ -125,6 +125,22 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ],
     ['../core/bom-derating.js', ['parseComponentRatings', 'evaluateBomDeratingAndCost']],
     [
+      '../core/power-tree.js',
+      ['inferRailVoltageV', 'extractPowerTree', 'discoverAnalogRcStages', 'renderPowerTreeAscii'],
+    ],
+    [
+      '../core/skill-eval.js',
+      ['compareSkillAbRuns', 'synthesizeSkillPatchSuggestions', 'renderSkillAbMarkdown'],
+    ],
+    [
+      '../core/fab-verify.js',
+      ['DERATING_PROFILES', 'evaluateFabSignOffGate', 'compareModelPredictionsToPhysics'],
+    ],
+    [
+      '../core/agent-distribution.js',
+      ['SUPPORTED_AGENT_TARGETS', 'BENCHMARK_FIXTURE_BOARDS', 'buildAgentMcpConfig', 'buildEasyedaViewerLinks'],
+    ],
+    [
       '../core/dual-mcp.js',
       ['buildDualMcpConfigs', 'analyzeDualMcpSynergy', 'buildDualMcpClosedLoopPrompt'],
     ],
@@ -249,6 +265,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
         'parseFormalCertificateJson',
       ],
     ],
+    ['../eval/skill-ab-parser.js', ['parseSkillAbJson']],
     ['../ledger/hash-ledger.js', ['EventLedger', 'verifyEventLedger']],
     ['../ledger/decision-store.js', ['loadDecisionLedger', 'appendDecision', 'supersedeDecision']],
     ['../drivers/lceda-cli.js', ['detectCli', 'LcedaCliDriver']],
@@ -261,6 +278,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
       ['overrideComponentAttrInEsch2', 'replaceTokenInEsch2', 'replaceLastTokensInEsch2'],
     ],
     ['../judge/five-layer-judge.js', ['judgeProject']],
+    ['../judge/powertree-sim.js', ['runAutoPowerTreeAndAnalogAudit']],
     ['../judge/sim-runner.js', ['runL4SimAndDerating', 'buildAutoAuditEnhancements']],
     ['../judge/active-lcsc-runner.js', ['runActivePowerSimChecks', 'runLcscTruthCheck', 'buildAutoActivePowerWaveform']],
     ['../mcp/tools.js', ['MCP_TOOLS', 'executeMcpTool']],
@@ -269,6 +287,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../providers/presets.js', ['VENDOR_PRESETS', 'resolveProviderConfig', 'ProviderInfraError']],
     ['../providers/http-client.js', ['HttpLlmProvider', 'ProviderInfraError']],
     ['../runners/reference-harness.js', ['runReferenceHarness']],
+    ['../runners/skill-benchmark.js', ['runSkillAbBenchmark']],
     ['../runners/suite-runner.js', ['runEvaluationSuite', 'compareRunsFromDisk']],
     ['../runners/editor-locator.js', ['locateInLiveEditor']],
     ['../runners/repair-orchestrator.js', ['runGuardedRepairLoop']],

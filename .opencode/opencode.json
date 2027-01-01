@@ -1,0 +1,18 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "skills/eda-bench-verify/SKILL.md"
+  ],
+  "mcp": {
+    "eda-bench": {
+      "type": "local",
+      "command": ["node", "./dist/cli.js", "mcp"],
+      "enabled": true
+    },
+    "lceda-pro": {
+      "type": "local",
+      "command": ["lceda-pro", "--mcp", "stdio"],
+      "enabled": true
+    }
+  }
+}

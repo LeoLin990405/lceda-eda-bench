@@ -25,6 +25,8 @@ export interface NativeAgentRunRecord {
   runId: string;
   agentId: string;
   agentName: string;
+  skillPath?: string;
+  skillLabel?: string;
   exitCode: number;
   timedOut: boolean;
   durationMs: number;
@@ -39,6 +41,168 @@ export interface NativeAgentRunRecord {
   stdoutTail: string;
   stderrTail?: string;
   ranAt: string;
+}
+
+export interface WorkspacePowerTreeNodeSummary {
+  designator: string;
+  partName: string;
+  topology: string;
+  inputRail: string;
+  outputRail: string;
+  effectiveOutputVoltageV?: number | null;
+  estimatedTjC?: number | null;
+  thermalWarning?: boolean;
+}
+
+export interface WorkspaceRcSimSummary {
+  id?: string;
+  kind?: string;
+  resistorDesignator?: string;
+  capacitorDesignator?: string;
+  calculatedCutoffHz: number;
+  simulatedCutoffHz: number;
+  engine: string;
+  errorPct: number;
+  passed: boolean;
+}
+
+export interface WorkspacePowerTreeSummary {
+  asciiTree: string;
+  nodes: WorkspacePowerTreeNodeSummary[];
+  rcSimResults: WorkspaceRcSimSummary[];
+  engine?: string;
+  warnings?: string[];
+}
+
+export interface WorkspaceFabSignOffSummary {
+  profile: string;
+  passed: boolean;
+  jlcFreeProtoEligible: boolean;
+  slotHoleCount?: number;
+  dnpLeakedInPnp?: string[];
+  nonOrthogonalCount?: number;
+  polarizedDriftCount?: number;
+  findings: Array<{ severity: string; code: string; message: string; location?: string }>;
+  humanSignOffItems: Array<{ id: string; category: string; designators: string[]; reason: string; requiredAction: string }>;
+  checklist: Array<{ item: string; status: string; detail: string }>;
+}
+
+export function extractOptionalAuditExtras(source: unknown): {
+  powerTree?: WorkspacePowerTreeSummary;
+  fabSignOff?: WorkspaceFabSignOffSummary;
+} {
+  if (!source || typeof source !== 'object') return {};
+  const rec = source as Record<string, unknown>;
+  let powerTree: WorkspacePowerTreeSummary | undefined;
+  const ptRaw = rec.powerTree;
+  if (ptRaw && typeof ptRaw === 'object') {
+    const pt = ptRaw as Record<string, unknown>;
+    const inner = pt.powerTree && typeof pt.powerTree === 'object' ? (pt.powerTree as Record<string, unknown>) : pt;
+    const rawNodes = Array.isArray(pt.nodes) ? pt.nodes : Array.isArray(inner.nodes) ? inner.nodes : [];
+    const rawSims = Array.isArray(pt.rcSimResults)
+      ? pt.rcSimResults
+      : Array.isArray(pt.rcSimulations)
+        ? pt.rcSimulations
+        : [];
+    const asciiTree =
+      typeof pt.asciiTree === 'string'
+        ? pt.asciiTree
+        : typeof pt.powerTreeAscii === 'string'
+          ? pt.powerTreeAscii
+          : '';
+    if (asciiTree || rawNodes.length > 0 || rawSims.length > 0) {
+      powerTree = {
+        asciiTree,
+        nodes: rawNodes.map((n) => {
+          const r = (n && typeof n === 'object' ? n : {}) as Record<string, unknown>;
+          return {
+            designator: String(r.designator ?? '-'),
+            partName: String(r.partName ?? '-'),
+            topology: String(r.topology ?? 'unknown'),
+            inputRail: String(r.inputRail ?? '-'),
+            outputRail: String(r.outputRail ?? '-'),
+            effectiveOutputVoltageV: typeof r.effectiveOutputVoltageV === 'number' ? r.effectiveOutputVoltageV : null,
+            estimatedTjC: typeof r.estimatedTjC === 'number' ? r.estimatedTjC : null,
+            thermalWarning: Boolean(r.thermalWarning),
+          };
+        }),
+        rcSimResults: rawSims.map((s) => {
+          const r = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>;
+          const st = r.stage && typeof r.stage === 'object' ? (r.stage as Record<string, unknown>) : r;
+          return {
+            id: typeof st.id === 'string' ? st.id : undefined,
+            kind: typeof st.kind === 'string' ? st.kind : undefined,
+            resistorDesignator: typeof st.resistorDesignator === 'string' ? st.resistorDesignator : undefined,
+            capacitorDesignator: typeof st.capacitorDesignator === 'string' ? st.capacitorDesignator : undefined,
+            calculatedCutoffHz: Number(r.calculatedCutoffHz ?? 0),
+            simulatedCutoffHz: Number(r.simulatedCutoffHz ?? 0),
+            engine: String(r.engine ?? 'analytical'),
+            errorPct: Number(r.errorPct ?? 0),
+            passed: Boolean(r.passed),
+          };
+        }),
+        engine: typeof pt.engine === 'string' ? pt.engine : undefined,
+        warnings: Array.isArray(pt.warnings) ? pt.warnings.map(String) : undefined,
+      };
+    }
+  }
+
+  let fabSignOff: WorkspaceFabSignOffSummary | undefined;
+  const fabRaw = rec.fabSignOff;
+  if (fabRaw && typeof fabRaw === 'object') {
+    const f = fabRaw as Record<string, unknown>;
+    fabSignOff = {
+      profile: String(f.profile ?? 'desktop'),
+      passed: Boolean(f.passed),
+      jlcFreeProtoEligible: Boolean(f.jlcFreeProtoEligible),
+      slotHoleCount: typeof f.slotHoleCount === 'number' ? f.slotHoleCount : undefined,
+      dnpLeakedInPnp: Array.isArray(f.dnpLeakedInPnp) ? f.dnpLeakedInPnp.map(String) : undefined,
+      nonOrthogonalCount: Array.isArray(f.nonOrthogonalRotations)
+        ? f.nonOrthogonalRotations.length
+        : typeof f.nonOrthogonalCount === 'number'
+          ? f.nonOrthogonalCount
+          : undefined,
+      polarizedDriftCount: Array.isArray(f.polarizedRotationDrifts)
+        ? f.polarizedRotationDrifts.length
+        : typeof f.polarizedDriftCount === 'number'
+          ? f.polarizedDriftCount
+          : undefined,
+      findings: Array.isArray(f.findings)
+        ? f.findings.map((x) => {
+            const it = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+            return {
+              severity: String(it.severity ?? 'warn'),
+              code: String(it.code ?? 'FAB'),
+              message: String(it.message ?? ''),
+              location: typeof it.location === 'string' ? it.location : undefined,
+            };
+          })
+        : [],
+      humanSignOffItems: Array.isArray(f.humanSignOffItems)
+        ? f.humanSignOffItems.map((x) => {
+            const it = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+            return {
+              id: String(it.id ?? ''),
+              category: String(it.category ?? ''),
+              designators: Array.isArray(it.designators) ? it.designators.map(String) : [],
+              reason: String(it.reason ?? ''),
+              requiredAction: String(it.requiredAction ?? ''),
+            };
+          })
+        : [],
+      checklist: Array.isArray(f.checklist)
+        ? f.checklist.map((x) => {
+            const it = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+            return {
+              item: String(it.item ?? ''),
+              status: String(it.status ?? 'PASS'),
+              detail: String(it.detail ?? ''),
+            };
+          })
+        : [],
+    };
+  }
+  return { powerTree, fabSignOff };
 }
 
 export interface BoardWorkspaceRecord {
@@ -73,6 +237,8 @@ export interface BoardWorkspaceRecord {
     failingLayers: string[];
     layers: Array<{ layer: string; verdict: string; summary: string }>;
     lcscSummary?: unknown;
+    powerTree?: WorkspacePowerTreeSummary;
+    fabSignOff?: WorkspaceFabSignOffSummary;
     certificateUrl: string;
     ranAt: string;
   };
@@ -415,6 +581,8 @@ export async function syncVerifyBoardToStudioWorkspace(
       bottomSvgPath?: string;
       waveformSvgPath?: string;
       lcscRaw?: Record<string, unknown> | null;
+      powerTree?: WorkspacePowerTreeSummary;
+      fabSignOff?: WorkspaceFabSignOffSummary;
       decisionCheck?: { blocked: boolean; activeRules: number; violationMessages: string[] };
     };
   },
@@ -433,15 +601,19 @@ export async function syncVerifyBoardToStudioWorkspace(
     }
   }
 
-  const resolvedTarget = input.projectPath ? path.resolve(input.projectPath) : undefined;
+  const toProjectDir = (p: string): string =>
+    p.toLowerCase().endsWith('.eprj3') ? path.dirname(p) : p;
+  const preferredRaw = input.designAuditDetail?.resolvedProjectPath || input.projectPath;
+  const resolvedTarget = preferredRaw ? path.resolve(preferredRaw) : undefined;
+  const targetDir = resolvedTarget ? toProjectDir(resolvedTarget) : undefined;
   const cleanContract = input.contractId?.trim().toLowerCase();
   let ws = existing.find((w) => {
     if (cleanContract && (w.id.toLowerCase() === cleanContract || w.id.toLowerCase().replace(/^ws-ref-/, '') === cleanContract)) {
       return true;
     }
-    if (resolvedTarget && w.eprj3Path) {
+    if (resolvedTarget && targetDir && w.eprj3Path) {
       const wsPath = path.resolve(w.eprj3Path);
-      if (wsPath === resolvedTarget || path.dirname(wsPath) === resolvedTarget || path.dirname(resolvedTarget) === path.dirname(wsPath)) {
+      if (wsPath === resolvedTarget || toProjectDir(wsPath) === targetDir) {
         return true;
       }
     }
@@ -468,6 +640,12 @@ export async function syncVerifyBoardToStudioWorkspace(
       truth: { bom: input.expectedBom },
       photos: [],
     };
+  } else if (
+    resolvedTarget &&
+    resolvedTarget.toLowerCase().endsWith('.eprj3') &&
+    (!ws.eprj3Path || !ws.eprj3Path.toLowerCase().endsWith('.eprj3'))
+  ) {
+    ws.eprj3Path = resolvedTarget;
   }
 
   const mirrorArtifact = async (srcPath: string | undefined, destName: string): Promise<string | undefined> => {
@@ -494,6 +672,7 @@ export async function syncVerifyBoardToStudioWorkspace(
       certificateUrl: certUrl || undefined,
       extractedAt: now,
     };
+    const extras = extractOptionalAuditExtras(detail);
     ws.latestAudit = {
       verdict: detail.verdict,
       score: detail.score,
@@ -503,6 +682,8 @@ export async function syncVerifyBoardToStudioWorkspace(
       failingLayers: detail.failingLayers,
       layers: detail.layers,
       lcscSummary: detail.lcscRaw ?? undefined,
+      powerTree: detail.powerTree ?? extras.powerTree,
+      fabSignOff: detail.fabSignOff ?? extras.fabSignOff,
       certificateUrl: certUrl,
       ranAt: now,
     };

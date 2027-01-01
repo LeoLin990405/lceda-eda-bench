@@ -160,11 +160,11 @@ test('Day 4 MCP Resource #4 (eda-bench://dual-mcp), Prompt #4 (dual-mcp-build-an
 
     assert.equal(report.builder.ok, true);
     assert.equal(report.judge.ok, true);
-    assert.equal(report.judge.toolCount, 17);
+    assert.equal(report.judge.toolCount, 18);
     assert.equal(report.judge.resourceCount, 4);
     assert.equal(report.judge.promptCount, 6);
     assert.equal(report.synergy.ready, true);
-    assert.equal(report.synergy.totalCombinedTools, 20);
+    assert.equal(report.synergy.totalCombinedTools, 21);
     assert.ok(report.reportJsonPath);
     await access(report.reportJsonPath);
     const doc = await readFile(path.join(REPO_ROOT, 'docs', 'DUAL_MCP_SYNERGY.md'), 'utf8');

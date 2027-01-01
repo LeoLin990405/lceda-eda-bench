@@ -12,6 +12,7 @@ import {
   type ParsedEddScorecard,
 } from '../eval/scorecard-parser.js';
 import { parseRealWorldStressJson, type RealWorldStressReport } from '../eval/real-world-parser.js';
+import { parseSkillAbJson, type ParsedSkillAbReport } from '../eval/skill-ab-parser.js';
 import { VENDOR_PRESETS, type VendorPreset } from '../providers/presets.js';
 import { TASK_REGISTRY } from '../tasks/registry.js';
 import {
@@ -51,6 +52,7 @@ export interface BuildPortalResult {
   crossOsRecords: CrossOsCalibrationRecord[];
   formalCertificate: FormalVerificationCertificate | null;
   realWorldStress: RealWorldStressReport | null;
+  skillAbReport: ParsedSkillAbReport | null;
 }
 
 export async function buildPortalSite(
@@ -122,6 +124,14 @@ export async function buildPortalSite(
     // real-world-stress.json is optional in isolated unit tests
   }
 
+  let skillAbReport: ParsedSkillAbReport | null = null;
+  try {
+    const rawSkillAb = await readFile(path.join(options.reportsDir, 'skill-benchmark-ab.json'), 'utf8');
+    skillAbReport = parseSkillAbJson(rawSkillAb);
+  } catch {
+    // skill-benchmark-ab.json is optional in isolated unit tests
+  }
+
   await mkdir(options.outDir, { recursive: true });
   const enOutDir = path.join(options.outDir, 'en');
   await mkdir(enOutDir, { recursive: true });
@@ -134,13 +144,13 @@ export async function buildPortalSite(
   await writeFile(tasksHtmlPath, renderTaskCatalogHtml(tasks, 'zh'), 'utf8');
   await writeFile(
     calibrationHtmlPath,
-    renderCalibrationPortalHtml(suites, tasks, vendors, crossOsRecords, formalCertificate, 'zh', realWorldStress),
+    renderCalibrationPortalHtml(suites, tasks, vendors, crossOsRecords, formalCertificate, 'zh', realWorldStress, skillAbReport),
     'utf8',
   );
   await writeFile(enTasksHtmlPath, renderTaskCatalogHtml(tasks, 'en'), 'utf8');
   await writeFile(
     enCalibrationHtmlPath,
-    renderCalibrationPortalHtml(suites, tasks, vendors, crossOsRecords, formalCertificate, 'en', realWorldStress),
+    renderCalibrationPortalHtml(suites, tasks, vendors, crossOsRecords, formalCertificate, 'en', realWorldStress, skillAbReport),
     'utf8',
   );
 
@@ -161,5 +171,6 @@ export async function buildPortalSite(
     crossOsRecords,
     formalCertificate,
     realWorldStress,
+    skillAbReport,
   };
 }

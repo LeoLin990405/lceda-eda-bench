@@ -1,0 +1,21 @@
+---
+description: Deterministic EDA-Bench verification and memfw decision guardrail rules for JLCEDA Pro / EasyEDA Pro (.eprj3, .esch2, .epcb2, .epan2, .ecfg) hardware projects.
+globs:
+  - "**/*.eprj3"
+  - "**/*.esch2"
+  - "**/*.epcb2"
+  - "**/*.epan2"
+  - "**/*.ecfg"
+alwaysApply: false
+---
+
+# EDA-Bench Deterministic Hardware Verification Rule
+
+Follow the complete workflow in `skills/eda-bench-verify/SKILL.md` whenever editing or reviewing JLCEDA Pro / EasyEDA Pro projects.
+
+1. **Never Skip Post-Edit Verification**: After ANY edit to `.esch2`, `.epcb2`, `.epan2`, `.ecfg`, or `.eprj3`, ALWAYS run `eda_verify_board` (or `eda_audit_project` for L1-L5 engine-only checks), passing `includePcb: true` whenever a `.epcb2` file is present.
+2. **Pre-Write Decision Lock Guard**: Before modifying protected designators, component values, or nets, call `eda_check_decisions` with `proposedMutation` against `.eda-bench/decisions.jsonl`. Never bypass `BLOCKED_BY_DECISION_GATE`.
+3. **4-State Verdict Integrity**: Never reinterpret `ERROR` (missing `lceda-pro` CLI, bridge timeout, HTTP 429, or network failure) or `INCONCLUSIVE` as a hardware `FAIL`.
+4. **Dual-MCP & Library Truth**: When adding or substituting components via `lceda-pro`, query `eda_search_jlc_library` and `eda_verify_bom` first to select official Basic Parts with verified footprints and 3D models.
+5. **Hardware PR Gate & Zero Session Leaks**: Run `eda_diff_judge` when comparing board revisions, confirm `eda_verify_ledger` returns `ok: true`, and verify `eda_doctor` reports `activeHeadlessSessions === 0`.
+6. **Protect Benchmark Fixtures**: Never mutate files inside `fixtures/` directly during audits or benchmarks; run isolated sandbox audits instead.

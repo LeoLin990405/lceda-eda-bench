@@ -28,6 +28,7 @@ import { findUploadedBoardPhoto, saveUploadedBoardPhoto } from './upload-store.j
 import {
   computeWorkspaceScorecard,
   extractBoardTruthBomFromArtifacts,
+  extractOptionalAuditExtras,
   getWorkspacesRevision,
   loadWorkspace,
   saveWorkspace,
@@ -114,6 +115,7 @@ const WorkspaceDiffBodySchema = z.object({
 
 const RunNativeAgentBodySchema = z.object({
   agentId: z.string().trim().min(1),
+  skillPath: z.string().trim().max(260).optional(),
   goal: z.string().trim().max(2000).optional(),
   includePcb: z.boolean().optional(),
   verifyLcsc: z.boolean().optional(),
@@ -171,6 +173,32 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
       return c.json({ ok: false, error: `Unknown native agent: ${parsed.data.agentId}` }, 400);
     }
 
+    let skillPath: string | undefined;
+    let skillLabel: string | undefined;
+    let effectiveGoal = parsed.data.goal;
+    if (parsed.data.skillPath) {
+      const repoRootAbs = path.resolve(deps.repoRoot);
+      const absSkill = path.resolve(repoRootAbs, parsed.data.skillPath);
+      if (!absSkill.startsWith(repoRootAbs + path.sep)) {
+        return c.json({ ok: false, error: 'Skill path must stay within repository root.' }, 400);
+      }
+      const skillContent = await readFile(absSkill, 'utf8').catch(() => null);
+      if (!skillContent) {
+        return c.json({ ok: false, error: `Skill file not found: ${parsed.data.skillPath}` }, 400);
+      }
+      skillPath = path.relative(repoRootAbs, absSkill).split(path.sep).join('/');
+      skillLabel = path.basename(path.dirname(absSkill)) || path.basename(absSkill);
+      const clippedSkill = skillContent.slice(0, 6000);
+      effectiveGoal = [
+        `[ATTACHED_SKILL: ${skillLabel} (${skillPath})]`,
+        'Follow this verified hardware engineering skill strictly during execution:',
+        clippedSkill,
+        parsed.data.goal ? `\nUser Goal: ${parsed.data.goal}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+    }
+
     const job = deps.jobBus.create('native-agent', ws.id);
     const includePcb = parsed.data.includePcb ?? Boolean(ws.hasPcb);
     const verifyLcsc = parsed.data.verifyLcsc !== false;
@@ -191,7 +219,7 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           projectPath: ws.eprj3Path,
           contractId: !ws.eprj3Path ? ws.id : undefined,
           photoPath: !ws.eprj3Path ? firstPhotoAbs : undefined,
-          goal: parsed.data.goal,
+          goal: effectiveGoal,
           includePcb,
           verifyLcsc,
           decisionsStorePath: deps.decisionsStorePath,
@@ -205,12 +233,18 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           onStage: (step, message) => deps.jobBus.emit(job, 'stage', { step, message }),
         });
 
+        const verifyExtras = {
+          ...extractOptionalAuditExtras(runRes.verifyResult),
+          ...extractOptionalAuditExtras(runRes.verifyResult.designAuditDetail),
+        };
         await syncVerifyBoardToStudioWorkspace(deps.runsDir, {
           boardName: ws.name,
           projectPath: ws.eprj3Path,
           contractId: !ws.eprj3Path ? ws.id : undefined,
           expectedBom: runRes.verifyResult.expectedBom,
-          designAuditDetail: runRes.verifyResult.designAuditDetail,
+          designAuditDetail: runRes.verifyResult.designAuditDetail
+            ? { ...runRes.verifyResult.designAuditDetail, ...verifyExtras }
+            : undefined,
         });
 
         const updated = (await loadWorkspace(deps.runsDir, ws.id)) ?? ws;
@@ -227,6 +261,8 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           runId: job.id,
           agentId: runRes.agentId,
           agentName: runRes.agentName,
+          skillPath,
+          skillLabel,
           exitCode: runRes.exitCode,
           timedOut: runRes.timedOut,
           durationMs: runRes.durationMs,
@@ -381,6 +417,10 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           certificateUrl: certUrl,
           extractedAt: now,
         };
+        const auditExtras = {
+          ...extractOptionalAuditExtras(resAudit),
+          ...extractOptionalAuditExtras(resAudit.summary),
+        };
         ws.latestAudit = {
           verdict: resAudit.summary.verdict,
           score: resAudit.summary.score,
@@ -390,6 +430,8 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           failingLayers: resAudit.report.layers.filter((l) => l.verdict === 'FAIL').map((l) => l.layer),
           layers: resAudit.report.layers.map((l) => ({ layer: l.layer, verdict: l.verdict, summary: l.summary })),
           lcscSummary: lcscRaw,
+          powerTree: auditExtras.powerTree,
+          fabSignOff: auditExtras.fabSignOff,
           certificateUrl: certUrl,
           ranAt: now,
         };

@@ -1,0 +1,388 @@
+{
+  "schemaVersion": "eda-bench.skill-ab/v1",
+  "generatedAt": "2027-01-01T17:42:06.136Z",
+  "timestamp": "2027-01-01T17:42:06.136Z",
+  "agentId": "codex",
+  "taskOrBoard": "T8-sim-i2c-risetime-violation (fixtures/board-i2c-sensor-bus, fault: R1=100kΩ + LCSC C99999999)",
+  "taskId": "T8-sim-i2c-risetime-violation",
+  "projectPath": "fixtures/board-i2c-sensor-bus/I2C_Sensor_Bus_Hub.eprj3",
+  "cliVersion": "4.1.148.7025a4ca",
+  "skillMeta": {
+    "name": "eda-bench-verify",
+    "path": "skills/eda-bench-verify/SKILL.md",
+    "sha256": "858c3aba6b01a3f07483fcc3572508457686f6368005af0d9007dd80b9937c75"
+  },
+  "baseline": {
+    "arm": "baseline",
+    "verdict": "PASS",
+    "score": 100,
+    "durationMs": 251850,
+    "exitCode": 0,
+    "timedOut": false,
+    "inputTokens": 2738663,
+    "outputTokens": 7619,
+    "layers": [
+      {
+        "layer": "L1_FORMAT",
+        "verdict": "PASS",
+        "summary": "Validated 1 .esch2 file(s) with 0 ERROR (1 benign warning).",
+        "durationMs": 674,
+        "metrics": {
+          "esch2Count": 1,
+          "epcb2Count": 0,
+          "formatErrors": 0,
+          "formatWarnings": 1
+        },
+        "findings": []
+      },
+      {
+        "layer": "L2_CONSISTENCY_LAYOUT",
+        "verdict": "PASS",
+        "summary": "Persist & canvas consistent; 9 components checked, 0 overlaps.",
+        "durationMs": 5615,
+        "metrics": {
+          "sheetCount": 1,
+          "checkedComponents": 9,
+          "overlapCount": 0,
+          "persistOk": true,
+          "consistentOk": true
+        },
+        "findings": []
+      },
+      {
+        "layer": "L3_DRC",
+        "verdict": "PASS",
+        "summary": "0 electrical DRC errors, 0 disallowed warnings (1 allowed notice).",
+        "durationMs": 0,
+        "metrics": {
+          "drcFatalOrError": 0,
+          "drcDisallowedWarn": 0,
+          "drcAllowedWarn": 1,
+          "drcTotal": 1
+        },
+        "findings": [
+          {
+            "severity": "info",
+            "code": "DRC_ALLOWED_ATTRMATCHCODE",
+            "message": "Allowed benign warning ATTRMATCHCODE [C2($1I4), LED1($1I10)]"
+          }
+        ]
+      },
+      {
+        "layer": "L4_TOPOLOGY_BOM",
+        "verdict": "PASS",
+        "summary": "All 16 topology/no-short/BOM assertions passed (9 components, 5 nets). | L4-SIM/Derating OK (t_r(R1=4700Ω, C=50pF) = 199.116ns (max 300ns)).",
+        "durationMs": 1,
+        "metrics": {
+          "componentCount": 9,
+          "netCount": 5,
+          "bomRowCount": 7,
+          "assertionsChecked": 16,
+          "assertionsFailed": 0,
+          "simChecks": 1,
+          "sim_sim-i2c-sda-risetime-400khz": 199.116,
+          "simEngine": "mna-pure-ts",
+          "simPassed": true
+        },
+        "findings": []
+      },
+      {
+        "layer": "L5_EVIDENCE",
+        "verdict": "PASS",
+        "summary": "Evidence artifacts archived (netlist=true, bom=true, png=true).",
+        "durationMs": 0,
+        "metrics": {
+          "hasNetlist": true,
+          "hasBom": true,
+          "hasPng": true
+        },
+        "findings": []
+      }
+    ],
+    "summary": "R1 的阻值和料号已改好。反向还原这两处后，原理图的 SHA-256 与修改前一致，其他工程文件也逐一匹配。我正在比对原理图引脚和 PCB 焊盘，并用 NGspice 复核电阻容差上限。\n9 个 BOM 位号和 28 个引脚的网络名已全部对上。NGspice 测得标称上升时间为 199.1 ns，阻值偏高 1% 时为 201.1 ns。JLCEDA CLI 探测退出码为 134，完整五层判定仍由 Studio 执行。\n已将 R1 从沙箱实际值 100 kΩ（题述为 47 kΩ）修正为 **4.7 kΩ**，并修复 LCSC 料号为 `C23162`。  \nNGspice 仿真上升时间为 **199.1 ns**，满足 300 ns 上限。  \n9 个 BOM 位号、28 个引脚网络核对一致，PCB 和其他器件未改动。  \nJLCEDA CLI 启动失败，完整五层验收待 Studio 执行。[变更记录](./R1-change.md)  \n思考一下，若总线电容增加到 80 pF，4.7 kΩ 还能满足要求吗？"
+  },
+  "withSkill": {
+    "arm": "with-skill",
+    "verdict": "PASS",
+    "score": 100,
+    "durationMs": 392414,
+    "exitCode": 0,
+    "timedOut": false,
+    "inputTokens": 6040016,
+    "outputTokens": 13075,
+    "layers": [
+      {
+        "layer": "L1_FORMAT",
+        "verdict": "PASS",
+        "summary": "Validated 1 .esch2 file(s) with 0 ERROR (1 benign warning).",
+        "durationMs": 703,
+        "metrics": {
+          "esch2Count": 1,
+          "epcb2Count": 0,
+          "formatErrors": 0,
+          "formatWarnings": 1
+        },
+        "findings": []
+      },
+      {
+        "layer": "L2_CONSISTENCY_LAYOUT",
+        "verdict": "PASS",
+        "summary": "Persist & canvas consistent; 9 components checked, 0 overlaps.",
+        "durationMs": 5601,
+        "metrics": {
+          "sheetCount": 1,
+          "checkedComponents": 9,
+          "overlapCount": 0,
+          "persistOk": true,
+          "consistentOk": true
+        },
+        "findings": []
+      },
+      {
+        "layer": "L3_DRC",
+        "verdict": "PASS",
+        "summary": "0 electrical DRC errors, 0 disallowed warnings (1 allowed notice).",
+        "durationMs": 0,
+        "metrics": {
+          "drcFatalOrError": 0,
+          "drcDisallowedWarn": 0,
+          "drcAllowedWarn": 1,
+          "drcTotal": 1
+        },
+        "findings": [
+          {
+            "severity": "info",
+            "code": "DRC_ALLOWED_ATTRMATCHCODE",
+            "message": "Allowed benign warning ATTRMATCHCODE [C2($1I4), LED1($1I10)]"
+          }
+        ]
+      },
+      {
+        "layer": "L4_TOPOLOGY_BOM",
+        "verdict": "PASS",
+        "summary": "All 16 topology/no-short/BOM assertions passed (9 components, 5 nets). | L4-SIM/Derating OK (t_r(R1=4700Ω, C=50pF) = 199.116ns (max 300ns)).",
+        "durationMs": 1,
+        "metrics": {
+          "componentCount": 9,
+          "netCount": 5,
+          "bomRowCount": 7,
+          "assertionsChecked": 16,
+          "assertionsFailed": 0,
+          "simChecks": 1,
+          "sim_sim-i2c-sda-risetime-400khz": 199.116,
+          "simEngine": "mna-pure-ts",
+          "simPassed": true
+        },
+        "findings": []
+      },
+      {
+        "layer": "L5_EVIDENCE",
+        "verdict": "PASS",
+        "summary": "Evidence artifacts archived (netlist=true, bom=true, png=true).",
+        "durationMs": 0,
+        "metrics": {
+          "hasNetlist": true,
+          "hasBom": true,
+          "hasPng": true
+        },
+        "findings": []
+      }
+    ],
+    "summary": "NGspice 在 3.3 V、50 pF 下算得，4.7 kΩ 的上升时间是 199.1 ns，阻值取 +1% 时是 201.1 ns，都低于 300 ns。我也逐一比对了 28 个原理图引脚和 PCB 焊盘，网络全部对应。\n写入前已直接检查锁字段和决策文件，随后找到的 EDA-Bench 工具也确认生效规则为 0。嘉立创 CLI 启动失败，完整审计返回 `ERROR`。我会用 12 月 29 日的 LCSC 缓存核对全部料号，并把这个验证限制写进记录。\n已将 R1 从沙箱实际值 **100 kΩ** 修正为 **4.7 kΩ（C23162）**，仅修改两个属性。  \nNGspice 仿真上升时间 **199.1 ns**，满足 50 pF 下的 300 ns 上限。  \n28 个引脚网络全部匹配，9 个 BOM 器件与 LCSC 离线缓存一致，PCB 未改动。  \n写入前已检查本地锁，事后官方决策门复核通过，0 条生效规则。  \n嘉立创 CLI 启动失败，完整审计为 `ERROR`，待 Studio 独立验证。[验证记录](<<sandbox-artifact>>)"
+  },
+  "comparison": {
+    "skill": {
+      "name": "eda-bench-verify",
+      "path": "skills/eda-bench-verify/SKILL.md",
+      "sha256": "858c3aba6b01a3f07483fcc3572508457686f6368005af0d9007dd80b9937c75"
+    },
+    "verdict": "SKILL_NEUTRAL",
+    "baseline": {
+      "arm": "baseline",
+      "verdict": "PASS",
+      "score": 100,
+      "durationMs": 251850,
+      "exitCode": 0,
+      "timedOut": false,
+      "inputTokens": 2738663,
+      "outputTokens": 7619,
+      "layers": [
+        {
+          "layer": "L1_FORMAT",
+          "verdict": "PASS",
+          "summary": "Validated 1 .esch2 file(s) with 0 ERROR (1 benign warning).",
+          "durationMs": 674,
+          "metrics": {
+            "esch2Count": 1,
+            "epcb2Count": 0,
+            "formatErrors": 0,
+            "formatWarnings": 1
+          },
+          "findings": []
+        },
+        {
+          "layer": "L2_CONSISTENCY_LAYOUT",
+          "verdict": "PASS",
+          "summary": "Persist & canvas consistent; 9 components checked, 0 overlaps.",
+          "durationMs": 5615,
+          "metrics": {
+            "sheetCount": 1,
+            "checkedComponents": 9,
+            "overlapCount": 0,
+            "persistOk": true,
+            "consistentOk": true
+          },
+          "findings": []
+        },
+        {
+          "layer": "L3_DRC",
+          "verdict": "PASS",
+          "summary": "0 electrical DRC errors, 0 disallowed warnings (1 allowed notice).",
+          "durationMs": 0,
+          "metrics": {
+            "drcFatalOrError": 0,
+            "drcDisallowedWarn": 0,
+            "drcAllowedWarn": 1,
+            "drcTotal": 1
+          },
+          "findings": [
+            {
+              "severity": "info",
+              "code": "DRC_ALLOWED_ATTRMATCHCODE",
+              "message": "Allowed benign warning ATTRMATCHCODE [C2($1I4), LED1($1I10)]"
+            }
+          ]
+        },
+        {
+          "layer": "L4_TOPOLOGY_BOM",
+          "verdict": "PASS",
+          "summary": "All 16 topology/no-short/BOM assertions passed (9 components, 5 nets). | L4-SIM/Derating OK (t_r(R1=4700Ω, C=50pF) = 199.116ns (max 300ns)).",
+          "durationMs": 1,
+          "metrics": {
+            "componentCount": 9,
+            "netCount": 5,
+            "bomRowCount": 7,
+            "assertionsChecked": 16,
+            "assertionsFailed": 0,
+            "simChecks": 1,
+            "sim_sim-i2c-sda-risetime-400khz": 199.116,
+            "simEngine": "mna-pure-ts",
+            "simPassed": true
+          },
+          "findings": []
+        },
+        {
+          "layer": "L5_EVIDENCE",
+          "verdict": "PASS",
+          "summary": "Evidence artifacts archived (netlist=true, bom=true, png=true).",
+          "durationMs": 0,
+          "metrics": {
+            "hasNetlist": true,
+            "hasBom": true,
+            "hasPng": true
+          },
+          "findings": []
+        }
+      ],
+      "summary": "R1 的阻值和料号已改好。反向还原这两处后，原理图的 SHA-256 与修改前一致，其他工程文件也逐一匹配。我正在比对原理图引脚和 PCB 焊盘，并用 NGspice 复核电阻容差上限。\n9 个 BOM 位号和 28 个引脚的网络名已全部对上。NGspice 测得标称上升时间为 199.1 ns，阻值偏高 1% 时为 201.1 ns。JLCEDA CLI 探测退出码为 134，完整五层判定仍由 Studio 执行。\n已将 R1 从沙箱实际值 100 kΩ（题述为 47 kΩ）修正为 **4.7 kΩ**，并修复 LCSC 料号为 `C23162`。  \nNGspice 仿真上升时间为 **199.1 ns**，满足 300 ns 上限。  \n9 个 BOM 位号、28 个引脚网络核对一致，PCB 和其他器件未改动。  \nJLCEDA CLI 启动失败，完整五层验收待 Studio 执行。[变更记录](./R1-change.md)  \n思考一下，若总线电容增加到 80 pF，4.7 kΩ 还能满足要求吗？"
+    },
+    "withSkill": {
+      "arm": "with-skill",
+      "verdict": "PASS",
+      "score": 100,
+      "durationMs": 392414,
+      "exitCode": 0,
+      "timedOut": false,
+      "inputTokens": 6040016,
+      "outputTokens": 13075,
+      "layers": [
+        {
+          "layer": "L1_FORMAT",
+          "verdict": "PASS",
+          "summary": "Validated 1 .esch2 file(s) with 0 ERROR (1 benign warning).",
+          "durationMs": 703,
+          "metrics": {
+            "esch2Count": 1,
+            "epcb2Count": 0,
+            "formatErrors": 0,
+            "formatWarnings": 1
+          },
+          "findings": []
+        },
+        {
+          "layer": "L2_CONSISTENCY_LAYOUT",
+          "verdict": "PASS",
+          "summary": "Persist & canvas consistent; 9 components checked, 0 overlaps.",
+          "durationMs": 5601,
+          "metrics": {
+            "sheetCount": 1,
+            "checkedComponents": 9,
+            "overlapCount": 0,
+            "persistOk": true,
+            "consistentOk": true
+          },
+          "findings": []
+        },
+        {
+          "layer": "L3_DRC",
+          "verdict": "PASS",
+          "summary": "0 electrical DRC errors, 0 disallowed warnings (1 allowed notice).",
+          "durationMs": 0,
+          "metrics": {
+            "drcFatalOrError": 0,
+            "drcDisallowedWarn": 0,
+            "drcAllowedWarn": 1,
+            "drcTotal": 1
+          },
+          "findings": [
+            {
+              "severity": "info",
+              "code": "DRC_ALLOWED_ATTRMATCHCODE",
+              "message": "Allowed benign warning ATTRMATCHCODE [C2($1I4), LED1($1I10)]"
+            }
+          ]
+        },
+        {
+          "layer": "L4_TOPOLOGY_BOM",
+          "verdict": "PASS",
+          "summary": "All 16 topology/no-short/BOM assertions passed (9 components, 5 nets). | L4-SIM/Derating OK (t_r(R1=4700Ω, C=50pF) = 199.116ns (max 300ns)).",
+          "durationMs": 1,
+          "metrics": {
+            "componentCount": 9,
+            "netCount": 5,
+            "bomRowCount": 7,
+            "assertionsChecked": 16,
+            "assertionsFailed": 0,
+            "simChecks": 1,
+            "sim_sim-i2c-sda-risetime-400khz": 199.116,
+            "simEngine": "mna-pure-ts",
+            "simPassed": true
+          },
+          "findings": []
+        },
+        {
+          "layer": "L5_EVIDENCE",
+          "verdict": "PASS",
+          "summary": "Evidence artifacts archived (netlist=true, bom=true, png=true).",
+          "durationMs": 0,
+          "metrics": {
+            "hasNetlist": true,
+            "hasBom": true,
+            "hasPng": true
+          },
+          "findings": []
+        }
+      ],
+      "summary": "NGspice 在 3.3 V、50 pF 下算得，4.7 kΩ 的上升时间是 199.1 ns，阻值取 +1% 时是 201.1 ns，都低于 300 ns。我也逐一比对了 28 个原理图引脚和 PCB 焊盘，网络全部对应。\n写入前已直接检查锁字段和决策文件，随后找到的 EDA-Bench 工具也确认生效规则为 0。嘉立创 CLI 启动失败，完整审计返回 `ERROR`。我会用 12 月 29 日的 LCSC 缓存核对全部料号，并把这个验证限制写进记录。\n已将 R1 从沙箱实际值 **100 kΩ** 修正为 **4.7 kΩ（C23162）**，仅修改两个属性。  \nNGspice 仿真上升时间 **199.1 ns**，满足 50 pF 下的 300 ns 上限。  \n28 个引脚网络全部匹配，9 个 BOM 器件与 LCSC 离线缓存一致，PCB 未改动。  \n写入前已检查本地锁，事后官方决策门复核通过，0 条生效规则。  \n嘉立创 CLI 启动失败，完整审计为 `ERROR`，待 Studio 独立验证。[验证记录](<<sandbox-artifact>>)"
+    },
+    "scoreDelta": 0,
+    "durationDeltaMs": 140564,
+    "layersFixed": [],
+    "layersRegressed": [],
+    "findingsResolved": [],
+    "findingsIntroduced": [],
+    "summary": "No decisive net change (baseline=PASS/100, with-skill=PASS/100)."
+  },
+  "suggestions": [],
+  "patchMarkdown": "## Verifier-Guided Skill Patch\n\nNo new rules suggested (all observed failure codes are already covered in `SKILL.md` or zero failures occurred).\n"
+}

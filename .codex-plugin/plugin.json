@@ -1,0 +1,23 @@
+{
+  "name": "eda-bench",
+  "version": "1.0.0-rc1",
+  "description": "Deterministic 5-layer 4-state hardware judge, Dual-MCP Synergy (lceda-pro + eda-bench), memfw decision locks, LCSC BOM truth, and Gerber/DFM/SI/SPICE auditing for JLCEDA Pro / EasyEDA Pro (.eprj3).",
+  "author": {
+    "name": "LeoLin990405",
+    "url": "https://github.com/LeoLin990405/lceda-eda-bench"
+  },
+  "homepage": "https://github.com/LeoLin990405/lceda-eda-bench",
+  "repository": "https://github.com/LeoLin990405/lceda-eda-bench",
+  "license": "MIT",
+  "skills": "./skills/eda-bench-verify",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "EDA-Bench Hardware Verifier",
+    "shortDescription": "Deterministic 5-layer hardware verification & Dual-MCP guardrails for JLCEDA Pro (.eprj3)",
+    "category": "Hardware Engineering",
+    "defaultPrompt": [
+      "Audit this .eprj3 board with eda_verify_board and verify all LCSC BOM parts.",
+      "Compare base vs head hardware revisions with eda_diff_judge and protect immutable designators."
+    ]
+  }
+}

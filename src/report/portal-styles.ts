@@ -202,6 +202,7 @@ export const PORTAL_BASE_CSS = `
     border-bottom: 1px solid var(--line-1);
     padding: 0 28px;
   }
+  section.card[id] { scroll-margin-top: 76px; }
   .header-inner {
     max-width: 1280px;
     margin: 0 auto;

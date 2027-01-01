@@ -34,6 +34,9 @@ jobs:
       - name: Run SDD / EDD / NDD / AIDD & Cross-OS unit tests
         run: npm test
 
+      - name: Verify documentation metric sync & privacy hygiene
+        run: node scripts/sync-doc-metrics.mjs --check
+
       - name: Verify CLI offline commands
         run: |
           node dist/cli.js --help

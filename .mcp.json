@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "eda-bench": {
+      "command": "node",
+      "args": ["./dist/cli.js", "mcp"]
+    },
+    "lceda-pro": {
+      "command": "lceda-pro",
+      "args": ["--mcp", "stdio"]
+    }
+  }
+}

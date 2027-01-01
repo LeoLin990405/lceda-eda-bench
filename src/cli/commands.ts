@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { DecisionRule, DecisionTargetType } from '../core/decision-guard.js';
+import type { DeratingProfile } from '../core/fab-verify.js';
 import type { FuzzFaultFamily } from '../core/fuzz-generator.js';
 import { extractGerberScene } from '../core/gerber-primitives.js';
 import { renderGerberStackupSvgs } from '../core/tracespace-render.js';
@@ -46,6 +47,7 @@ import { auditProject } from '../runners/project-auditor.js';
 import { runQuickstartTour } from '../runners/quickstart.js';
 import { runReferenceHarness } from '../runners/reference-harness.js';
 import { runGuardedRepairLoop } from '../runners/repair-orchestrator.js';
+import { runSkillAbBenchmark } from '../runners/skill-benchmark.js';
 import { compareRunsFromDisk, runEvaluationSuite } from '../runners/suite-runner.js';
 import { locateInLiveEditor } from '../runners/editor-locator.js';
 import type { CrossProbeDocKind, CrossProbeSeverity } from '../core/editor-crossprobe.js';
@@ -65,7 +67,7 @@ Usage:
   eda-bench list-tasks [--tasks-dir <dir>]
   eda-bench list-vendors
   eda-bench judge --project <path/to/Project.eprj3> [--task <task-id>] [--tasks-dir <dir>] [--include-pcb] [--out <dir>]
-  eda-bench audit [--project] <path/to/any.eprj3|project-dir> [--include-pcb] [--out <dir>]
+  eda-bench audit [--project] <path/to/any.eprj3|project-dir> [--include-pcb] [--profile desktop|strict|automotive] [--out <dir>]
   eda-bench diff-judge --base <v1.eprj3|dir> --head <v2.eprj3|dir> [--include-pcb] [--immutable U1,J1] [--out <dir>]
   eda-bench decision add|list|check --store <decisions.jsonl> [--project <path.eprj3|dir>] [...]
   eda-bench check-pins --project <path.eprj3|dir> --contract <pins.h|pin-contract.json> [--out <dir>]
@@ -82,7 +84,8 @@ Usage:
   eda-bench render-gerber --gerber <gerber.zip> [--pnp <pnp.csv>] [--out <viewer.html>]
   eda-bench import-kicad --kicad <kicad-dir> --out <out-dir> [--converter <convert-kicad.js>] [--project-name <name>] [--audit]
   eda-bench verify-bom --project <path.eprj3|dir> [--offline] [--cache <lcsc-cache.json>] [--out <dir>]
-  eda-bench verify-board --project <path.eprj3|dir> [--include-pcb] [--verify-lcsc] [--store <decisions.jsonl>] [--photo <dslr.jpg>] [--vendor ollama|google] [--model <name>] [--out <dir>]
+  eda-bench verify-board --project <path.eprj3|dir> [--include-pcb] [--verify-lcsc] [--profile desktop|strict|automotive] [--store <decisions.jsonl>] [--photo <dslr.jpg>] [--vendor ollama|google] [--model <name>] [--out <dir>]
+  eda-bench eval-skill --project <dir|eprj3> --skill <SKILL.md> [--agent codex|claude|cursor|opencode|gemini] [--task <task-id>] [--include-pcb] [--verify-lcsc] [--out <dir>]
   eda-bench inspect-photo --photo <dslr.jpg|png> [--project <path.eprj3|dir> | --contract pico-2w|xiaobao-rk3566|rk3568] [--vendor ollama|google] [--model <name>] [--out <dir>]
   eda-bench watch [--project <path.eprj3|dir>] [--include-pcb] [--verify-lcsc] [--store <decisions.jsonl>] [--debounce-ms 600] [--once] [--out <dir>]
   eda-bench search-lib <query> [--limit 6] [--native-only]
@@ -99,6 +102,13 @@ Exit codes:
   1  FAIL (deterministic defect, oracle mismatch, or failed EDD calibration)
   2  ERROR / INCONCLUSIVE (infrastructure or CLI error)
 `);
+}
+
+function parseDeratingProfile(raw: unknown): DeratingProfile | undefined | null {
+  if (raw === undefined || raw === false) return undefined;
+  const s = String(raw).trim().toLowerCase();
+  if (s === 'desktop' || s === 'strict' || s === 'automotive') return s;
+  return null;
 }
 
 export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): Promise<number> {
@@ -199,6 +209,11 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         console.error('Usage: eda-bench audit [--project] <path/to/any.eprj3|project-dir> [--out <dir>]');
         return 2;
       }
+      const profile = parseDeratingProfile(flags.profile);
+      if (profile === null) {
+        console.error(`Invalid --profile "${String(flags.profile)}". Expected desktop | strict | automotive.`);
+        return 2;
+      }
       const outDir =
         typeof flags.out === 'string'
           ? path.resolve(flags.out)
@@ -208,6 +223,7 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         outDir,
         includePcb: flags['include-pcb'] === true,
         verifyLcsc: flags['verify-lcsc'] === true,
+        profile,
       });
       console.log(JSON.stringify(res.summary, null, 2));
       if (res.summary.verdict === 'PASS') return 0;
@@ -759,6 +775,11 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         console.error('Usage: eda-bench verify-board --project <path.eprj3|dir> [--include-pcb] [--verify-lcsc] [--store <decisions.jsonl>] [--photo <dslr.jpg>] [--out <dir>]');
         return 2;
       }
+      const profile = parseDeratingProfile(flags.profile);
+      if (profile === null) {
+        console.error(`Invalid --profile "${String(flags.profile)}". Expected desktop | strict | automotive.`);
+        return 2;
+      }
       const outDir =
         typeof flags.out === 'string'
           ? path.resolve(flags.out)
@@ -771,6 +792,7 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         modelOverride: typeof flags.model === 'string' ? flags.model : undefined,
         includePcb: flags['include-pcb'] === true,
         verifyLcsc: flags['verify-lcsc'] !== false,
+        profile,
         decisionsStorePath: typeof flags.store === 'string' ? path.resolve(flags.store) : undefined,
         outDir,
       });
@@ -1033,6 +1055,68 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
       });
       console.log(JSON.stringify(res, null, 2));
       return res.ok ? 0 : 1;
+    }
+    case 'eval-skill': {
+      const projectPath = typeof flags.project === 'string' ? flags.project : (positional[0] ?? '');
+      const skillPath = typeof flags.skill === 'string' ? flags.skill : (positional[1] ?? '');
+      if (!projectPath || !skillPath) {
+        console.error(
+          'Usage: eda-bench eval-skill --project <dir|eprj3> --skill <SKILL.md> [--agent codex|claude|cursor|opencode|gemini] [--task <task-id>] [--include-pcb] [--verify-lcsc] [--out <dir>]',
+        );
+        return 2;
+      }
+      const taskId = typeof flags.task === 'string' ? flags.task : undefined;
+      const tasksDir = typeof flags['tasks-dir'] === 'string' ? flags['tasks-dir'] : undefined;
+      const allTasks = taskId ? await resolveTaskRegistry(tasksDir) : TASK_REGISTRY;
+      const task = taskId ? allTasks.find((t) => t.id === taskId) : undefined;
+      if (taskId && !task) {
+        console.error(`Unknown task id: ${taskId}`);
+        return 2;
+      }
+      const rawAgent = typeof flags.agent === 'string' ? flags.agent.trim().toLowerCase() : undefined;
+      const agentId = rawAgent === 'cursor' ? 'cursor-agent' : rawAgent;
+      const outDir =
+        typeof flags.out === 'string'
+          ? path.resolve(flags.out)
+          : path.join(repoRoot, 'runs', `eval-skill-${Date.now()}`);
+      const timeoutMs =
+        typeof flags['timeout-ms'] === 'string' && Number.isFinite(Number(flags['timeout-ms']))
+          ? Number(flags['timeout-ms'])
+          : undefined;
+      const res = await runSkillAbBenchmark({
+        repoRoot,
+        projectPath,
+        skillPath,
+        agentId,
+        customCommand: typeof flags['custom-cmd'] === 'string' ? flags['custom-cmd'] : undefined,
+        task,
+        includePcb: flags['include-pcb'] === true,
+        verifyLcsc: flags['verify-lcsc'] === true,
+        outDir,
+        timeoutMs,
+      });
+      console.log(
+        JSON.stringify(
+          {
+            verdict: res.report.comparison.verdict,
+            scoreDelta: res.report.comparison.scoreDelta,
+            durationDeltaMs: res.report.comparison.durationDeltaMs,
+            layersFixed: res.report.comparison.layersFixed,
+            layersRegressed: res.report.comparison.layersRegressed,
+            findingsResolved: res.report.comparison.findingsResolved,
+            findingsIntroduced: res.report.comparison.findingsIntroduced,
+            suggestionsCount: res.report.suggestions.length,
+            reportJsonPath: res.reportJsonPath,
+            reportMdPath: res.reportMdPath,
+            suggestedPatchPath: res.suggestedPatchPath,
+          },
+          null,
+          2,
+        ),
+      );
+      if (res.report.comparison.verdict === 'INFRA_ERROR') return 2;
+      if (res.report.comparison.verdict === 'SKILL_REGRESSED') return 1;
+      return 0;
     }
     case 'mcp': {
       const server = createMcpStdioServer({ deps: { repoRoot } });

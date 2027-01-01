@@ -148,6 +148,7 @@
     border-bottom: 1px solid var(--line-1);
     padding: 0 28px;
   }
+  section.card[id] { scroll-margin-top: 76px; }
   .header-inner {
     max-width: 1280px;
     margin: 0 auto;
@@ -822,6 +823,97 @@
       <div class="gauge-cell"><div class="gauge-label">L4-SIM 物理仿真题</div><div class="gauge-val">11</div><div class="gauge-sub">NGspice-47 + MNA</div></div>
       <div class="gauge-cell"><div class="gauge-label">多轮约束保持题</div><div class="gauge-val">2</div><div class="gauge-sub">raw vs managed</div></div>
     </div>
+  </section>
+
+  <section class="card" id="easyedaViewerBar">
+    <div class="sec-head">
+      <div>
+        <h2>原生 <code>.eprj3</code> 离线交互预览（<code>easyeda-viewer</code>）与 7 块真板矩阵</h2>
+        <p class="sub">零外部 CDN 假设：直接用官方开源 <code>easyeda/easyeda-viewer</code> 离线拖入查看全部 7 块真实 <code>.eprj3</code> 基准板，或直达 GitHub 源码。</p>
+      </div>
+      <a class="nav-pill" href="https://github.com/easyeda/easyeda-viewer/releases/latest" target="_blank" rel="noopener">下载官方 easyeda-viewer ↗</a>
+    </div>
+    <details>
+      <summary style="cursor:pointer;font-weight:600;font-size:13px;color:var(--accent);padding:4px 0;">展开全部 7 块真实 .eprj3 板卡直链与离线拖入指南</summary>
+      <ol class="sub" style="margin:10px 0 12px 18px;line-height:1.6;"><li>下载官方开源 easyeda-viewer：https://github.com/easyeda/easyeda-viewer/releases/latest</li><li>本地克隆仓库后，直接将 fixtures/&lt;board-dir&gt;/ 文件夹或 .eprj3 文件拖入 Viewer 窗口即可离线查看（零第三方 CDN 依赖）。</li><li>配合嘉立创 EDA 专业版 (lceda-pro) 与 EDA-Bench MCP (eda_verify_board) 可完成闭环编辑与五层确定性裁判。</li></ol>
+      <div class="grid-cards">        <article class="item-card" style="padding:12px;">
+          <div class="row-between">
+            <strong style="font-size:13px;">555 Type-C Breathing LED</strong>
+            <span class="chip">2-layer</span>
+          </div>
+          <div class="sub"><code>fixtures/board-555-typec/Warmup_555_Breathing_LED.eprj3</code></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench/tree/main/fixtures/board-555-typec" target="_blank" rel="noopener">GitHub 工程目录 ↗</a>
+            <a class="nav-pill" href="https://raw.githubusercontent.com/LeoLin990405/lceda-eda-bench/main/fixtures/board-555-typec/Warmup_555_Breathing_LED.eprj3" target="_blank" rel="noopener">原始 .eprj3 ↗</a>
+          </div>
+        </article>
+        <article class="item-card" style="padding:12px;">
+          <div class="row-between">
+            <strong style="font-size:13px;">AMS1117 3.3V LDO Power Module</strong>
+            <span class="chip">2-layer</span>
+          </div>
+          <div class="sub"><code>fixtures/board-ldo-3v3-power/LDO_3V3_Power_Module.eprj3</code></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench/tree/main/fixtures/board-ldo-3v3-power" target="_blank" rel="noopener">GitHub 工程目录 ↗</a>
+            <a class="nav-pill" href="https://raw.githubusercontent.com/LeoLin990405/lceda-eda-bench/main/fixtures/board-ldo-3v3-power/LDO_3V3_Power_Module.eprj3" target="_blank" rel="noopener">原始 .eprj3 ↗</a>
+          </div>
+        </article>
+        <article class="item-card" style="padding:12px;">
+          <div class="row-between">
+            <strong style="font-size:13px;">3.3V I2C Sensor Bus Hub</strong>
+            <span class="chip">2-layer</span>
+          </div>
+          <div class="sub"><code>fixtures/board-i2c-sensor-bus/I2C_Sensor_Bus_Hub.eprj3</code></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench/tree/main/fixtures/board-i2c-sensor-bus" target="_blank" rel="noopener">GitHub 工程目录 ↗</a>
+            <a class="nav-pill" href="https://raw.githubusercontent.com/LeoLin990405/lceda-eda-bench/main/fixtures/board-i2c-sensor-bus/I2C_Sensor_Bus_Hub.eprj3" target="_blank" rel="noopener">原始 .eprj3 ↗</a>
+          </div>
+        </article>
+        <article class="item-card" style="padding:12px;">
+          <div class="row-between">
+            <strong style="font-size:13px;">Routed I2C Sensor Bus PCB</strong>
+            <span class="chip">2-layer</span>
+          </div>
+          <div class="sub"><code>fixtures/board-i2c-routed-pcb/I2C_Sensor_Bus_Hub.eprj3</code></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench/tree/main/fixtures/board-i2c-routed-pcb" target="_blank" rel="noopener">GitHub 工程目录 ↗</a>
+            <a class="nav-pill" href="https://raw.githubusercontent.com/LeoLin990405/lceda-eda-bench/main/fixtures/board-i2c-routed-pcb/I2C_Sensor_Bus_Hub.eprj3" target="_blank" rel="noopener">原始 .eprj3 ↗</a>
+          </div>
+        </article>
+        <article class="item-card" style="padding:12px;">
+          <div class="row-between">
+            <strong style="font-size:13px;">Multi-Sheet Hierarchical Sensor Node</strong>
+            <span class="chip">2-layer</span>
+          </div>
+          <div class="sub"><code>fixtures/board-multisheet-sensor-node/MultiSheet_Sensor_Node.eprj3</code></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench/tree/main/fixtures/board-multisheet-sensor-node" target="_blank" rel="noopener">GitHub 工程目录 ↗</a>
+            <a class="nav-pill" href="https://raw.githubusercontent.com/LeoLin990405/lceda-eda-bench/main/fixtures/board-multisheet-sensor-node/MultiSheet_Sensor_Node.eprj3" target="_blank" rel="noopener">原始 .eprj3 ↗</a>
+          </div>
+        </article>
+        <article class="item-card" style="padding:12px;">
+          <div class="row-between">
+            <strong style="font-size:13px;">Industrial USB-C Power &amp; Sensor PCB</strong>
+            <span class="chip">2-layer</span>
+          </div>
+          <div class="sub"><code>fixtures/board-usb-power-sensor-pcb/USB_Power_Sensor_Industrial.eprj3</code></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench/tree/main/fixtures/board-usb-power-sensor-pcb" target="_blank" rel="noopener">GitHub 工程目录 ↗</a>
+            <a class="nav-pill" href="https://raw.githubusercontent.com/LeoLin990405/lceda-eda-bench/main/fixtures/board-usb-power-sensor-pcb/USB_Power_Sensor_Industrial.eprj3" target="_blank" rel="noopener">原始 .eprj3 ↗</a>
+          </div>
+        </article>
+        <article class="item-card" style="padding:12px;">
+          <div class="row-between">
+            <strong style="font-size:13px;">4-Layer USB Sensor Hub (JLC04161H-7628)</strong>
+            <span class="chip">4-layer</span>
+          </div>
+          <div class="sub"><code>fixtures/board-4layer-usb-sensor-hub/USB_4Layer_Sensor_Hub.eprj3</code></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+            <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench/tree/main/fixtures/board-4layer-usb-sensor-hub" target="_blank" rel="noopener">GitHub 工程目录 ↗</a>
+            <a class="nav-pill" href="https://raw.githubusercontent.com/LeoLin990405/lceda-eda-bench/main/fixtures/board-4layer-usb-sensor-hub/USB_4Layer_Sensor_Hub.eprj3" target="_blank" rel="noopener">原始 .eprj3 ↗</a>
+          </div>
+        </article></div>
+    </details>
   </section>
 
   <section class="card">

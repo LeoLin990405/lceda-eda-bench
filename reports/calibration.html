@@ -148,6 +148,7 @@
     border-bottom: 1px solid var(--line-1);
     padding: 0 28px;
   }
+  section.card[id] { scroll-margin-top: 76px; }
   .header-inner {
     max-width: 1280px;
     margin: 0 auto;
@@ -780,6 +781,7 @@
       <button data-wf="mcp" type="button">双 MCP 联合配置</button>
       <button data-wf="suite" type="button">一键套题打榜</button>
       <button data-wf="compare" type="button">双模型 A/B 对比</button>
+      <button data-wf="skill-kit" type="button">Skill 评测与插件套件</button>
       <button data-wf="formal" type="button">形式化验证套件</button>
       <button data-wf="action" type="button">GitHub Action CI</button>
     </div>
@@ -1067,6 +1069,90 @@
     </div>
   </section>
 
+  <section class="card" id="skillAbSection">
+    <div class="sec-head">
+      <div>
+        <h2>Skill A/B 实测基准与裁判驱动 Skill 进化器（<code>Trace2Skill</code>）</h2>
+        <p class="sub">真实隔离沙箱 A/B 对照 · Agent：<code>codex</code> · 目标：<code>T8-sim-i2c-risetime-violation (fixtures/board-i2c-sensor-bus, fault: R1=100kΩ + LCSC C99999999)</code> · Skill：<code>eda-bench-verify</code> · CLI：<code>4.1.148.7025a4ca</code></p>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span class="badge badge-warn">SKILL_NEUTRAL</span>
+        <a class="nav-pill" href="skill-benchmark-ab.json" target="_blank" rel="noopener">A/B 原始 JSON ↗</a>
+      </div>
+    </div>
+    <div class="grid-cards" style="margin-bottom:12px;">
+      <article class="item-card">
+        <div class="row-between"><strong>对照组 A · 裸跑基线（无 Skill）</strong><span class="badge badge-pass">PASS</span></div>
+        <div class="sub">得分：<strong>100/100</strong> · 耗时：<strong>251.8s</strong></div>
+      </article>
+      <article class="item-card">
+        <div class="row-between"><strong>实验组 B · 挂载 Skill（eda-bench-verify）</strong><span class="badge badge-pass">PASS</span></div>
+        <div class="sub">得分：<strong>100/100</strong> (<strong>+0</strong>) · 耗时：<strong>392.4s</strong></div>
+      </article>
+      <article class="item-card">
+        <div class="row-between"><strong>裁判差分结论</strong><span class="chip">0 层修复</span></div>
+        <div class="sub">No decisive net change (baseline=PASS/100, with-skill=PASS/100).</div>
+        
+      </article>
+    </div>
+    
+  </section>
+
+  <section class="card" id="agentKitSection">
+    <div class="sec-head">
+      <div>
+        <h2>一键多 Agent 原生插件分发套件（Claude Code / Codex / Cursor / OpenCode / Antigravity）</h2>
+        <p class="sub">仓库内置标准 <code>.mcp.json</code>、<code>.claude-plugin/</code>、<code>.codex-plugin/</code>、<code>.cursor/</code>、<code>.opencode/</code> 原生清单与零依赖 <code>scripts/install-agent-kit.mjs</code> 一键安装脚本。</p>
+      </div>
+      <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench/blob/main/docs/JUDGES_GUIDE.md" target="_blank" rel="noopener">评委 3 分钟验收指南 ↗</a>
+    </div>
+    <div class="grid-cards">      <article class="item-card" style="padding:12px;">
+        <div class="row-between">
+          <strong style="font-size:13.5px;">Claude Code</strong>
+          <span class="chip">Dual-MCP</span>
+        </div>
+        <div class="sub">项目清单：<code>.mcp.json</code></div>
+        <div class="sub">用户配置：<code>~/.claude.json</code></div>
+        <div class="sub" style="margin-top:4px;"><code>node scripts/install-agent-kit.mjs --target claude --dry-run</code></div>
+      </article>
+      <article class="item-card" style="padding:12px;">
+        <div class="row-between">
+          <strong style="font-size:13.5px;">Codex CLI</strong>
+          <span class="chip">Dual-MCP</span>
+        </div>
+        <div class="sub">项目清单：<code>.codex-plugin/plugin.json</code></div>
+        <div class="sub">用户配置：<code>~/.codex/config.toml</code></div>
+        <div class="sub" style="margin-top:4px;"><code>node scripts/install-agent-kit.mjs --target codex --dry-run</code></div>
+      </article>
+      <article class="item-card" style="padding:12px;">
+        <div class="row-between">
+          <strong style="font-size:13.5px;">Cursor</strong>
+          <span class="chip">Dual-MCP</span>
+        </div>
+        <div class="sub">项目清单：<code>.cursor/mcp.json</code></div>
+        <div class="sub">用户配置：<code>~/.cursor/mcp.json</code></div>
+        <div class="sub" style="margin-top:4px;"><code>node scripts/install-agent-kit.mjs --target cursor --dry-run</code></div>
+      </article>
+      <article class="item-card" style="padding:12px;">
+        <div class="row-between">
+          <strong style="font-size:13.5px;">OpenCode</strong>
+          <span class="chip">Dual-MCP</span>
+        </div>
+        <div class="sub">项目清单：<code>.opencode/opencode.json</code></div>
+        <div class="sub">用户配置：<code>~/.config/opencode/opencode.json</code></div>
+        <div class="sub" style="margin-top:4px;"><code>node scripts/install-agent-kit.mjs --target opencode --dry-run</code></div>
+      </article>
+      <article class="item-card" style="padding:12px;">
+        <div class="row-between">
+          <strong style="font-size:13.5px;">Antigravity</strong>
+          <span class="chip">Dual-MCP</span>
+        </div>
+        <div class="sub">项目清单：<code>.mcp.json</code></div>
+        <div class="sub">用户配置：<code>~/.gemini/antigravity/mcp_config.json</code></div>
+        <div class="sub" style="margin-top:4px;"><code>node scripts/install-agent-kit.mjs --target antigravity --dry-run</code></div>
+      </article></div>
+  </section>
+
   <section class="card" id="formalVerificationCert">
     <div class="sec-head">
       <div>
@@ -1192,7 +1278,7 @@
         </tbody>
       </table>
     </div>
-    <div class="sub" style="margin-top:10px;">一键复现命令：<code>bash formal/run_formal.sh</code>（隔离于 <code>formal/</code> 目录，零增加 <code>package.json</code> 依赖，离线 <code>npm test</code> 仍 9 秒全绿）· 生成时间：<code>2027-01-01T16:28:30Z</code></div>
+    <div class="sub" style="margin-top:10px;">一键复现命令：<code>bash formal/run_formal.sh</code>（隔离于 <code>formal/</code> 目录，零增加 <code>package.json</code> 依赖，离线 <code>npm test</code> 仍 9 秒全绿）· 生成时间：<code>2027-01-01T17:53:38Z</code></div>
   </section>
 
   <section class="card" id="realWorldStress">
@@ -1368,13 +1454,21 @@ function updateCmd() {
       cmd: 'node dist/cli.js repair-loop --vendor ' + vendor + ' --task ' + task + ' --max-attempts 3 --out runs/repair-loop'
     },
     mcp: {
-      hint: '双 MCP 联合协同（官方 lceda-pro --mcp stdio 3 工具画图 + eda-bench mcp 17 工具 · 4 资源 · 6 Prompts 含万能 drop-and-run 与画布定位 locate-and-fix-in-editor，共 20 工具 0 冲突），可直接运行 dual-mcp --verify 实机验活。',
+      hint: '双 MCP 联合协同（官方 lceda-pro --mcp stdio 3 工具画图 + eda-bench mcp 18 工具 · 4 资源 · 6 Prompts 含 eda_eval_skill、万能 drop-and-run 与画布定位 locate-and-fix-in-editor，共 21 工具 0 冲突），可直接运行 dual-mcp --verify 实机验活。',
       cmd: JSON.stringify({
         mcpServers: {
           'lceda-pro': { command: 'lceda-pro', args: ['--mcp', 'stdio'] },
           'eda-bench': { command: 'node', args: ['/ABS/PATH/TO/lceda-eda-bench/dist/cli.js', 'mcp'] }
         }
       }, null, 2)
+    },
+    'skill-kit': {
+      hint: '运行双沙箱 Baseline vs With-Skill 实测对比（Trace2Skill 规则自动合成），并用零依赖脚本一键预览/安装 Claude Code、Codex、Cursor、OpenCode 多 Agent 原生插件套件。',
+      cmd: [
+        'node dist/cli.js eval-skill --project fixtures/' + board + ' --skill skills/eda-bench-verify/SKILL.md --agent codex --out runs/skill-ab',
+        'node scripts/install-agent-kit.mjs --target all --dry-run --print-json',
+        'node scripts/install-agent-kit.mjs --target all --apply'
+      ].join('\n')
     },
     suite: {
       hint: '一键运行精选套题（smoke-3 / core-6 / hard-4 / industrial-4L / full-10），支持 --resume 断点续跑、自动校验 SHA-256 账本，并直出可嵌入 README 的 badge.svg 与 suite-scorecard.md 证书。',

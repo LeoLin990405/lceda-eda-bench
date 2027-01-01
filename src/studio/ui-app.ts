@@ -48,8 +48,10 @@ export const STUDIO_APP_JS = `
       kbVerdictLbl: '验收结论',
       kbBundleLink: '下载已验证工程 ⬇',
       kbCertLink: '证书 ↗',
-      kbFoldSummary: '展开详情（5 阶段 · 多 Agent 对比 · 日志与提示词）',
+      kbFoldSummary: '展开详情（5 阶段 · 电源树 · 制板签核 · 多 Agent 对比与日志）',
       kbFoldStages: '5 阶段验证状态',
+      kbFoldPowerTree: '电源树与模拟 RC SPICE 仿真',
+      kbFoldFabSignOff: '制板签核门禁与人工确认项',
       kbFoldHistory: '多原生 Agent 同板横向对比',
       kbFoldAgentLog: '原生 Agent 输出摘要',
       kbFoldPrompt: '封装给 AI 的运行提示词（drop-and-run）',
@@ -90,8 +92,10 @@ export const STUDIO_APP_JS = `
       kbVerdictLbl: 'Verdict',
       kbBundleLink: 'Download Verified .zip ⬇',
       kbCertLink: 'Certificate ↗',
-      kbFoldSummary: 'Details (5 Stages · Agent Compare · Logs & Prompt)',
+      kbFoldSummary: 'Details (5 Stages · Power Tree · Fab Sign-Off · Agent Compare)',
       kbFoldStages: '5-Stage Verification',
+      kbFoldPowerTree: 'Power Tree & Analog RC SPICE',
+      kbFoldFabSignOff: 'Fab Sign-Off Gate & Human Checklist',
       kbFoldHistory: 'Native Agent Same-Board Comparison',
       kbFoldAgentLog: 'Native Agent Output Summary',
       kbFoldPrompt: 'Encapsulated AI Run Prompt (drop-and-run)',
@@ -140,6 +144,7 @@ export const STUDIO_APP_JS = `
     }
     if (typeof renderKanbanBoard === 'function') renderKanbanBoard();
     if (typeof renderNativeAgentSelect === 'function') renderNativeAgentSelect();
+    if (typeof renderSkillSelect === 'function') renderSkillSelect();
   }
   (function initStudioLang() {
     var savedLang = 'zh';
@@ -736,8 +741,90 @@ export const STUDIO_APP_JS = `
     var decCount = state.decisionsSnap && state.decisionsSnap.activeDecisions ? state.decisionsSnap.activeDecisions.length : 0;
     var ledgerOk = !state.decisionsSnap || state.decisionsSnap.ok !== false;
     $('kbFoldMeta').textContent = isEn
-      ? ('Locks: ' + decCount + ' · SHA-256 Ledger: ' + (ledgerOk ? 'OK' : 'Alert') + ' · Dual-MCP: 20 tools · 6 Prompts')
-      : ('决策锁：' + decCount + ' 条 · SHA-256 账本：' + (ledgerOk ? '完好' : '告警') + ' · Dual-MCP：20 工具 · 6 提示词');
+      ? ('Locks: ' + decCount + ' · SHA-256 Ledger: ' + (ledgerOk ? 'OK' : 'Alert') + ' · Dual-MCP: 21 tools · 6 Prompts')
+      : ('决策锁：' + decCount + ' 条 · SHA-256 账本：' + (ledgerOk ? '完好' : '告警') + ' · Dual-MCP：21 工具 · 6 提示词');
+
+    // 5b. Folded Power Tree & Analog SPICE Card (read-only, shown when present)
+    var pt = auditSnap && auditSnap.powerTree ? auditSnap.powerTree : null;
+    if ($('kbPowerTreeBox') && $('kbPowerTreeTitle')) {
+      if (pt && (pt.asciiTree || (pt.nodes && pt.nodes.length) || (pt.rcSimResults && pt.rcSimResults.length))) {
+        var ptParts = [];
+        if (pt.asciiTree) {
+          ptParts.push('<pre class="kb-prompt-pre" style="margin:0 0 8px;">' + esc(pt.asciiTree) + '</pre>');
+        }
+        if (Array.isArray(pt.nodes) && pt.nodes.length) {
+          var nodePills = pt.nodes.map(function(n) {
+            var tjTxt = typeof n.estimatedTjC === 'number' ? (' · Tj ' + n.estimatedTjC.toFixed(1) + '°C') : '';
+            var cls = n.thermalWarning ? 'badge-fail' : 'badge-pass';
+            return '<span class="badge ' + cls + '" style="margin:0 6px 6px 0;">' + esc(n.designator + ' ' + n.partName + ' (' + n.inputRail + '→' + n.outputRail + ')' + tjTxt) + '</span>';
+          }).join('');
+          ptParts.push('<div style="display:flex;flex-wrap:wrap;margin-bottom:6px;">' + nodePills + '</div>');
+        }
+        if (Array.isArray(pt.rcSimResults) && pt.rcSimResults.length) {
+          var rcRows = pt.rcSimResults.map(function(r) {
+            var lbl = (r.resistorDesignator && r.capacitorDesignator)
+              ? (r.resistorDesignator + '/' + r.capacitorDesignator + (r.kind ? (' (' + r.kind + ')') : ''))
+              : (r.id || 'RC');
+            return '<tr><td><code>' + esc(lbl) + '</code></td>'
+              + '<td>' + Number(r.calculatedCutoffHz || 0).toFixed(1) + ' Hz</td>'
+              + '<td>' + Number(r.simulatedCutoffHz || 0).toFixed(1) + ' Hz</td>'
+              + '<td>' + Number(r.errorPct || 0).toFixed(2) + '%</td>'
+              + '<td><code>' + esc(r.engine || 'analytical') + '</code></td>'
+              + '<td>' + badge(r.passed ? 'PASS' : 'FAIL') + '</td></tr>';
+          }).join('');
+          ptParts.push('<table class="kb-history-table"><thead><tr><th>' + (isEn ? 'RC Stage' : 'RC 网络') + '</th><th>' + (isEn ? 'Calc f_c' : '理论 f_c') + '</th><th>' + (isEn ? 'Sim f_c' : '仿真 f_c') + '</th><th>' + (isEn ? 'Err' : '误差') + '</th><th>' + (isEn ? 'Engine' : '引擎') + '</th><th>' + (isEn ? 'Gate' : '判定') + '</th></tr></thead><tbody>' + rcRows + '</tbody></table>');
+        }
+        $('kbPowerTreeBox').innerHTML = ptParts.join('');
+        $('kbPowerTreeBox').classList.remove('hidden');
+        $('kbPowerTreeTitle').classList.remove('hidden');
+      } else {
+        $('kbPowerTreeBox').classList.add('hidden');
+        $('kbPowerTreeTitle').classList.add('hidden');
+      }
+    }
+
+    // 5c. Folded Fab Sign-Off & Human Checklist Card (read-only, shown when present)
+    var fab = auditSnap && auditSnap.fabSignOff ? auditSnap.fabSignOff : null;
+    if ($('kbFabSignOffBox') && $('kbFabSignOffTitle')) {
+      if (fab) {
+        var dnpCnt = Array.isArray(fab.dnpLeakedInPnp) ? fab.dnpLeakedInPnp.length : 0;
+        var slotCnt = Number(fab.slotHoleCount || 0);
+        var rotCnt = Number(fab.nonOrthogonalCount || 0) + Number(fab.polarizedDriftCount || 0);
+        var fabParts = [
+          '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">'
+            + badge(fab.passed ? 'PASS' : 'FAIL')
+            + '<span class="chip">Profile: ' + esc(fab.profile || 'desktop') + '</span>'
+            + '<span class="badge ' + (fab.jlcFreeProtoEligible ? 'badge-pass' : 'badge-warn') + '">' + (fab.jlcFreeProtoEligible ? (isEn ? 'JLCPCB Free Proto ✓' : '立创免费打样 ✓') : (isEn ? 'Standard Paid Proto' : '常规计费打样')) + '</span>'
+            + '<span class="chip">DNP Leak: ' + dnpCnt + '</span>'
+            + '<span class="chip">Rot/Pol: ' + rotCnt + '</span>'
+            + '<span class="chip">G85 Slots: ' + slotCnt + '</span>'
+          + '</div>',
+        ];
+        if (Array.isArray(fab.findings) && fab.findings.length) {
+          fabParts.push('<div class="sub" style="margin-bottom:6px;">' + fab.findings.slice(0, 4).map(function(f) {
+            return '<code>' + esc(f.code) + '</code> ' + esc(f.message);
+          }).join(' · ') + '</div>');
+        }
+        if (Array.isArray(fab.humanSignOffItems) && fab.humanSignOffItems.length) {
+          var hsRows = fab.humanSignOffItems.map(function(h) {
+            var partsTxt = (h.designators || []).join(', ');
+            return '<div class="kb-signoff-item">'
+              + '<div class="kb-signoff-head"><code>' + esc(h.id || h.category) + '</code>' + (partsTxt ? ('<span class="chip">' + esc(partsTxt) + '</span>') : '') + '</div>'
+              + '<div class="kb-signoff-desc">' + esc(h.requiredAction || h.reason) + '</div>'
+              + '</div>';
+          }).join('');
+          fabParts.push('<div class="kb-signoff-list">' + hsRows + '</div>');
+        } else {
+          fabParts.push('<div class="sub">' + (isEn ? 'No extra manual sign-off items triggered.' : '未触发额外人工签核告警项。') + '</div>');
+        }
+        $('kbFabSignOffBox').innerHTML = fabParts.join('');
+        $('kbFabSignOffBox').classList.remove('hidden');
+        $('kbFabSignOffTitle').classList.remove('hidden');
+      } else {
+        $('kbFabSignOffBox').classList.add('hidden');
+        $('kbFabSignOffTitle').classList.add('hidden');
+      }
+    }
 
     var promptTxt = buildDropAndRunPrompt(ws, sc, isEn);
     state.currentAiPrompt = promptTxt;
@@ -758,13 +845,14 @@ export const STUDIO_APP_JS = `
         var sec = (Number(nrun.durationMs || 0) / 1000).toFixed(1) + 's';
         var tokTotal = Number(nrun.inputTokens || 0) + Number(nrun.outputTokens || 0);
         var tokPart = tokTotal > 0 ? (' · ' + tokTotal + ' tok') : '';
+        var skillPart = nrun.skillLabel ? (' · Skill:' + nrun.skillLabel) : '';
         var modLen = Array.isArray(nrun.modifiedFiles) ? nrun.modifiedFiles.length : 0;
         var modPart = modLen > 0 ? (isEn ? (' · ' + modLen + ' edited') : (' · 改动 ' + modLen + ' 文件')) : '';
         var deltaPart = (typeof nrun.beforeScore === 'number' && typeof nrun.afterScore === 'number' && nrun.beforeScore !== nrun.afterScore)
           ? (' · ' + nrun.beforeScore + '→' + nrun.afterScore)
           : '';
         var exitPart = nrun.timedOut ? ' · TIMEOUT' : (nrun.exitCode === 0 ? '' : (' · exit ' + nrun.exitCode));
-        $('kbAgentMeta').textContent = (isEn ? 'Native Agent: ' : '执行引擎：') + nrun.agentName + ' · ' + sec + tokPart + modPart + deltaPart + exitPart;
+        $('kbAgentMeta').textContent = (isEn ? 'Native Agent: ' : '执行引擎：') + nrun.agentName + skillPart + ' · ' + sec + tokPart + modPart + deltaPart + exitPart;
         $('kbAgentMeta').classList.remove('hidden');
       } else {
         $('kbAgentMeta').classList.add('hidden');
@@ -802,8 +890,11 @@ export const STUDIO_APP_JS = `
           var zipCell = h.fixedBundleUrl
             ? ('<a href="' + esc(h.fixedBundleUrl) + '" download style="color:var(--emerald);font-weight:600;text-decoration:none;">.zip ⬇</a>')
             : '—';
+          var skillBadge = h.skillLabel
+            ? (' <span class="chip">Skill: ' + esc(h.skillLabel) + '</span>')
+            : '';
           return '<tr>'
-            + '<td><strong>' + esc(h.agentName) + '</strong>' + (h.exitCode !== 0 ? (' <span class="sub">(exit ' + h.exitCode + ')</span>') : '') + '</td>'
+            + '<td><strong>' + esc(h.agentName) + '</strong>' + skillBadge + (h.exitCode !== 0 ? (' <span class="sub">(exit ' + h.exitCode + ')</span>') : '') + '</td>'
             + '<td>' + (h.verdict ? badge(h.verdict) : '—') + '</td>'
             + '<td class="' + (isBest ? 'kb-history-best' : '') + '">' + esc(s) + '</td>'
             + '<td>' + modCnt + '</td>'
@@ -824,6 +915,17 @@ export const STUDIO_APP_JS = `
         $('kbAgentHistoryTitle').classList.add('hidden');
       }
     }
+  }
+
+  function renderSkillSelect() {
+    var sel = $('kbSkillSelect');
+    if (!sel) return;
+    var isEn = state.lang === 'en';
+    var prev = sel.value;
+    sel.innerHTML =
+      '<option value="">' + (isEn ? 'Skill: None' : '无 Skill') + '</option>' +
+      '<option value="skills/eda-bench-verify/SKILL.md">Skill: eda-bench-verify</option>';
+    if (prev) sel.value = prev;
   }
 
   function renderNativeAgentSelect() {
@@ -872,11 +974,12 @@ export const STUDIO_APP_JS = `
         st.classList.remove('hidden');
         st.textContent = state.lang === 'en' ? ('Starting ' + agentId + ' in sandbox...') : ('正在隔离沙箱启动 ' + agentId + '...');
       }
+      var skillPath = $('kbSkillSelect') ? ($('kbSkillSelect').value || undefined) : undefined;
       try {
         var res = await fetch('/api/workspaces/' + encodeURIComponent(active.workspace.id) + '/run-native-agent', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ agentId: agentId, includePcb: true, verifyLcsc: true }),
+          body: JSON.stringify({ agentId: agentId, skillPath: skillPath, includePcb: true, verifyLcsc: true }),
         });
         var j = await res.json();
         if (!res.ok || !j.ok) {

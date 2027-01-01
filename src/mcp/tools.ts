@@ -1,9 +1,15 @@
+import { readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
   evaluatePreWriteGate,
   type ProposedHardwareMutation,
 } from '../core/decision-guard.js';
+import type { DeratingProfile } from '../core/fab-verify.js';
+import {
+  synthesizeSkillPatchSuggestions,
+  type SkillFailureEvidence,
+} from '../core/skill-eval.js';
 import { classifyFailure } from '../core/taxonomy.js';
 import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
 import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
@@ -31,6 +37,11 @@ import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { discoverActiveJlcGuiProjects } from '../runners/watch-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
 import { auditProject } from '../runners/project-auditor.js';
+import {
+  runSkillAbBenchmark,
+  type SkillCustomExecutor,
+  type SkillCustomJudge,
+} from '../runners/skill-benchmark.js';
 import { syncVerifyBoardToStudioWorkspace } from '../studio/workspace-store.js';
 import { findTask, TASK_REGISTRY } from '../tasks/registry.js';
 
@@ -59,6 +70,8 @@ export interface McpServerDeps {
   vlmInspector?: (req: VisionInspectRequest) => Promise<VisionInspectResponse>;
   lcscSearchFn?: (query: string) => Promise<LcscCatalogPart[]>;
   extensionExecCli?: ExtensionCliExecFn;
+  skillCustomExecutor?: SkillCustomExecutor;
+  skillCustomJudge?: SkillCustomJudge;
 }
 
 export const MCP_TOOLS: McpToolDefinition[] = [
@@ -106,6 +119,11 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         includePcb: {
           type: 'boolean',
           description: 'When true, also runs .epcb2 format check, PCB DRC, unrouted ratlines, Schematic<->PCB footprint sync, and Gerber/Pick&Place export gate.',
+        },
+        profile: {
+          type: 'string',
+          enum: ['desktop', 'strict', 'automotive'],
+          description: 'Optional reliability derating profile for Fab Sign-Off Gate (default: desktop).',
         },
         outDir: {
           type: 'string',
@@ -319,6 +337,11 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         verifyLcsc: {
           type: 'boolean',
           description: 'When true (default), verifies BOM LCSC C-Codes against real JLCPCB/LCSC catalog stock, pricing, and package compatibility.',
+        },
+        profile: {
+          type: 'string',
+          enum: ['desktop', 'strict', 'automotive'],
+          description: 'Optional reliability derating profile for Fab Sign-Off Gate (default: desktop).',
         },
         decisionsStorePath: {
           type: 'string',
@@ -539,6 +562,73 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'eda_eval_skill',
+    description:
+      'Skill Benchmark & Verifier-Guided Skill Evolver (Trace2Skill): runs an isolated A/B native Agent benchmark comparing baseline (no skill) vs SKILL.md on a .eprj3 project, OR directly synthesizes deduplicated SKILL.md patch rules when structured verifier failures[] are passed.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectPath: {
+          type: 'string',
+          description: 'Path to .eprj3 file or project directory for A/B benchmark mode.',
+        },
+        skillPath: {
+          type: 'string',
+          description: 'Path to target SKILL.md file to evaluate or patch.',
+        },
+        agentId: {
+          type: 'string',
+          description: 'Native CLI agent ID (claude | codex | cursor-agent | opencode | gemini). Default: claude.',
+        },
+        customCommand: {
+          type: 'string',
+          description: 'Optional custom shell command to execute instead of a built-in native CLI adapter.',
+        },
+        taskId: {
+          type: 'string',
+          description: 'Optional benchmark task ID from eda_list_tasks for task assertions.',
+        },
+        includePcb: {
+          type: 'boolean',
+          description: 'When true, include full PCB DRC, sync, and Gerber/Pick&Place judging.',
+        },
+        verifyLcsc: {
+          type: 'boolean',
+          description: 'When true, include LCSC catalog truth checks.',
+        },
+        timeoutMs: {
+          type: 'number',
+          description: 'Optional per-arm agent timeout in milliseconds.',
+        },
+        outDir: {
+          type: 'string',
+          description: 'Optional output directory for skill-ab-report.{json,md} and suggested-skill-patch.md.',
+        },
+        failures: {
+          type: 'array',
+          description:
+            'Optional structured L1-L5 failure list ({ taskId?, layer, code, message, location? }). When provided without projectPath, runs pure Verifier-Guided Skill Patch synthesis directly.',
+          items: {
+            type: 'object',
+            properties: {
+              taskId: { type: 'string' },
+              layer: { type: 'string' },
+              code: { type: 'string' },
+              message: { type: 'string' },
+              location: { type: 'string' },
+            },
+            required: ['layer', 'code', 'message'],
+          },
+        },
+        currentSkillMarkdown: {
+          type: 'string',
+          description: 'Optional inline SKILL.md markdown for deduplication when calling patch synthesis mode.',
+        },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 function okJson(payload: unknown, isError = false): McpToolCallResult {
@@ -604,10 +694,14 @@ export async function executeMcpTool(
         typeof args.outDir === 'string' && args.outDir.trim()
           ? path.resolve(args.outDir.trim())
           : defaultOutDir('audit', deps.repoRoot);
+      const rawProfile = typeof args.profile === 'string' ? args.profile.trim().toLowerCase() : '';
+      const profile: DeratingProfile | undefined =
+        rawProfile === 'desktop' || rawProfile === 'strict' || rawProfile === 'automotive' ? rawProfile : undefined;
       const res = await auditProject({
         projectPath,
         outDir,
         includePcb: args.includePcb === true,
+        profile,
         driver: deps.driver,
         cliVersionOverride: deps.cliVersionOverride,
       });
@@ -620,6 +714,8 @@ export async function executeMcpTool(
           findings: l.findings,
         })),
         health: res.health,
+        powerTree: res.powerTree,
+        fabSignOff: res.fabSignOff,
         artifacts: res.report.artifacts,
       });
     }
@@ -804,6 +900,9 @@ export async function executeMcpTool(
         typeof args.outDir === 'string' && args.outDir.trim()
           ? path.resolve(args.outDir.trim())
           : defaultOutDir('verify-board', deps.repoRoot);
+      const rawProfile = typeof args.profile === 'string' ? args.profile.trim().toLowerCase() : '';
+      const profile: DeratingProfile | undefined =
+        rawProfile === 'desktop' || rawProfile === 'strict' || rawProfile === 'automotive' ? rawProfile : undefined;
       const res = await verifyBoardUnified({
         projectPath: projectPath || undefined,
         contractId: contractId || undefined,
@@ -812,6 +911,7 @@ export async function executeMcpTool(
         modelOverride: typeof args.modelOverride === 'string' && args.modelOverride.trim() ? args.modelOverride.trim() : undefined,
         includePcb: args.includePcb === true,
         verifyLcsc: args.verifyLcsc !== false,
+        profile,
         decisionsStorePath:
           typeof args.decisionsStorePath === 'string' && args.decisionsStorePath.trim()
             ? path.resolve(args.decisionsStorePath.trim())
@@ -973,6 +1073,70 @@ export async function executeMcpTool(
         detectCliFn: deps.detectCliFn,
       });
       return okJson(res, !res.ok);
+    }
+
+    case 'eda_eval_skill': {
+      const skillPath = typeof args.skillPath === 'string' ? args.skillPath.trim() : '';
+      if (Array.isArray(args.failures)) {
+        let currentSkillMarkdown = typeof args.currentSkillMarkdown === 'string' ? args.currentSkillMarkdown : '';
+        if (!currentSkillMarkdown && skillPath) {
+          currentSkillMarkdown = await readFile(path.resolve(skillPath), 'utf8').catch(() => '');
+        }
+        const failures: SkillFailureEvidence[] = args.failures
+          .filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === 'object' && !Array.isArray(x))
+          .map((x) => ({
+            taskId: typeof x.taskId === 'string' ? x.taskId : undefined,
+            layer: String(x.layer ?? 'L4_TOPOLOGY_BOM'),
+            code: String(x.code ?? ''),
+            message: String(x.message ?? ''),
+            location: typeof x.location === 'string' ? x.location : undefined,
+          }));
+        const synthesized = synthesizeSkillPatchSuggestions(failures, currentSkillMarkdown);
+        return okJson({ mode: 'synthesize-patch', ...synthesized });
+      }
+      const projectPath = typeof args.projectPath === 'string' ? args.projectPath.trim() : '';
+      if (!projectPath || !skillPath) {
+        return okJson(
+          { error: 'Provide either failures[] (patch synthesis mode) or both projectPath and skillPath (A/B benchmark mode).' },
+          true,
+        );
+      }
+      const taskId = typeof args.taskId === 'string' ? args.taskId.trim() : '';
+      const task = taskId ? findTask(taskId) : undefined;
+      if (taskId && !task) {
+        return okJson({ error: `Unknown taskId: ${taskId}` }, true);
+      }
+      const rawAgent = typeof args.agentId === 'string' ? args.agentId.trim().toLowerCase() : undefined;
+      const agentId = rawAgent === 'cursor' ? 'cursor-agent' : rawAgent;
+      const outDir =
+        typeof args.outDir === 'string' && args.outDir.trim()
+          ? path.resolve(args.outDir.trim())
+          : defaultOutDir('eval-skill', deps.repoRoot);
+      const res = await runSkillAbBenchmark({
+        repoRoot: deps.repoRoot ?? process.cwd(),
+        projectPath,
+        skillPath,
+        agentId,
+        customCommand: typeof args.customCommand === 'string' ? args.customCommand : undefined,
+        task,
+        includePcb: args.includePcb === true,
+        verifyLcsc: args.verifyLcsc === true,
+        outDir,
+        timeoutMs: typeof args.timeoutMs === 'number' && Number.isFinite(args.timeoutMs) ? args.timeoutMs : undefined,
+        driver: deps.driver,
+        customExecutor: deps.skillCustomExecutor,
+        customJudge: deps.skillCustomJudge,
+      });
+      return okJson(
+        {
+          mode: 'ab-benchmark',
+          report: res.report,
+          reportJsonPath: res.reportJsonPath,
+          reportMdPath: res.reportMdPath,
+          suggestedPatchPath: res.suggestedPatchPath,
+        },
+        res.report.comparison.verdict === 'SKILL_REGRESSED' || res.report.comparison.verdict === 'INFRA_ERROR',
+      );
     }
 
     default:

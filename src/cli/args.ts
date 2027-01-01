@@ -7,6 +7,7 @@ export interface ParsedCliArgs {
 }
 
 const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
+  ['agent', 'Native CLI agent ID for eval-skill (codex|claude|cursor|opencode|gemini)'],
   ['agent-name', 'BYO agent display name'],
   ['api-key-env', 'Environment variable holding provider API key'],
   ['base', 'Base project path for diff-judge'],
@@ -21,6 +22,7 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
   ['context-mode', 'Context management mode (raw|managed)'],
   ['contract', 'Firmware pin contract file (.h or .json)'],
   ['converter', 'Path to official kicad-to-easyeda-eprj3 convert-kicad.js script'],
+  ['custom-cmd', 'Custom shell command for eval-skill'],
   ['debounce-ms', 'Debounce interval in milliseconds for eda-bench watch'],
   ['decisions', 'Decision ledger JSONL path'],
   ['designator', 'Comma-separated component designators for locate (e.g. R3,U1)'],
@@ -46,6 +48,7 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
   ['pins', 'Pin list specification'],
   ['pnp', 'Pick & Place CSV/TSV path'],
   ['port', 'Local loopback HTTP port'],
+  ['profile', 'Reliability derating profile for Fab Sign-Off Gate (desktop|strict|automotive)'],
   ['project', 'Path to .eprj3 file or project directory'],
   ['project-name', 'Output project name for import-kicad'],
   ['protocol', 'Provider API protocol override'],
@@ -57,6 +60,7 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
   ['seed', 'Deterministic integer seed'],
   ['session', 'Explicit JLCEDA Pro GUI session ID for locate'],
   ['severity', 'Indicator marker & toast severity (error|warn|info|success)'],
+  ['skill', 'Path to target SKILL.md for eval-skill'],
   ['store', 'Decision ledger JSONL store path'],
   ['studio-url', 'Local EDA-Bench Studio base URL embedded into the .eext extension'],
   ['suite', 'Named benchmark suite profile (smoke-3|core-6|hard-4|industrial-4L|full-10)'],
@@ -64,6 +68,7 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
   ['target-type', 'Target type (component|net|global)'],
   ['task', 'Benchmark task ID'],
   ['tasks-dir', 'External JSON task pack directory'],
+  ['timeout-ms', 'Per-arm timeout in milliseconds for eval-skill'],
   ['timeout-sec', 'Per-task timeout in seconds for BYO eval-suite runs'],
   ['title', 'Custom report or viewer title'],
   ['vendor', 'Provider vendor preset ID'],

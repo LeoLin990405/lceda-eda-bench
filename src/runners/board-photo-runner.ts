@@ -16,6 +16,7 @@ import {
   type UnifiedBoardScorecard,
 } from '../core/bom-reconcile.js';
 import { evaluateDecisionsAgainstNetlist } from '../core/decision-guard.js';
+import type { DeratingProfile } from '../core/fab-verify.js';
 import { parseJlcNetlist } from '../core/netlist-parser.js';
 import type { LcscCatalogPart } from '../core/sim-types.js';
 import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
@@ -27,7 +28,11 @@ import {
   type VisionImageInput,
   type VisionInspectResponse,
 } from '../providers/vision-inspector.js';
-import { auditProject } from './project-auditor.js';
+import {
+  auditProject,
+  type AuditFabSignOffSummary,
+  type AuditPowerTreeSummary,
+} from './project-auditor.js';
 
 export interface SilkscreenLcscMatch {
   silkscreenMarking: string;
@@ -285,6 +290,7 @@ export async function verifyBoardUnified(opts: {
   modelOverride?: string;
   includePcb?: boolean;
   verifyLcsc?: boolean;
+  profile?: DeratingProfile;
   decisionsStorePath?: string;
   outDir: string;
   driver?: EdaDriverPort;
@@ -298,6 +304,8 @@ export async function verifyBoardUnified(opts: {
   scorecard: UnifiedBoardScorecard;
   scorecardPath: string;
   fixPromptPath: string;
+  powerTree?: AuditPowerTreeSummary;
+  fabSignOff?: AuditFabSignOffSummary;
   designAuditDetail?: {
     resolvedProjectPath: string;
     verdict: string;
@@ -313,6 +321,8 @@ export async function verifyBoardUnified(opts: {
     waveformSvgPath?: string;
     lcscRaw?: Record<string, unknown> | null;
     decisionCheck?: { blocked: boolean; activeRules: number; violationMessages: string[] };
+    powerTree?: AuditPowerTreeSummary;
+    fabSignOff?: AuditFabSignOffSummary;
   };
 }> {
   const fileExists = async (p: string): Promise<boolean> => {
@@ -330,6 +340,8 @@ export async function verifyBoardUnified(opts: {
   let designAuditSummary: Parameters<typeof computeUnifiedBoardScorecard>[0]['designAudit'];
   let lcscSummary: Parameters<typeof computeUnifiedBoardScorecard>[0]['lcscTruth'];
   let decisionSummary: Parameters<typeof computeUnifiedBoardScorecard>[0]['decisionCheck'];
+  let powerTree: AuditPowerTreeSummary | undefined;
+  let fabSignOff: AuditFabSignOffSummary | undefined;
   let designAuditDetail: {
     resolvedProjectPath: string;
     verdict: string;
@@ -345,6 +357,8 @@ export async function verifyBoardUnified(opts: {
     waveformSvgPath?: string;
     lcscRaw?: Record<string, unknown> | null;
     decisionCheck?: { blocked: boolean; activeRules: number; violationMessages: string[] };
+    powerTree?: AuditPowerTreeSummary;
+    fabSignOff?: AuditFabSignOffSummary;
   } | undefined;
 
   if (opts.projectPath) {
@@ -355,9 +369,12 @@ export async function verifyBoardUnified(opts: {
       outDir: path.join(opts.outDir, 'design-audit'),
       includePcb: opts.includePcb,
       verifyLcsc: opts.verifyLcsc,
+      profile: opts.profile,
       driver: opts.driver,
       catalogClient: opts.catalogClient,
     });
+    powerTree = auditRes.powerTree ?? undefined;
+    fabSignOff = auditRes.fabSignOff ?? undefined;
     designAuditSummary = {
       verdict: auditRes.summary.verdict,
       score: auditRes.summary.score,
@@ -419,6 +436,8 @@ export async function verifyBoardUnified(opts: {
       waveformSvgPath: (await fileExists(waveCandidate)) ? waveCandidate : undefined,
       lcscRaw,
       decisionCheck: decisionSummary,
+      powerTree,
+      fabSignOff,
     };
   } else if (opts.contractId) {
     const contract = resolveReferenceContractById(opts.contractId);
@@ -460,8 +479,12 @@ export async function verifyBoardUnified(opts: {
 
   const scorecardPath = path.join(opts.outDir, 'unified-scorecard.json');
   const fixPromptPath = path.join(opts.outDir, 'agent-fix-prompt.md');
-  await writeFile(scorecardPath, `${JSON.stringify({ boardName, expectedBom, reconciliation, scorecard }, null, 2)}\n`, 'utf8');
+  await writeFile(
+    scorecardPath,
+    `${JSON.stringify({ boardName, expectedBom, reconciliation, scorecard, powerTree, fabSignOff }, null, 2)}\n`,
+    'utf8',
+  );
   await writeFile(fixPromptPath, `${scorecard.agentFixPrompt}\n`, 'utf8');
 
-  return { boardName, expectedBom, reconciliation, scorecard, scorecardPath, fixPromptPath, designAuditDetail };
+  return { boardName, expectedBom, reconciliation, scorecard, scorecardPath, fixPromptPath, powerTree, fabSignOff, designAuditDetail };
 }
