@@ -61,6 +61,10 @@
 | `src/core/power-tree.ts` | `inferRailVoltageV`, `extractPowerTree`, `discoverAnalogRcStages`, `renderPowerTreeAscii` | Pure automatic power-tree topology extractor, thermal $T_J$ estimator & passive RC filter discoverer |
 | `src/core/skill-eval.ts` | `compareSkillAbRuns`, `synthesizeSkillPatchSuggestions`, `renderSkillAbMarkdown` | Pure Skill A/B comparative scorer and judge-driven `Trace2Skill` rule patch synthesizer |
 | `src/core/fab-verify.ts` | `DERATING_PROFILES`, `evaluateFabSignOffGate`, `compareModelPredictionsToPhysics` | Pure fabrication sign-off gate (`desktop`/`strict`/`automotive`), DNP/polarity/slot checks & model-vs-physics hallucination ledger |
+| `src/core/signoff-ack.ts` | `sha256HexPure`, `isProfileAtLeastAsStrict`, `computeBoardFingerprintFromFiles`, `evaluateSignOffAgainstFabGate`, `buildCleanPnpCsv`, `buildJlcBomCsv`, `evaluatePcbaReleaseGate` | Pure hash-bound human sign-off evaluator, profile strictness lattice, DNP-stripped JLCPCB PnP/BOM CSV builders & PCBA release gate |
+| `src/core/auto-board-rules.ts` | `computeIpc2221ClearanceMm`, `evaluateAutoBoardRules` | Pure zero-config PCB EMC/PI/Safety auditor (IC decap, ESD, crystal symmetry, IPC-2221B HV clearance, power track neck & via stitching) |
+| `src/core/bom-optimizer.ts` | `JLC_BASIC_DROPIN_CATALOG`, `computeBatchPcbaCost`, `optimizeBomForJlcpcb` | Pure JLCPCB batch PCBA cost model (`5/20/100`), passive consolidation, safety-gated Basic-library drop-in swaps & supply-chain risk ledger |
+| `src/core/fix-planner.ts` | `nearestE24Ohm`, `nextStandardVoltageV`, `nextStandardSmdPackage`, `computeI2cPullupTargetOhm`, `buildDeterministicFixPlan` | Pure deterministic physics-grounded hardware fix planner emitting Chinese repair steps & structured Agent patch intents across 14+ failure families |
 | `src/core/agent-distribution.ts` | `EDA_BENCH_REPO_URL`, `EASYEDA_VIEWER_REPO_URL`, `EASYEDA_VIEWER_RELEASE_URL`, `SUPPORTED_AGENT_TARGETS`, `BENCHMARK_FIXTURE_BOARDS`, `buildAgentMcpConfig`, `buildEasyedaViewerLinks` | Pure multi-agent native plugin config builder & `easyeda-viewer` 7-board offline preview link catalog |
 | `src/core/native-agents.ts` | `NATIVE_AGENT_ADAPTERS`, `getNativeAgentAdapter`, `buildNativeAgentInvocation`, `parseNativeAgentVersion`, `buildSandboxNativeAgentPrompt`, `extractNativeAgentSummary` | Pure CLI adapter definitions, invocation command builder & output summarizer for native coding agents |
 | `src/core/dual-mcp.ts` | `buildDualMcpConfigs`, `analyzeDualMcpSynergy`, `buildDualMcpClosedLoopPrompt` | Pure Dual-MCP (`lceda-pro --mcp` + `eda-bench mcp`) config generator, namespace collision analyzer & closed-loop prompt builder |
@@ -90,6 +94,7 @@
 | `src/eval/real-world-parser.ts` | `parseRealWorldStressJson` | Pure parser normalizing `reports/real-world-stress.json` MIT OSHW multilayer stress results |
 | `src/ledger/hash-ledger.ts` | `EventLedger`, `verifyEventLedger` | Append-only SHA-256 hash-linked audit trail (`GENESIS -> headHash`) |
 | `src/ledger/decision-store.ts` | `loadDecisionLedger`, `appendDecision`, `supersedeDecision` | SHA-256 hash-chained append-only hardware design decision ledger (`.eda-bench/decisions.jsonl`) |
+| `src/ledger/signoff-store.ts` | `computeBoardFingerprintFromDir`, `loadSignOffLedger`, `verifySignOffLedger`, `appendSignOffAck` | SHA-256 hash-chained append-only human sign-off ledger (`.eda-bench/signoffs.jsonl`) & deterministic board directory fingerprinter |
 | `src/drivers/lceda-cli.ts` | `parseVersionHeader`, `detectCli`, `evaluateSessionListEnvelope`, `LcedaCliDriver` | Cross-platform `lceda-pro`/`easyeda-pro` detection, session-list integrity evaluation and headless session watchdog |
 | `src/drivers/ngspice-driver.ts` | `detectNgspice`, `NgspiceCliDriver` | Isolated batch `ngspice -b` edge driver implementing `SpiceEnginePort` with clean unavailable fallback |
 | `src/drivers/lcsc-catalog.ts` | `LcscCatalogClient` | HTTP + disk-cached `jlcsearch` LCSC part catalog client with offline graceful degradation |
@@ -103,7 +108,7 @@
 | `src/judge/powertree-sim.ts` | `runAutoPowerTreeAndAnalogAudit` | Runs automatic power-tree extraction and NGspice/fallback `.ac` RC filter verification |
 | `src/judge/sim-runner.ts` | `runL4SimAndDerating`, `buildAutoAuditEnhancements` | Orchestrates NGspice `.tran`/`.ac` + pure-TS fallback, SVG waveform output & BOM derating/SMT cost gate |
 | `src/judge/active-lcsc-runner.ts` | `runActivePowerSimChecks`, `runLcscTruthCheck`, `buildAutoActivePowerWaveform` | Orchestrates active-device SPICE checks and LCSC catalog truth verification inside L4 |
-| `src/mcp/tools.ts` | `MCP_TOOLS`, `executeMcpTool` | 18 MCP tool schemas & handlers (`eda_doctor` .. `eda_eval_skill`) |
+| `src/mcp/tools.ts` | `MCP_TOOLS`, `executeMcpTool` | 21 MCP tool schemas & handlers (`eda_doctor` .. `eda_suggest_fixes`) |
 | `src/mcp/resources-prompts.ts` | `MCP_RESOURCES`, `MCP_PROMPTS`, `readMcpResource`, `getMcpPrompt` | 4 read-only MCP Resources (`eda-bench://*`) and 6 workflow Prompts |
 | `src/mcp/stdio-server.ts` | `MCP_SUPPORTED_PROTOCOL_VERSIONS`, `MCP_SERVER_INFO`, `createSdkMcpServer`, `handleMcpRequest`, `createMcpStdioServer` | `@modelcontextprotocol/sdk` JSON-RPC 2.0 stdio MCP server supporting NDJSON and `Content-Length` framing |
 | `src/providers/presets.ts` | `VENDOR_PRESETS`, `resolveProviderConfig`, `ProviderInfraError` | 26 global vendor configurations (24+ independent model families) and Jev token pricing |
@@ -122,6 +127,7 @@
 | `src/runners/kicad-importer.ts` | `importKicadProject` | Official `kicad-to-easyeda-eprj3` bridge runner with automatic `.epcb2`/`.esch2` schema repair |
 | `src/runners/bom-verifier.ts` | `verifyProjectBomWithLcsc` | Dual-source native JLC library + LCSC catalog BOM truth runner |
 | `src/runners/manufacture-exporter.ts` | `auditEprj3FamilyFromDisk`, `exportManufacturePack` | `.eprj3` family auditor and chunked 9-artifact manufacture pack exporter (Gerber/PnP/BOM/ODB++/STEP/PDF/iBOM) |
+| `src/runners/pcba-packager.ts` | `exportVerifiedPcbaPack`, `verifyPcbaPackZip` | Gated verified JLCPCB PCBA release pack ZIP exporter (DNP-stripped BOM/PnP + SHA-256 manifest + receipt) & offline tamper verifier |
 | `src/runners/dual-mcp-verifier.ts` | `probeStdioMcpServer`, `verifyDualMcpLive` | Live JSON-RPC handshake verifier for Dual-MCP (`lceda-pro --mcp` + `eda-bench mcp`) |
 | `src/runners/watch-runner.ts` | `discoverActiveJlcGuiProjects`, `startEprj3Watch` | Non-destructive desktop GUI session discovery & real-time filesystem watch runner |
 | `src/runners/extension-packager.ts` | `verifyEntryBundleExports`, `buildCompanionEextPackage`, `installCompanionEextIntoJlc`, `uninstallCompanionEextFromJlc` | Native `.eext` companion extension build, install, activation and uninstall lifecycle runner |

@@ -171,8 +171,21 @@ node dist/cli.js import-kicad \
 
 ---
 
-## Workflow F: Firmware Pin Contract & Auxiliary Commands
+## Workflow F: Hash-Bound Sign-Off, PCBA Release Pack, BOM Optimization, Fix Planner & Auxiliary Commands
 
+- **Hash-Bound Human Sign-Off Ledger & Verified JLCPCB PCBA Pack**:
+  ```bash
+  node dist/cli.js signoff list --project <board.eprj3|dir>
+  node dist/cli.js signoff ack --project <board.eprj3|dir> --item SIGNOFF-PIN1-ORIENTATION --by "Engineer" --rationale "Verified pin-1 dots on 3D SMT preview" --profile strict
+  node dist/cli.js signoff verify --store <dir>/.eda-bench/signoffs.jsonl --project <board.eprj3|dir>
+  node dist/cli.js export-pcba-pack --project <board.eprj3|dir> --out runs/release.zip --profile strict
+  node dist/cli.js verify-pcba-pack runs/release.zip
+  ```
+- **JLCPCB Batch BOM Cost Optimizer & Physics-Grounded Fix Planner**:
+  ```bash
+  node dist/cli.js optimize-bom --project <board.eprj3|dir> --qty 5,20,100
+  node dist/cli.js suggest-fixes --report runs/audit-check/audit-summary.json --profile strict
+  ```
 - **Firmware `pins.h` ↔ Schematic Netlist Pin Check**:
   ```bash
   node dist/cli.js check-pins --project <board.eprj3|dir> --contract <pins.h|pin-contract.json> --out runs/check-pins

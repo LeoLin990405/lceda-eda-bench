@@ -23,9 +23,11 @@ export const DEFAULT_CHECK_FILES = [
   'README.md',
   'docs/JUDGES_GUIDE.md',
   'AGENTS.md',
+  'docs/ACCEPTANCE.md',
   'docs/BENCHMARK_COMPARISON.md',
   'docs/COMPETITION_AUDIT.md',
   'docs/DUAL_MCP_SYNERGY.md',
+  'docs/FORMAL_VERIFICATION.md',
 ];
 
 export const HISTORICAL_CHECK_FILES = ['docs/DEMO_VIDEO_SCRIPT.md'];
@@ -33,9 +35,11 @@ export const HISTORICAL_CHECK_FILES = ['docs/DEMO_VIDEO_SCRIPT.md'];
 export const COMPETITION_TAG_FILES = [
   'README.md',
   'docs/JUDGES_GUIDE.md',
+  'docs/ACCEPTANCE.md',
   'docs/BENCHMARK_COMPARISON.md',
   'docs/COMPETITION_AUDIT.md',
   'docs/DUAL_MCP_SYNERGY.md',
+  'docs/FORMAL_VERIFICATION.md',
   'docs/DEMO_VIDEO_SCRIPT.md',
 ];
 
@@ -143,13 +147,23 @@ async function readJson(relPath) {
   return JSON.parse(await readFile(path.join(REPO_ROOT, relPath), 'utf8'));
 }
 
+async function countLeanTheoremsFallback() {
+  try {
+    const leanSrc = await readFile(path.join(REPO_ROOT, 'formal', 'lean', 'EdaBenchFormal', 'JudgeAxioms.lean'), 'utf8');
+    return (leanSrc.match(/^\s*theorem\s+[A-Za-z0-9_]+/gm) ?? []).length;
+  } catch {
+    return 0;
+  }
+}
+
 export async function collectCanonicalMetrics() {
-  const [tasksCount, boardsCount, mcpCounts, formalCert, realWorld] = await Promise.all([
+  const [tasksCount, boardsCount, mcpCounts, formalCert, realWorld, leanFallbackCount] = await Promise.all([
     computeTasksCount(),
     computeBoardsCount(),
     computeMcpCounts(),
     readJson('reports/formal-verification-certificate.json'),
     readJson('reports/real-world-stress.json'),
+    countLeanTheoremsFallback(),
   ]);
 
   const crossOsDir = path.join(REPO_ROOT, 'reports', 'cross-os');
@@ -160,6 +174,7 @@ export async function collectCanonicalMetrics() {
     crossOsTrialsCount += Number(rec.trialsTotal ?? 0);
   }
 
+  const certTheorems = Number(formalCert.summary?.leanTheoremsProved ?? 0);
   return {
     tasksCount,
     boardsCount,
@@ -167,8 +182,9 @@ export async function collectCanonicalMetrics() {
     mcpResourcesCount: mcpCounts.mcpResourcesCount,
     mcpPromptsCount: mcpCounts.mcpPromptsCount,
     dualMcpToolsCount: mcpCounts.mcpToolsCount + OFFICIAL_LCEDA_MCP_TOOLS_COUNT,
-    formalTheoremsCount: Number(formalCert.summary?.leanTheoremsProved ?? 0),
+    formalTheoremsCount: certTheorems > 0 ? certTheorems : leanFallbackCount,
     formalZ3ProofsCount: Number(formalCert.summary?.z3ProofsProved ?? 0),
+    formalHypothesisSuitesCount: Number(formalCert.summary?.hypothesisSuitesPassed ?? 0),
     formalEnginesPassed: Number(formalCert.summary?.enginesPassed ?? 0),
     formalBugsFixedCount: Number(formalCert.summary?.realBugsCaughtAndFixed ?? 0),
     crossOsPlatformsCount: crossOsFiles.length,
@@ -231,7 +247,7 @@ export function checkDocText(docLabel, text, metrics, options = {}) {
   checkNumericPattern('boardsCount (English real boards)', /\ball\s+(\d+)\s+real\s+boards\b/gi, metrics.boardsCount);
   checkNumericPattern('boardsCount (N tasks / M boards)', /\b\d+\s*tasks?\s*\/\s*(\d+)\s*boards?\b/gi, metrics.boardsCount);
 
-  checkNumericPattern('mcpToolsCount', /(\d+)\s*(?:MCP\s*Tools|个原生\s*Tools|工具\s*`eda-bench mcp`)/gi, metrics.mcpToolsCount);
+  checkNumericPattern('mcpToolsCount', /(\d+)\s*(?:MCP\s*Tools|个原生\s*Tools|个?工具\s*`?eda-bench mcp`?)/gi, metrics.mcpToolsCount);
 
   const checkMcpTriple = (label, re) => {
     for (const m of text.matchAll(re)) {
@@ -259,7 +275,13 @@ export function checkDocText(docLabel, text, metrics, options = {}) {
   checkNumericPattern('dualMcpToolsCount', /Dual-MCP\s*(?:共|合计|总计)?\s*(\d+)\s*(?:个)?(?:工具|Tools)/gi, expectedDualTools);
   checkNumericPattern('dualMcpToolsCount', /(\d+)\s*(?:个)?工具(?:零冲突)?\s*(?:双\s*MCP|Dual-MCP)/gi, expectedDualTools);
 
-  checkNumericPattern('formalTheoremsCount', /Lean\s*4[^。\n]{0,24}?(\d+)\s*(?:条)?定理/g, metrics.formalTheoremsCount);
+  checkNumericPattern('formalTheoremsCount', /Lean\s*4[^\n]{0,200}?(\d+)\s*(?:条)?(?:定理|theorems?)/gi, metrics.formalTheoremsCount);
+  if (Number.isFinite(metrics.formalZ3ProofsCount) && metrics.formalZ3ProofsCount > 0) {
+    checkNumericPattern('formalZ3ProofsCount', /Z3(?:\s*SMT)?\s*[·(（:\s]*(\d+)\s*(?:\/\d+)?\s*(?:条|个)?(?:SMT\s*)?(?:定理|证明|proofs?)/gi, metrics.formalZ3ProofsCount);
+  }
+  if (Number.isFinite(metrics.formalHypothesisSuitesCount) && metrics.formalHypothesisSuitesCount > 0) {
+    checkNumericPattern('formalHypothesisSuitesCount', /Hypothesis\s*[·(（:\s]*(\d+)\s*(?:\/\d+)?\s*(?:套|个)?(?:性质)?(?:套件|suites?)/gi, metrics.formalHypothesisSuitesCount);
+  }
   checkNumericPattern('realWorldBoardsCount', /(\d+)\s*块真实\s*MIT/g, metrics.realWorldBoardsCount);
 
   // Check 3-OS Oracle trial ratio (e.g., 360/360) without tripping on unit test ratios

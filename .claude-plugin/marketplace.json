@@ -13,7 +13,7 @@
       "name": "eda-bench",
       "source": "./",
       "version": "1.0.0-rc1",
-      "description": "Deterministic 5-layer hardware judge (18 MCP tools + 4 resources + 6 prompts), Dual-MCP Synergy with official lceda-pro, memfw pre-write decision guardrails, LCSC BOM verification, and Sim-to-Real AOI.",
+      "description": "Deterministic 5-layer hardware judge (21 MCP tools + 4 resources + 6 prompts), Dual-MCP Synergy (24 tools with official lceda-pro), hash-bound sign-off & verified PCBA packager, zero-config EMC/PI audit, JLCPCB BOM optimizer, deterministic fix planner, memfw pre-write decision guardrails, LCSC BOM truth, and Sim-to-Real AOI.",
       "category": "hardware-engineering",
       "homepage": "https://github.com/LeoLin990405/lceda-eda-bench",
       "repository": "https://github.com/LeoLin990405/lceda-eda-bench",

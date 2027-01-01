@@ -1,11 +1,14 @@
 """
-EDA-Bench Z3 SMT Formal Verifier (Physics Boundaries + Guardrail Conflict Synthesis).
+EDA-Bench Z3 SMT Formal Verifier (Physics Boundaries + Guardrail Conflict Synthesis + PCBA Cost).
 
-Proves 4 machine-checked SMT theorems directly anchored to EDA-Bench tasks & memfw guard:
+Proves 7 machine-checked SMT theorems directly anchored to EDA-Bench tasks, memfw guard, & v1.2 engines:
   1. I2C 400 kHz Fast-Mode Pull-Up Feasible Window (R_min sink current vs R_max rise time)
   2. LED Overcurrent Safety Window & Counterexample/Fix Synthesis (T8-sim-i2c-led-overcurrent)
   3. BOM Component Derating Boundary Soundness (Cap V_rated >= 1.5*V_work, Res P_diss <= 0.5*P_rated)
   4. memfw Decision Ledger Multi-Turn Conflict (UNSAT Core) Detection
+  5. Buck Converter Dissipation Pdiss = Pout*(1/eta - 1) Monotonicity & Junction Thermal Safety
+  6. Derating Profile Lattice Monotonicity (desktop <= strict <= automotive)
+  7. Batch PCBA Cost Conservation, Strict Per-Board Amortization & Non-Negative Basic-Swap Savings
 """
 import json
 import sys
@@ -167,12 +170,194 @@ def proof_4_memfw_decision_conflict_unsat_core() -> dict:
     }
 
 
+def proof_5_buck_dissipation_and_thermal_safety() -> dict:
+    # Pdiss = Pout * (1/eta - 1)  <=>  eta * Pdiss == Pout * (1 - eta) for eta in (0, 1], Pout >= 0
+    pout, pout1, pout2 = z3.Reals("Pout Pout1 Pout2")
+    eta, eta1, eta2 = z3.Reals("eta eta1 eta2")
+    pdiss, pdiss1, pdiss2 = z3.Reals("Pdiss Pdiss1 Pdiss2")
+
+    # 5a. Non-negativity: for ALL Pout >= 0 and eta in (0, 1], Pdiss >= 0
+    s_nonneg = z3.Solver()
+    s_nonneg.add(pout >= 0, eta > 0, eta <= 1, eta * pdiss == pout * (1 - eta), z3.Not(pdiss >= 0))
+    assert s_nonneg.check() == z3.unsat, "Buck Pdiss must be non-negative"
+
+    # 5b. Strict monotonicity in output power Pout (for eta in (0, 1))
+    s_mono_p = z3.Solver()
+    s_mono_p.add(
+        pout1 >= 0, pout2 > pout1, eta > 0, eta < 1,
+        eta * pdiss1 == pout1 * (1 - eta),
+        eta * pdiss2 == pout2 * (1 - eta),
+        z3.Not(pdiss2 > pdiss1),
+    )
+    assert s_mono_p.check() == z3.unsat, "Buck Pdiss must strictly increase with Pout"
+
+    # 5c. Strict monotonicity in inverse efficiency (0 < eta1 < eta2 <= 1 => Pdiss(eta1) > Pdiss(eta2) for Pout > 0)
+    s_mono_eta = z3.Solver()
+    s_mono_eta.add(
+        pout > 0, eta1 > 0, eta1 < eta2, eta2 <= 1,
+        eta1 * pdiss1 == pout * (1 - eta1),
+        eta2 * pdiss2 == pout * (1 - eta2),
+        z3.Not(pdiss1 > pdiss2),
+    )
+    assert s_mono_eta.check() == z3.unsat, "Lower buck efficiency must strictly increase Pdiss"
+
+    # 5d. Junction temp safety: TJ = Ta + Pdiss * Rth <= Tmax (3.3V @ 1.5A = 4.95W, Ta=40C, Rth=45C/W, Tmax=125C)
+    ta = z3.Q(40, 1)
+    rth = z3.Q(45, 1)
+    tmax = z3.Q(125, 1)
+    pout_nom = z3.Q(495, 100)
+
+    # Safe witness at eta = 0.90 (TJ = 64.75C <= 125C)
+    s_safe = z3.Solver()
+    s_safe.add(eta == z3.Q(90, 100), eta * pdiss == pout_nom * (1 - eta), ta + pdiss * rth <= tmax)
+    assert s_safe.check() == z3.sat
+
+    # Counterexample rejection at eta = 0.65 (TJ = 159.9C > 125C -> UNSAT)
+    s_overheat = z3.Solver()
+    s_overheat.add(eta == z3.Q(65, 100), eta * pdiss == pout_nom * (1 - eta), ta + pdiss * rth <= tmax)
+    assert s_overheat.check() == z3.unsat
+
+    # Universal safety over eta in [0.85, 1.0], Pout in [0, 4.95W]
+    s_univ_tj = z3.Solver()
+    s_univ_tj.add(
+        pout >= 0, pout <= pout_nom, eta >= z3.Q(85, 100), eta <= 1,
+        eta * pdiss == pout * (1 - eta),
+        z3.Not(ta + pdiss * rth <= tmax),
+    )
+    assert s_univ_tj.check() == z3.unsat
+
+    return {
+        "id": "Z3-PHYS-05",
+        "name": "Buck Converter Dissipation Monotonicity & Junction Thermal Safety (TJ <= Tmax)",
+        "status": "PROVED",
+        "verifiedEfficiencyBand": [0.85, 1.0],
+        "rejectedOverheatEfficiency": 0.65,
+        "thermalCeilingC": 125.0,
+    }
+
+
+def proof_6_derating_profile_lattice_monotonicity() -> dict:
+    # Matches DERATING_PROFILES in src/core/fab-verify.ts:
+    #   desktop:    cap >= 1.5x V_work, res <= 50% P_rated, Tj <= 105C
+    #   strict:     cap >= 2.0x V_work, res <= 40% P_rated, Tj <= 85C
+    #   automotive: cap >= 2.5x V_work, res <= 30% P_rated, Tj <= 75C
+    v_work, v_rated, p_diss, p_rated, tj = z3.Reals("V_work V_rated P_diss P_rated T_j")
+    domain = z3.And(v_work > 0, v_rated > 0, p_diss >= 0, p_rated > 0)
+
+    pass_desktop = z3.And(
+        v_rated >= z3.Q(3, 2) * v_work,
+        p_diss <= z3.Q(1, 2) * p_rated,
+        tj <= 105,
+    )
+    pass_strict = z3.And(
+        v_rated >= z3.Q(2, 1) * v_work,
+        p_diss <= z3.Q(2, 5) * p_rated,
+        tj <= 85,
+    )
+    pass_auto = z3.And(
+        v_rated >= z3.Q(5, 2) * v_work,
+        p_diss <= z3.Q(3, 10) * p_rated,
+        tj <= 75,
+    )
+
+    # 6a. automotive => strict AND desktop (universally UNSAT negation)
+    s_auto_impl = z3.Solver()
+    s_auto_impl.add(domain, pass_auto, z3.Not(z3.And(pass_strict, pass_desktop)))
+    assert s_auto_impl.check() == z3.unsat, "automotive must strictly imply strict and desktop"
+
+    # 6b. strict => desktop (universally UNSAT negation)
+    s_strict_impl = z3.Solver()
+    s_strict_impl.add(domain, pass_strict, z3.Not(pass_desktop))
+    assert s_strict_impl.check() == z3.unsat, "strict must strictly imply desktop"
+
+    # 6c. Strict separation witness: passes desktop (2.0x cap, 45% res, 95C) yet FAILS strict
+    s_sep = z3.Solver()
+    s_sep.add(
+        domain,
+        v_work == 5, v_rated == 10, p_diss == 45, p_rated == 100, tj == 95,
+        pass_desktop, z3.Not(pass_strict),
+    )
+    assert s_sep.check() == z3.sat, "Must witness desktop-pass / strict-fail separation"
+
+    return {
+        "id": "Z3-PHYS-06",
+        "name": "Derating Profile Lattice Monotonicity (automotive => strict => desktop)",
+        "status": "PROVED",
+        "capMultipliers": {"desktop": 1.5, "strict": 2.0, "automotive": 2.5},
+        "resPowerLimitsPct": {"desktop": 50, "strict": 40, "automotive": 30},
+        "strictSeparationWitnessed": True,
+    }
+
+
+def proof_7_batch_pcba_cost_conservation_and_amortization() -> dict:
+    # Matches computeBatchPcbaCost in src/core/bom-optimizer.ts:
+    #   ext_fee = 3 * ext_parts; th_fee = If(th_parts > 0, 3.5 + 1.5 * th_parts, 0)
+    #   total(q) = unit_cost * q + ext_fee + th_fee; per_board(q) = total(q) / q
+    unit_cost, unit_after = z3.Reals("unit_cost unit_after")
+    ext_parts, ext_after, th_parts = z3.Ints("ext_parts ext_after th_parts")
+    q1, q2 = z3.Ints("q1 q2")
+
+    ext_fee = z3.ToReal(ext_parts) * 3
+    th_fee = z3.If(th_parts > 0, z3.Q(7, 2) + z3.ToReal(th_parts) * z3.Q(3, 2), z3.Q(0, 1))
+    setup = ext_fee + th_fee
+    total_q1 = unit_cost * z3.ToReal(q1) + setup
+    total_q2 = unit_cost * z3.ToReal(q2) + setup
+
+    # 7a. Conservation & non-negativity: setup >= 0 and th_parts == 0 => th_fee == 0
+    s_cons = z3.Solver()
+    s_cons.add(
+        unit_cost >= 0, ext_parts >= 0, th_parts >= 0, q1 >= 1,
+        z3.Not(z3.And(
+            total_q1 == unit_cost * z3.ToReal(q1) + ext_fee + th_fee,
+            setup >= 0,
+            z3.Implies(th_parts == 0, th_fee == 0),
+        )),
+    )
+    assert s_cons.check() == z3.unsat, "Batch PCBA cost conservation failed"
+
+    # 7b. Strict monotonic amortization: q2 > q1 > 0 & setup > 0 => per_board(q2) < per_board(q1)
+    # Cross-multiplied: total(q2) * q1 < total(q1) * q2
+    s_amort = z3.Solver()
+    s_amort.add(
+        unit_cost >= 0, ext_parts >= 0, th_parts >= 0, setup > 0,
+        q1 >= 1, q2 > q1,
+        z3.Not(total_q2 * z3.ToReal(q1) < total_q1 * z3.ToReal(q2)),
+    )
+    assert s_amort.check() == z3.unsat, "Per-board amortization must strictly decrease with qty"
+
+    # 7c. Non-negative Basic-swap savings: eliminating k >= 1 extended part(s) with unit_after <= unit_cost
+    # guarantees savings >= 3 * k > 0 for every batch quantity q1 >= 1
+    k = z3.Int("k_eliminated")
+    ext_fee_after = z3.ToReal(ext_after) * 3
+    total_after_q1 = unit_after * z3.ToReal(q1) + ext_fee_after + th_fee
+    s_save = z3.Solver()
+    s_save.add(
+        unit_cost >= 0, unit_after >= 0, unit_after <= unit_cost,
+        ext_parts >= 1, k >= 1, ext_after == ext_parts - k, ext_after >= 0,
+        th_parts >= 0, q1 >= 1,
+        z3.Not(total_q1 - total_after_q1 >= z3.ToReal(k) * 3),
+    )
+    assert s_save.check() == z3.unsat, "Basic-swap savings must be >= $3*k > 0"
+
+    return {
+        "id": "Z3-COST-07",
+        "name": "Batch PCBA Cost Conservation, Monotonic Amortization & Basic-Swap Savings",
+        "status": "PROVED",
+        "extendedFeederFeeUsd": 3.0,
+        "thSetupFormulaUsd": "3.5 + 1.5 * th_unique (0 when th=0)",
+        "amortizationStrictlyDecreasing": True,
+    }
+
+
 def main() -> int:
     proofs = [
         proof_1_i2c_pullup_window(),
         proof_2_led_overcurrent_synthesis(),
         proof_3_bom_derating_soundness(),
         proof_4_memfw_decision_conflict_unsat_core(),
+        proof_5_buck_dissipation_and_thermal_safety(),
+        proof_6_derating_profile_lattice_monotonicity(),
+        proof_7_batch_pcba_cost_conservation_and_amortization(),
     ]
     out = {
         "engine": "z3-smt",

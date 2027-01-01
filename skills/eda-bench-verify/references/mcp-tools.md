@@ -1,4 +1,4 @@
-# EDA-Bench MCP Server Reference (18 Tools · 4 Resources · 6 Prompts)
+# EDA-Bench MCP Server Reference (21 Tools · 4 Resources · 6 Prompts)
 
 EDA-Bench ships an official `@modelcontextprotocol/sdk` stdio server (`node dist/cli.js mcp`) supporting both **NDJSON** (standard MCP) and **Content-Length** (LSP-style) JSON-RPC 2.0 framing.
 
@@ -34,7 +34,7 @@ args = ["/abs/path/to/lceda-eda-bench/dist/cli.js", "mcp"]
 
 ---
 
-## Tools Reference (18 Tools)
+## Tools Reference (21 Tools)
 
 ### 1. `eda_doctor`
 Detects local `lceda-pro` / `easyeda-pro`, CLI version, bridge mode (`HALF_OFFLINE` / `ONLINE`), and leaked headless CLI sessions.
@@ -54,8 +54,9 @@ Task-agnostic L1–L5 audit in an isolated sandbox (never mutates source files).
   - `projectPath: string` (**required**) — `.eprj3` file or directory containing one `.eprj3`
   - `includePcb?: boolean` — enable `.epcb2` checks, PCB DRC, ratlines, footprint sync, Gerber/Pick&Place DFM
   - `profile?: "desktop" | "strict" | "automotive"` — optional reliability derating profile for Fab Sign-Off Gate (default: `"desktop"`)
+  - `signOffStorePath?: string` — optional SHA-256 hash-chained `.eda-bench/signoffs.jsonl` ledger path
   - `outDir?: string` — directory for `report.json`, `events.jsonl`, `artifacts/`, `audit-certificate.html`
-- **Key Output Fields**: `summary` (`verdict`, `score`, `ledgerVerified`, `certificateHtmlPath`), `layers[]`, `health`, `powerTree`, `fabSignOff`, `artifacts`.
+- **Key Output Fields**: `summary` (`verdict`, `score`, `boardFingerprint`, `signOffEvaluation`, `autoBoardAudit`, `bomOptimization`, `fixPlan`, `ledgerVerified`, `certificateHtmlPath`), `layers[]`, `health`, `powerTree`, `fabSignOff`, `artifacts`.
 
 ### 4. `eda_judge_task`
 Judges a `.eprj3` against a specific benchmark task spec (`PASS | FAIL | INCONCLUSIVE | ERROR`).
@@ -124,6 +125,7 @@ Runs **Design Audit (L1–L5) + Live LCSC Truth + `memfw` Decision Guard + optio
   - `includePcb?: boolean` — include PCB DRC, ratlines, footprint sync, Gerber/PnP DFM, and 4-layer SI
   - `verifyLcsc?: boolean` — default `true`; query live JLCPCB/LCSC truth
   - `profile?: "desktop" | "strict" | "automotive"` — optional reliability derating profile for Fab Sign-Off Gate (default `"desktop"`)
+  - `signOffStorePath?: string` — optional `signoffs.jsonl` hash-bound human sign-off ledger path
   - `decisionsStorePath?: string` — optional `decisions.jsonl` ledger path
   - `photoPath?: string` — optional real-board DSLR photo for optical BOM reconciliation
   - `vendorId?: string` — VLM vendor ID when `photoPath` is set (default `"ollama"`)
@@ -203,6 +205,33 @@ Skill Benchmark & Verifier-Guided Skill Evolver (`Trace2Skill`): runs an isolate
   - `failures?: Array<{ taskId?, layer, code, message, location? }>` — structured L1–L5 failure list for direct patch synthesis mode
   - `currentSkillMarkdown?: string` — optional inline `SKILL.md` markdown for deduplication in patch synthesis mode
 - **Key Output Fields**: `mode` (`"ab-benchmark" | "synthesize-patch"`), `report` (`baseline`, `withSkill`, `comparison`, `suggestions`), `reportJsonPath`, `reportMdPath`, `suggestedPatchPath`. Sets `isError: true` when `comparison.verdict` is `"SKILL_REGRESSED"` or `"INFRA_ERROR"`.
+
+### 19. `eda_export_pcba_pack`
+Gated Verified JLCPCB PCBA Release Pack exporter: verifies board SHA-256 fingerprint, human sign-off ledger (`.eda-bench/signoffs.jsonl`), judge `PASS` status, and DNP isolation before packaging a deterministic verified `.zip` (`gerber.zip`, DNP-stripped `jlcpcb-bom.csv` & `jlcpcb-pnp.csv`, `signoff-receipt.json`, `pcba-manifest.json`).
+- **Arguments**:
+  - `projectPath: string` (**required**) — `.eprj3` file or project directory
+  - `outZipPath: string` (**required**) — output `.zip` path
+  - `profile?: "desktop" | "strict" | "automotive"` — reliability derating profile (default `"desktop"`)
+  - `signOffStorePath?: string` — optional path to `signoffs.jsonl` ledger
+  - `gerberZipPath?: string`, `bomCsvPath?: string`, `pnpCsvPath?: string`, `certificateHtmlPath?: string` — optional pre-exported manufacturing artifacts
+- **Key Output Fields**: `allowed`, `status` (`"READY" | "NEEDS_SIGN_OFF" | "BLOCKED_FAIL" | "BLOCKED_ERROR"`), `exitCode`, `boardFingerprint`, `outZipPath?`, `blockingReasons[]`, `manifest?`. Sets `isError: true` when blocked.
+
+### 20. `eda_optimize_bom`
+Runs the JLCPCB batch PCBA cost & Basic-library optimizer (`[5, 20, 100]` batch amortization, duplicate passive consolidations, safety-gated Basic drop-in substitutions, and supply-chain risk scoring).
+- **Arguments**:
+  - `projectPath?: string` — `.eprj3` file or project directory
+  - `bomCsvPath?: string` — optional standalone BOM CSV path
+  - `netlistPath?: string` — optional standalone `.enet` netlist path
+  - `quantities?: number[]` — optional batch sizes (default `[5, 20, 100]`)
+- **Key Output Fields**: `dnpExcludedCount`, `beforeBatchCosts`, `afterBatchCosts`, `maxEstimatedSavingsUsd`, `basicSubstitutions[]`, `consolidations[]`, `supplyRisks[]`, `riskLevel`, `findings[]`, `summary`.
+
+### 21. `eda_suggest_fixes`
+Runs the deterministic physics-grounded Hardware Fix Planner (`buildDeterministicFixPlan`), converting L1–L5 Judge, Fab Sign-Off, Auto-Board EMC/PI, and BOM Optimizer findings into exact numerical fixes (IPC-2221B copper width, E24 I2C pull-ups, standard capacitor voltage & SMD resistor power tiers) with plain Chinese steps and structured Agent patch intents.
+- **Arguments**:
+  - `reportPath?: string` — path to `report.json` or `audit-summary.json`
+  - `findings?: Array<{ severity, code, message, location?, designator?, net?, measuredMm?, limitMm?, xMm?, yMm? }>` — optional inline findings array
+  - `profile?: "desktop" | "strict" | "automotive"` — derating profile (default `"desktop"`)
+- **Key Output Fields**: `profile`, `totalActions`, `countsByPriority`, `autoApplicableCount`, `summaryZh`, `actions[]` (`id`, `priority`, `sourceCode`, `targetKind`, `targetRef`, `titleZh`, `stepsZh[]`, `formula?`, `recommendedValue?`, `locateTarget?`, `agentPatchIntent`).
 
 ---
 

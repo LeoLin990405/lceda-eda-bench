@@ -1,7 +1,7 @@
 {
   "name": "eda-bench",
   "version": "1.0.0-rc1",
-  "description": "Deterministic 5-layer 4-state hardware judge, Dual-MCP Synergy (lceda-pro + eda-bench), memfw decision locks, LCSC BOM truth, and Gerber/DFM/SI/SPICE auditing for JLCEDA Pro / EasyEDA Pro (.eprj3).",
+  "description": "Deterministic 5-layer 4-state hardware judge (21 MCP tools + 4 resources + 6 prompts), Dual-MCP Synergy (24 tools with lceda-pro), hash-bound human sign-off & verified PCBA release packager, zero-config PCB EMC/PI audit, JLCPCB BOM cost optimizer, deterministic fix planner, memfw decision locks, LCSC BOM truth, and Gerber/DFM/SI/SPICE auditing for JLCEDA Pro / EasyEDA Pro (.eprj3).",
   "author": {
     "name": "LeoLin990405",
     "url": "https://github.com/LeoLin990405/lceda-eda-bench"

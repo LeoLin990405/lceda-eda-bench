@@ -6,6 +6,7 @@
     3. Dual-Denominator Monotonicity (INV-EDD-3)
     4. Calibration Gate Soundness (INV-EDD-4)
     5. Deduplicated Worst-Case Deterministic Score Bounds [0, 100] & Exact Weights/Half-Up Rounding (BUG-FV-01 / BUG-AUD-30)
+    6. v1.2 Release Gate & Hash-Bound Human Sign-Off Axioms (`src/core/signoff-ack.ts` / `src/core/fab-verify.ts`)
   Zero external dependencies, zero admitted/unproven goals.
 -/
 
@@ -295,5 +296,217 @@ theorem layer_points_exact_vectors :
     computeDeterministicScore (allLayers.map (fun l => (l, Verdict.PASS))) = 100 ∧
     computeDeterministicScore (allLayers.map (fun l => (l, Verdict.INCONCLUSIVE))) = 51 := by
   decide
+
+/-! ## v1.2 PCBA Release Gate & Hash-Bound Human Sign-Off (`src/core/signoff-ack.ts`) -/
+
+inductive DeratingProfile where
+  | desktop
+  | strict
+  | automotive
+  deriving DecidableEq, Repr
+
+inductive FabGateStatus where
+  | PASS
+  | NEEDS_SIGN_OFF
+  | FAIL
+  deriving DecidableEq, Repr
+
+inductive EffectiveFabGateStatus where
+  | PASS
+  | NEEDS_SIGN_OFF
+  | FAIL
+  | ERROR
+  deriving DecidableEq, Repr
+
+inductive PcbaReleaseStatus where
+  | READY
+  | NEEDS_SIGN_OFF
+  | BLOCKED_FAIL
+  | BLOCKED_ERROR
+  deriving DecidableEq, Repr
+
+def profileRank : DeratingProfile → Nat
+  | DeratingProfile.desktop    => 1
+  | DeratingProfile.strict     => 2
+  | DeratingProfile.automotive => 3
+
+/-- Exact specification of `src/core/signoff-ack.ts::isProfileAtLeastAsStrict`. -/
+def isProfileAtLeastAsStrict (ackProfile reqProfile : DeratingProfile) : Bool :=
+  decide (profileRank ackProfile ≥ profileRank reqProfile)
+
+structure SignOffAck where
+  itemId            : String
+  boardFingerprint  : String
+  profile           : DeratingProfile
+  signedByNonEmpty  : Bool
+  rationaleNonEmpty : Bool
+  revoked           : Bool
+  deriving DecidableEq, Repr
+
+/-- Exact specification of single-ack acceptance in `src/core/signoff-ack.ts::evaluateSignOffAgainstFabGate`. -/
+def ackValidForBoard (ack : SignOffAck) (currentBoardFp : String) (reqProfile : DeratingProfile) : Bool :=
+  (!ack.revoked) &&
+  (!ack.itemId.isEmpty) &&
+  ack.signedByNonEmpty &&
+  ack.rationaleNonEmpty &&
+  (!currentBoardFp.isEmpty) &&
+  (ack.boardFingerprint == currentBoardFp) &&
+  isProfileAtLeastAsStrict ack.profile reqProfile
+
+/-- Chronological active accepted item IDs matching `activeByItemId` Map fold with revocation. -/
+def activeAcceptedItems (acks : List SignOffAck) (currentBoardFp : String) (reqProfile : DeratingProfile) : List String :=
+  acks.foldl
+    (fun acc a =>
+      if a.revoked then
+        if (!a.itemId.isEmpty) && (a.boardFingerprint.isEmpty || a.boardFingerprint == currentBoardFp) then
+          acc.filter (· != a.itemId)
+        else acc
+      else if ackValidForBoard a currentBoardFp reqProfile then
+        if acc.any (· == a.itemId) then acc else acc ++ [a.itemId]
+      else acc)
+    []
+
+/-- Exact specification of `src/core/signoff-ack.ts::evaluateSignOffAgainstFabGate` effective gate status. -/
+def evaluateEffectiveFabGate
+    (rawGate : FabGateStatus)
+    (hasDnpLeak : Bool)
+    (requiredItems : List String)
+    (acks : List SignOffAck)
+    (currentBoardFp : String)
+    (reqProfile : DeratingProfile)
+    (ledgerValid : Bool) : EffectiveFabGateStatus :=
+  if !ledgerValid then
+    EffectiveFabGateStatus.ERROR
+  else if rawGate == FabGateStatus.FAIL || hasDnpLeak then
+    EffectiveFabGateStatus.FAIL
+  else if rawGate == FabGateStatus.PASS then
+    EffectiveFabGateStatus.PASS
+  else
+    let active := activeAcceptedItems acks currentBoardFp reqProfile
+    if (!requiredItems.isEmpty) && requiredItems.all (fun id => active.any (· == id)) then
+      EffectiveFabGateStatus.PASS
+    else
+      EffectiveFabGateStatus.NEEDS_SIGN_OFF
+
+/-- Exact specification of `src/core/signoff-ack.ts::evaluatePcbaReleaseGate`. -/
+def evaluatePcbaReleaseStatus
+    (judgeVerdict : Verdict)
+    (effectiveGate : EffectiveFabGateStatus)
+    (ledgerValid : Bool)
+    (hasGerber hasBom hasPnp : Bool) : PcbaReleaseStatus :=
+  let hasError := (judgeVerdict == Verdict.ERROR) || (!ledgerValid) || (effectiveGate == EffectiveFabGateStatus.ERROR)
+  let hasFail := (judgeVerdict != Verdict.PASS && judgeVerdict != Verdict.ERROR) ||
+                 (effectiveGate == EffectiveFabGateStatus.FAIL) ||
+                 (!hasGerber) || (!hasBom) || (!hasPnp)
+  let needsSignOff := effectiveGate == EffectiveFabGateStatus.NEEDS_SIGN_OFF
+  if hasError then PcbaReleaseStatus.BLOCKED_ERROR
+  else if hasFail then PcbaReleaseStatus.BLOCKED_FAIL
+  else if needsSignOff then PcbaReleaseStatus.NEEDS_SIGN_OFF
+  else PcbaReleaseStatus.READY
+
+def releaseReady (st : PcbaReleaseStatus) : Bool :=
+  st == PcbaReleaseStatus.READY
+
+/-- Exact CLI exit-code semantics (INV-AIDD-1): ERROR/tampered ledger -> 2, PASS -> 0, FAIL/NEEDS_SIGN_OFF/INCONCLUSIVE -> 1. -/
+def cliExitCode (judgeVerdict : Verdict) (effectiveGate : EffectiveFabGateStatus) (ledgerValid : Bool) : Nat :=
+  if judgeVerdict == Verdict.ERROR || (!ledgerValid) || effectiveGate == EffectiveFabGateStatus.ERROR then 2
+  else if judgeVerdict == Verdict.PASS && effectiveGate == EffectiveFabGateStatus.PASS then 0
+  else 1
+
+/-- Theorem 12: When fab gate status is FAIL, release eligibility is NEVER READY
+    regardless of judge verdict (even PASS) or any human sign-offs. -/
+theorem fab_hard_fail_always_blocks_ready
+    (judgeVerdict : Verdict)
+    (hasDnpLeak : Bool)
+    (requiredItems : List String)
+    (acks : List SignOffAck)
+    (currentBoardFp : String)
+    (reqProfile : DeratingProfile)
+    (ledgerValid hasGerber hasBom hasPnp : Bool) :
+    evaluatePcbaReleaseStatus
+      judgeVerdict
+      (evaluateEffectiveFabGate FabGateStatus.FAIL hasDnpLeak requiredItems acks currentBoardFp reqProfile ledgerValid)
+      ledgerValid hasGerber hasBom hasPnp ≠ PcbaReleaseStatus.READY := by
+  cases ledgerValid <;> cases judgeVerdict <;>
+    simp [evaluateEffectiveFabGate, evaluatePcbaReleaseStatus]
+
+/-- Theorem 13: When fab gate is NEEDS_SIGN_OFF and at least one required item lacks a valid ack,
+    effective status remains NEEDS_SIGN_OFF and PCBA release is NOT READY. -/
+theorem unsigned_signoff_blocks_ready
+    (judgeVerdict : Verdict)
+    (requiredItems : List String)
+    (acks : List SignOffAck)
+    (currentBoardFp : String)
+    (reqProfile : DeratingProfile)
+    (hasGerber hasBom hasPnp : Bool)
+    (hMissing : ∃ id ∈ requiredItems, (activeAcceptedItems acks currentBoardFp reqProfile).any (· == id) = false) :
+    evaluateEffectiveFabGate FabGateStatus.NEEDS_SIGN_OFF false requiredItems acks currentBoardFp reqProfile true =
+      EffectiveFabGateStatus.NEEDS_SIGN_OFF ∧
+    releaseReady
+      (evaluatePcbaReleaseStatus judgeVerdict EffectiveFabGateStatus.NEEDS_SIGN_OFF true hasGerber hasBom hasPnp) = false := by
+  have hallFalse :
+      requiredItems.all (fun id => (activeAcceptedItems acks currentBoardFp reqProfile).any (· == id)) = false := by
+    cases hall : requiredItems.all (fun id => (activeAcceptedItems acks currentBoardFp reqProfile).any (· == id)) with
+    | false => rfl
+    | true =>
+      rw [List.all_eq_true] at hall
+      rcases hMissing with ⟨id, hmem, hnot⟩
+      have hyes := hall id hmem
+      rw [hnot] at hyes
+      contradiction
+  constructor
+  · simp [evaluateEffectiveFabGate, hallFalse]
+  · cases judgeVerdict <;> cases hasGerber <;> cases hasBom <;> cases hasPnp <;> decide
+
+/-- Theorem 14: Any sign-off ack whose boardFingerprint differs from currentBoardFingerprint
+    is strictly rejected (ackValidForBoard = false), even if signer/rationale/profile match. -/
+theorem board_hash_change_invalidates_signoff
+    (ack : SignOffAck) (currentBoardFp : String) (reqProfile : DeratingProfile)
+    (hHashChanged : ack.boardFingerprint ≠ currentBoardFp) :
+    ackValidForBoard ack currentBoardFp reqProfile = false := by
+  unfold ackValidForBoard
+  have hbeq : (ack.boardFingerprint == currentBoardFp) = false := by
+    cases heq : (ack.boardFingerprint == currentBoardFp) with
+    | false => rfl
+    | true => exact absurd (eq_of_beq heq) hHashChanged
+  simp [hbeq]
+
+/-- Theorem 15: Even when the ledger is valid and every required sign-off item has an active valid ack,
+    a hard fab FAIL or a judge FAIL/ERROR still yields releaseReady = false. -/
+theorem signoff_cannot_waive_hard_fail
+    (rawGate : FabGateStatus)
+    (hasDnpLeak : Bool)
+    (judgeVerdict : Verdict)
+    (requiredItems : List String)
+    (acks : List SignOffAck)
+    (currentBoardFp : String)
+    (reqProfile : DeratingProfile)
+    (hasGerber hasBom hasPnp : Bool)
+    (_hAllSigned : requiredItems.isEmpty = false ∧
+      ∀ id ∈ requiredItems, (activeAcceptedItems acks currentBoardFp reqProfile).any (· == id) = true)
+    (hHardBlock : rawGate = FabGateStatus.FAIL ∨ judgeVerdict = Verdict.FAIL ∨ judgeVerdict = Verdict.ERROR) :
+    releaseReady
+      (evaluatePcbaReleaseStatus
+        judgeVerdict
+        (evaluateEffectiveFabGate rawGate hasDnpLeak requiredItems acks currentBoardFp reqProfile true)
+        true hasGerber hasBom hasPnp) = false := by
+  rcases hHardBlock with rfl | rfl | rfl
+  · cases judgeVerdict <;>
+      simp [evaluateEffectiveFabGate, evaluatePcbaReleaseStatus, releaseReady]
+  · cases rawGate <;> cases hasDnpLeak <;>
+      simp [evaluateEffectiveFabGate, evaluatePcbaReleaseStatus, releaseReady] <;>
+      split <;> simp
+  · cases rawGate <;> cases hasDnpLeak <;>
+      simp [evaluateEffectiveFabGate, evaluatePcbaReleaseStatus, releaseReady]
+
+/-- Theorem 16: Whenever judge verdict is ERROR, effective gate is ERROR, or sign-off ledger
+    is tampered (ledgerValid = false), the CLI exit code is strictly 2 (never 0 or 1). -/
+theorem infra_error_maps_to_exit_code_2
+    (judgeVerdict : Verdict)
+    (effectiveGate : EffectiveFabGateStatus)
+    (ledgerValid : Bool)
+    (hErr : judgeVerdict = Verdict.ERROR ∨ effectiveGate = EffectiveFabGateStatus.ERROR ∨ ledgerValid = false) :
+    cliExitCode judgeVerdict effectiveGate ledgerValid = 2 := by
+  rcases hErr with rfl | rfl | rfl <;> simp [cliExitCode]
 
 end EdaBenchFormal

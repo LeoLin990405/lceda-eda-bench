@@ -15,9 +15,13 @@ import {
   type BomReconciliationReport,
   type UnifiedBoardScorecard,
 } from '../core/bom-reconcile.js';
+import type { AutoBoardAuditResult } from '../core/auto-board-rules.js';
+import type { BomOptimizationReport } from '../core/bom-optimizer.js';
 import { evaluateDecisionsAgainstNetlist } from '../core/decision-guard.js';
 import type { DeratingProfile } from '../core/fab-verify.js';
+import type { DeterministicFixPlan } from '../core/fix-planner.js';
 import { parseJlcNetlist } from '../core/netlist-parser.js';
+import type { SignOffEvaluationResult } from '../core/signoff-ack.js';
 import type { LcscCatalogPart } from '../core/sim-types.js';
 import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
 import { LcscCatalogClient } from '../drivers/lcsc-catalog.js';
@@ -383,6 +387,7 @@ export async function verifyBoardUnified(opts: {
   verifyLcsc?: boolean;
   profile?: DeratingProfile;
   decisionsStorePath?: string;
+  signOffStorePath?: string;
   outDir: string;
   driver?: EdaDriverPort;
   catalogClient?: LcscCatalogPort;
@@ -397,6 +402,12 @@ export async function verifyBoardUnified(opts: {
   fixPromptPath: string;
   powerTree?: AuditPowerTreeSummary;
   fabSignOff?: AuditFabSignOffSummary;
+  boardFingerprint?: string;
+  signOffEvaluation?: SignOffEvaluationResult;
+  autoBoardAudit?: AutoBoardAuditResult;
+  bomOptimization?: BomOptimizationReport;
+  fixPlan?: DeterministicFixPlan;
+  releaseStatus?: 'READY' | 'NEEDS_SIGN_OFF' | 'NOT_READY' | 'INFRA_ERROR';
   designAuditDetail?: {
     resolvedProjectPath: string;
     verdict: string;
@@ -421,6 +432,11 @@ export async function verifyBoardUnified(opts: {
     decisionCheck?: { blocked: boolean; activeRules: number; violationMessages: string[] };
     powerTree?: AuditPowerTreeSummary;
     fabSignOff?: AuditFabSignOffSummary;
+    boardFingerprint?: string;
+    signOffEvaluation?: SignOffEvaluationResult;
+    autoBoardAudit?: AutoBoardAuditResult;
+    bomOptimization?: BomOptimizationReport;
+    fixPlan?: DeterministicFixPlan;
   };
 }> {
   const fileExists = async (p: string): Promise<boolean> => {
@@ -441,6 +457,11 @@ export async function verifyBoardUnified(opts: {
   let powerTree: AuditPowerTreeSummary | undefined;
   let fabSignOff: AuditFabSignOffSummary | undefined;
   let fabGateStatus: AuditFabGateStatus | undefined;
+  let boardFingerprint: string | undefined;
+  let signOffEvaluation: SignOffEvaluationResult | undefined;
+  let autoBoardAudit: AutoBoardAuditResult | undefined;
+  let bomOptimization: BomOptimizationReport | undefined;
+  let fixPlan: DeterministicFixPlan | undefined;
   let designAuditDetail: {
     resolvedProjectPath: string;
     verdict: string;
@@ -465,6 +486,11 @@ export async function verifyBoardUnified(opts: {
     decisionCheck?: { blocked: boolean; activeRules: number; violationMessages: string[] };
     powerTree?: AuditPowerTreeSummary;
     fabSignOff?: AuditFabSignOffSummary;
+    boardFingerprint?: string;
+    signOffEvaluation?: SignOffEvaluationResult;
+    autoBoardAudit?: AutoBoardAuditResult;
+    bomOptimization?: BomOptimizationReport;
+    fixPlan?: DeterministicFixPlan;
   } | undefined;
 
   if (opts.projectPath) {
@@ -476,12 +502,18 @@ export async function verifyBoardUnified(opts: {
       includePcb: opts.includePcb,
       verifyLcsc: opts.verifyLcsc,
       profile: opts.profile,
+      signOffStorePath: opts.signOffStorePath,
       driver: opts.driver,
       catalogClient: opts.catalogClient,
     });
     powerTree = auditRes.powerTree ?? undefined;
     fabSignOff = auditRes.fabSignOff ?? undefined;
     fabGateStatus = auditRes.summary.fabGateStatus;
+    boardFingerprint = auditRes.summary.boardFingerprint;
+    signOffEvaluation = auditRes.summary.signOffEvaluation;
+    autoBoardAudit = auditRes.summary.autoBoardAudit;
+    bomOptimization = auditRes.summary.bomOptimization;
+    fixPlan = auditRes.summary.fixPlan;
     designAuditSummary = {
       verdict: auditRes.summary.verdict,
       score: auditRes.summary.score,
@@ -557,6 +589,11 @@ export async function verifyBoardUnified(opts: {
       decisionCheck: decisionSummary,
       powerTree,
       fabSignOff,
+      boardFingerprint,
+      signOffEvaluation,
+      autoBoardAudit,
+      bomOptimization,
+      fixPlan,
     };
   } else if (opts.contractId) {
     const contract = resolveReferenceContractById(opts.contractId);
@@ -590,6 +627,8 @@ export async function verifyBoardUnified(opts: {
     reconciliation = reconcileBomWithVision(expectedBom, vis.analysis, vis.lcscMatches);
   }
 
+  const effectiveFabGate = signOffEvaluation?.effectiveGateStatus ?? fabSignOff?.gateStatus ?? fabGateStatus;
+  const effectiveFabPassed = signOffEvaluation ? signOffEvaluation.effectiveGateStatus === 'PASS' : fabSignOff?.passed;
   const scorecard = computeUnifiedBoardScorecard({
     workspaceId: opts.contractId ?? `cli-${boardName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
     boardName,
@@ -599,25 +638,52 @@ export async function verifyBoardUnified(opts: {
     decisionCheck: decisionSummary,
     fabSignOff: fabSignOff
       ? {
-          passed: fabSignOff.passed,
+          passed: Boolean(effectiveFabPassed),
           profile: fabSignOff.profile,
           dnpLeakedInPnp: fabSignOff.dnpLeakedInPnp,
-          summary: fabSignOff.summary,
-          gateStatus: fabSignOff.gateStatus ?? fabGateStatus,
+          summary: signOffEvaluation?.summary ?? fabSignOff.summary,
+          gateStatus: effectiveFabGate,
         }
       : undefined,
     visionError,
     realBoardReconcile: reconciliation,
   });
 
+  const releaseStatus: 'READY' | 'NEEDS_SIGN_OFF' | 'NOT_READY' | 'INFRA_ERROR' =
+    scorecard.overallGate === 'INFRA_ERROR' || effectiveFabGate === 'ERROR'
+      ? 'INFRA_ERROR'
+      : effectiveFabGate === 'FAIL'
+        ? 'NOT_READY'
+        : effectiveFabGate === 'NEEDS_SIGN_OFF'
+          ? 'NEEDS_SIGN_OFF'
+          : scorecard.overallGate === 'READY'
+            ? 'READY'
+            : 'NOT_READY';
+
   const scorecardPath = path.join(opts.outDir, 'unified-scorecard.json');
   const fixPromptPath = path.join(opts.outDir, 'agent-fix-prompt.md');
   await writeFile(
     scorecardPath,
-    `${JSON.stringify({ boardName, expectedBom, reconciliation, scorecard, powerTree, fabSignOff }, null, 2)}\n`,
+    `${JSON.stringify({ boardName, expectedBom, reconciliation, scorecard, releaseStatus, powerTree, fabSignOff, boardFingerprint, signOffEvaluation, autoBoardAudit, bomOptimization, fixPlan }, null, 2)}\n`,
     'utf8',
   );
   await writeFile(fixPromptPath, `${scorecard.agentFixPrompt}\n`, 'utf8');
 
-  return { boardName, expectedBom, reconciliation, scorecard, scorecardPath, fixPromptPath, powerTree, fabSignOff, designAuditDetail };
+  return {
+    boardName,
+    expectedBom,
+    reconciliation,
+    scorecard,
+    scorecardPath,
+    fixPromptPath,
+    powerTree,
+    fabSignOff,
+    boardFingerprint,
+    signOffEvaluation,
+    autoBoardAudit,
+    bomOptimization,
+    fixPlan,
+    releaseStatus,
+    designAuditDetail,
+  };
 }

@@ -14,6 +14,7 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
+    "test:fast": "node --test dist/test/sdd-architecture.test.js dist/test/edd-metrics.test.js dist/test/signoff-pcba.test.js dist/test/auto-board-rules.test.js dist/test/bom-optimizer.test.js dist/test/fix-planner.test.js dist/test/error-explainer.test.js dist/test/power-tree.test.js dist/test/decision-guard.test.js dist/test/core-parser-l4.test.js dist/test/spice-sim.test.js dist/test/pcb-deep-engine.test.js dist/test/pcb-layout-quality.test.js dist/test/dfm.test.js dist/test/repair-loop.test.js dist/test/v050-spice-derating.test.js dist/test/v080-pin-contract.test.js dist/test/day10-formal-hardening.test.js dist/test/ndd-negative.test.js",
     "test": "tsc && node --test dist/test/*.test.js",
     "doctor": "tsc && node dist/cli.js doctor",
     "list-tasks": "tsc && node dist/cli.js list-tasks",

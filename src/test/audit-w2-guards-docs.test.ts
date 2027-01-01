@@ -173,25 +173,27 @@ test('BUG-AUD-43: sync-doc-metrics checks all current release docs, historical n
   const mod = await loadSyncMetricsModule();
   const metrics = await mod.collectCanonicalMetrics();
 
-  // Default check list MUST cover all 6 current release docs + historical demo script
+  // Default check list MUST cover all 8 current release docs + historical demo script
   for (const doc of [
     'README.md',
     'docs/JUDGES_GUIDE.md',
     'AGENTS.md',
+    'docs/ACCEPTANCE.md',
     'docs/BENCHMARK_COMPARISON.md',
     'docs/COMPETITION_AUDIT.md',
     'docs/DUAL_MCP_SYNERGY.md',
+    'docs/FORMAL_VERIFICATION.md',
   ]) {
     assert.ok(mod.DEFAULT_CHECK_FILES.includes(doc), `DEFAULT_CHECK_FILES missing ${doc}`);
   }
   assert.ok(mod.HISTORICAL_CHECK_FILES.includes('docs/DEMO_VIDEO_SCRIPT.md'));
 
-  // CLI default --check --json must pass on clean repo and report all 7 docs
+  // CLI default --check --json must pass on clean repo and report all 9 docs
   const scriptPath = path.join(REPO_ROOT, 'scripts', 'sync-doc-metrics.mjs');
   const { stdout } = await execFileAsync(process.execPath, [scriptPath, '--check', '--json'], { cwd: REPO_ROOT });
   const cliResult = JSON.parse(stdout) as { ok: boolean; checkedFiles: string[]; errors: string[] };
   assert.equal(cliResult.ok, true, `Expected clean repo check to pass, got: ${cliResult.errors.join('; ')}`);
-  assert.equal(cliResult.checkedFiles.length, 7);
+  assert.equal(cliResult.checkedFiles.length, 9);
 
   // Every metric category must fail when drifted
   const driftCases: Array<[string, string, RegExp]> = [

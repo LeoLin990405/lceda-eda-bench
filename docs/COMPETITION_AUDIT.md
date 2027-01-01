@@ -2,7 +2,7 @@
 
 > **参赛赛道**：工具生态赛道  
 > **作品名称**：`EDA-Bench`（`lceda-eda-bench`）  
-> **审计版本**：`v1.0.0-rc1`（60 道实机校准任务 × 7 块真实 `.eprj3` 硬件板 · 18 MCP Tools + 4 Resources + 6 Prompts（与官方 `lceda-pro --mcp` 共 21 工具双 MCP） · Studio v4.4 统一板卡工作台 · 嘉立创品牌色双语 GitHub Pages Portal v9）  
+> **审计版本**：`v1.0.0-rc1`（60 道实机校准任务 × 7 块真实 `.eprj3` 硬件板 · 21 MCP Tools + 4 Resources + 6 Prompts（与官方 `lceda-pro --mcp` 共 24 工具双 MCP） · 哈希绑定签核账本与已验签 PCBA 投板包门禁 · 零配置自动 PCB EMC/PI 体检 · 嘉立创批量 BOM 优化器 · 确定性物理修复规划器 · Studio v4.5 统一板卡工作台 · 嘉立创品牌色双语 GitHub Pages Portal v9）  
 > **强制话题标签**：`#嘉立创EDA AI生态热身赛`
 
 ---
@@ -29,18 +29,18 @@
 ### 2.2 社区影响力维度
 - **上游生态实证回馈**：定位并向嘉立创官方仓库提交实证缺陷报告与修复方案 [easyeda/kicad-to-easyeda-eprj3#5](https://github.com/easyeda/kicad-to-easyeda-eprj3/issues/5)（`65 → 0` `.epcb2` Schema 错误），并在本工具内提供 `eda-bench import-kicad` 开箱修复。
 - **AI Agent 原生生态即插即用**：
-  - 官方 `@modelcontextprotocol/sdk` stdio MCP Server：**18 Tools + 4 Resources (`eda-bench://tasks`, `eda-bench://contracts`, `eda-bench://ecosystem`, `eda-bench://dual-mcp`) + 6 Prompts (`drop-and-run`, `locate-and-fix-in-editor`, `audit-and-fix`, `pr-hardware-review`, `real-board-aoi`, `dual-mcp-build-and-verify`)**，与官方 `lceda-pro --mcp`（3 工具）组成零命名冲突的 **21 工具双 MCP** 闭环；
+  - 官方 `@modelcontextprotocol/sdk` stdio MCP Server：**21 Tools + 4 Resources (`eda-bench://tasks`, `eda-bench://contracts`, `eda-bench://ecosystem`, `eda-bench://dual-mcp`) + 6 Prompts (`drop-and-run`, `locate-and-fix-in-editor`, `audit-and-fix`, `pr-hardware-review`, `real-board-aoi`, `dual-mcp-build-and-verify`)**，与官方 `lceda-pro --mcp`（3 工具）组成零命名冲突的 **24 工具双 MCP** 闭环（新增 `#19 eda_export_pcba_pack`、`#20 eda_optimize_bom`、`#21 eda_suggest_fixes`）；
   - Companion Agent Skill（[skills/eda-bench-verify/SKILL.md](../skills/eda-bench-verify/SKILL.md) 及 3 份深度参考手册）与多 Agent 原生插件套件（`.mcp.json` / `.claude-plugin` / `.codex-plugin` / `.cursor` / `.opencode` + `scripts/install-agent-kit.mjs`），开箱支持 Claude Code / Cursor / Codex / OpenCode / Antigravity；
   - BYO-Agent 协议与官方社区 Skill（`easyeda-cli` Skill）实测 **9/10 PASS**；
   - GitHub Action（`action.yml`）+ GitHub Pages 嘉立创品牌色双语数据驱动三页门户 v9（[在线排行榜](https://leolin990405.github.io/lceda-eda-bench/)、[60 题任务目录](https://leolin990405.github.io/lceda-eda-bench/tasks.html)、[三端校准与 5 引擎形式化仪表盘](https://leolin990405.github.io/lceda-eda-bench/calibration.html)）。
 
 ### 2.3 大众评审维度（低门槛上手与直观体验）
 - **一键 5 步快速体验**：`node dist/cli.js quickstart` 自动检测本机 `lceda-pro`、跑真实板卡全链路体检、演示决策防误改闸门并输出一键复制 MCP 配置。
-- **Studio v4.4 统一板卡工作台**：`node dist/cli.js studio --port 4546` 提供原生 Agent 隔离沙箱与统一板卡视图（支持上传 `.eprj3`/Gerber ZIP、直接体验 7 块内置工程与 **4 套实板参考契约**：Raspberry Pi Pico 2 W / 小宝 NAS RK3566 / RK3568 开发板 / SPI-I2C 屏幕驱动模组、折叠式电源树/RC NGspice 与零失误制板签核人工清单、交互式 BOM↔单反画布联动定位、深浅色切换与零外部 CDN 离线运行）。
+- **Studio v4.5 统一板卡工作台**：`node dist/cli.js studio --port 4546` 提供原生 Agent 隔离沙箱与统一板卡视图（支持上传 `.eprj3`/Gerber ZIP、内联哈希绑定人工签核与一键导出已验签 PCBA 投板包、折叠式确定性修复计划 / 批量 BOM 优化 / 自动 PCB EMC-PI 体检 / 电源树卡片、直接体验 7 块内置工程与 **4 套实板参考契约**：Raspberry Pi Pico 2 W / 小宝 NAS RK3566 / RK3568 开发板 / SPI-I2C 屏幕驱动模组、交互式 BOM↔单反画布联动定位、深浅色切换与零外部 CDN 离线运行）。
 - **演示视频**：已有 `v0.8` 26 题历史基线演示片 `demo/eda-bench-demo.mp4` 与分镜脚本 [docs/DEMO_VIDEO_SCRIPT.md](./DEMO_VIDEO_SCRIPT.md)，将在最终封板前按 `v1.0.0` Studio v4.4 完整界面重录 1080p 高清版本（不伪造未重录镜头）。
 
 ### 2.4 专家评审维度（工程深度与严谨度）
-- **四态裁判与 EDD 零误差校准**：不把基础设施报错伪装成模型失败；macOS/Ubuntu/Windows 三端统一 `JLCEDA Pro v4.1.148.7025a4ca` × 60 题 = **360/360** 全量实机校准均达到 **`FPR = 0%, FNR = 0%, ERROR = 0%, calibrationReady = true, activeSessionsRemaining = 0`**，并配 **5 引擎形式化验证证书**（Lean 4 · 11 定理 0 `sorry` / Z3 SMT / Quint / TLA+ TLC / Hypothesis）与 **5 块真实 MIT 开源多层板压测**（`1,104 → 0` L1 修复）。
+- **四态裁判与 EDD 零误差校准**：不把基础设施报错伪装成模型失败；macOS/Ubuntu/Windows 三端统一 `JLCEDA Pro v4.1.148.7025a4ca` × 60 题 = **360/360** 全量实机校准均达到 **`FPR = 0%, FNR = 0%, ERROR = 0%, calibrationReady = true, activeSessionsRemaining = 0`**，并配 **5 引擎形式化验证证书**（Lean 4 · 16 定理 0 `sorry` / Z3 · 7 证明 / Quint · 2,000 traces / TLA+ TLC · 1,285 states / Hypothesis · 14 套件）与 **5 块真实 MIT 开源多层板压测**（`1,104 → 0` L1 修复）。
 - **高判别力工业级覆盖（60 题 `T1`–`T10`）**：涵盖 4 层 `JLC04161H-7628` 内电层跨分割与自动叠层 90Ω 差分阻抗、`rbush` `<45°` 酸蚀陷阱、IPC-2221B 载流温升、有源 NGspice-47 闭环 LDO 纹波/欠压/SOT-223 结温热失控、LCSC 幻觉/缺货/封装失配/目录耐压降额、多页跨页电源与地平面孤岛、固件 `pins.h` 引脚契约与 DFM 丝印压焊盘。
 
 ### 2.5 多模型兼容性加分项核验
@@ -65,8 +65,8 @@
 ## 4. 一键核验命令清单（供评委直接复现）
 
 ```bash
-# 1. 全量类型检查 + 离线单测 + 文档指标守卫 + 安全审计（零客户端即可运行）
-npm run typecheck && npm test && node scripts/sync-doc-metrics.mjs --check && npm audit --omit=dev
+# 1. 全量类型检查 + <2s 极速核心门禁 + 离线全量单测 + 文档指标守卫 + 安全审计（零客户端即可运行）
+npm run typecheck && npm run build && npm run test:fast && npm test && node scripts/sync-doc-metrics.mjs --check && npm audit --omit=dev
 
 # 2. 校验 60 题基准目录与本机 lceda-pro / ngspice 环境
 node dist/cli.js list-tasks | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log('Tasks:', d.length, 'Categories:', new Set(d.map(x=>x.category)).size, 'Boards:', new Set(d.map(x=>x.fixture)).size)"
@@ -78,6 +78,6 @@ node dist/cli.js verify-board --project fixtures/board-4layer-usb-sensor-hub --i
 # 4. 复现 60 题三端校准或新增扩充题双态 Oracle 校准与 EDD 成绩单（0% FPR / 0% FNR）
 node dist/cli.js edd-eval --runs-dir runs/v100-expansion-oracle --out reports/v100-expansion-edd-scorecard.md
 
-# 5. 启动 Studio v4.4 统一板卡工作台
+# 5. 启动 Studio v4.5 统一板卡工作台
 node dist/cli.js studio --port 4546
 ```

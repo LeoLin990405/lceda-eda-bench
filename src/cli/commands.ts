@@ -1,11 +1,21 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
+import { optimizeBomForJlcpcb } from '../core/bom-optimizer.js';
 import type { DecisionRule, DecisionTargetType } from '../core/decision-guard.js';
+import { decodePickAndPlaceText } from '../core/dfm-parser.js';
 import type { DeratingProfile } from '../core/fab-verify.js';
+import {
+  buildDeterministicFixPlan,
+  type FixBomConsolidationInput,
+  type FixBomSubstitutionInput,
+  type FixHumanSignOffInput,
+  type FixPlanFindingInput,
+} from '../core/fix-planner.js';
 import type { FuzzFaultFamily } from '../core/fuzz-generator.js';
 import { extractGerberScene } from '../core/gerber-primitives.js';
 import { renderGerberStackupSvgs } from '../core/tracespace-render.js';
-import { parseJlcNetlist } from '../core/netlist-parser.js';
+import { parseBomCsv, parseJlcNetlist, type BomRow, type ParsedNetlist } from '../core/netlist-parser.js';
 import {
   evaluatePinContract,
   parseFirmwarePinHeader,
@@ -22,6 +32,12 @@ import { renderEddScorecardMarkdown } from '../eval/scorecard.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
 import { appendDecision, loadDecisionLedger } from '../ledger/decision-store.js';
 import { verifyEventLedger } from '../ledger/hash-ledger.js';
+import {
+  appendSignOffAck,
+  computeBoardFingerprintFromDir,
+  loadSignOffLedger,
+  verifySignOffLedger,
+} from '../ledger/signoff-store.js';
 import { createMcpStdioServer } from '../mcp/stdio-server.js';
 import { VENDOR_PRESETS } from '../providers/presets.js';
 import { collectOracleLabeledTrials } from '../report/collector.js';
@@ -43,7 +59,8 @@ import { runByoAgent } from '../runners/byo-agent.js';
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
 import { importKicadProject } from '../runners/kicad-importer.js';
-import { auditProject } from '../runners/project-auditor.js';
+import { exportVerifiedPcbaPack, verifyPcbaPackZip } from '../runners/pcba-packager.js';
+import { auditProject, type AuditSummaryRecord } from '../runners/project-auditor.js';
 import { runQuickstartTour } from '../runners/quickstart.js';
 import { runReferenceHarness } from '../runners/reference-harness.js';
 import { runGuardedRepairLoop } from '../runners/repair-orchestrator.js';
@@ -67,9 +84,14 @@ Usage:
   eda-bench list-tasks [--tasks-dir <dir>]
   eda-bench list-vendors
   eda-bench judge --project <path/to/Project.eprj3> [--task <task-id>] [--tasks-dir <dir>] [--include-pcb] [--out <dir>]
-  eda-bench audit [--project] <path/to/any.eprj3|project-dir> [--include-pcb] [--profile desktop|strict|automotive] [--out <dir>]
+  eda-bench audit [--project] <path/to/any.eprj3|project-dir> [--include-pcb] [--profile desktop|strict|automotive] [--signoff-store <signoffs.jsonl>] [--out <dir>]
   eda-bench diff-judge --base <v1.eprj3|dir> --head <v2.eprj3|dir> [--include-pcb] [--immutable U1,J1] [--out <dir>]
   eda-bench decision add|list|check --store <decisions.jsonl> [--project <path.eprj3|dir>] [...]
+  eda-bench signoff ack|list|verify --project <dir|eprj3> [--store <signoffs.jsonl>] [--item <id> --by <name> --rationale <text> --profile desktop|strict|automotive]
+  eda-bench export-pcba-pack --project <dir|eprj3> --out <release.zip> [--profile desktop|strict|automotive] [--signoff-store <path>] [--gerber <zip>] [--bom <csv>] [--pnp <csv>] [--certificate <html>]
+  eda-bench verify-pcba-pack <release.zip>
+  eda-bench optimize-bom [--project <dir|eprj3>] [--bom <csv>] [--netlist <enet>] [--qty 5,20,100] [--out <file.json>]
+  eda-bench suggest-fixes --report <report.json|audit-summary.json> [--profile desktop|strict|automotive] [--out <file.json>]
   eda-bench check-pins --project <path.eprj3|dir> --contract <pins.h|pin-contract.json> [--out <dir>]
   eda-bench fuzz-task --seed <N> [--board <fixture>] [--family auto|value|format|pcb] [--verify] [--out <dir>]
   eda-bench verify-oracle [--task <task-id>] [--tasks-dir <dir>] [--out <dir>]
@@ -84,7 +106,7 @@ Usage:
   eda-bench render-gerber --gerber <gerber.zip> [--pnp <pnp.csv>] [--out <viewer.html>]
   eda-bench import-kicad --kicad <kicad-dir> --out <out-dir> [--converter <convert-kicad.js>] [--project-name <name>] [--audit]
   eda-bench verify-bom --project <path.eprj3|dir> [--offline] [--cache <lcsc-cache.json>] [--out <dir>]
-  eda-bench verify-board --project <path.eprj3|dir> [--include-pcb] [--verify-lcsc] [--profile desktop|strict|automotive] [--store <decisions.jsonl>] [--photo <dslr.jpg>] [--vendor ollama|google] [--model <name>] [--out <dir>]
+  eda-bench verify-board --project <path.eprj3|dir> [--include-pcb] [--verify-lcsc] [--profile desktop|strict|automotive] [--store <decisions.jsonl>] [--signoff-store <signoffs.jsonl>] [--photo <dslr.jpg>] [--vendor ollama|google] [--model <name>] [--out <dir>]
   eda-bench eval-skill --project <dir|eprj3> --skill <SKILL.md> [--agent codex|claude|cursor|opencode|gemini] [--task <task-id>] [--include-pcb] [--verify-lcsc] [--out <dir>]
   eda-bench inspect-photo --photo <dslr.jpg|png> [--project <path.eprj3|dir> | --contract pico-2w|xiaobao-rk3566|rk3568] [--vendor ollama|google] [--model <name>] [--out <dir>]
   eda-bench watch [--project <path.eprj3|dir>] [--include-pcb] [--verify-lcsc] [--store <decisions.jsonl>] [--debounce-ms 600] [--once] [--out <dir>]
@@ -109,6 +131,156 @@ function parseDeratingProfile(raw: unknown): DeratingProfile | undefined | null 
   const s = String(raw).trim().toLowerCase();
   if (s === 'desktop' || s === 'strict' || s === 'automotive') return s;
   return null;
+}
+
+function parseQtyList(raw: unknown): number[] | undefined | null {
+  if (raw === undefined || raw === false) return undefined;
+  const parts = String(raw).split(',').map((s) => s.trim()).filter(Boolean);
+  if (parts.length === 0) return null;
+  const nums: number[] = [];
+  for (const p of parts) {
+    if (!/^\d+$/.test(p)) return null;
+    const n = Number.parseInt(p, 10);
+    if (!Number.isFinite(n) || n < 1) return null;
+    nums.push(n);
+  }
+  return nums;
+}
+
+function parseFlexibleBomText(rawBuf: Buffer): BomRow[] {
+  const { text } = decodePickAndPlaceText(rawBuf);
+  const nl = text.indexOf('\n');
+  const head = nl >= 0 ? text.slice(0, nl) : text;
+  const norm = !/supplier part/i.test(head) && /lcsc part\s*#/i.test(head)
+    ? `${head.replace(/lcsc part\s*#/i, 'Supplier Part')}${nl >= 0 ? text.slice(nl) : ''}`
+    : text;
+  return parseBomCsv(norm);
+}
+
+function extractFixInputFromReportJson(
+  raw: Record<string, unknown>,
+  profileOverride?: DeratingProfile,
+): Parameters<typeof buildDeterministicFixPlan>[0] {
+  const findings: FixPlanFindingInput[] = [];
+  const seen = new Set<string>();
+  const push = (item: FixPlanFindingInput): void => {
+    const k = `${item.code}|${item.location ?? item.designator ?? item.net ?? ''}|${item.message}`;
+    if (!item.code || seen.has(k)) return;
+    seen.add(k);
+    findings.push(item);
+  };
+  const pushList = (arr: unknown, defaultLayer?: string): void => {
+    if (!Array.isArray(arr)) return;
+    for (const x of arr) {
+      if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
+      const o = x as Record<string, unknown>;
+      const sev = o.severity === 'error' || o.severity === 'warn' || o.severity === 'warning' || o.severity === 'info' ? o.severity : 'warn';
+      if (typeof o.code !== 'string' || typeof o.message !== 'string') continue;
+      push({
+        layer: typeof o.layer === 'string' ? o.layer : defaultLayer,
+        severity: sev,
+        code: o.code,
+        message: o.message,
+        location: typeof o.location === 'string' ? o.location : undefined,
+        designator: typeof o.designator === 'string' ? o.designator : undefined,
+        net: typeof o.net === 'string' ? o.net : undefined,
+        measuredMm: typeof o.measuredMm === 'number' ? o.measuredMm : undefined,
+        limitMm: typeof o.limitMm === 'number' ? o.limitMm : undefined,
+        xMm: typeof o.xMm === 'number' ? o.xMm : undefined,
+        yMm: typeof o.yMm === 'number' ? o.yMm : undefined,
+      });
+    }
+  };
+
+  pushList(raw.findings);
+  const layersSrc = Array.isArray(raw.layers)
+    ? raw.layers
+    : raw.designAuditDetail && typeof raw.designAuditDetail === 'object' && Array.isArray((raw.designAuditDetail as Record<string, unknown>).layers)
+      ? ((raw.designAuditDetail as Record<string, unknown>).layers as unknown[])
+      : [];
+  for (const l of layersSrc) {
+    if (l && typeof l === 'object') {
+      const lo = l as Record<string, unknown>;
+      pushList(lo.findings, typeof lo.layer === 'string' ? lo.layer : undefined);
+    }
+  }
+
+  const fab = raw.fabSignOff && typeof raw.fabSignOff === 'object' ? (raw.fabSignOff as Record<string, unknown>) : null;
+  if (fab) pushList(fab.findings, 'FAB_SIGN_OFF');
+  const autoB = raw.autoBoardAudit && typeof raw.autoBoardAudit === 'object' ? (raw.autoBoardAudit as Record<string, unknown>) : null;
+  if (autoB) pushList(autoB.findings, 'AUTO_BOARD_AUDIT');
+  const bomOpt = raw.bomOptimization && typeof raw.bomOptimization === 'object' ? (raw.bomOptimization as Record<string, unknown>) : null;
+  if (bomOpt && Array.isArray(bomOpt.findings)) {
+    pushList(
+      bomOpt.findings.filter((f) => {
+        const code = (f as Record<string, unknown>)?.code;
+        return code !== 'BOM_OPT_BASIC_DROPIN' && code !== 'BOM_OPT_CONSOLIDATE';
+      }),
+      'BOM_OPTIMIZER',
+    );
+  }
+
+  const dnpLeakedInPnp = Array.isArray(raw.dnpLeakedInPnp)
+    ? (raw.dnpLeakedInPnp as string[])
+    : fab && Array.isArray(fab.dnpLeakedInPnp)
+      ? (fab.dnpLeakedInPnp as string[])
+      : undefined;
+
+  const signOffEv = raw.signOffEvaluation && typeof raw.signOffEvaluation === 'object'
+    ? (raw.signOffEvaluation as Record<string, unknown>)
+    : null;
+  const humanSignOffItems = Array.isArray(raw.humanSignOffItems)
+    ? (raw.humanSignOffItems as FixHumanSignOffInput[])
+    : signOffEv && Array.isArray(signOffEv.pendingItems)
+      ? (signOffEv.pendingItems as FixHumanSignOffInput[])
+      : fab && Array.isArray(fab.humanSignOffItems)
+        ? (fab.humanSignOffItems as FixHumanSignOffInput[])
+        : undefined;
+
+  const bomSubstitutions: FixBomSubstitutionInput[] | undefined =
+    bomOpt && Array.isArray(bomOpt.basicSubstitutions)
+      ? (bomOpt.basicSubstitutions as Array<Record<string, unknown>>).map((s) => ({
+          designators: Array.isArray(s.designators) ? (s.designators as string[]) : [],
+          fromLcsc: typeof s.fromLcscCode === 'string' ? s.fromLcscCode : undefined,
+          toLcsc: String((s.candidate as Record<string, unknown> | undefined)?.lcsc ?? ''),
+          footprint: typeof s.packageFamily === 'string' ? s.packageFamily : undefined,
+          value: typeof (s.candidate as Record<string, unknown> | undefined)?.valueLabel === 'string'
+            ? String((s.candidate as Record<string, unknown>).valueLabel)
+            : undefined,
+          estimatedSavingsUsd: typeof s.estimatedFeederFeeSavingsUsd === 'number' ? s.estimatedFeederFeeSavingsUsd : undefined,
+          reason: typeof s.rationale === 'string' ? s.rationale : undefined,
+        }))
+      : Array.isArray(raw.bomSubstitutions)
+        ? (raw.bomSubstitutions as FixBomSubstitutionInput[])
+        : undefined;
+
+  const consolidations: FixBomConsolidationInput[] | undefined =
+    bomOpt && Array.isArray(bomOpt.consolidations)
+      ? (bomOpt.consolidations as Array<Record<string, unknown>>).map((c) => ({
+          designators: [
+            ...(Array.isArray(c.keepDesignators) ? (c.keepDesignators as string[]) : []),
+            ...(Array.isArray(c.absorbedDesignators) ? (c.absorbedDesignators as string[]) : []),
+          ],
+          targetLcsc: typeof c.keepLcscCode === 'string' ? c.keepLcscCode : undefined,
+          value: typeof c.valueLabel === 'string' ? c.valueLabel : undefined,
+          footprint: typeof c.packageFamily === 'string' ? c.packageFamily : undefined,
+          uniquePartsSaved: typeof c.eliminatedUniqueParts === 'number' ? c.eliminatedUniqueParts : undefined,
+          estimatedSavingsUsd: typeof c.estimatedFeederFeeSavingsUsd === 'number' ? c.estimatedFeederFeeSavingsUsd : undefined,
+          reason: typeof c.rationale === 'string' ? c.rationale : undefined,
+        }))
+      : Array.isArray(raw.consolidations)
+        ? (raw.consolidations as FixBomConsolidationInput[])
+        : undefined;
+
+  const inferredProfile = parseDeratingProfile(fab?.profile ?? raw.profile) || undefined;
+  return {
+    findings,
+    profile: profileOverride ?? inferredProfile ?? 'desktop',
+    dnpLeakedInPnp,
+    humanSignOffItems,
+    bomSubstitutions,
+    consolidations,
+  };
 }
 
 export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): Promise<number> {
@@ -224,6 +396,10 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         includePcb: flags['include-pcb'] === true,
         verifyLcsc: flags['verify-lcsc'] === true,
         profile,
+        signOffStorePath:
+          typeof flags['signoff-store'] === 'string' && flags['signoff-store'].trim()
+            ? path.resolve(flags['signoff-store'])
+            : undefined,
       });
       console.log(JSON.stringify(res.summary, null, 2));
       if (res.summary.verdict === 'PASS') return 0;
@@ -365,6 +541,284 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
       }
       console.error(`Unknown decision subcommand: ${sub}. Expected add | list | check.`);
       return 2;
+    }
+    case 'signoff': {
+      const sub = (positional[0] ?? 'list').toLowerCase();
+      const projectPath = typeof flags.project === 'string' && flags.project.trim() ? flags.project.trim() : undefined;
+      const explicitStore =
+        typeof flags.store === 'string' && flags.store.trim()
+          ? path.resolve(flags.store)
+          : typeof flags['signoff-store'] === 'string' && flags['signoff-store'].trim()
+            ? path.resolve(flags['signoff-store'])
+            : undefined;
+
+      if (sub === 'ack') {
+        const itemId = typeof flags.item === 'string' ? flags.item.trim() : '';
+        const signedBy = typeof flags.by === 'string' ? flags.by.trim() : '';
+        const rationale = typeof flags.rationale === 'string' ? flags.rationale.trim() : '';
+        const parsedProfile = parseDeratingProfile(flags.profile);
+        if (parsedProfile === null) {
+          console.error(`Invalid --profile "${String(flags.profile)}". Expected desktop | strict | automotive.`);
+          return 2;
+        }
+        if (!projectPath || !itemId || !signedBy || !rationale) {
+          console.error(
+            'Usage: eda-bench signoff ack --project <dir|eprj3> --item <id> --by <name> --rationale <text> [--profile desktop|strict|automotive] [--store <path>]',
+          );
+          return 2;
+        }
+        const profile: DeratingProfile = parsedProfile ?? 'desktop';
+        let boardFp;
+        try {
+          boardFp = await computeBoardFingerprintFromDir(projectPath);
+        } catch (err) {
+          console.error(err instanceof Error ? err.message : String(err));
+          return 2;
+        }
+        const storePath = explicitStore ?? path.join(boardFp.projectDir, '.eda-bench', 'signoffs.jsonl');
+        try {
+          const entry = await appendSignOffAck(storePath, {
+            itemId,
+            boardFingerprint: boardFp.fingerprint,
+            profile,
+            signedBy,
+            rationale,
+          });
+          console.log(
+            JSON.stringify(
+              {
+                ok: true,
+                storePath,
+                boardFingerprint: boardFp.fingerprint,
+                boardFileCount: boardFp.fileCount,
+                entry,
+              },
+              null,
+              2,
+            ),
+          );
+          return 0;
+        } catch (err) {
+          console.log(
+            JSON.stringify({ ok: false, storePath, error: err instanceof Error ? err.message : String(err) }, null, 2),
+          );
+          return 2;
+        }
+      }
+
+      if (sub === 'list') {
+        let boardFp: Awaited<ReturnType<typeof computeBoardFingerprintFromDir>> | undefined;
+        if (projectPath) {
+          try {
+            boardFp = await computeBoardFingerprintFromDir(projectPath);
+          } catch (err) {
+            console.error(err instanceof Error ? err.message : String(err));
+            return 2;
+          }
+        }
+        const storePath =
+          explicitStore ??
+          (boardFp ? path.join(boardFp.projectDir, '.eda-bench', 'signoffs.jsonl') : path.join(repoRoot, '.eda-bench', 'signoffs.jsonl'));
+        const snap = await loadSignOffLedger(storePath);
+        console.log(
+          JSON.stringify(
+            {
+              valid: snap.valid,
+              storePath: snap.storePath,
+              totalEntries: snap.totalEntries,
+              headHash: snap.headHash,
+              ...(boardFp ? { boardFingerprint: boardFp.fingerprint, boardFileCount: boardFp.fileCount } : {}),
+              entries: snap.entries,
+              acks: snap.acks.map((a) => ({
+                ...a,
+                ...(boardFp ? { matchesCurrentBoard: a.boardFingerprint === boardFp.fingerprint } : {}),
+              })),
+              ...(snap.brokenAtLine !== undefined ? { brokenAtLine: snap.brokenAtLine } : {}),
+              ...(snap.error ? { error: snap.error } : {}),
+            },
+            null,
+            2,
+          ),
+        );
+        return snap.valid ? 0 : 2;
+      }
+
+      if (sub === 'verify') {
+        if (!explicitStore && !projectPath) {
+          console.error('Usage: eda-bench signoff verify --store <path> [--project <dir|eprj3>]');
+          return 2;
+        }
+        let boardFp: Awaited<ReturnType<typeof computeBoardFingerprintFromDir>> | undefined;
+        if (projectPath) {
+          try {
+            boardFp = await computeBoardFingerprintFromDir(projectPath);
+          } catch (err) {
+            console.error(err instanceof Error ? err.message : String(err));
+            return 2;
+          }
+        }
+        const storePath = explicitStore ?? path.join(boardFp!.projectDir, '.eda-bench', 'signoffs.jsonl');
+        const ver = await verifySignOffLedger(storePath);
+        let matchingBoardAckCount: number | undefined;
+        let staleBoardAckCount: number | undefined;
+        if (ver.valid && boardFp) {
+          const snap = await loadSignOffLedger(storePath);
+          matchingBoardAckCount = snap.acks.filter((a) => a.boardFingerprint === boardFp.fingerprint && a.revoked !== true).length;
+          staleBoardAckCount = snap.acks.filter((a) => a.boardFingerprint !== boardFp.fingerprint && a.revoked !== true).length;
+        }
+        console.log(
+          JSON.stringify(
+            {
+              ...ver,
+              ...(boardFp ? { boardFingerprint: boardFp.fingerprint, matchingBoardAckCount, staleBoardAckCount } : {}),
+            },
+            null,
+            2,
+          ),
+        );
+        return ver.valid ? 0 : 2;
+      }
+
+      console.error(`Unknown signoff subcommand: ${sub}. Expected ack | list | verify.`);
+      return 2;
+    }
+    case 'export-pcba-pack': {
+      const project = typeof flags.project === 'string' && flags.project.trim() ? flags.project.trim() : (positional[0] ?? '');
+      const outZip = typeof flags.out === 'string' && flags.out.trim() ? flags.out.trim() : '';
+      if (!project || !outZip) {
+        console.error(
+          'Usage: eda-bench export-pcba-pack --project <dir|eprj3> --out <release.zip> [--profile desktop|strict|automotive] [--signoff-store <path>] [--gerber <zip>] [--bom <csv>] [--pnp <csv>] [--certificate <html>]',
+        );
+        return 2;
+      }
+      const profile = parseDeratingProfile(flags.profile);
+      if (profile === null) {
+        console.error(`Invalid --profile "${String(flags.profile)}". Expected desktop | strict | automotive.`);
+        return 2;
+      }
+      let auditResult: AuditSummaryRecord | undefined;
+      if (typeof flags.report === 'string' && flags.report.trim()) {
+        try {
+          auditResult = JSON.parse(await readFile(path.resolve(flags.report), 'utf8')) as AuditSummaryRecord;
+        } catch (err) {
+          console.error(`Failed to read --report JSON: ${err instanceof Error ? err.message : String(err)}`);
+          return 2;
+        }
+      }
+      const signOffStorePath =
+        typeof flags['signoff-store'] === 'string' && flags['signoff-store'].trim()
+          ? path.resolve(flags['signoff-store'])
+          : typeof flags.store === 'string' && flags.store.trim()
+            ? path.resolve(flags.store)
+            : undefined;
+      try {
+        const res = await exportVerifiedPcbaPack({
+          projectPath: project,
+          outZipPath: outZip,
+          signOffStorePath,
+          profile,
+          auditResult,
+          gerberZipPath: typeof flags.gerber === 'string' && flags.gerber.trim() ? flags.gerber.trim() : undefined,
+          bomCsvPath: typeof flags.bom === 'string' && flags.bom.trim() ? flags.bom.trim() : undefined,
+          pnpCsvPath: typeof flags.pnp === 'string' && flags.pnp.trim() ? flags.pnp.trim() : undefined,
+          certificateHtmlPath: typeof flags.certificate === 'string' && flags.certificate.trim() ? flags.certificate.trim() : undefined,
+          includePcb: flags['include-pcb'] !== false,
+        });
+        console.log(JSON.stringify(res, null, 2));
+        return res.exitCode;
+      } catch (err) {
+        console.log(JSON.stringify({ allowed: false, status: 'BLOCKED_ERROR', exitCode: 2, error: err instanceof Error ? err.message : String(err) }, null, 2));
+        return 2;
+      }
+    }
+    case 'verify-pcba-pack': {
+      const zipPath = typeof flags.zip === 'string' && flags.zip.trim() ? flags.zip.trim() : (positional[0] ?? '');
+      if (!zipPath) {
+        console.error('Usage: eda-bench verify-pcba-pack <release.zip>');
+        return 2;
+      }
+      const res = await verifyPcbaPackZip(zipPath);
+      console.log(JSON.stringify(res, null, 2));
+      return res.valid ? 0 : 1;
+    }
+    case 'optimize-bom': {
+      const project = typeof flags.project === 'string' && flags.project.trim() ? flags.project.trim() : undefined;
+      const bomPath = typeof flags.bom === 'string' && flags.bom.trim() ? path.resolve(flags.bom) : undefined;
+      const netlistPath = typeof flags.netlist === 'string' && flags.netlist.trim() ? path.resolve(flags.netlist) : undefined;
+      const quantities = parseQtyList(flags.qty);
+      if (quantities === null) {
+        console.error(`Invalid --qty "${String(flags.qty)}". Expected comma-separated positive integers (e.g. 5,20,100).`);
+        return 2;
+      }
+      if (!project && !bomPath && !netlistPath) {
+        console.error('Usage: eda-bench optimize-bom [--project <dir|eprj3>] [--bom <csv>] [--netlist <enet>] [--qty 5,20,100]');
+        return 2;
+      }
+      let netlist: ParsedNetlist | null = null;
+      let bom: BomRow[] | null = null;
+      let tempDir: string | null = null;
+      try {
+        if (netlistPath) netlist = parseJlcNetlist(await readFile(netlistPath, 'utf8'));
+        if (bomPath) bom = parseFlexibleBomText(await readFile(bomPath));
+        if (!netlist && !bom && project) {
+          tempDir = await mkdtemp(path.join(os.tmpdir(), 'eda-opt-bom-'));
+          const audited = await auditProject({ projectPath: project, outDir: tempDir, verifyLcsc: flags.offline !== true });
+          if (audited.report.artifacts.netlistPath) {
+            netlist = parseJlcNetlist(await readFile(audited.report.artifacts.netlistPath, 'utf8'));
+          }
+          if (audited.report.artifacts.bomPath) {
+            bom = parseFlexibleBomText(await readFile(audited.report.artifacts.bomPath));
+          }
+          if (!netlist && !bom) {
+            console.log(JSON.stringify({ ok: false, verdict: audited.summary.verdict, error: 'Unable to extract netlist or BOM from project.' }, null, 2));
+            return 2;
+          }
+        }
+        const report = optimizeBomForJlcpcb({ netlist, bom, quantities });
+        if (typeof flags.out === 'string' && flags.out.trim()) {
+          const outPath = path.resolve(flags.out);
+          await mkdir(path.dirname(outPath), { recursive: true });
+          await writeFile(outPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+        }
+        console.log(JSON.stringify(report, null, 2));
+        return 0;
+      } catch (err) {
+        console.error(err instanceof Error ? err.message : String(err));
+        return 2;
+      } finally {
+        if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => {});
+      }
+    }
+    case 'suggest-fixes': {
+      const reportPath = typeof flags.report === 'string' && flags.report.trim() ? flags.report.trim() : (positional[0] ?? '');
+      if (!reportPath) {
+        console.error('Usage: eda-bench suggest-fixes --report <report.json|audit-summary.json> [--profile desktop|strict|automotive]');
+        return 2;
+      }
+      const profile = parseDeratingProfile(flags.profile);
+      if (profile === null) {
+        console.error(`Invalid --profile "${String(flags.profile)}". Expected desktop | strict | automotive.`);
+        return 2;
+      }
+      let parsedReport: unknown;
+      try {
+        parsedReport = JSON.parse(await readFile(path.resolve(reportPath), 'utf8'));
+      } catch (err) {
+        console.error(`Failed to read/parse --report JSON: ${err instanceof Error ? err.message : String(err)}`);
+        return 2;
+      }
+      if (!parsedReport || typeof parsedReport !== 'object' || Array.isArray(parsedReport)) {
+        console.error('Invalid report JSON: expected an object.');
+        return 2;
+      }
+      const plan = buildDeterministicFixPlan(extractFixInputFromReportJson(parsedReport as Record<string, unknown>, profile));
+      if (typeof flags.out === 'string' && flags.out.trim()) {
+        const outPath = path.resolve(flags.out);
+        await mkdir(path.dirname(outPath), { recursive: true });
+        await writeFile(outPath, `${JSON.stringify(plan, null, 2)}\n`, 'utf8');
+      }
+      console.log(JSON.stringify(plan, null, 2));
+      return 0;
     }
     case 'fuzz-task': {
       const rawSeed = typeof flags.seed === 'string' ? Number.parseInt(flags.seed, 10) : NaN;
@@ -794,6 +1248,10 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         verifyLcsc: flags['verify-lcsc'] !== false,
         profile,
         decisionsStorePath: typeof flags.store === 'string' ? path.resolve(flags.store) : undefined,
+        signOffStorePath:
+          typeof flags['signoff-store'] === 'string' && flags['signoff-store'].trim()
+            ? path.resolve(flags['signoff-store'])
+            : undefined,
         outDir,
       });
       try {

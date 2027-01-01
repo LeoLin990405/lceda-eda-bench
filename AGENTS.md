@@ -7,15 +7,15 @@ Read this file first before modifying any code in this repository.
 ```text
 src/core/      -> PURE deterministic domain (ZERO node:fs, node:child_process, drivers/, providers/)
 src/eval/      -> PURE EDD metrics & scorecard (ZERO I/O; INV-EDD-1..4)
-src/ledger/    -> SHA-256 hash-linked EventLedger & memfw decision ledger (tamper-evident audit log)
+src/ledger/    -> SHA-256 hash-linked EventLedger, memfw decision ledger & hash-bound human sign-off ledger
 src/drivers/   -> Nondeterministic EDA / NGspice / LCSC edge (implements EdaDriverPort / SpiceEnginePort)
 src/providers/ -> Nondeterministic LLM / VLM HTTP edge (implements LlmProviderPort)
 src/judge/     -> 5-layer judge orchestrator (accepts injected EdaDriverPort for NDD testing)
-src/mcp/       -> @modelcontextprotocol/sdk stdio MCP server (18 Tools + 4 Resources + 6 Prompts; Dual-MCP 21 Tools)
-src/runners/   -> Reference Harness (raw/managed ablation), Skill A/B, Studio & BYO-Agent runners
+src/mcp/       -> @modelcontextprotocol/sdk stdio MCP server (21 Tools + 4 Resources + 6 Prompts; Dual-MCP 24 Tools)
+src/runners/   -> Reference Harness (raw/managed ablation), Skill A/B, Verified PCBA Packager, Studio & BYO-Agent runners
 src/tasks/     -> Modular board specs (src/tasks/boards/*.ts) + 60-task registry across 7 boards
 src/report/    -> Run collector + Precision Paper HTML/MD leaderboard, audit certificates & bilingual Cloud Portal v9
-src/studio/    -> Local Studio v4.4 Hono/SSE Native Agent & Board Workbench server/UI
+src/studio/    -> Local Studio v4.5 Hono/SSE Native Agent, Sign-Off & Board Workbench server/UI
 src/cli/       -> Thin argument parser & command dispatcher
 ```
 
@@ -36,8 +36,11 @@ Verified uniformly across macOS (`arm64`), Ubuntu 26.04 (`x64`), and Windows 11 
 ## 3. Mandatory Verification Commands
 
 ```bash
-# Fast offline gate: SDD bidirectional contract + EDD invariants + NDD negative contracts + AIDD checks
-npm run typecheck && npm test
+# Sub-2s fast offline gate (pure core, EDD, SDD bidirectional contract, NDD, formal hardening)
+npm run typecheck && npm run build && npm run test:fast
+
+# Full offline unit + CLI/MCP/Studio integration suite (zero network, zero desktop EDA)
+npm test
 
 # Documentation metric sync & privacy hygiene check (all current docs + historical baseline notice)
 node scripts/sync-doc-metrics.mjs --check

@@ -1,12 +1,19 @@
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { evaluateTaskAgnosticHealth, type AuditHealthSummary } from '../core/audit-health.js';
+import { evaluateAutoBoardRules, type AutoBoardAuditResult } from '../core/auto-board-rules.js';
+import { optimizeBomForJlcpcb, type BomOptimizationReport } from '../core/bom-optimizer.js';
 import { parsePickAndPlaceBuffer, type PickAndPlaceAnalysis } from '../core/dfm-parser.js';
 import {
   evaluateFabSignOffGate,
   type DeratingProfile,
   type FabSignOffGateResult,
 } from '../core/fab-verify.js';
+import {
+  buildDeterministicFixPlan,
+  type DeterministicFixPlan,
+  type FixPlanFindingInput,
+} from '../core/fix-planner.js';
 import { parseGerberArchive, type GerberArchiveAnalysis } from '../core/gerber-parser.js';
 import {
   extractGerberScene,
@@ -15,8 +22,14 @@ import {
   type GerberScene,
 } from '../core/gerber-primitives.js';
 import { evaluateLcscPartTruth, normalizeLcscCode, type LcscTruthResult } from '../core/lcsc-truth.js';
+import { parseEpcb2Geometry } from '../core/pcb-layout-quality.js';
 import { parseEpcb2StackupSummary, type PcbStackupSummary } from '../core/pcb-stackup.js';
 import type { PowerTreeNode } from '../core/power-tree.js';
+import {
+  evaluateSignOffAgainstFabGate,
+  type SignOffEvaluationResult,
+} from '../core/signoff-ack.js';
+import type { LcscCatalogPart } from '../core/sim-types.js';
 import { renderGerberStackupSvgs, type TracespaceStackupResult } from '../core/tracespace-render.js';
 import { readZipEntries } from '../core/zip-reader.js';
 import { discoverEprj3Files } from '../drivers/eprj3-fs.js';
@@ -32,6 +45,11 @@ import {
 } from '../judge/powertree-sim.js';
 import { buildAutoAuditEnhancements } from '../judge/sim-runner.js';
 import { verifyEventLedger, type LedgerVerification } from '../ledger/hash-ledger.js';
+import {
+  computeBoardFingerprintFromDir,
+  loadSignOffLedger,
+  verifySignOffLedger,
+} from '../ledger/signoff-store.js';
 import { renderAuditCertificateHtml } from '../report/audit-certificate.js';
 
 export interface AuditRcSimSummary extends AnalogRcSimResult {
@@ -83,6 +101,8 @@ export interface AuditProjectOptions {
   verifyLcsc?: boolean;
   /** Optional reliability derating profile for Fab Sign-Off Gate */
   profile?: DeratingProfile;
+  /** Optional path to SHA-256 hash-chained human sign-off ledger (.eda-bench/signoffs.jsonl) */
+  signOffStorePath?: string;
   /** Optional injected port for deterministic NDD testing (SPEC-03 / INV-NDD-1) */
   driver?: EdaDriverPort;
   catalogClient?: LcscCatalogPort;
@@ -116,6 +136,11 @@ export interface AuditSummaryRecord {
   reproCommand: string;
   powerTree?: AuditPowerTreeSummary | null;
   fabSignOff?: AuditFabSignOffSummary | null;
+  boardFingerprint?: string;
+  signOffEvaluation?: SignOffEvaluationResult;
+  autoBoardAudit?: AutoBoardAuditResult;
+  bomOptimization?: BomOptimizationReport;
+  fixPlan?: DeterministicFixPlan;
 }
 
 export interface AuditProjectResult {
@@ -125,6 +150,11 @@ export interface AuditProjectResult {
   ledger: LedgerVerification;
   powerTree?: AuditPowerTreeSummary | null;
   fabSignOff?: AuditFabSignOffSummary | null;
+  boardFingerprint?: string;
+  signOffEvaluation?: SignOffEvaluationResult | null;
+  autoBoardAudit?: AutoBoardAuditResult | null;
+  bomOptimization?: BomOptimizationReport | null;
+  fixPlan?: DeterministicFixPlan | null;
 }
 
 async function resolveEprj3Target(inputPath: string): Promise<{ projectDir: string; eprj3Filename: string; eprj3Path: string }> {
@@ -179,6 +209,13 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
   const outDir = path.resolve(opts.outDir);
   await mkdir(outDir, { recursive: true });
 
+  let boardFingerprint: string | undefined;
+  try {
+    boardFingerprint = (await computeBoardFingerprintFromDir(target.eprj3Path)).fingerprint;
+  } catch {
+    boardFingerprint = undefined;
+  }
+
   const sandbox = await createSandboxCopy(target.projectDir, target.eprj3Filename, runId);
   let report: JudgeReport;
   let sandboxEpcbText: string | null = null;
@@ -191,16 +228,14 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
       driver: opts.driver,
       cliVersionOverride: opts.cliVersionOverride,
     });
-    // Capture PCB stackup from the exact same immutable sandbox snapshot BEFORE cleanup (BUG-AUD-20)
-    if (opts.includePcb) {
-      try {
-        const sandboxFiles = await discoverEprj3Files(sandbox.eprj3Path);
-        if (sandboxFiles.epcb2Files[0]) {
-          sandboxEpcbText = await readFile(sandboxFiles.epcb2Files[0], 'utf8');
-        }
-      } catch {
-        sandboxEpcbText = null;
+    // Capture PCB source from the exact same immutable sandbox snapshot BEFORE cleanup (BUG-AUD-20)
+    try {
+      const sandboxFiles = await discoverEprj3Files(sandbox.eprj3Path);
+      if (sandboxFiles.epcb2Files[0]) {
+        sandboxEpcbText = await readFile(sandboxFiles.epcb2Files[0], 'utf8');
       }
+    } catch {
+      sandboxEpcbText = null;
     }
   } finally {
     await sandbox.cleanup();
@@ -214,6 +249,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
   let parsedBom: BomRow[] | null = null;
   let autoEnhancements: Awaited<ReturnType<typeof buildAutoAuditEnhancements>> | null = null;
   let lcscTruth: LcscTruthResult | null = null;
+  let lcscCatalogParts: Record<string, LcscCatalogPart | null> | undefined;
   let powerTree: AuditPowerTreeSummary | null = null;
   if (report.artifacts.netlistPath) {
     try {
@@ -269,6 +305,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
             driver: opts.driver,
           });
         const lookup = await client.lookupParts(codes);
+        lcscCatalogParts = lookup.parts;
         lcscTruth = evaluateLcscPartTruth(parsedNetlist, lookup.parts);
         await writeFile(
           path.join(outDir, 'artifacts', 'lcsc-truth.json'),
@@ -363,6 +400,18 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
   }
 
   let fabSignOff: AuditFabSignOffSummary | null = null;
+  let fabResRaw: FabSignOffGateResult | null = null;
+  let signOffEvaluation: SignOffEvaluationResult | null = null;
+  let signOffLedgerTampered = false;
+  const activeProfile: DeratingProfile = opts.profile ?? 'desktop';
+  const defaultSignOffPath = path.join(target.projectDir, '.eda-bench', 'signoffs.jsonl');
+  const hasDefaultSignOffFile = await access(defaultSignOffPath).then(() => true, () => false);
+  const resolvedSignOffStorePath = opts.signOffStorePath
+    ? path.resolve(opts.signOffStorePath)
+    : hasDefaultSignOffFile
+      ? defaultSignOffPath
+      : null;
+
   if (parsedNetlist || parsedGerber || parsedPnp) {
     try {
       const fabRes = evaluateFabSignOffGate({
@@ -371,15 +420,48 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
         pickAndPlace: parsedPnp,
         gerber: parsedGerber,
         rawExcellonText,
-        profile: opts.profile ?? 'desktop',
+        profile: activeProfile,
       });
+      fabResRaw = fabRes;
       const fabHasHardErr =
         fabRes.dnpLeakedInPnp.length > 0 || fabRes.findings.some((f) => f.severity === 'error');
-      const derivedFabStatus: Exclude<AuditFabGateStatus, 'NOT_RUN'> =
+      let derivedFabStatus: Exclude<AuditFabGateStatus, 'NOT_RUN'> =
         fabRes.gateStatus ?? (fabRes.passed ? 'PASS' : fabHasHardErr ? 'FAIL' : 'NEEDS_SIGN_OFF');
+      let effectiveFabPassed = fabRes.passed;
+      let effectiveSummary = fabRes.summary;
+
+      if (resolvedSignOffStorePath) {
+        const [ledgerVer, ledgerSnap] = await Promise.all([
+          verifySignOffLedger(resolvedSignOffStorePath),
+          loadSignOffLedger(resolvedSignOffStorePath),
+        ]);
+        const ledgerValid = ledgerVer.valid && ledgerSnap.valid;
+        signOffEvaluation = evaluateSignOffAgainstFabGate(fabRes, ledgerValid ? ledgerSnap.acks : [], {
+          boardFingerprint: boardFingerprint ?? '',
+          ledgerValid,
+          ledgerError: ledgerVer.error ?? ledgerSnap.error,
+        });
+        if (signOffEvaluation.effectiveGateStatus === 'ERROR') {
+          signOffLedgerTampered = true;
+          effectiveFabPassed = false;
+          effectiveSummary = signOffEvaluation.summary;
+        } else if (signOffEvaluation.effectiveGateStatus === 'PASS') {
+          derivedFabStatus = 'PASS';
+          effectiveFabPassed = true;
+          effectiveSummary = signOffEvaluation.summary;
+        } else if (signOffEvaluation.effectiveGateStatus === 'FAIL') {
+          derivedFabStatus = 'FAIL';
+          effectiveFabPassed = false;
+        } else {
+          derivedFabStatus = 'NEEDS_SIGN_OFF';
+          effectiveFabPassed = false;
+          effectiveSummary = signOffEvaluation.summary;
+        }
+      }
+
       fabSignOff = {
         profile: fabRes.profile,
-        passed: fabRes.passed,
+        passed: effectiveFabPassed,
         gateStatus: derivedFabStatus,
         jlcFreeProtoEligible: fabRes.jlcFreeProtoEligible,
         slotHoleCount: fabRes.slotHoleCount,
@@ -392,7 +474,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
         findings: fabRes.findings,
         humanSignOffItems: fabRes.humanSignOffItems,
         checklist: fabRes.checklist,
-        summary: fabRes.summary,
+        summary: effectiveSummary,
       };
       await mkdir(path.join(outDir, 'artifacts'), { recursive: true });
       await writeFile(
@@ -403,18 +485,127 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     } catch {
       fabSignOff = null;
     }
+  } else if (resolvedSignOffStorePath) {
+    const ledgerVer = await verifySignOffLedger(resolvedSignOffStorePath);
+    if (!ledgerVer.valid) signOffLedgerTampered = true;
   }
 
-  // Merge mandatory Fab Sign-Off Gate into final audit verdict while preserving raw 5-layer report (BUG-AUD-01)
+  let autoBoardAudit: AutoBoardAuditResult | null = null;
+  if (sandboxEpcbText !== null && parsedNetlist) {
+    try {
+      const pcbGeometry = parseEpcb2Geometry(sandboxEpcbText);
+      autoBoardAudit = evaluateAutoBoardRules({
+        netlist: parsedNetlist,
+        pcb: pcbGeometry,
+        stackup: pcbStackup,
+        profile: activeProfile,
+      });
+      await mkdir(path.join(outDir, 'artifacts'), { recursive: true });
+      await writeFile(
+        path.join(outDir, 'artifacts', 'auto-board-audit.json'),
+        `${JSON.stringify(autoBoardAudit, null, 2)}\n`,
+        'utf8',
+      );
+    } catch {
+      autoBoardAudit = null;
+    }
+  }
+
+  let bomOptimization: BomOptimizationReport | null = null;
+  if (parsedNetlist || parsedBom) {
+    try {
+      bomOptimization = optimizeBomForJlcpcb({
+        netlist: parsedNetlist,
+        bom: parsedBom,
+        catalogParts: lcscCatalogParts,
+      });
+      await mkdir(path.join(outDir, 'artifacts'), { recursive: true });
+      await writeFile(
+        path.join(outDir, 'artifacts', 'bom-optimization.json'),
+        `${JSON.stringify(bomOptimization, null, 2)}\n`,
+        'utf8',
+      );
+    } catch {
+      bomOptimization = null;
+    }
+  }
+
+  const fixFindings: FixPlanFindingInput[] = [];
+  const seenFindingKey = new Set<string>();
+  const pushFixFinding = (item: FixPlanFindingInput): void => {
+    const key = `${item.code}|${item.location ?? item.designator ?? item.net ?? ''}|${item.message}`;
+    if (seenFindingKey.has(key)) return;
+    seenFindingKey.add(key);
+    fixFindings.push(item);
+  };
+  for (const layer of report.layers) {
+    for (const f of layer.findings) {
+      pushFixFinding({ layer: layer.layer, severity: f.severity, code: f.code, message: f.message, location: f.location });
+    }
+  }
+  for (const f of fabResRaw?.findings ?? []) {
+    pushFixFinding({ layer: 'FAB_SIGN_OFF', severity: f.severity, code: f.code, message: f.message, location: f.location });
+  }
+  for (const f of autoBoardAudit?.findings ?? []) {
+    pushFixFinding({
+      layer: 'AUTO_BOARD_AUDIT',
+      severity: f.severity,
+      code: f.code,
+      message: f.message,
+      location: f.location,
+      designator: f.designator,
+      net: f.net,
+      measuredMm: f.measuredMm,
+      limitMm: f.limitMm,
+      xMm: f.xMm,
+      yMm: f.yMm,
+    });
+  }
+  for (const f of bomOptimization?.findings ?? []) {
+    if (f.code === 'BOM_OPT_BASIC_DROPIN' || f.code === 'BOM_OPT_CONSOLIDATE') continue;
+    pushFixFinding({ layer: 'BOM_OPTIMIZER', severity: f.severity, code: f.code, message: f.message, location: f.location });
+  }
+  const fixPlan: DeterministicFixPlan = buildDeterministicFixPlan({
+    findings: fixFindings,
+    profile: activeProfile,
+    dnpLeakedInPnp: fabResRaw?.dnpLeakedInPnp,
+    humanSignOffItems: signOffEvaluation ? signOffEvaluation.pendingItems : fabResRaw?.humanSignOffItems,
+    bomSubstitutions: bomOptimization?.basicSubstitutions.map((s) => ({
+      designators: s.designators,
+      fromLcsc: s.fromLcscCode ?? undefined,
+      toLcsc: s.candidate.lcsc,
+      footprint: s.packageFamily,
+      value: s.candidate.valueLabel,
+      estimatedSavingsUsd: s.estimatedFeederFeeSavingsUsd,
+      reason: s.rationale,
+    })),
+    consolidations: bomOptimization?.consolidations.map((c) => ({
+      designators: [...c.keepDesignators, ...c.absorbedDesignators],
+      targetLcsc: c.keepLcscCode ?? undefined,
+      value: c.valueLabel,
+      footprint: c.packageFamily,
+      uniquePartsSaved: c.eliminatedUniqueParts,
+      estimatedSavingsUsd: c.estimatedFeederFeeSavingsUsd,
+      reason: c.rationale,
+    })),
+  });
+  await mkdir(path.join(outDir, 'artifacts'), { recursive: true });
+  await writeFile(
+    path.join(outDir, 'artifacts', 'fix-plan.json'),
+    `${JSON.stringify(fixPlan, null, 2)}\n`,
+    'utf8',
+  ).catch(() => {});
+
+  // Merge mandatory Fab Sign-Off Gate & Sign-Off Ledger into final audit verdict (BUG-AUD-01 / v1.2)
   const fabGateStatus: AuditFabGateStatus = fabSignOff ? (fabSignOff.gateStatus ?? (fabSignOff.passed ? 'PASS' : 'FAIL')) : 'NOT_RUN';
   const mergedVerdict: Verdict =
-    report.verdict === 'ERROR'
+    report.verdict === 'ERROR' || signOffLedgerTampered
       ? 'ERROR'
       : fabSignOff && !fabSignOff.passed
         ? 'FAIL'
         : report.verdict;
   const mergedScore =
-    report.verdict === 'ERROR'
+    report.verdict === 'ERROR' || signOffLedgerTampered
       ? report.score
       : fabSignOff && !fabSignOff.passed
         ? Math.min(report.score, fabGateStatus === 'FAIL' ? 65 : 85)
@@ -432,7 +623,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     report,
     finalVerdict: mergedVerdict,
     finalScore: mergedScore,
-    fabGateStatus,
+    fabGateStatus: signOffLedgerTampered ? 'ERROR' : fabGateStatus,
     health,
     ledger,
     schematicPngBase64,
@@ -442,6 +633,11 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     simEngine: autoEnhancements?.simEngine,
     powerTree,
     fabSignOff,
+    boardFingerprint: boardFingerprint ?? null,
+    signOffEvaluation,
+    autoBoardAudit,
+    bomOptimization,
+    fixPlan,
     gerberScene,
     gerberStackup,
     pcbStackup,
@@ -488,6 +684,11 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     reproCommand,
     powerTree,
     fabSignOff,
+    ...(boardFingerprint ? { boardFingerprint } : {}),
+    ...(signOffEvaluation ? { signOffEvaluation } : {}),
+    ...(autoBoardAudit ? { autoBoardAudit } : {}),
+    ...(bomOptimization ? { bomOptimization } : {}),
+    fixPlan,
   };
 
   // Shareable audit-summary.json uses clean relative artifact paths (no host absolute paths)
@@ -497,5 +698,17 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     reportJsonPath: path.relative(outDir, localReportJsonPath).split(path.sep).join('/'),
   };
   await writeFile(path.join(outDir, 'audit-summary.json'), `${JSON.stringify(shareableSummary, null, 2)}\n`, 'utf8');
-  return { summary, report, health, ledger, powerTree, fabSignOff };
+  return {
+    summary,
+    report,
+    health,
+    ledger,
+    powerTree,
+    fabSignOff,
+    boardFingerprint,
+    signOffEvaluation,
+    autoBoardAudit,
+    bomOptimization,
+    fixPlan,
+  };
 }

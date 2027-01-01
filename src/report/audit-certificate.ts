@@ -1,16 +1,20 @@
 import path from 'node:path';
 import type { AuditHealthSummary } from '../core/audit-health.js';
+import type { AutoBoardAuditResult } from '../core/auto-board-rules.js';
 import type { BomDeratingResult } from '../core/bom-derating.js';
+import type { BomOptimizationReport } from '../core/bom-optimizer.js';
 import {
   renderExplainedDiagnosticHtml,
   translateLayerLabel,
   translateRawLogToZh,
 } from '../core/error-explainer.js';
 import type { DeratingProfile, FabSignOffGateResult } from '../core/fab-verify.js';
+import type { DeterministicFixPlan } from '../core/fix-planner.js';
 import type { BoardViolationMarker, GerberScene } from '../core/gerber-primitives.js';
 import type { LcscTruthResult } from '../core/lcsc-truth.js';
 import type { PcbStackupSummary } from '../core/pcb-stackup.js';
 import type { PowerTreeNode } from '../core/power-tree.js';
+import type { SignOffEvaluationResult } from '../core/signoff-ack.js';
 import type { TracespaceStackupResult } from '../core/tracespace-render.js';
 import type { JudgeReport, Verdict } from '../core/types.js';
 import type { AnalogRcSimResult } from '../judge/powertree-sim.js';
@@ -102,7 +106,7 @@ export interface AuditCertificateInput {
   report: JudgeReport;
   finalVerdict?: Verdict;
   finalScore?: number;
-  fabGateStatus?: 'PASS' | 'NEEDS_SIGN_OFF' | 'FAIL' | 'NOT_RUN';
+  fabGateStatus?: 'PASS' | 'NEEDS_SIGN_OFF' | 'FAIL' | 'ERROR' | 'NOT_RUN';
   health: AuditHealthSummary | null;
   ledger: LedgerVerification;
   schematicPngBase64?: string;
@@ -112,6 +116,11 @@ export interface AuditCertificateInput {
   simEngine?: string;
   powerTree?: CertificatePowerTreeInput | null;
   fabSignOff?: CertificateFabSignOffInput | null;
+  boardFingerprint?: string | null;
+  signOffEvaluation?: SignOffEvaluationResult | null;
+  autoBoardAudit?: AutoBoardAuditResult | null;
+  bomOptimization?: BomOptimizationReport | null;
+  fixPlan?: DeterministicFixPlan | null;
   gerberScene?: GerberScene | null;
   gerberStackup?: TracespaceStackupResult | null;
   pcbStackup?: PcbStackupSummary | null;
@@ -137,6 +146,10 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
     simEngine,
     powerTree,
     fabSignOff,
+    signOffEvaluation,
+    autoBoardAudit,
+    bomOptimization,
+    fixPlan,
     gerberScene,
     gerberStackup,
     pcbStackup,
@@ -145,19 +158,33 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
   } = input;
   const safeSourceProjectPath = sanitizeCertificateSourcePath(sourceProjectPath);
   const safeReproCommand = sanitizeCertificateReproCommand(reproCommand, report.runId);
+  const boardFingerprint =
+    (typeof input.boardFingerprint === 'string' && input.boardFingerprint.trim()) ||
+    (typeof signOffEvaluation?.boardFingerprint === 'string' && signOffEvaluation.boardFingerprint.trim()) ||
+    null;
   const fabGateLabel =
     input.fabGateStatus ??
-    (fabSignOff
-      ? fabSignOff.gateStatus ?? (fabSignOff.passed ? 'PASS' : fabSignOff.dnpLeakedInPnp.length > 0 || fabSignOff.findings.some((f) => f.severity === 'error') ? 'FAIL' : 'NEEDS_SIGN_OFF')
-      : 'NOT_RUN');
+    (signOffEvaluation
+      ? signOffEvaluation.effectiveGateStatus
+      : fabSignOff
+        ? fabSignOff.gateStatus ?? (fabSignOff.passed ? 'PASS' : fabSignOff.dnpLeakedInPnp.length > 0 || fabSignOff.findings.some((f) => f.severity === 'error') ? 'FAIL' : 'NEEDS_SIGN_OFF')
+        : 'NOT_RUN');
   const displayVerdict: Verdict =
     input.finalVerdict ??
-    (report.verdict === 'ERROR' ? 'ERROR' : fabSignOff && !fabSignOff.passed ? 'FAIL' : report.verdict);
+    (report.verdict === 'ERROR' || fabGateLabel === 'ERROR'
+      ? 'ERROR'
+      : signOffEvaluation
+        ? signOffEvaluation.effectiveGateStatus === 'PASS'
+          ? report.verdict
+          : 'FAIL'
+        : fabSignOff && !fabSignOff.passed
+          ? 'FAIL'
+          : report.verdict);
   const displayScore =
     input.finalScore ??
-    (report.verdict === 'ERROR'
+    (displayVerdict === 'ERROR'
       ? report.score
-      : fabSignOff && !fabSignOff.passed
+      : fabGateLabel === 'FAIL' || fabGateLabel === 'NEEDS_SIGN_OFF'
         ? Math.min(report.score, fabGateLabel === 'FAIL' ? 65 : 85)
         : report.score);
   const verdictCls =
@@ -311,16 +338,53 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
         </section>`
       : '';
 
+  const signOffLedgerDetailHtml = signOffEvaluation
+    ? `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line);">
+        <h3 style="margin:0 0 6px;font-size:14.5px;">哈希链人工签核账本（改板自动失效）</h3>
+        <div class="sub" style="margin-bottom:8px;">
+          绑定工程指纹：<code>${esc(signOffEvaluation.boardFingerprint || boardFingerprint || '—')}</code> ·
+          账本校验：<span class="badge ${signOffEvaluation.ledgerValid ? 'badge-pass' : 'badge-fail'}">${signOffEvaluation.ledgerValid ? 'VALID' : 'TAMPERED'}</span> ·
+          签核进度：<strong>${signOffEvaluation.signedOffCount}/${signOffEvaluation.requiredCount}</strong> ·
+          放行门禁：<span class="badge ${signOffEvaluation.effectiveGateStatus === 'PASS' ? 'badge-pass' : signOffEvaluation.effectiveGateStatus === 'NEEDS_SIGN_OFF' ? 'badge-warn' : 'badge-fail'}">${esc(signOffEvaluation.effectiveGateStatus)}</span>
+        </div>
+        ${signOffEvaluation.ledgerError ? `<p class="sub" style="color:var(--fail-fg);">账本异常：${esc(signOffEvaluation.ledgerError)}</p>` : ''}
+        ${
+          signOffEvaluation.acceptedAcks.length > 0
+            ? `<div class="table-wrap"><table><thead><tr><th>签核项</th><th>签核人</th><th>档位</th><th>时间</th><th>工程理由</th><th>绑定指纹</th></tr></thead>
+               <tbody>${signOffEvaluation.acceptedAcks
+                 .map(
+                   (a) =>
+                     `<tr><td><code>${esc(a.itemId)}</code></td><td><strong>${esc(a.signedBy)}</strong></td><td class="sub">${esc(a.profile)}</td><td class="sub">${esc(a.signedAt)}</td><td>${esc(a.rationale)}</td><td><code>${esc(a.boardFingerprint.slice(0, 12))}</code></td></tr>`,
+                 )
+                 .join('')}</tbody></table></div>`
+            : '<p class="sub">当前工程版本尚无已生效人工签核记录。</p>'
+        }
+        ${
+          signOffEvaluation.rejectedAcks.length > 0
+            ? `<h4 style="margin:10px 0 6px;font-size:13.5px;">已失效 / 被拒签核记录（${signOffEvaluation.rejectedAcks.length}）</h4>
+               <div class="table-wrap"><table><thead><tr><th>签核项</th><th>失效原因</th><th>详情</th></tr></thead>
+               <tbody>${signOffEvaluation.rejectedAcks
+                 .map(
+                   (r) =>
+                     `<tr><td><code>${esc(r.itemId)}</code></td><td><span class="badge badge-warn">${esc(r.reason)}</span></td><td class="sub">${esc(r.detail)}</td></tr>`,
+                 )
+                 .join('')}</tbody></table></div>`
+            : ''
+        }
+      </div>`
+    : '';
+
+  const pendingHumanItems = signOffEvaluation ? signOffEvaluation.pendingItems : (fabSignOff?.humanSignOffItems ?? []);
   const fabSignOffSection = fabSignOff
     ? `<section class="panel">
         <h2>Zero-Failure Fabrication &amp; Explicit Human Sign-Off Gate (${esc(fabSignOff.profile)})</h2>
-        <p class="sub">${esc(fabSignOff.summary)}</p>
+        <p class="sub">${esc(signOffEvaluation ? signOffEvaluation.summary : fabSignOff.summary)}</p>
         <div class="kpis" style="margin:12px 0 14px;">
           <div class="kpi"><div class="lbl">Fab Gate</div><div class="val">${esc(fabGateLabel)}</div></div>
           <div class="kpi"><div class="lbl">Derating Profile</div><div class="val">${esc(fabSignOff.profile)}</div></div>
           <div class="kpi"><div class="lbl">JLCPCB Free-Proto</div><div class="val">${fabSignOff.jlcFreeProtoEligible ? 'ELIGIBLE' : 'CHECK'}</div></div>
           <div class="kpi"><div class="lbl">DNP Leaked / G85 Slots</div><div class="val">${fabSignOff.dnpLeakedInPnp.length} / ${fabSignOff.slotHoleCount}</div></div>
-          <div class="kpi"><div class="lbl">Human Sign-Off Items</div><div class="val">${fabSignOff.humanSignOffItems.length}</div></div>
+          <div class="kpi"><div class="lbl">Pending Sign-Off</div><div class="val">${pendingHumanItems.length}</div></div>
         </div>
         <h3 style="margin:10px 0 6px;font-size:15px;">Fabrication Checklist</h3>
         <div class="table-wrap"><table><thead><tr><th>Check Item</th><th>Status</th><th>Detail</th></tr></thead>
@@ -331,9 +395,9 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
           )
           .join('')}</tbody></table></div>
         ${
-          fabSignOff.humanSignOffItems.length > 0
-            ? `<h3 style="margin:14px 0 6px;font-size:14.5px;">需人工签核确认项</h3>
-               <div class="diag-list">${fabSignOff.humanSignOffItems
+          pendingHumanItems.length > 0
+            ? `<h3 style="margin:14px 0 6px;font-size:14.5px;">待人工签核确认项（${pendingHumanItems.length}）</h3>
+               <div class="diag-list">${pendingHumanItems
                  .map((h) =>
                    renderExplainedDiagnosticHtml(
                      {
@@ -347,7 +411,178 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
                    ),
                  )
                  .join('')}</div>`
+            : signOffEvaluation && signOffEvaluation.acceptedAcks.length > 0
+              ? '<p class="sub" style="margin-top:10px;color:var(--pass-fg);">全部人工签核项均已针对当前工程指纹完成签核确认。</p>'
+              : ''
+        }
+        ${signOffLedgerDetailHtml}
+      </section>`
+    : signOffEvaluation
+      ? `<section class="panel">
+          <h2>Explicit Human Sign-Off Gate &amp; Hash-Chained Ledger</h2>
+          <p class="sub">${esc(signOffEvaluation.summary)}</p>
+          ${signOffLedgerDetailHtml}
+        </section>`
+      : '';
+
+  const autoBoardSection = autoBoardAudit
+    ? `<section class="panel">
+        <h2>零配置自动板级 EMC / PI / 安全规则审计（${esc(autoBoardAudit.profile)}）</h2>
+        <p class="sub">${esc(autoBoardAudit.summary)}</p>
+        <div class="kpis" style="margin:12px 0 14px;">
+          <div class="kpi"><div class="lbl">自动规则裁决</div><div class="val">${esc(autoBoardAudit.status)}</div></div>
+          <div class="kpi"><div class="lbl">执行规则数</div><div class="val">${autoBoardAudit.rulesChecked}</div></div>
+          <div class="kpi"><div class="lbl">阻断 / 告警</div><div class="val">${autoBoardAudit.errorCount} / ${autoBoardAudit.warningCount}</div></div>
+          <div class="kpi"><div class="lbl">降额档位</div><div class="val">${esc(autoBoardAudit.profile)}</div></div>
+        </div>
+        ${
+          autoBoardAudit.ruleMetrics.length > 0
+            ? `<div class="table-wrap"><table><thead><tr><th>规则 ID</th><th>检查项</th><th>受检对象</th><th>告警</th><th>阻断</th><th>状态</th></tr></thead>
+               <tbody>${autoBoardAudit.ruleMetrics
+                 .map(
+                   (m) =>
+                     `<tr><td><code>${esc(m.ruleId)}</code></td><td>${esc(m.name)}</td><td>${m.checked}</td><td>${m.warnings}</td><td>${m.errors}</td><td><span class="badge ${m.status === 'PASS' ? 'badge-pass' : m.status === 'FAIL' ? 'badge-fail' : 'badge-warn'}">${esc(m.status)}</span></td></tr>`,
+                 )
+                 .join('')}</tbody></table></div>`
             : ''
+        }
+        ${
+          autoBoardAudit.findings.length > 0
+            ? `<h3 style="margin:14px 0 6px;font-size:14.5px;">自动规则检出明细（${autoBoardAudit.findings.length}）</h3>
+               <div class="diag-list">${autoBoardAudit.findings
+                 .slice(0, 20)
+                 .map((f) => {
+                   const locParts = [
+                     f.designator,
+                     f.net,
+                     f.location,
+                     typeof f.measuredMm === 'number' && typeof f.limitMm === 'number'
+                       ? `实测 ${f.measuredMm}mm / 限值 ${f.limitMm}mm`
+                       : null,
+                     typeof f.xMm === 'number' && typeof f.yMm === 'number' ? `(${f.xMm}, ${f.yMm})mm` : null,
+                   ].filter(Boolean);
+                   return renderExplainedDiagnosticHtml(
+                     {
+                       code: f.code,
+                       layer: 'AUTO_BOARD_AUDIT',
+                       severity: f.severity,
+                       location: locParts.join(' · ') || undefined,
+                       message: f.message,
+                     },
+                     'zh',
+                   );
+                 })
+                 .join('')}</div>`
+            : '<p class="sub" style="margin-top:8px;">全部自动 EMC / PI / IPC-2221B 规则均无异常。</p>'
+        }
+      </section>`
+    : '';
+
+  const bomOptSection = bomOptimization
+    ? `<section class="panel">
+        <h2>嘉立创 SMT 换料降本与供应链优化（BOM Optimizer）</h2>
+        <p class="sub">${esc(bomOptimization.summary)}</p>
+        <div class="kpis" style="margin:12px 0 14px;">
+          <div class="kpi"><div class="lbl">料号去重</div><div class="val">${bomOptimization.uniquePartsBefore} &rarr; ${bomOptimization.uniquePartsAfter}</div></div>
+          <div class="kpi"><div class="lbl">扩展库料号</div><div class="val">${bomOptimization.extendedUniqueBefore} &rarr; ${bomOptimization.extendedUniqueAfter}</div></div>
+          <div class="kpi"><div class="lbl">最大预估省费</div><div class="val">$${bomOptimization.maxEstimatedSavingsUsd} (&yen;${bomOptimization.maxEstimatedSavingsCny})</div></div>
+          <div class="kpi"><div class="lbl">供应链风险</div><div class="val">${esc(bomOptimization.riskLevel)}</div></div>
+        </div>
+        ${
+          bomOptimization.beforeBatchCosts.tiers.length > 0
+            ? `<h3 style="margin:10px 0 6px;font-size:14.5px;">分批量 SMT 费用对比（优化前 vs 优化后）</h3>
+               <div class="table-wrap"><table><thead><tr><th>批量</th><th>优化前换料/插件费</th><th>优化后换料/插件费</th><th>单板均摊（前 &rarr; 后）</th><th>预计节省</th></tr></thead>
+               <tbody>${bomOptimization.beforeBatchCosts.tiers
+                 .map((bt, idx) => {
+                   const at = bomOptimization.afterBatchCosts.tiers[idx] ?? bt;
+                   const savedUsd = Math.max(0, Math.round((bt.totalAssemblyDeltaUsd - at.totalAssemblyDeltaUsd) * 100) / 100);
+                   const savedCny = Math.max(0, Math.round((bt.totalAssemblyDeltaCny - at.totalAssemblyDeltaCny) * 100) / 100);
+                   return `<tr><td><strong>${bt.quantity} pcs</strong></td><td>$${bt.setupFeesTotalUsd} (&yen;${bt.setupFeesTotalCny})</td><td>$${at.setupFeesTotalUsd} (&yen;${at.setupFeesTotalCny})</td><td>$${bt.perBoardUsd} &rarr; <strong>$${at.perBoardUsd}</strong></td><td><span class="badge ${savedUsd > 0 ? 'badge-pass' : 'badge-warn'}">-$${savedUsd} (&yen;${savedCny})</span></td></tr>`;
+                 })
+                 .join('')}</tbody></table></div>`
+            : ''
+        }
+        ${
+          bomOptimization.basicSubstitutions.length > 0
+            ? `<h3 style="margin:14px 0 6px;font-size:14.5px;">基础库等规替代建议（${bomOptimization.basicSubstitutions.length}）</h3>
+               <div class="table-wrap"><table><thead><tr><th>位号</th><th>原扩展料号</th><th>推荐基础库料号</th><th>封装 / 参数</th><th>预计省换料费</th><th>说明</th></tr></thead>
+               <tbody>${bomOptimization.basicSubstitutions
+                 .map(
+                   (s) =>
+                     `<tr><td><strong>${esc(s.designators.join(', '))}</strong></td><td><code>${esc(s.fromLcscCode ?? '—')}</code></td><td><code>${esc(s.candidate.lcsc)}</code> <span class="sub">(${esc(s.candidate.mfr)})</span></td><td class="sub">${esc(s.packageFamily)} · ${esc(s.candidate.valueLabel)}</td><td>$${s.estimatedFeederFeeSavingsUsd}</td><td class="sub">${esc(s.rationale)}</td></tr>`,
+                 )
+                 .join('')}</tbody></table></div>`
+            : ''
+        }
+        ${
+          bomOptimization.consolidations.length > 0
+            ? `<h3 style="margin:14px 0 6px;font-size:14.5px;">同值同封装料号合并（${bomOptimization.consolidations.length}）</h3>
+               <div class="table-wrap"><table><thead><tr><th>参数 / 封装</th><th>保留位号</th><th>可合并位号</th><th>减少料号</th><th>说明</th></tr></thead>
+               <tbody>${bomOptimization.consolidations
+                 .map(
+                   (c) =>
+                     `<tr><td><strong>${esc(c.valueLabel)}</strong> <span class="sub">${esc(c.packageFamily)}</span></td><td>${esc(c.keepDesignators.join(', '))}</td><td>${esc(c.absorbedDesignators.join(', '))}</td><td>-${c.eliminatedUniqueParts}</td><td class="sub">${esc(c.rationale)}</td></tr>`,
+                 )
+                 .join('')}</tbody></table></div>`
+            : ''
+        }
+        ${
+          bomOptimization.rejectedSubstitutions.length > 0
+            ? `<h3 style="margin:14px 0 6px;font-size:14.5px;">安全拦截的换料候选（${bomOptimization.rejectedSubstitutions.length}）</h3>
+               <ul class="finding-list">${bomOptimization.rejectedSubstitutions
+                 .map(
+                   (r) =>
+                     `<li><strong>${esc(r.designators.join(', '))}</strong> <code>${esc(r.reasonCode)}</code> — <span class="sub">${esc(r.message)}</span></li>`,
+                 )
+                 .join('')}</ul>`
+            : ''
+        }
+        ${
+          bomOptimization.supplyRisks.length > 0
+            ? `<h3 style="margin:14px 0 6px;font-size:14.5px;">供应链风险项（${bomOptimization.supplyRisks.length}）</h3>
+               <ul class="finding-list">${bomOptimization.supplyRisks
+                 .map(
+                   (r) =>
+                     `<li><span class="badge ${r.severity === 'high' ? 'badge-fail' : 'badge-warn'}">${esc(r.severity.toUpperCase())}</span> <code>${esc(r.code)}</code> <strong>${esc(r.designators.join(', '))}</strong> — <span class="sub">${esc(r.message)}</span></li>`,
+                 )
+                 .join('')}</ul>`
+            : ''
+        }
+      </section>`
+    : '';
+
+  const fixPlanSection = fixPlan
+    ? `<section class="panel">
+        <h2>确定性整改路线图（Deterministic Fix Planner · ${esc(fixPlan.profile)}）</h2>
+        <p class="sub">${esc(fixPlan.summaryZh)}</p>
+        <div class="kpis" style="margin:12px 0 14px;">
+          <div class="kpi"><div class="lbl">总整改动作</div><div class="val">${fixPlan.totalActions}</div></div>
+          <div class="kpi"><div class="lbl">P0 阻断</div><div class="val">${fixPlan.blockerCount}</div></div>
+          <div class="kpi"><div class="lbl">P1 高优</div><div class="val">${fixPlan.highCount}</div></div>
+          <div class="kpi"><div class="lbl">P2 优化</div><div class="val">${fixPlan.optimizeCount}</div></div>
+          <div class="kpi"><div class="lbl">可自动修复</div><div class="val">${fixPlan.autoApplicableCount}</div></div>
+        </div>
+        ${
+          fixPlan.actions.length > 0
+            ? `<div class="table-wrap"><table><thead><tr><th>优先级</th><th>目标</th><th>工程整改动作与计算公式</th><th>建议工具</th></tr></thead>
+               <tbody>${fixPlan.actions
+                 .map((a) => {
+                   const pCls =
+                     a.priority === 'P0_BLOCKER'
+                       ? 'badge-fail'
+                       : a.priority === 'P1_HIGH'
+                         ? 'badge-warn'
+                         : 'badge-pass';
+                   const stepsHtml = a.stepsZh.map((s) => `<li>${esc(s)}</li>`).join('');
+                   const formulaHtml = a.formula
+                     ? `<div class="sub" style="margin-top:4px;">公式：<code>${esc(a.formula)}</code>${a.recommendedValue ? ` &rarr; 建议值 <strong>${esc(a.recommendedValue)}</strong>` : ''}</div>`
+                     : a.recommendedValue
+                       ? `<div class="sub" style="margin-top:4px;">建议值：<strong>${esc(a.recommendedValue)}</strong></div>`
+                       : '';
+                   return `<tr><td><span class="badge ${pCls}">${esc(a.priority)}</span><div class="sub"><code>${esc(a.sourceCode)}</code></div></td><td><strong>${esc(a.targetRef)}</strong><div class="sub">${esc(a.targetKind)}</div></td><td><strong>${esc(a.titleZh)}</strong>${formulaHtml}<ul class="finding-list">${stepsHtml}</ul></td><td><code>${esc(a.agentPatchIntent.tool)}</code><div class="sub">${a.agentPatchIntent.autoApplicable ? '可自动应用' : '人工复核'}</div></td></tr>`;
+                 })
+                 .join('')}</tbody></table></div>`
+            : '<p class="sub">当前零整改动作，满足放行标准。</p>'
         }
       </section>`
     : '';
@@ -470,8 +705,10 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
   .raw-log-pre { margin:6px 0 0; padding:8px 10px; border-radius:3px; background:var(--surface-2); border:1px solid var(--line); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; max-width:100%; max-height:220px; overflow:auto; }
   .table-wrap { width:100%; max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
   table { width:100%; border-collapse:collapse; font-size:13px; }
+  .table-wrap table { min-width:560px; }
   th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { color:var(--ink-2); font-weight:600; background:var(--surface-2); }
+  th { color:var(--ink-2); font-weight:600; background:var(--surface-2); white-space:nowrap; }
+  .table-wrap td:first-child, .table-wrap .badge, .table-wrap .chip { white-space:nowrap; }
   code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; overflow-wrap:anywhere; word-break:break-word; }
   pre { background:var(--surface-2); border:1px solid var(--line); border-radius:3px; padding:10px 12px; max-width:100%; overflow-x:auto; margin:8px 0 0; }
   .img-wrap { background:#fff; border:1px solid var(--line); border-radius:4px; padding:12px; text-align:center; max-width:100%; }
@@ -483,6 +720,15 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
     .panel { padding:14px 12px; }
     h1 { font-size:20px; }
   }
+  @media print {
+    body { background:#fff; color:#111; }
+    .wrap { max-width:none; padding:0; }
+    .btn { display:none; }
+    .panel, .card, .kpi { break-inside:avoid; border-color:#cbd5e1; }
+    .table-wrap { overflow:visible; }
+    .table-wrap table { min-width:0; }
+    th, .table-wrap td:first-child { white-space:normal; }
+  }
 </style>
 </head>
 <body>
@@ -491,7 +737,7 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
     <div>
       <div class="sub">#嘉立创EDA AI生态热身赛 · EDA-Bench Deterministic Audit Certificate</div>
       <h1>${esc(projectName)}</h1>
-      <div class="sub">Source: <code>${esc(safeSourceProjectPath)}</code> · CLI <code>${esc(report.cliVersion)}</code> · ${esc(report.timestamp)}</div>
+      <div class="sub">Source: <code>${esc(safeSourceProjectPath)}</code> · CLI <code>${esc(report.cliVersion)}</code> · ${esc(report.timestamp)}${boardFingerprint ? ` · Board SHA-256: <code>${esc(boardFingerprint.slice(0, 12))}</code>` : ''}</div>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:100%;">
       <span class="badge ${verdictCls}" style="font-size:14px;padding:6px 14px;">${esc(displayVerdict)} · ${displayScore}/100</span>
@@ -523,6 +769,12 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
 
   ${fabSignOffSection}
 
+  ${autoBoardSection}
+
+  ${bomOptSection}
+
+  ${fixPlanSection}
+
   ${deratingSection}
 
   <section class="panel">
@@ -548,6 +800,7 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
     <h2>防篡改 SHA-256 审计溯源</h2>
     <div class="sub">运行编号：<code>${esc(report.runId)}</code> · 账本事件数：<strong>${ledger.eventCount}</strong> · 哈希链校验：<strong>${ledger.ok ? '完好' : '失败'}</strong></div>
     <div class="sub" style="margin-top:4px;">账本链头哈希：<code>${esc(ledger.headHash)}</code></div>
+    ${boardFingerprint ? `<div class="sub" style="margin-top:4px;">板卡工程指纹（改板自动失效）：<code>${esc(boardFingerprint)}</code></div>` : ''}
     <pre><code>${esc(safeReproCommand)}</code></pre>
   </section>
 </div>

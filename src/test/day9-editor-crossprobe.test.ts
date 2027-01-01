@@ -80,7 +80,7 @@ test('Day9 CrossProbe Pure: mm->mil conversion, integer RGBA colors, report extr
 });
 
 test('Day9 CrossProbe Runner, MCP #17 & Studio POST /api/locate: attaches to live GUI session without closing it', async () => {
-  assert.equal(MCP_TOOLS.length, 18);
+  assert.equal(MCP_TOOLS.length, 21);
   const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'eda-day9-'));
   try {
     const reportPath = path.join(tmpDir, 'report.json');

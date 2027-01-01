@@ -14,6 +14,8 @@ import {
 } from '../eval/scorecard-parser.js';
 import type { RealWorldStressReport } from '../eval/real-world-parser.js';
 import type { ParsedSkillAbReport } from '../eval/skill-ab-parser.js';
+import { MCP_PROMPTS, MCP_RESOURCES } from '../mcp/resources-prompts.js';
+import { MCP_TOOLS } from '../mcp/tools.js';
 import type { VendorPreset } from '../providers/presets.js';
 import type { UiLang } from './brand-assets.js';
 import {
@@ -338,8 +340,8 @@ export function renderTaskCatalogHtml(tasks: TaskSpec[], lang: UiLang = 'zh'): s
   <section class="card" id="easyedaViewerBar">
     <div class="sec-head">
       <div>
-        <h2>${isEn ? 'Native <code>.eprj3</code> Interactive Preview (<code>easyeda-viewer</code>) &amp; 7-Board Matrix' : '原生 <code>.eprj3</code> 离线交互预览（<code>easyeda-viewer</code>）与 7 块真板矩阵'}</h2>
-        <p class="sub">${isEn ? 'Zero third-party CDN assumptions — open any of the 7 real benchmark boards offline in official <code>easyeda/easyeda-viewer</code> or inspect directly on GitHub.' : '零外部 CDN 假设：直接用官方开源 <code>easyeda/easyeda-viewer</code> 离线拖入查看全部 7 块真实 <code>.eprj3</code> 基准板，或直达 GitHub 源码。'}</p>
+        <h2>${isEn ? `Native <code>.eprj3</code> Interactive Preview (<code>easyeda-viewer</code>) &amp; ${viewerBundle.boards.length}-Board Matrix` : `原生 <code>.eprj3</code> 离线交互预览（<code>easyeda-viewer</code>）与 ${viewerBundle.boards.length} 块真板矩阵`}</h2>
+        <p class="sub">${isEn ? `Zero third-party CDN assumptions — open any of the ${viewerBundle.boards.length} real benchmark boards offline in official <code>easyeda/easyeda-viewer</code> or inspect directly on GitHub.` : `零外部 CDN 假设：直接用官方开源 <code>easyeda/easyeda-viewer</code> 离线拖入查看全部 ${viewerBundle.boards.length} 块真实 <code>.eprj3</code> 基准板，或直达 GitHub 源码。`}</p>
       </div>
       <a class="nav-pill" href="${esc(viewerBundle.viewerReleaseUrl)}" target="_blank" rel="noopener">${isEn ? 'Official easyeda-viewer Release ↗' : '下载官方 easyeda-viewer ↗'}</a>
     </div>
@@ -354,7 +356,7 @@ export function renderTaskCatalogHtml(tasks: TaskSpec[], lang: UiLang = 'zh'): s
     <div class="sec-head">
       <div>
         <h2>${isEn ? 'Real Hardware Boards × Capability Tiers Matrix (Click any count to filter)' : '真实板卡 × 能力分档覆盖矩阵（点击任意数字格联动筛选下方题库）'}</h2>
-        <p class="sub">${isEn ? 'Distribution of 60 tasks across 7 real boards and T1–T10 tiers; click again to clear.' : '直观呈现 7 块真实硬件板在 T1–T10 十类场景上的题目分布，再次点击可重置筛选。'}</p>
+        <p class="sub">${isEn ? `Distribution of ${tasks.length} tasks across ${boards.length} real boards and ${categories.length} tiers; click again to clear.` : `直观呈现 ${boards.length} 块真实硬件板在 ${categories.length} 类场景上共 ${tasks.length} 道题的分布，再次点击可重置筛选。`}</p>
       </div>
       <button id="clearCovBtn" type="button" style="display:none;">${isEn ? 'Reset Matrix Filter' : '重置矩阵筛选'}</button>
     </div>
@@ -592,7 +594,7 @@ function renderCrossOsMatrixSection(records: CrossOsCalibrationRecord[], lang: U
     </div>
     <div class="latency-chart">
       <div class="row-between" style="margin-bottom:6px;font-size:11.5px;color:var(--ink-2);">
-        <strong>${isEn ? 'Cross-OS Headless Sandbox Latency Comparison (60 Tasks × 2 = 120 Trials / OS)' : '三端无头沙箱实机延迟分布对比（60 Tasks × 2 = 120 Trials / OS）'}</strong>
+        <strong>${isEn ? `Cross-OS Headless Sandbox Latency Comparison (${crossAgg.totalTasksPerOs} Tasks × 2 = ${crossAgg.totalTasksPerOs * 2} Trials / OS)` : `三端无头沙箱实机延迟分布对比（${crossAgg.totalTasksPerOs} Tasks × 2 = ${crossAgg.totalTasksPerOs * 2} Trials / OS）`}</strong>
         <span style="font-family:var(--font-mono);"><i class="legend-dot spec-inc"></i>${isEn ? 'P50 Median · ' : 'P50 中位 · '}<i class="legend-dot spec-err"></i>${isEn ? 'P95 Tail' : 'P95 上限'}</span>
       </div>
 ${latencyRowsHtml}
@@ -699,7 +701,7 @@ ${pipelineNodesHtml}
     <div class="grid-cards">
 ${engineCardsHtml}
     </div>
-    <h3 style="margin:18px 0 8px;font-size:14.5px;">${isEn ? '4 Real Edge-Case Bugs Caught by Formal Adversarial Testing & Permanently Locked as Offline Unit Tests' : '对抗式性质检验实捕并修复的 4 个真实边界缺陷（原 100/100 单测全绿时捕获，现已全部固化为离线单测回归锁）'}</h3>
+    <h3 style="margin:18px 0 8px;font-size:14.5px;">${isEn ? `${cert.bugsCaughtAndFixed.length} Real Edge-Case Bugs Caught by Formal Adversarial Testing & Permanently Locked as Offline Unit Tests` : `对抗式性质检验实捕并修复的 ${cert.bugsCaughtAndFixed.length} 个真实边界缺陷（已全部固化为离线单测回归锁）`}</h3>
     <div style="overflow-x:auto;">
       <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
         <thead>
@@ -864,8 +866,8 @@ function renderAgentKitSection(lang: UiLang = 'zh'): string {
   return `  <section class="card" id="agentKitSection">
     <div class="sec-head">
       <div>
-        <h2>${isEn ? '1-Click Multi-Agent Native Plugin Kit (Claude Code / Codex / Cursor / OpenCode / Antigravity)' : '一键多 Agent 原生插件分发套件（Claude Code / Codex / Cursor / OpenCode / Antigravity）'}</h2>
-        <p class="sub">${isEn ? 'Ships root <code>.mcp.json</code>, <code>.claude-plugin/</code>, <code>.codex-plugin/</code>, <code>.cursor/</code>, <code>.opencode/</code> manifests plus zero-dependency <code>scripts/install-agent-kit.mjs</code>.' : '仓库内置标准 <code>.mcp.json</code>、<code>.claude-plugin/</code>、<code>.codex-plugin/</code>、<code>.cursor/</code>、<code>.opencode/</code> 原生清单与零依赖 <code>scripts/install-agent-kit.mjs</code> 一键安装脚本。'}</p>
+        <h2>${isEn ? `1-Click Multi-Agent Native Plugin Kit (${MCP_TOOLS.length} MCP Tools / Dual-MCP ${MCP_TOOLS.length + 3} Tools)` : `一键多 Agent 原生插件分发套件（${MCP_TOOLS.length} MCP Tools / Dual-MCP ${MCP_TOOLS.length + 3} 工具）`}</h2>
+        <p class="sub">${isEn ? 'Ships root <code>.mcp.json</code>, <code>.claude-plugin/</code>, <code>.codex-plugin/</code>, <code>.cursor/</code>, <code>.opencode/</code> manifests plus zero-dependency <code>scripts/install-agent-kit.mjs</code> for Claude Code, Codex, Cursor, OpenCode, and Antigravity.' : '仓库内置标准 <code>.mcp.json</code>、<code>.claude-plugin/</code>、<code>.codex-plugin/</code>、<code>.cursor/</code>、<code>.opencode/</code> 原生清单与零依赖 <code>scripts/install-agent-kit.mjs</code> 一键安装脚本，支持 Claude Code / Codex / Cursor / OpenCode / Antigravity。'}</p>
       </div>
       <a class="nav-pill" href="${judgesGuideUrl}" target="_blank" rel="noopener">${isEn ? '3-Minute Judges Guide ↗' : '评委 3 分钟验收指南 ↗'}</a>
     </div>
@@ -916,6 +918,21 @@ export function renderCalibrationPortalHtml(
   const realWorldSectionHtml = renderRealWorldStressSection(realWorldStress, lang);
   const skillAbSectionHtml = renderSkillAbSection(skillAbReport, lang);
   const agentKitSectionHtml = renderAgentKitSection(lang);
+  const crossAggHero = crossOsRecords.length > 0 ? aggregateCrossOsCalibration(crossOsRecords) : null;
+  const crossOsHeroChip = crossAggHero
+    ? `${crossAggHero.osCount} OS × ${crossAggHero.totalTasksPerOs} Tasks = ${crossAggHero.totalTrials}/${crossAggHero.totalTrials}`
+    : `3 OS × ${tasks.length} Tasks = ${tasks.length * 6}/${tasks.length * 6}`;
+  const mcpToolCount = MCP_TOOLS.length;
+  const mcpResourceCount = MCP_RESOURCES.length;
+  const mcpPromptCount = MCP_PROMPTS.length;
+  const dualMcpTotalTools = mcpToolCount + 3;
+  const formalBuilderHint = formalCertificate
+    ? isEn
+      ? `Isolated 5-engine formal verification suite (Lean 4 ${formalCertificate.summary.leanTheoremsProved} theorems / ${formalCertificate.summary.leanSorryCount} sorry + Z3 ${formalCertificate.summary.z3ProofsProved} SMT proofs + Quint ${formalCertificate.summary.quintSamplesChecked} traces + TLA+ TLC ${formalCertificate.summary.tlcStatesGenerated} states + Hypothesis ${formalCertificate.summary.hypothesisSuitesPassed} suites), zero extra npm dependencies.`
+      : `隔离式 5 引擎形式化验证套件（Lean 4 ${formalCertificate.summary.leanTheoremsProved} 定理 ${formalCertificate.summary.leanSorryCount} sorry + Z3 ${formalCertificate.summary.z3ProofsProved} 证明 + Quint ${formalCertificate.summary.quintSamplesChecked} 轨迹 + TLA+ TLC ${formalCertificate.summary.tlcStatesGenerated} 状态 + Hypothesis ${formalCertificate.summary.hypothesisSuitesPassed} 套件），零增加 npm 依赖，自动生成 reports/formal-verification-certificate.json。`
+    : isEn
+      ? 'Isolated 5-engine formal verification suite (Lean 4 + Z3 SMT + Quint + TLA+ TLC + Hypothesis), zero extra npm dependencies, generates reports/formal-verification-certificate.json.'
+      : '隔离式 5 引擎形式化验证套件（Lean 4 机器证明 + Z3 SMT 电路物理/memfw 冲突求解 + Quint 模拟 + TLA+ TLC 全状态空间模型检验 + Hypothesis 实测编译后 dist/），零增加 npm 依赖，自动生成 reports/formal-verification-certificate.json。';
 
   return `<!DOCTYPE html>
 <html lang="${isEn ? 'en' : 'zh-CN'}" data-theme="light">
@@ -945,8 +962,9 @@ export function renderCalibrationPortalHtml(
       <div>
         <div class="hero-meta">
           <span class="tag">#嘉立创EDA AI生态热身赛</span>
-          <span class="chip">3 OS × 60 Tasks = 360/360</span>
+          <span class="chip">${esc(crossOsHeroChip)}</span>
           <span class="chip">Lean 4 · Z3 · Quint · TLA+ · Hypothesis</span>
+          <span class="chip">${mcpToolCount} MCP Tools / Dual-MCP ${dualMcpTotalTools} Tools</span>
         </div>
         <h2 class="hero-title">${isEn ? 'Zero-Error Oracle Calibration & 5-Engine Formal Verification' : '裁判器零误差校准 · 三端互认与形式化证明台'}</h2>
         <p class="hero-desc">${isEn ? 'Every oracle suite is verified end-to-end inside real headless <code>lceda-pro</code> sandboxes with paired clean PASS & fault-injected FAIL cases, backed by machine-checked Lean 4 / Z3 / Quint / TLA+ TLC / Hypothesis certificates.' : '所有 Oracle 成绩单均在真实无头 <code>lceda-pro</code> 沙箱中成对校验洁净 PASS 与故障注入 FAIL，并叠加 Lean 4 / Z3 / Quint / TLA+ / Hypothesis 五引擎形式化证明证书。'}</p>
@@ -1055,7 +1073,7 @@ function updateCmd() {
       cmd: ['npm ci && npm run build', 'node dist/cli.js quickstart'].join('\\n')
     },
     studio: {
-      hint: ${isEn ? "'Launch Studio v4.3 Native Agent Visual Shell (100% offline): auto-detects local Claude Code / Codex / Cursor / OpenCode / Gemini CLI, runs them in an isolated sandbox, renders @tracespace PCB + NGspice waveforms, and exports verified .zip bundles.'" : "'启动本地 Studio v4.3 原生 Agent 极简可视化外壳（零 CDN 离线可用）：自动探测本机 Claude Code / Codex / Cursor / OpenCode / Gemini CLI，拖入工程包或实板照片即可隔离沙箱跑板、客观裁决、导出已验证 .zip 并横向对比多 Agent。'"},
+      hint: ${isEn ? "'Launch Studio v4.5 Native Agent Visual Shell (100% offline): auto-detects local Claude Code / Codex / Cursor / OpenCode / Gemini CLI, runs isolated sandbox audits, supports hash-chained human sign-off, verified PCBA release zip export, BOM cost optimization, auto-board EMC audit, and deterministic fix planning.'" : "'启动本地 Studio v4.5 原生 Agent 极简可视化外壳（零 CDN 离线可用）：自动探测本机 Claude Code / Codex / Cursor / OpenCode / Gemini CLI，支持哈希链人工签核、Verified PCBA 一键导出、BOM 换料省钱优化、自动板级 EMC 审计与确定性整改计划。'"},
       cmd: 'node dist/cli.js studio --port 4546'
     },
     watch: {
@@ -1115,7 +1133,11 @@ function updateCmd() {
       cmd: 'node dist/cli.js repair-loop --vendor ' + vendor + ' --task ' + task + ' --max-attempts 3 --out runs/repair-loop'
     },
     mcp: {
-      hint: ${isEn ? "'Dual-MCP Synergy (official lceda-pro --mcp stdio 3 builder tools + eda-bench mcp 18 tools · 4 resources · 6 prompts incl. eda_eval_skill, drop-and-run & locate-and-fix-in-editor = 21 tools, 0 collisions). Verify live via dual-mcp --verify.'" : "'双 MCP 联合协同（官方 lceda-pro --mcp stdio 3 工具画图 + eda-bench mcp 18 工具 · 4 资源 · 6 Prompts 含 eda_eval_skill、万能 drop-and-run 与画布定位 locate-and-fix-in-editor，共 21 工具 0 冲突），可直接运行 dual-mcp --verify 实机验活。'"},
+      hint: ${safeJson(
+        isEn
+          ? `Dual-MCP Synergy (official lceda-pro --mcp stdio 3 builder tools + eda-bench mcp ${mcpToolCount} tools · ${mcpResourceCount} resources · ${mcpPromptCount} prompts = ${dualMcpTotalTools} tools, 0 collisions). Verify live via dual-mcp --verify.`
+          : `双 MCP 联合协同（官方 lceda-pro --mcp stdio 3 工具画图 + eda-bench mcp ${mcpToolCount} 工具 · ${mcpResourceCount} 资源 · ${mcpPromptCount} Prompts，共 ${dualMcpTotalTools} 工具 0 冲突），可直接运行 dual-mcp --verify 实机验活。`,
+      )},
       cmd: JSON.stringify({
         mcpServers: {
           'lceda-pro': { command: 'lceda-pro', args: ['--mcp', 'stdio'] },
@@ -1140,7 +1162,7 @@ function updateCmd() {
       cmd: 'node dist/cli.js compare-runs --baseline "mistral:7b" --candidate "mistral-nemo:12b" --runs-dir runs/m3a --fail-on-regression --out reports/ab-compare.md'
     },
     formal: {
-      hint: '隔离式 5 引擎形式化验证套件（Lean 4 机器证明 + Z3 SMT 电路物理/memfw 冲突求解 + Quint 模拟 + TLA+ TLC 全状态空间模型检验 + Hypothesis 实测编译后 dist/），零增加 npm 依赖，自动生成 reports/formal-verification-certificate.json。',
+      hint: ${safeJson(formalBuilderHint)},
       cmd: 'bash formal/run_formal.sh'
     },
     action: {

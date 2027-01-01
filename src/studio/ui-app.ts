@@ -29,6 +29,9 @@ ${buildClientErrorExplainerJs()}
     watchEventSource: null,
     decisionsSnap: null,
     lang: 'zh',
+    signOffCache: {},
+    intelCache: {},
+    inflightExtra: {},
   };
 
   var STUDIO_I18N = {
@@ -47,10 +50,14 @@ ${buildClientErrorExplainerJs()}
       kbVerdictLbl: '验收结论',
       kbBundleLink: '下载已验证工程',
       kbCertLink: '验收证书',
-      kbFoldSummary: '展开详情（五阶段 · 电源树 · 制板签核 · 对比与日志）',
+      kbExportPcba: '导出已验签 PCBA 投板包',
+      kbFoldSummary: '展开详情（五阶段 · 电源树 · 制板签核 · 成本优化 · 修复建议与日志）',
       kbFoldStages: '验证阶段',
       kbFoldPowerTree: '电源树与模拟 RC 仿真',
       kbFoldFabSignOff: '制板检查与人工签核',
+      kbFoldFixPlan: '确定性修复建议（含物理公式）',
+      kbFoldBomOpt: '嘉立创 BOM 成本与基础库优化',
+      kbFoldAutoBoard: '自动 PCB EMC/PI 体检',
       kbFoldHistory: '多原生 Agent 同板对比',
       kbFoldAgentLog: '运行日志解读',
       kbFoldPrompt: '查看封装给 AI 的提示词（drop-and-run）',
@@ -95,11 +102,15 @@ ${buildClientErrorExplainerJs()}
       kbCopyBrief: 'Copy Prompt',
       kbVerdictLbl: 'Verdict',
       kbBundleLink: 'Download Verified .zip',
-      kbCertLink: 'Certificate ↗',
-      kbFoldSummary: 'Details (5 Stages · Power Tree · Fab Sign-Off · Agent Compare)',
+      kbCertLink: 'Certificate',
+      kbExportPcba: 'Export Verified PCBA Pack',
+      kbFoldSummary: 'Details (5 Stages · Power Tree · Fab Sign-Off · BOM Cost · Fix Plan)',
       kbFoldStages: '5-Stage Verification',
       kbFoldPowerTree: 'Power Tree & Analog RC SPICE',
       kbFoldFabSignOff: 'Fab Sign-Off Gate & Human Checklist',
+      kbFoldFixPlan: 'Deterministic Fix Plan (Physics Formulas)',
+      kbFoldBomOpt: 'JLCPCB BOM Cost & Basic-Swap Optimizer',
+      kbFoldAutoBoard: 'Automatic PCB EMC / PI Audit',
       kbFoldHistory: 'Native Agent Same-Board Comparison',
       kbFoldAgentLog: 'Native Agent Output Summary',
       kbFoldPrompt: 'Encapsulated AI Run Prompt (drop-and-run)',
@@ -804,9 +815,16 @@ ${buildClientErrorExplainerJs()}
 
     var decCount = state.decisionsSnap && state.decisionsSnap.activeDecisions ? state.decisionsSnap.activeDecisions.length : 0;
     var ledgerOk = !state.decisionsSnap || state.decisionsSnap.ok !== false;
+    var mcpToolsCnt = (state.ecosystem && state.ecosystem.mcpCapabilities && state.ecosystem.mcpCapabilities.counts && state.ecosystem.mcpCapabilities.counts.tools) || 21;
+    var dualMcpCnt = mcpToolsCnt + 3;
     $('kbFoldMeta').textContent = isEn
-      ? ('Locks: ' + decCount + '  |  SHA-256 Ledger: ' + (ledgerOk ? 'OK' : 'Alert') + '  |  Dual-MCP: 21 tools')
-      : ('决策锁 ' + decCount + ' 条  |  SHA-256 账本' + (ledgerOk ? '完好' : '告警') + '  |  双 MCP 21 工具');
+      ? ('Locks: ' + decCount + '  |  SHA-256 Ledger: ' + (ledgerOk ? 'OK' : 'Alert') + '  |  Dual-MCP: ' + dualMcpCnt + ' tools')
+      : ('决策锁 ' + decCount + ' 条  |  SHA-256 账本' + (ledgerOk ? '完好' : '告警') + '  |  双 MCP ' + dualMcpCnt + ' 工具');
+
+    // 5a. Hydrate live v1.2 Sign-Off, PCBA Export Readiness & Intelligence Panels
+    renderKanbanSignOffAndPcba(ws, sc, isEn);
+    renderKanbanIntelligence(ws, isEn);
+    hydrateWorkspaceV12Data(ws);
 
     // 5b. Folded Power Tree & Analog SPICE Card (read-only, shown when present)
     var pt = auditSnap && auditSnap.powerTree ? auditSnap.powerTree : null;
@@ -1108,6 +1126,280 @@ ${buildClientErrorExplainerJs()}
   if ($('kbBoardSelect')) {
     $('kbBoardSelect').addEventListener('change', function(e) {
       if (e.target.value) selectWorkspace(e.target.value);
+    });
+  }
+
+  function wsCacheKey(ws) {
+    return ws ? (ws.id + '@' + (ws.updatedAt || '')) : '';
+  }
+
+  function hydrateWorkspaceV12Data(ws) {
+    if (!ws || !ws.id) return;
+    var key = wsCacheKey(ws);
+    if (state.inflightExtra[key]) return;
+    var needSignOff = !state.signOffCache[key] && Boolean(ws.eprj3Path || (ws.latestAudit && ws.latestAudit.fabSignOff));
+    var needIntel = !state.intelCache[key] && Boolean(ws.latestAudit || (ws.truth && ws.truth.bom && ws.truth.bom.length));
+    if (!needSignOff && !needIntel) return;
+    state.inflightExtra[key] = true;
+    var tasks = [];
+    if (needSignOff) {
+      tasks.push(fetch('/api/workspaces/' + encodeURIComponent(ws.id) + '/signoff', { cache: 'no-store' })
+        .then(function(r) { return r.ok ? r.json() : null; })
+        .then(function(j) { if (j && j.ok) state.signOffCache[key] = j; })
+        .catch(function() {}));
+    }
+    if (needIntel) {
+      tasks.push(fetch('/api/workspaces/' + encodeURIComponent(ws.id) + '/intelligence', { cache: 'no-store' })
+        .then(function(r) { return r.ok ? r.json() : null; })
+        .then(function(j) { if (j && j.ok) state.intelCache[key] = j; })
+        .catch(function() {}));
+    }
+    Promise.all(tasks).finally(function() {
+      delete state.inflightExtra[key];
+      var cur = getActiveEntry();
+      if (cur && cur.workspace.id === ws.id) {
+        renderKanbanSignOffAndPcba(cur.workspace, cur.scorecard, state.lang === 'en');
+        renderKanbanIntelligence(cur.workspace, state.lang === 'en');
+      }
+    });
+  }
+
+  function renderKanbanSignOffAndPcba(ws, sc, isEn) {
+    var key = wsCacheKey(ws);
+    var live = state.signOffCache[key] || null;
+    var auditSnap = ws.latestAudit || null;
+    var so = (live && live.signOffEvaluation) || (auditSnap && auditSnap.signOffEvaluation) || null;
+    var fp = (live && live.boardFingerprint) || (auditSnap && auditSnap.boardFingerprint) || '';
+    var fpShort = fp ? fp.slice(0, 12) : '';
+    var elig = (live && live.pcbaReleaseEligibility) || null;
+    var fab = auditSnap && auditSnap.fabSignOff ? auditSnap.fabSignOff : null;
+
+    var exportBtn = $('kbExportPcbaBtn');
+    var gateRow = $('kbPcbaGateRow');
+    if (exportBtn) {
+      if (ws.eprj3Path) {
+        exportBtn.classList.remove('hidden');
+        var isReady = Boolean(elig && elig.allowed);
+        exportBtn.classList.toggle('primary', isReady);
+      } else {
+        exportBtn.classList.add('hidden');
+      }
+    }
+    if (gateRow) {
+      if (ws.eprj3Path && (elig || so || fab)) {
+        var st = elig ? elig.status : (so ? (so.effectiveGateStatus === 'PASS' ? 'READY' : (so.effectiveGateStatus === 'ERROR' ? 'BLOCKED_ERROR' : (so.effectiveGateStatus === 'NEEDS_SIGN_OFF' ? 'NEEDS_SIGN_OFF' : 'BLOCKED_FAIL'))) : (fab && fab.gateStatus === 'NEEDS_SIGN_OFF' ? 'NEEDS_SIGN_OFF' : 'BLOCKED_FAIL'));
+        var cls = st === 'READY' ? 'is-ready' : (st === 'NEEDS_SIGN_OFF' ? 'is-warn' : 'is-fail');
+        var lbl = st === 'READY'
+          ? (isEn ? 'PCBA Release Ready — verified Gerber + clean BOM/PnP + receipt' : '可导出已验签 PCBA 投板包（含去 DNP 坐标与签核回执）')
+          : st === 'NEEDS_SIGN_OFF'
+            ? (isEn ? 'Pending human sign-off before PCBA export' : '待完成人工签核后即可导出 PCBA 投板包')
+            : st === 'BLOCKED_ERROR'
+              ? (isEn ? 'Blocked (ERROR): sign-off ledger or audit integrity alert' : '已阻断（ERROR）：签核账本损坏或环境异常')
+              : (isEn ? 'Hard blocked: fix errors or export Gerber/BOM/PnP first' : '硬阻断：存在未修复错误或缺少 Gerber/BOM/PnP 制造文件');
+        var fpChip = fpShort ? ('<span class="kb-signoff-fp">SHA-256: ' + esc(fpShort) + '</span>') : '';
+        gateRow.className = 'kb-pcba-gate ' + cls;
+        gateRow.innerHTML = '<span>' + esc(lbl) + '</span>' + fpChip;
+      } else {
+        gateRow.className = 'kb-pcba-gate hidden';
+      }
+    }
+
+    var panel = $('kbSignOffPanel');
+    if (!panel) return;
+    var effStatus = so ? so.effectiveGateStatus : (fab && fab.gateStatus === 'NEEDS_SIGN_OFF' ? 'NEEDS_SIGN_OFF' : null);
+    var pendingItems = so && Array.isArray(so.pendingItems) ? so.pendingItems : (fab && Array.isArray(fab.humanSignOffItems) ? fab.humanSignOffItems : []);
+    var acceptedIds = {};
+    if (so && Array.isArray(so.acceptedAcks)) so.acceptedAcks.forEach(function(a) { acceptedIds[a.itemId] = a; });
+    var allItems = (fab && Array.isArray(fab.humanSignOffItems) && fab.humanSignOffItems.length) ? fab.humanSignOffItems : pendingItems;
+
+    if (effStatus === 'ERROR') {
+      panel.className = 'kb-signoff-panel is-err';
+      panel.innerHTML = '<div class="kb-signoff-panel-head"><strong>' + (isEn ? 'Sign-Off Ledger Integrity Error' : '签核账本完整性告警') + '</strong>' + badge('ERROR') + '</div>'
+        + '<div class="kb-signoff-desc">' + esc((so && (so.ledgerError || so.summary)) || 'Ledger verification failed.') + '</div>';
+      return;
+    }
+    if (effStatus !== 'NEEDS_SIGN_OFF' || allItems.length === 0) {
+      panel.className = 'kb-signoff-panel hidden';
+      panel.innerHTML = '';
+      return;
+    }
+
+    var prevBy = ($('kbSignOffBy') && $('kbSignOffBy').value) || '';
+    var prevRat = ($('kbSignOffRationale') && $('kbSignOffRationale').value) || '';
+    var rowsHtml = allItems.map(function(item) {
+      var ack = acceptedIds[item.id] || null;
+      var ex = __edaExplainDiag({ code: item.id, message: item.requiredAction || item.reason }, isEn);
+      var refs = (item.designators || []).join(', ');
+      return '<div class="kb-signoff-ack-row">'
+        + '<div class="kb-signoff-ack-info">'
+          + '<div class="kb-signoff-title">' + esc(ex.title) + (refs ? (' <span class="kb-signoff-refs">' + esc(refs) + '</span>') : '') + '</div>'
+          + '<div class="kb-signoff-desc">' + esc(isEn ? (item.requiredAction || item.reason) : (ex.action || ex.desc)) + '</div>'
+        + '</div>'
+        + (ack
+          ? ('<span class="badge badge-pass">' + esc(isEn ? ('Signed · ' + ack.signedBy) : ('已签 · ' + ack.signedBy)) + '</span>')
+          : ('<button type="button" class="btn sm primary" data-signoff-item="' + esc(item.id) + '">' + (isEn ? 'Confirm Sign-Off' : '确认签核') + '</button>'))
+      + '</div>';
+    }).join('');
+
+    panel.className = 'kb-signoff-panel';
+    panel.innerHTML =
+      '<div class="kb-signoff-panel-head">'
+        + '<strong>' + (isEn ? 'Human Engineering Sign-Off' : '人工签核确认') + '</strong>'
+        + '<span class="kb-signoff-fp">' + (fpShort ? (isEn ? ('Board ' + fpShort + ' · auto-invalidates on edit') : ('板卡指纹 ' + fpShort + ' · 改板自动失效')) : '') + '</span>'
+      + '</div>'
+      + '<div class="kb-signoff-form">'
+        + '<input type="text" id="kbSignOffBy" value="' + esc(prevBy) + '" placeholder="' + (isEn ? 'Signer name (e.g. Leo)' : '签核工程师姓名') + '" aria-label="' + (isEn ? 'Signer name' : '签核工程师姓名') + '" />'
+        + '<input type="text" id="kbSignOffRationale" value="' + esc(prevRat) + '" placeholder="' + (isEn ? 'Engineering rationale (required)' : '工程确认依据（必填）') + '" aria-label="' + (isEn ? 'Sign-off rationale' : '工程确认依据') + '" />'
+      + '</div>'
+      + rowsHtml;
+
+    panel.querySelectorAll('button[data-signoff-item]').forEach(function(btn) {
+      btn.addEventListener('click', async function() {
+        var itemId = btn.getAttribute('data-signoff-item');
+        var signedBy = ($('kbSignOffBy') ? $('kbSignOffBy').value : '').trim();
+        var rationale = ($('kbSignOffRationale') ? $('kbSignOffRationale').value : '').trim();
+        if (!signedBy || !rationale) {
+          showToast(isEn ? 'Please enter signer name and rationale' : '请先填写签核人姓名与工程确认依据', 'copper');
+          return;
+        }
+        btn.disabled = true;
+        try {
+          var r = await fetch('/api/workspaces/' + encodeURIComponent(ws.id) + '/signoff', {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ itemId: itemId, signedBy: signedBy, rationale: rationale }),
+          });
+          var j = await r.json();
+          if (!r.ok || !j.ok) {
+            btn.disabled = false;
+            showToast(j.error || ('HTTP ' + r.status), 'err');
+            return;
+          }
+          delete state.signOffCache[key];
+          var nextWs = j.workspace || ws;
+          state.signOffCache[wsCacheKey(nextWs)] = j;
+          renderKanbanSignOffAndPcba(nextWs, isEn);
+          showToast(isEn ? ('Signed off ' + itemId) : ('已完成人工签核：' + itemId));
+          await refreshAll(ws.id);
+        } catch (err) {
+          btn.disabled = false;
+          showToast(String(err), 'err');
+        }
+      });
+    });
+  }
+
+  function renderKanbanIntelligence(ws, isEn) {
+    var key = wsCacheKey(ws);
+    var intel = state.intelCache[key] || null;
+    var la = ws.latestAudit || null;
+    var fixPlan = (intel && intel.fixPlan) || (la && la.fixPlan) || null;
+    var bomOpt = (intel && intel.bomOptimization) || (la && la.bomOptimization) || null;
+    var autoBoard = (intel && intel.autoBoardAudit) || (la && la.autoBoardAudit) || null;
+
+    var fixFold = $('kbFixPlanFold'), fixBox = $('kbFixPlanBox');
+    if (fixFold && fixBox) {
+      if (fixPlan && Array.isArray(fixPlan.actions) && fixPlan.actions.length > 0) {
+        fixFold.classList.remove('hidden');
+        fixBox.innerHTML = '<div class="sub" style="margin-bottom:8px;">' + esc(fixPlan.summaryZh || '') + '</div>'
+          + fixPlan.actions.slice(0, 8).map(function(a) {
+            var pCls = a.priority === 'P0_BLOCKER' ? 'badge-fail' : (a.priority === 'P1_HIGH' ? 'badge-warn' : 'badge-pass');
+            return '<div class="kb-signoff-item">'
+              + '<div class="kb-signoff-head"><span class="kb-signoff-title">' + esc(a.titleZh) + '</span><span class="badge ' + pCls + '">' + esc(a.priority) + '</span></div>'
+              + (a.formula ? ('<div class="kb-formula">' + esc(a.formula) + '</div>') : '')
+              + (a.recommendedValue ? ('<div class="diag-action">' + (isEn ? 'Target: ' : '推荐规格：') + esc(a.recommendedValue) + '</div>') : '')
+              + '<div class="kb-signoff-desc">' + esc((a.stepsZh || []).join(' ')) + '</div>'
+            + '</div>';
+          }).join('');
+      } else {
+        fixFold.classList.add('hidden');
+      }
+    }
+
+    var bomFold = $('kbBomOptFold'), bomBox = $('kbBomOptBox');
+    if (bomFold && bomBox) {
+      if (bomOpt && bomOpt.beforeBatchCosts && Array.isArray(bomOpt.beforeBatchCosts.tiers)) {
+        bomFold.classList.remove('hidden');
+        var tierRows = bomOpt.beforeBatchCosts.tiers.map(function(bt, i) {
+          var at = bomOpt.afterBatchCosts && bomOpt.afterBatchCosts.tiers ? bomOpt.afterBatchCosts.tiers[i] : bt;
+          var save = Math.max(0, Number(bt.totalAssemblyDeltaUsd || 0) - Number((at && at.totalAssemblyDeltaUsd) || 0));
+          return '<tr><td>' + bt.quantity + ' pcs</td><td>$' + Number(bt.totalAssemblyDeltaUsd).toFixed(2) + '</td><td>$' + Number((at && at.totalAssemblyDeltaUsd) || 0).toFixed(2) + '</td><td class="kb-history-best">-$' + save.toFixed(2) + '</td></tr>';
+        }).join('');
+        var subsHtml = (bomOpt.basicSubstitutions || []).slice(0, 6).map(function(s) {
+          return '<div class="kb-signoff-item"><div class="kb-signoff-head"><span class="kb-signoff-title">' + esc((s.designators || []).join(', ')) + ' → Basic ' + esc(s.candidate && s.candidate.lcsc) + '</span><span class="badge badge-pass">-$' + Number(s.estimatedFeederFeeSavingsUsd || 0).toFixed(2) + '</span></div><div class="kb-signoff-desc">' + esc(s.rationale || '') + '</div></div>';
+        }).join('');
+        bomBox.innerHTML =
+          '<div class="kb-spec-strip">'
+            + '<div class="kb-spec-cell">' + (isEn ? 'Basic Swaps' : '基础库可替') + '<strong class="ok">' + (bomOpt.basicSubstitutions || []).length + '</strong></div>'
+            + '<div class="kb-spec-cell">' + (isEn ? 'Max Savings' : '最高可省') + '<strong class="ok">$' + Number(bomOpt.maxEstimatedSavingsUsd || 0).toFixed(2) + '</strong></div>'
+            + '<div class="kb-spec-cell">' + (isEn ? 'Supply Risk' : '供应链风险') + '<strong class="' + (bomOpt.riskLevel === 'HIGH' ? 'fail' : (bomOpt.riskLevel === 'MEDIUM' ? 'warn' : 'ok')) + '">' + esc(bomOpt.riskLevel || 'LOW') + '</strong></div>'
+          + '</div>'
+          + '<div class="table-scroll"><table class="kb-history-table"><thead><tr><th>' + (isEn ? 'Batch' : '批量') + '</th><th>' + (isEn ? 'Before' : '优化前') + '</th><th>' + (isEn ? 'After' : '优化后') + '</th><th>' + (isEn ? 'Save' : '省费') + '</th></tr></thead><tbody>' + tierRows + '</tbody></table></div>'
+          + (subsHtml ? ('<div class="kb-signoff-list" style="margin-top:8px;">' + subsHtml + '</div>') : '');
+      } else {
+        bomFold.classList.add('hidden');
+      }
+    }
+
+    var abFold = $('kbAutoBoardFold'), abBox = $('kbAutoBoardBox');
+    if (abFold && abBox) {
+      if (autoBoard && autoBoard.status !== 'SKIPPED') {
+        abFold.classList.remove('hidden');
+        var mStrip = (autoBoard.ruleMetrics || []).map(function(m) {
+          var cls = m.status === 'FAIL' ? 'fail' : (m.status === 'WARN' ? 'warn' : (m.status === 'PASS' ? 'ok' : ''));
+          return '<div class="kb-spec-cell">' + esc(m.ruleId.replace(/^AUTO_/, '')) + '<strong class="' + cls + '">' + esc(m.status) + '</strong></div>';
+        }).join('');
+        var fHtml = (autoBoard.findings || []).length > 0
+          ? '<div class="kb-signoff-list">' + autoBoard.findings.slice(0, 6).map(function(f) {
+              var ex = __edaExplainDiag(f, isEn);
+              var dim = (typeof f.measuredMm === 'number' && typeof f.limitMm === 'number') ? (' (' + f.measuredMm + 'mm / ' + f.limitMm + 'mm)') : '';
+              return '<div class="kb-signoff-item"><div class="kb-signoff-head"><span class="kb-signoff-title">' + esc(ex.title + dim) + '</span>' + badge(f.severity || 'WARN') + '</div>'
+                + (ex.action ? ('<div class="diag-action">' + (isEn ? 'Next: ' : '处理建议：') + esc(ex.action) + '</div>') : '')
+                + '<div class="kb-signoff-desc">' + esc(ex.desc) + '</div>'
+                + __edaRenderDiagFold(ex, isEn) + '</div>';
+            }).join('') + '</div>'
+          : '<div class="sub">' + (isEn ? 'All automatic PCB EMC / PI / HV clearance checks passed.' : '自动 PCB EMC/PI/高压间距体检全部通过。') + '</div>';
+        abBox.innerHTML = '<div class="kb-spec-strip">' + mStrip + '</div>' + fHtml;
+      } else {
+        abFold.classList.add('hidden');
+      }
+    }
+  }
+
+  if ($('kbExportPcbaBtn')) {
+    $('kbExportPcbaBtn').addEventListener('click', async function() {
+      var active = getActiveEntry();
+      if (!active) return;
+      var btn = $('kbExportPcbaBtn');
+      var isEn = state.lang === 'en';
+      btn.disabled = true;
+      try {
+        var res = await fetch('/api/workspaces/' + encodeURIComponent(active.workspace.id) + '/export-pcba-pack', {
+          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({}),
+        });
+        if (!res.ok) {
+          var j = await res.json().catch(function() { return {}; });
+          showToast(j.error || (isEn ? 'PCBA pack export blocked' : 'PCBA 投板包导出已阻断'), 'err');
+          delete state.signOffCache[wsCacheKey(active.workspace)];
+          await refreshAll(active.workspace.id);
+          return;
+        }
+        var blob = await res.blob();
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        var cd = res.headers.get('content-disposition') || '';
+        var fm = cd.match(/filename="([^"]+)"/);
+        a.href = url;
+        a.download = fm ? fm[1] : (active.workspace.id + '-pcba-release.zip');
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+        showToast(isEn ? 'Verified PCBA release pack exported' : '已导出通过验签的 PCBA 投板包 (.zip)');
+      } catch (err) {
+        showToast(String(err), 'err');
+      } finally {
+        btn.disabled = false;
+      }
     });
   }
   if ($('kbCopyBriefBtn')) {

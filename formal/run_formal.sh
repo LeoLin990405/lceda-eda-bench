@@ -75,10 +75,14 @@ cert = {
     "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "allPassed": bool(
         int(sorry_count) == 0
+        and int(theorem_count) >= 16
         and z3_data.get("allProved")
+        and int(z3_data.get("provedCount", 0)) >= 7
         and quint_ok
         and tlc_ok
         and hyp_m is not None
+        and hyp_passed >= 14
+        and hyp_passed == hyp_total
     ),
     "summary": {
         "enginesPassed": 5,
@@ -90,7 +94,7 @@ cert = {
         "tlcStatesGenerated": int(tlc_m.group(1)) if tlc_m else 0,
         "tlcDistinctStates": int(tlc_m.group(2)) if tlc_m else 0,
         "tlcSearchDepth": int(tlc_depth_m.group(1)) if tlc_depth_m else 0,
-        "hypothesisSuitesPassed": int(hyp_m.group(1)) if hyp_m else 0,
+        "hypothesisSuitesPassed": hyp_passed,
         "realBugsCaughtAndFixed": 4,
     },
     "engines": [
@@ -111,6 +115,11 @@ cert = {
                 "calibration_gate_sound (INV-EDD-4)",
                 "dedup_score_bounded (BUG-FV-01: 0 <= score <= 100)",
                 "layer_points_exact_vectors (BUG-AUD-30: [20,15,25,30,10] & half-up [10,8,13,15,5])",
+                "fab_hard_fail_always_blocks_ready (v1.2 PCBA release gate)",
+                "unsigned_signoff_blocks_ready (v1.2 NEEDS_SIGN_OFF completeness)",
+                "board_hash_change_invalidates_signoff (v1.2 SHA-256 fingerprint binding)",
+                "signoff_cannot_waive_hard_fail (v1.2 non-waivable hard FAIL/ERROR)",
+                "infra_error_maps_to_exit_code_2 (v1.2 INV-AIDD-1 exit code 2)",
             ],
         },
         {
@@ -119,7 +128,7 @@ cert = {
             "version": f"Z3 {z3_data['z3Version']}",
             "target": "formal/z3/verify_eda_physics_and_guard.py",
             "status": "PASSED" if z3_data.get("allProved") else "FAILED",
-            "metric": f"{z3_data['provedCount']}/4 SMT theorems + UNSAT core",
+            "metric": f"{z3_data['provedCount']}/{len(z3_data['proofs'])} SMT theorems + UNSAT core",
             "invariants": [f"{p['id']}: {p['name']}" for p in z3_data["proofs"]],
         },
         {
@@ -161,14 +170,18 @@ cert = {
             "name": "Hypothesis Spec-to-Code Refinement (dist/)",
             "version": "Hypothesis + pytest on compiled Node.js dist/",
             "target": "formal/hypothesis/test_dist_refinement.py",
-            "status": "PASSED" if hyp_m else "FAILED",
-            "metric": f"{hyp_passed}/{hyp_total} property & parity suites (~940+ generated cases)",
+            "status": "PASSED" if hyp_m and hyp_passed == hyp_total else "FAILED",
+            "metric": f"{hyp_passed}/{hyp_total} property & parity suites (~1,440+ generated cases)",
             "invariants": [
                 "aggregateVerdict & computeDeterministicScore [0, 100] + Lean weight/half-up parity",
                 "computeEddConfusionMetrics 4-state isolation + Lean FF/PF/PP/FP cell parity",
                 "buildVendorLeaderboard dual-denominator monotonicity",
                 "evaluatePreWriteGate case/whitespace/JSON bypass resistance",
                 "decideRepairLoopStep & computeHardwareDiff NoRegressionPromotion parity",
+                "evaluateSignOffAgainstFabGate & evaluatePcbaReleaseGate Lean Theorems 12-16 parity",
+                "computeBatchPcbaCost & optimizeBomForJlcpcb cost conservation, amortization & safety rejections",
+                "nearestE24Ohm, nextStandardVoltageV, computeI2cPullupTargetOhm & buildDeterministicFixPlan determinism",
+                "computeIpc2221ClearanceMm monotonicity/layer ordering & evaluateAutoBoardRules SKIPPED safety",
             ],
         },
     ],

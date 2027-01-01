@@ -1,12 +1,22 @@
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { optimizeBomForJlcpcb } from '../core/bom-optimizer.js';
 import {
   evaluatePreWriteGate,
   type ProposedHardwareMutation,
 } from '../core/decision-guard.js';
+import { decodePickAndPlaceText } from '../core/dfm-parser.js';
 import type { DeratingProfile } from '../core/fab-verify.js';
+import {
+  buildDeterministicFixPlan,
+  type FixBomConsolidationInput,
+  type FixBomSubstitutionInput,
+  type FixHumanSignOffInput,
+  type FixPlanFindingInput,
+} from '../core/fix-planner.js';
 import { deriveLcscStockStatus } from '../core/lcsc-truth.js';
+import { parseBomCsv, parseJlcNetlist, type BomRow, type ParsedNetlist } from '../core/netlist-parser.js';
 import {
   synthesizeSkillPatchSuggestions,
   type SkillFailureEvidence,
@@ -37,7 +47,8 @@ import type { CanvasMarkerInput, CrossProbeDocKind, CrossProbeSeverity } from '.
 import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { discoverActiveJlcGuiProjects } from '../runners/watch-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
-import { auditProject } from '../runners/project-auditor.js';
+import { exportVerifiedPcbaPack, verifyPcbaPackZip } from '../runners/pcba-packager.js';
+import { auditProject, type AuditSummaryRecord } from '../runners/project-auditor.js';
 import {
   runSkillAbBenchmark,
   type SkillCustomExecutor,
@@ -125,6 +136,10 @@ export const MCP_TOOLS: McpToolDefinition[] = [
           type: 'string',
           enum: ['desktop', 'strict', 'automotive'],
           description: 'Optional reliability derating profile for Fab Sign-Off Gate (default: desktop).',
+        },
+        signOffStorePath: {
+          type: 'string',
+          description: 'Optional path to SHA-256 hash-chained human sign-off ledger (.eda-bench/signoffs.jsonl).',
         },
         outDir: {
           type: 'string',
@@ -347,6 +362,10 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         decisionsStorePath: {
           type: 'string',
           description: 'Optional path to SHA-256 hash-chained memfw decisions.jsonl ledger to enforce locked design decisions.',
+        },
+        signOffStorePath: {
+          type: 'string',
+          description: 'Optional path to SHA-256 hash-chained human sign-off ledger (.eda-bench/signoffs.jsonl).',
         },
         photoPath: {
           type: 'string',
@@ -630,6 +649,148 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'eda_export_pcba_pack',
+    description:
+      'Gated, deterministic JLCPCB PCBA Release Pack exporter & offline verifier: enforces board SHA-256 fingerprint, verified human sign-off ledger, 5-layer PASS, and zero-DNP BOM/PnP sanitization before writing a reproducible manifest-hashed ZIP (or verifies an existing pack when action="verify" / zipPath is supplied).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: {
+          type: 'string',
+          enum: ['export', 'verify'],
+          description: 'Operation mode: "export" (default) builds a gated PCBA ZIP; "verify" validates an existing PCBA ZIP offline.',
+        },
+        projectPath: {
+          type: 'string',
+          description: 'Path to .eprj3 file or project directory (required for export).',
+        },
+        outZipPath: {
+          type: 'string',
+          description: 'Output ZIP path for export mode (defaults to runs/mcp/pcba-pack-*/pcba-release.zip).',
+        },
+        zipPath: {
+          type: 'string',
+          description: 'Existing PCBA Release Pack ZIP path to verify offline when action="verify".',
+        },
+        signOffStorePath: {
+          type: 'string',
+          description: 'Optional path to SHA-256 hash-chained human sign-off ledger (.eda-bench/signoffs.jsonl).',
+        },
+        profile: {
+          type: 'string',
+          enum: ['desktop', 'strict', 'automotive'],
+          description: 'Reliability derating profile (desktop | strict | automotive).',
+        },
+        gerberZipPath: {
+          type: 'string',
+          description: 'Optional pre-exported Gerber ZIP path.',
+        },
+        bomCsvPath: {
+          type: 'string',
+          description: 'Optional pre-exported BOM CSV path.',
+        },
+        pnpCsvPath: {
+          type: 'string',
+          description: 'Optional pre-exported Pick&Place CSV/TSV path.',
+        },
+        certificateHtmlPath: {
+          type: 'string',
+          description: 'Optional audit-certificate.html path to embed into the release ZIP.',
+        },
+        auditSummaryPath: {
+          type: 'string',
+          description: 'Optional pre-computed audit-summary.json path to avoid re-running headless CLI.',
+        },
+        includePcb: {
+          type: 'boolean',
+          description: 'When running live audit during export, include full PCB checks (default: true).',
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'eda_optimize_bom',
+    description:
+      'Pure JLCPCB PCBA Batch Cost & BOM Optimizer: computes 5/20/100 batch cost amortization, identifies safe JLCPCB Basic drop-in substitutions (never downgrading voltage/power/dielectric/tolerance), duplicate passive consolidations, and supply-chain risks from BOM/netlist files or a .eprj3 project.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectPath: {
+          type: 'string',
+          description: 'Optional .eprj3 file or project directory (used when bomCsvPath and netlistPath are not provided).',
+        },
+        bomCsvPath: {
+          type: 'string',
+          description: 'Optional BOM CSV path for direct offline optimization without launching JLCEDA CLI.',
+        },
+        netlistPath: {
+          type: 'string',
+          description: 'Optional .enet JSON netlist path for direct offline optimization.',
+        },
+        quantities: {
+          type: 'array',
+          items: { type: 'number' },
+          description: 'Batch quantities to compute amortization tiers for (default: [5, 20, 100]).',
+        },
+        fxCnyPerUsd: {
+          type: 'number',
+          description: 'Optional USD->CNY conversion rate (default: 7.25).',
+        },
+        offline: {
+          type: 'boolean',
+          description: 'When true, skips live LCSC catalog queries when auditing projectPath.',
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'eda_suggest_fixes',
+    description:
+      'Deterministic, physics-grounded Hardware Fix Planner: converts L1-L5 Judge findings, Fab Sign-Off items, Auto-Board EMC/PI findings, and BOM optimizer items into exact numerical repair actions (IPC-2221B widths, E24 I2C pull-ups, standard voltage/SMD power tiers) with plain Chinese steps and structured Agent patch intents.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        reportPath: {
+          type: 'string',
+          description: 'Optional path to report.json, audit-summary.json, or unified-scorecard.json.',
+        },
+        profile: {
+          type: 'string',
+          enum: ['desktop', 'strict', 'automotive'],
+          description: 'Target reliability derating profile (desktop | strict | automotive).',
+        },
+        findings: {
+          type: 'array',
+          description: 'Optional inline findings array ({ layer?, severity, code, message, location?, designator?, net?, measuredMm?, limitMm?, xMm?, yMm? }).',
+          items: { type: 'object' },
+        },
+        dnpLeakedInPnp: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional list of DNP designators leaked into Pick&Place.',
+        },
+        humanSignOffItems: {
+          type: 'array',
+          items: { type: 'object' },
+          description: 'Optional pending human sign-off items.',
+        },
+        bomSubstitutions: {
+          type: 'array',
+          items: { type: 'object' },
+          description: 'Optional safe JLCPCB Basic drop-in substitutions.',
+        },
+        consolidations: {
+          type: 'array',
+          items: { type: 'object' },
+          description: 'Optional passive BOM consolidations.',
+        },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 function okJson(payload: unknown, isError = false): McpToolCallResult {
@@ -703,6 +864,10 @@ export async function executeMcpTool(
         outDir,
         includePcb: args.includePcb === true,
         profile,
+        signOffStorePath:
+          typeof args.signOffStorePath === 'string' && args.signOffStorePath.trim()
+            ? path.resolve(args.signOffStorePath.trim())
+            : undefined,
         driver: deps.driver,
         cliVersionOverride: deps.cliVersionOverride,
       });
@@ -717,6 +882,11 @@ export async function executeMcpTool(
         health: res.health,
         powerTree: res.powerTree,
         fabSignOff: res.fabSignOff,
+        boardFingerprint: res.boardFingerprint,
+        signOffEvaluation: res.signOffEvaluation,
+        autoBoardAudit: res.autoBoardAudit,
+        bomOptimization: res.bomOptimization,
+        fixPlan: res.fixPlan,
         artifacts: res.report.artifacts,
       });
     }
@@ -916,6 +1086,10 @@ export async function executeMcpTool(
         decisionsStorePath:
           typeof args.decisionsStorePath === 'string' && args.decisionsStorePath.trim()
             ? path.resolve(args.decisionsStorePath.trim())
+            : undefined,
+        signOffStorePath:
+          typeof args.signOffStorePath === 'string' && args.signOffStorePath.trim()
+            ? path.resolve(args.signOffStorePath.trim())
             : undefined,
         outDir,
         driver: deps.driver,
@@ -1149,6 +1323,228 @@ export async function executeMcpTool(
         },
         res.report.comparison.verdict === 'SKILL_REGRESSED' || res.report.comparison.verdict === 'INFRA_ERROR',
       );
+    }
+
+    case 'eda_export_pcba_pack': {
+      const action = typeof args.action === 'string' ? args.action.trim().toLowerCase() : 'export';
+      const zipPath = typeof args.zipPath === 'string' ? args.zipPath.trim() : '';
+      if (action === 'verify' || (!args.projectPath && zipPath)) {
+        if (!zipPath) return okJson({ error: 'Missing required argument: zipPath (for action="verify")' }, true);
+        const ver = await verifyPcbaPackZip(zipPath);
+        return okJson(ver, !ver.valid);
+      }
+      const projectPath = typeof args.projectPath === 'string' ? args.projectPath.trim() : '';
+      if (!projectPath) return okJson({ error: 'Missing required argument: projectPath' }, true);
+      const rawProfile = typeof args.profile === 'string' ? args.profile.trim().toLowerCase() : '';
+      const profile: DeratingProfile | undefined =
+        rawProfile === 'desktop' || rawProfile === 'strict' || rawProfile === 'automotive' ? rawProfile : undefined;
+      if (rawProfile && !profile) {
+        return okJson({ error: `Invalid profile "${rawProfile}". Expected desktop | strict | automotive.` }, true);
+      }
+      let auditResult: AuditSummaryRecord | undefined;
+      if (typeof args.auditSummaryPath === 'string' && args.auditSummaryPath.trim()) {
+        try {
+          auditResult = JSON.parse(await readFile(path.resolve(args.auditSummaryPath.trim()), 'utf8')) as AuditSummaryRecord;
+        } catch (err) {
+          return okJson({ error: `Failed to read auditSummaryPath: ${err instanceof Error ? err.message : String(err)}` }, true);
+        }
+      }
+      const outZipPath =
+        typeof args.outZipPath === 'string' && args.outZipPath.trim()
+          ? path.resolve(args.outZipPath.trim())
+          : path.join(defaultOutDir('pcba-pack', deps.repoRoot), 'pcba-release.zip');
+      const res = await exportVerifiedPcbaPack({
+        projectPath,
+        outZipPath,
+        signOffStorePath:
+          typeof args.signOffStorePath === 'string' && args.signOffStorePath.trim()
+            ? path.resolve(args.signOffStorePath.trim())
+            : undefined,
+        profile,
+        auditResult,
+        gerberZipPath: typeof args.gerberZipPath === 'string' && args.gerberZipPath.trim() ? args.gerberZipPath.trim() : undefined,
+        bomCsvPath: typeof args.bomCsvPath === 'string' && args.bomCsvPath.trim() ? args.bomCsvPath.trim() : undefined,
+        pnpCsvPath: typeof args.pnpCsvPath === 'string' && args.pnpCsvPath.trim() ? args.pnpCsvPath.trim() : undefined,
+        certificateHtmlPath:
+          typeof args.certificateHtmlPath === 'string' && args.certificateHtmlPath.trim()
+            ? args.certificateHtmlPath.trim()
+            : undefined,
+        includePcb: args.includePcb !== false,
+        driver: deps.driver,
+      });
+      return okJson(res, !res.allowed);
+    }
+
+    case 'eda_optimize_bom': {
+      const projectPath = typeof args.projectPath === 'string' ? args.projectPath.trim() : '';
+      const bomCsvPath = typeof args.bomCsvPath === 'string' ? args.bomCsvPath.trim() : '';
+      const netlistPath = typeof args.netlistPath === 'string' ? args.netlistPath.trim() : '';
+      if (!projectPath && !bomCsvPath && !netlistPath) {
+        return okJson({ error: 'Provide at least one of projectPath, bomCsvPath, or netlistPath.' }, true);
+      }
+      const quantities = Array.isArray(args.quantities)
+        ? args.quantities.filter((n): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 1)
+        : undefined;
+      const fxCnyPerUsd =
+        typeof args.fxCnyPerUsd === 'number' && Number.isFinite(args.fxCnyPerUsd) && args.fxCnyPerUsd > 0
+          ? args.fxCnyPerUsd
+          : undefined;
+      let netlist: ParsedNetlist | null = null;
+      let bom: BomRow[] | null = null;
+      let tempDir: string | null = null;
+      try {
+        if (netlistPath) netlist = parseJlcNetlist(await readFile(path.resolve(netlistPath), 'utf8'));
+        if (bomCsvPath) {
+          const { text } = decodePickAndPlaceText(await readFile(path.resolve(bomCsvPath)));
+          const nl = text.indexOf('\n');
+          const head = nl >= 0 ? text.slice(0, nl) : text;
+          const norm = !/supplier part/i.test(head) && /lcsc part\s*#/i.test(head)
+            ? `${head.replace(/lcsc part\s*#/i, 'Supplier Part')}${nl >= 0 ? text.slice(nl) : ''}`
+            : text;
+          bom = parseBomCsv(norm);
+        }
+        if (!netlist && !bom && projectPath) {
+          tempDir = await mkdtemp(path.join(os.tmpdir(), 'eda-mcp-opt-bom-'));
+          const audited = await auditProject({
+            projectPath,
+            outDir: tempDir,
+            verifyLcsc: args.offline !== true,
+            driver: deps.driver,
+            catalogClient: deps.catalogClient,
+            cliVersionOverride: deps.cliVersionOverride,
+          });
+          if (audited.report.artifacts.netlistPath) {
+            netlist = parseJlcNetlist(await readFile(audited.report.artifacts.netlistPath, 'utf8'));
+          }
+          if (audited.report.artifacts.bomPath) {
+            const { text } = decodePickAndPlaceText(await readFile(audited.report.artifacts.bomPath));
+            bom = parseBomCsv(text);
+          }
+          if (!netlist && !bom) {
+            return okJson({ error: 'Unable to extract netlist or BOM from projectPath.', verdict: audited.summary.verdict }, true);
+          }
+        }
+        const report = optimizeBomForJlcpcb({ netlist, bom, quantities, fxCnyPerUsd });
+        return okJson(report);
+      } catch (err) {
+        return okJson({ error: err instanceof Error ? err.message : String(err) }, true);
+      } finally {
+        if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => {});
+      }
+    }
+
+    case 'eda_suggest_fixes': {
+      const reportPath = typeof args.reportPath === 'string' ? args.reportPath.trim() : '';
+      const rawProfile = typeof args.profile === 'string' ? args.profile.trim().toLowerCase() : '';
+      const profile: DeratingProfile | undefined =
+        rawProfile === 'desktop' || rawProfile === 'strict' || rawProfile === 'automotive' ? rawProfile : undefined;
+      if (rawProfile && !profile) {
+        return okJson({ error: `Invalid profile "${rawProfile}". Expected desktop | strict | automotive.` }, true);
+      }
+      const findings: FixPlanFindingInput[] = [];
+      let dnpLeakedInPnp = Array.isArray(args.dnpLeakedInPnp)
+        ? args.dnpLeakedInPnp.map((x) => String(x)).filter(Boolean)
+        : undefined;
+      let humanSignOffItems = Array.isArray(args.humanSignOffItems)
+        ? (args.humanSignOffItems as FixHumanSignOffInput[])
+        : undefined;
+      let bomSubstitutions = Array.isArray(args.bomSubstitutions)
+        ? (args.bomSubstitutions as FixBomSubstitutionInput[])
+        : undefined;
+      let consolidations = Array.isArray(args.consolidations)
+        ? (args.consolidations as FixBomConsolidationInput[])
+        : undefined;
+      let effectiveProfile: DeratingProfile = profile ?? 'desktop';
+
+      if (reportPath) {
+        try {
+          const parsed = JSON.parse(await readFile(path.resolve(reportPath), 'utf8')) as Record<string, unknown>;
+          const pushArr = (arr: unknown, defaultLayer?: string): void => {
+            if (!Array.isArray(arr)) return;
+            for (const x of arr) {
+              if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
+              const o = x as Record<string, unknown>;
+              if (typeof o.code !== 'string' || typeof o.message !== 'string') continue;
+              const sev = o.severity === 'error' || o.severity === 'warn' || o.severity === 'warning' || o.severity === 'info' ? o.severity : 'warn';
+              findings.push({
+                layer: typeof o.layer === 'string' ? o.layer : defaultLayer,
+                severity: sev,
+                code: o.code,
+                message: o.message,
+                location: typeof o.location === 'string' ? o.location : undefined,
+                designator: typeof o.designator === 'string' ? o.designator : undefined,
+                net: typeof o.net === 'string' ? o.net : undefined,
+                measuredMm: typeof o.measuredMm === 'number' ? o.measuredMm : undefined,
+                limitMm: typeof o.limitMm === 'number' ? o.limitMm : undefined,
+                xMm: typeof o.xMm === 'number' ? o.xMm : undefined,
+                yMm: typeof o.yMm === 'number' ? o.yMm : undefined,
+              });
+            }
+          };
+          pushArr(parsed.findings);
+          if (Array.isArray(parsed.layers)) {
+            for (const l of parsed.layers) {
+              if (l && typeof l === 'object') {
+                const lo = l as Record<string, unknown>;
+                pushArr(lo.findings, typeof lo.layer === 'string' ? lo.layer : undefined);
+              }
+            }
+          }
+          const fab = parsed.fabSignOff && typeof parsed.fabSignOff === 'object' ? (parsed.fabSignOff as Record<string, unknown>) : null;
+          if (fab) {
+            pushArr(fab.findings, 'FAB_SIGN_OFF');
+            if (!dnpLeakedInPnp && Array.isArray(fab.dnpLeakedInPnp)) dnpLeakedInPnp = fab.dnpLeakedInPnp as string[];
+            if (!humanSignOffItems && Array.isArray(fab.humanSignOffItems)) humanSignOffItems = fab.humanSignOffItems as FixHumanSignOffInput[];
+            if (!profile && (fab.profile === 'desktop' || fab.profile === 'strict' || fab.profile === 'automotive')) effectiveProfile = fab.profile;
+          }
+          const autoB = parsed.autoBoardAudit && typeof parsed.autoBoardAudit === 'object' ? (parsed.autoBoardAudit as Record<string, unknown>) : null;
+          if (autoB) pushArr(autoB.findings, 'AUTO_BOARD_AUDIT');
+          const bomOpt = parsed.bomOptimization && typeof parsed.bomOptimization === 'object' ? (parsed.bomOptimization as Record<string, unknown>) : null;
+          if (bomOpt && Array.isArray(bomOpt.basicSubstitutions) && !bomSubstitutions) {
+            bomSubstitutions = (bomOpt.basicSubstitutions as Array<Record<string, unknown>>).map((s) => ({
+              designators: Array.isArray(s.designators) ? (s.designators as string[]) : [],
+              fromLcsc: typeof s.fromLcscCode === 'string' ? s.fromLcscCode : undefined,
+              toLcsc: String((s.candidate as Record<string, unknown> | undefined)?.lcsc ?? ''),
+              footprint: typeof s.packageFamily === 'string' ? s.packageFamily : undefined,
+              estimatedSavingsUsd: typeof s.estimatedFeederFeeSavingsUsd === 'number' ? s.estimatedFeederFeeSavingsUsd : undefined,
+              reason: typeof s.rationale === 'string' ? s.rationale : undefined,
+            }));
+          }
+          if (bomOpt && Array.isArray(bomOpt.consolidations) && !consolidations) {
+            consolidations = (bomOpt.consolidations as Array<Record<string, unknown>>).map((c) => ({
+              designators: [
+                ...(Array.isArray(c.keepDesignators) ? (c.keepDesignators as string[]) : []),
+                ...(Array.isArray(c.absorbedDesignators) ? (c.absorbedDesignators as string[]) : []),
+              ],
+              targetLcsc: typeof c.keepLcscCode === 'string' ? c.keepLcscCode : undefined,
+              value: typeof c.valueLabel === 'string' ? c.valueLabel : undefined,
+              footprint: typeof c.packageFamily === 'string' ? c.packageFamily : undefined,
+              uniquePartsSaved: typeof c.eliminatedUniqueParts === 'number' ? c.eliminatedUniqueParts : undefined,
+              estimatedSavingsUsd: typeof c.estimatedFeederFeeSavingsUsd === 'number' ? c.estimatedFeederFeeSavingsUsd : undefined,
+              reason: typeof c.rationale === 'string' ? c.rationale : undefined,
+            }));
+          }
+        } catch (err) {
+          return okJson({ error: `Failed to read reportPath: ${err instanceof Error ? err.message : String(err)}` }, true);
+        }
+      }
+      if (Array.isArray(args.findings)) {
+        for (const f of args.findings) {
+          if (f && typeof f === 'object' && !Array.isArray(f)) findings.push(f as FixPlanFindingInput);
+        }
+      }
+      if (!reportPath && findings.length === 0 && !dnpLeakedInPnp?.length && !humanSignOffItems?.length && !bomSubstitutions?.length && !consolidations?.length) {
+        return okJson({ error: 'Provide reportPath or at least one of findings, dnpLeakedInPnp, humanSignOffItems, bomSubstitutions, or consolidations.' }, true);
+      }
+      const plan = buildDeterministicFixPlan({
+        findings,
+        profile: effectiveProfile,
+        dnpLeakedInPnp,
+        humanSignOffItems,
+        bomSubstitutions,
+        consolidations,
+      });
+      return okJson(plan);
     }
 
     default:

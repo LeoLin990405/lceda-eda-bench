@@ -1,3 +1,5 @@
+import { MCP_PROMPTS, MCP_RESOURCES } from '../mcp/resources-prompts.js';
+import { MCP_TOOLS } from '../mcp/tools.js';
 import {
   JLCEDA_LOGO_CN_DARK_URI,
   JLCEDA_LOGO_CN_LIGHT_URI,
@@ -6,10 +8,14 @@ import {
 } from '../report/brand-assets.js';
 
 /**
- * Semantic HTML shell for EDA-Bench Studio v4.0 — Minimal Drop-to-AI Hardware Board.
- * Clean default surface (Drop-to-AI + Visual Preview + Minimal Verdict) with all secondary controls folded.
+ * Semantic HTML shell for EDA-Bench Studio v4.5 — Minimal Drop-to-AI Hardware Board.
+ * Clean default surface (Drop-to-AI + Visual Preview + Minimal Verdict + Inline Sign-Off & PCBA Export)
+ * with detailed fix plan, BOM cost optimization, and auto-board EMC panels folded by default.
  */
 export function renderStudioHtml(): string {
+  const mcpToolCount = MCP_TOOLS.length;
+  const mcpResCount = MCP_RESOURCES.length;
+  const mcpPromptCount = MCP_PROMPTS.length;
   return `<!doctype html>
 <html lang="zh-CN" data-theme="dark" data-lang="zh">
 <head>
@@ -104,18 +110,21 @@ export function renderStudioHtml(): string {
               </div>
             </div>
             <div class="row" style="gap:6px;">
+              <button class="btn sm hidden" id="kbExportPcbaBtn" type="button" data-i18n="kbExportPcba">导出已验签 PCBA 投板包</button>
               <a class="btn primary sm hidden" id="kbBundleLink" href="#" download data-i18n="kbBundleLink">下载已验证工程</a>
               <a class="btn sm hidden" id="kbCertLink" href="#" target="_blank" rel="noopener" data-i18n="kbCertLink">验收证书</a>
             </div>
           </div>
         </div>
 
+        <div id="kbPcbaGateRow" class="kb-pcba-gate hidden"></div>
         <div id="kbAgentMeta" class="kb-agent-meta hidden"></div>
         <div id="kbRisksBody" class="kb-risks-body"></div>
+        <div id="kbSignOffPanel" class="kb-signoff-panel hidden"></div>
 
         <!-- Secondary Details Folded by Default -->
         <details class="kb-fold" id="kbDetailsFold">
-          <summary data-i18n="kbFoldSummary">展开详情（5 阶段 · 电源树 · 制板签核 · 多 Agent 对比与日志）</summary>
+          <summary data-i18n="kbFoldSummary">展开详情（5 阶段 · 电源树 · 制板签核 · 成本优化 · 修复建议与日志）</summary>
           <div class="kb-fold-inner">
             <div class="kb-fold-sec-title" data-i18n="kbFoldStages">5 阶段验证状态</div>
             <div class="kb-stepper-compact" id="kbStepper"></div>
@@ -124,6 +133,18 @@ export function renderStudioHtml(): string {
             <div id="kbPowerTreeBox" class="kb-history-box kb-info-box hidden"></div>
             <div class="kb-fold-sec-title hidden" id="kbFabSignOffTitle" style="margin-top:12px;" data-i18n="kbFoldFabSignOff">制板签核门禁与人工确认项</div>
             <div id="kbFabSignOffBox" class="kb-history-box kb-info-box hidden"></div>
+            <details class="kb-subfold hidden" id="kbFixPlanFold">
+              <summary data-i18n="kbFoldFixPlan">确定性修复建议（含物理公式）</summary>
+              <div id="kbFixPlanBox" class="kb-subfold-body"></div>
+            </details>
+            <details class="kb-subfold hidden" id="kbBomOptFold">
+              <summary data-i18n="kbFoldBomOpt">嘉立创 BOM 成本与基础库优化</summary>
+              <div id="kbBomOptBox" class="kb-subfold-body"></div>
+            </details>
+            <details class="kb-subfold hidden" id="kbAutoBoardFold">
+              <summary data-i18n="kbFoldAutoBoard">自动 PCB EMC/PI 体检</summary>
+              <div id="kbAutoBoardBox" class="kb-subfold-body"></div>
+            </details>
             <div class="kb-fold-sec-title hidden" id="kbAgentHistoryTitle" style="margin-top:12px;" data-i18n="kbFoldHistory">多原生 Agent 同板横向对比</div>
             <div id="kbAgentHistoryBox" class="kb-history-box hidden"></div>
             <div class="kb-fold-sec-title hidden" id="kbAgentLogTitle" style="margin-top:14px;" data-i18n="kbFoldAgentLog">运行日志解读</div>
@@ -389,30 +410,30 @@ export function renderStudioHtml(): string {
           <p class="sub" style="margin-top:3px;">零依赖 stdio MCP Server 原生向 Claude Code、Cursor、Codex、Antigravity 暴露确定性硬件裁判、知识资源与工作流提示词。</p>
         </div>
         <div class="row" id="ecoMcpCounts">
-          <span class="pill ok">15 Tools</span>
-          <span class="pill">4 Resources</span>
-          <span class="pill copper">4 Prompts</span>
+          <span class="pill ok">${mcpToolCount} Tools</span>
+          <span class="pill">${mcpResCount} Resources</span>
+          <span class="pill copper">${mcpPromptCount} Prompts</span>
         </div>
       </div>
       <div class="mcp-triad">
         <div class="mcp-col">
           <div class="mcp-col-head">
             <strong style="font-size:13px;">Tools（确定性工具）</strong>
-            <span class="chip" id="ecoToolsCount">15</span>
+            <span class="chip" id="ecoToolsCount">${mcpToolCount}</span>
           </div>
           <div class="mcp-list" id="ecoMcpToolsList"></div>
         </div>
         <div class="mcp-col">
           <div class="mcp-col-head">
             <strong style="font-size:13px;">Resources（只读上下文资源）</strong>
-            <span class="chip" id="ecoResourcesCount">4</span>
+            <span class="chip" id="ecoResourcesCount">${mcpResCount}</span>
           </div>
           <div class="mcp-list" id="ecoMcpResourcesList"></div>
         </div>
         <div class="mcp-col">
           <div class="mcp-col-head">
             <strong style="font-size:13px;">Prompts（工程验收工作流）</strong>
-            <span class="chip" id="ecoPromptsCount">4</span>
+            <span class="chip" id="ecoPromptsCount">${mcpPromptCount}</span>
           </div>
           <div class="mcp-list" id="ecoMcpPromptsList"></div>
         </div>

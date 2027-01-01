@@ -1,18 +1,18 @@
 {
   "schemaVersion": "eda-bench.formal-certificate/v1",
-  "generatedAt": "2027-01-01T19:48:59Z",
+  "generatedAt": "2027-01-01T20:43:27Z",
   "allPassed": true,
   "summary": {
     "enginesPassed": 5,
     "enginesTotal": 5,
-    "leanTheoremsProved": 11,
+    "leanTheoremsProved": 16,
     "leanSorryCount": 0,
-    "z3ProofsProved": 4,
+    "z3ProofsProved": 7,
     "quintSamplesChecked": 2000,
     "tlcStatesGenerated": 1285,
     "tlcDistinctStates": 141,
     "tlcSearchDepth": 7,
-    "hypothesisSuitesPassed": 10,
+    "hypothesisSuitesPassed": 14,
     "realBugsCaughtAndFixed": 4
   },
   "engines": [
@@ -22,7 +22,7 @@
       "version": "Lean 4.37.1",
       "target": "formal/lean/EdaBenchFormal/JudgeAxioms.lean",
       "status": "PASSED",
-      "metric": "11 theorems proved · 0 sorry",
+      "metric": "16 theorems proved · 0 sorry",
       "invariants": [
         "verdict_error_absorbs (ERROR > FAIL > INCONCLUSIVE > PASS)",
         "verdict_fail_dominates_pass & verdict_all_pass_iff",
@@ -32,7 +32,12 @@
         "dual_denominator_le (INV-EDD-3)",
         "calibration_gate_sound (INV-EDD-4)",
         "dedup_score_bounded (BUG-FV-01: 0 <= score <= 100)",
-        "layer_points_exact_vectors (BUG-AUD-30: [20,15,25,30,10] & half-up [10,8,13,15,5])"
+        "layer_points_exact_vectors (BUG-AUD-30: [20,15,25,30,10] & half-up [10,8,13,15,5])",
+        "fab_hard_fail_always_blocks_ready (v1.2 PCBA release gate)",
+        "unsigned_signoff_blocks_ready (v1.2 NEEDS_SIGN_OFF completeness)",
+        "board_hash_change_invalidates_signoff (v1.2 SHA-256 fingerprint binding)",
+        "signoff_cannot_waive_hard_fail (v1.2 non-waivable hard FAIL/ERROR)",
+        "infra_error_maps_to_exit_code_2 (v1.2 INV-AIDD-1 exit code 2)"
       ]
     },
     {
@@ -41,12 +46,15 @@
       "version": "Z3 5.5.0",
       "target": "formal/z3/verify_eda_physics_and_guard.py",
       "status": "PASSED",
-      "metric": "4/4 SMT theorems + UNSAT core",
+      "metric": "7/7 SMT theorems + UNSAT core",
       "invariants": [
         "Z3-PHYS-01: I2C 400kHz Pull-Up Feasible Window (Sink Current & Rise Time)",
         "Z3-PHYS-02: T8 LED Current-Limiting Window & Overcurrent Fix Synthesis",
         "Z3-PHYS-03: BOM Capacitor Voltage (1.5x) & Resistor Power (0.5x) Derating Proofs",
-        "Z3-GUARD-04: memfw Multi-Turn Decision Ledger Conflict Detection (UNSAT Core)"
+        "Z3-GUARD-04: memfw Multi-Turn Decision Ledger Conflict Detection (UNSAT Core)",
+        "Z3-PHYS-05: Buck Converter Dissipation Monotonicity & Junction Thermal Safety (TJ <= Tmax)",
+        "Z3-PHYS-06: Derating Profile Lattice Monotonicity (automotive => strict => desktop)",
+        "Z3-COST-07: Batch PCBA Cost Conservation, Monotonic Amortization & Basic-Swap Savings"
       ]
     },
     {
@@ -89,13 +97,17 @@
       "version": "Hypothesis + pytest on compiled Node.js dist/",
       "target": "formal/hypothesis/test_dist_refinement.py",
       "status": "PASSED",
-      "metric": "10/10 property & parity suites (~940+ generated cases)",
+      "metric": "14/14 property & parity suites (~1,440+ generated cases)",
       "invariants": [
         "aggregateVerdict & computeDeterministicScore [0, 100] + Lean weight/half-up parity",
         "computeEddConfusionMetrics 4-state isolation + Lean FF/PF/PP/FP cell parity",
         "buildVendorLeaderboard dual-denominator monotonicity",
         "evaluatePreWriteGate case/whitespace/JSON bypass resistance",
-        "decideRepairLoopStep & computeHardwareDiff NoRegressionPromotion parity"
+        "decideRepairLoopStep & computeHardwareDiff NoRegressionPromotion parity",
+        "evaluateSignOffAgainstFabGate & evaluatePcbaReleaseGate Lean Theorems 12-16 parity",
+        "computeBatchPcbaCost & optimizeBomForJlcpcb cost conservation, amortization & safety rejections",
+        "nearestE24Ohm, nextStandardVoltageV, computeI2cPullupTargetOhm & buildDeterministicFixPlan determinism",
+        "computeIpc2221ClearanceMm monotonicity/layer ordering & evaluateAutoBoardRules SKIPPED safety"
       ]
     }
   ],

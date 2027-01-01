@@ -26,10 +26,10 @@
 | **1** | **原生嘉立创 `.eprj3` 与 CLI 引擎** | ✅ 原生 `.eprj3/.esch2/.epcb2` + `lceda-pro` CLI 无头沙箱（含 `import-kicad` 65→0 桥接） | ❌ KiCad-only (`.kicad_pcb`) | ❌ KiCad / 静态原理图为主 | ❌ Verilog/RTL | ❌ ASIC LEF/DEF | ❌ KiCad 示例 |
 | **2** | **4 层板真实叠层与 SI/EMC 几何** | ✅ 原生 4 层 **JLC04161H-7628**、`getStackup()` 自动 IPC-2141 阻抗、`Inner1/Inner2` 跨分割（`polygon-clipping`）与 `<45°` 锐角酸蚀陷阱（`rbush`） | 🟡 支持多层 KiCad 布线长度/过孔/DRC，无自动叠层阻抗与参考平面跨分割门禁 | ❌ 无 PCB 物理叠层验证 | ❌ 不适用 | 🟡 IC 金属层拥塞张量预测（非板级叠层） | 🟡 含静态 4 层示例，无自动门禁 |
 | **3** | **有源 NGspice 仿真与热/瞬态闭环** | ✅ 真实 **NGspice-47**（SS34 肖特基 + 闭环 AMS1117 LDO + 负载阶跃纹波 + 欠压 + SOT-223 $T_J$ 结温 + 无源 `.tran/.ac` SVG 波形）+ 标定纯 TS 跨端回退 | ❌ 无电路仿真 | ❌ 无电路仿真 | 🟡 仅数字 RTL 逻辑仿真 | 🟡 静态 IR-Drop 预测（非板级 SPICE） | ❌ 无自动仿真门禁 |
-| **4** | **立创商城（LCSC）实时供应链真值** | ✅ 在线/缓存/快照三级 `jlcsearch` 真值校验：拦截幻觉料号、零库存停产件、JEDEC 封装失配、目录耐压 1.5× 降额与 JLCPCB Extended SMT 换料费 | ❌ 无 BOM/供应链 | ❌ 无实时库存与换料费 | ❌ 不适用 | ❌ 不适用 | ❌ 无供应链校验 |
+| **4** | **立创商城（LCSC）实时供应链真值与批量 BOM 优化** | ✅ 在线/缓存/快照三级 `jlcsearch` 真值校验 + 嘉立创 `5/20/100` 批量 PCBA 成本与防降级 Basic 基础库替换优化器（`optimize-bom`）：拦截幻觉料号、零库存停产件、JEDEC 封装失配、目录耐压降额与冗余 Extended 换料费 | ❌ 无 BOM/供应链 | ❌ 无实时库存与换料费 | ❌ 不适用 | ❌ 不适用 | ❌ 无供应链校验 |
 | **5** | **Sim-to-Real 单反实板光学 BOM 核销** | ✅ 高分辨率单反 ROI/分块单应性（8-DOF Homography）+ VLM 丝印识别 + 4 套内置真板参考契约（Pico 2 W / 小宝 NAS RK3566 / RK3568 / SPI-I2C 屏幕模组）+ LCSC 联动核销 | ❌ 仅仿真/软件态 | ❌ 无实板光学核销 | ❌ 不适用 | ❌ 不适用 | ❌ 无 |
 | **6** | **抗刷题动态出题与外部扩展** | ✅ `fuzz-task --seed` 确定性动态出题 + `--tasks-dir` 外部声明式 JSON 任务包热加载 + 60 题（7 板 × `T1`–`T10`） | ✅ 含 2 类可控合成布线生成器 | ❌ 固定静态集 | ❌ 固定题库 | ❌ 固定数据集 | ❌ 固定示例 |
-| **7** | **SHA-256 防篡改账本与改前决策护栏** | ✅ 全流程 `events.jsonl` SHA-256 哈希链可离线验签（`verify-ledger`）+ `memfw` 对象级决策账本改前防误改拦截 + `Conductor` 原子回滚 | ❌ 无防篡改哈希链 | ❌ 无 | ❌ 无 | ❌ 无 | ❌ 无 |
+| **7** | **SHA-256 防篡改账本、哈希签核与改前决策护栏** | ✅ 全流程 `events.jsonl` SHA-256 哈希链可离线验签（`verify-ledger`）+ `memfw` 对象级决策账本改前防误改拦截 + 哈希绑定人工签核与已验签 PCBA 投板包门禁（`signoff` / `export-pcba-pack`）+ `Conductor` 原子回滚 | ❌ 无防篡改哈希链 | ❌ 无 | ❌ 无 | ❌ 无 | ❌ 无 |
 | **8** | **四态基础设施故障隔离（EDD 校准）** | ✅ 严格区分 `PASS / FAIL / INCONCLUSIVE / ERROR`；实机双态校准 **0% FPR / 0% FNR / 0 ERROR / 0 泄漏会话** | 🟡 区分 DRC/布通指标，无四态 LLM/Infra 混淆矩阵校准 | ❌ 多为二元/LLM-as-Judge | 🟡 编译/测试二态 | 🟡 ML 离线回归指标 | ❌ 无裁判器 |
 | **9** | **多厂商 LLM 实测矩阵与上下文消融** | ✅ **26 家预设、24 家独立全球厂商（20 家实测通过）181 轮真机无头实测**（含 7 厂商 `raw` vs `managed` 消融降本 43.7%–81.3%、BYO-Agent 社区 Skill 与 Jev `USD/PASS` 前沿） | 🟡 支持 RL（PPO/GRPO）与少数 LLM 工具基线 | 🟡 少数 VLM/LLM 静态评测 | 🟡 多模型 RTL 评测 | ❌ 非 LLM Agent 基准 | ❌ 无 |
 | **10** | **三端跨平台实机校准（macOS/Linux/Win）** | ✅ macOS (`arm64`) + Ubuntu 26.04 (`x64`) + Windows 11 (`x64`) 三端统一 `JLCEDA Pro v4.1.148.7025a4ca` × **60 题 = 360/360** 全量校准（`0% FPR / 0% FNR / 0 ERROR`），3-OS CI 全绿 | 🟡 以 Linux/Docker KiCad 为主 | 🟡 纯 Python 数据读取 | 🟡 Linux 仿真环境 | 🟡 Linux PyTorch 环境 | ✅ 跨平台桌面示例 |
@@ -44,7 +44,7 @@
 |---|---|---|
 | **PCB Gerber 实景叠层渲染** | `@tracespace/core`, `@tracespace/parser`, `@tracespace/identify-layers` | 替代手写简化 Gerber SVG 解析，真实还原阻焊、铜皮、丝印、钻孔与内电层 `G1/G2` 叠层视图 |
 | **PCB 空间索引与多边形布尔运算** | `rbush`, `polygon-clipping` | 替代 $O(N^2)$ 暴力线段/多边形比对，实现毫秒级封装碰撞、丝印压焊盘、`<45°` 锐角酸蚀陷阱与 4 层参考地平面跨分割精确裁切 |
-| **AI Agent 协议与多模型适配** | `@modelcontextprotocol/sdk`, `ai` (Vercel AI SDK v7), `@ai-sdk/{anthropic,google,openai,openai-compatible}` | 原生支持 MCP **18 Tools + 4 Resources + 6 Prompts**（与官方 `lceda-pro --mcp` 组成 21 工具双 MCP 闭环）与 26 家全球模型统一调用/流式解析 |
+| **AI Agent 协议与多模型适配** | `@modelcontextprotocol/sdk`, `ai` (Vercel AI SDK v7), `@ai-sdk/{anthropic,google,openai,openai-compatible}` | 原生支持 MCP **21 Tools + 4 Resources + 6 Prompts**（与官方 `lceda-pro --mcp` 组成 24 工具双 MCP 闭环）与 26 家全球模型统一调用/流式解析 |
 | **本地工作台与离线可视化** | `hono`, `@hono/node-server`, `chart.js` | 轻量化本地 Studio HTTP + SSE 事件总线与 100% 离线打包 Chart.js 图表（零外部 CDN） |
 | **文件编解码与严格 Schema 校验** | `zod`, `fflate`, `csv-parse`, `iconv-lite`, `commander` | 严格防 Zip-Slip、无损解码嘉立创 UTF-16LE SMT 坐标表、强类型校验 `jlcsearch` LCSC 目录响应 |
 

@@ -249,7 +249,7 @@ test('BUG-AUD-36 (+ BUG-AUD-44): install-agent-kit --target all matches 5-target
   assert.match(agentKitTestSrc, /PRIVATE_TEST_HOST/);
 });
 
-test('BUG-AUD-45: MCP initialize instructions, SKILL.md, references/mcp-tools.md, and marketplace.json stay synced with live 18/4/6 registry', async () => {
+test('BUG-AUD-45: MCP initialize instructions, SKILL.md, references/mcp-tools.md, and marketplace.json stay synced with live 21/4/6 registry', async () => {
   const initRes = await handleMcpRequest({
     jsonrpc: '2.0',
     id: 1,
@@ -265,7 +265,7 @@ test('BUG-AUD-45: MCP initialize instructions, SKILL.md, references/mcp-tools.md
   const resources = (resourcesRes?.result as { resources: typeof MCP_RESOURCES }).resources;
   const prompts = (promptsRes?.result as { prompts: typeof MCP_PROMPTS }).prompts;
 
-  assert.equal(tools.length, 18);
+  assert.equal(tools.length, 21);
   assert.equal(resources.length, 4);
   assert.equal(prompts.length, 6);
   assert.equal(instructions, buildMcpServerInstructions());

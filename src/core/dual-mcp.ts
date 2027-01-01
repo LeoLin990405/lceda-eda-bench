@@ -90,8 +90,8 @@ export function buildDualMcpConfigs(opts: {
     '2. [eda-bench] Call `eda_search_jlc_library` to select official JLCEDA Basic Parts with verified 3D models & datasheets.',
     '3. [eda-bench] Call `eda_check_decisions` (`proposedMutation`) BEFORE editing to enforce memfw SHA-256 hardware locks.',
     '4. [lceda-pro] Call `LCEDA-Pro.help` -> `LCEDA-Pro.discover` -> `LCEDA-Pro.call` to perform schematic/PCB edits in JLCEDA Pro.',
-    '5. [eda-bench] Call `eda_verify_board` + `eda_diff_judge` to run L1-L5 deterministic judge, LCSC truth & regression gate.',
-    '6. [eda-bench] Call `eda_export_manufacture_pack` to verify .eprj3/.ecfg/.epan2 family and emit Gerber/PnP/ODB++/3D STEP/PDF.',
+    '5. [eda-bench] Call `eda_verify_board` + `eda_suggest_fixes` + `eda_optimize_bom` + `eda_diff_judge` for L1-L5 judge, physics fix plans, BOM cost savings & regression gate.',
+    '6. [eda-bench] Call `eda_export_pcba_pack` / `eda_export_manufacture_pack` to verify sign-off hashes, strip DNP parts, and emit verified JLCPCB release packs.',
   ];
 
   return {
@@ -171,15 +171,15 @@ export function buildDualMcpClosedLoopPrompt(projectPath: string, goal: string):
     '',
     'You have TWO complementary MCP servers mounted:',
     '- **Builder (`lceda-pro`)**: `LCEDA-Pro.help`, `LCEDA-Pro.discover`, `LCEDA-Pro.call` for mutating schematics/PCBs.',
-    '- **Deterministic Judge & Guardrail (`eda-bench`)**: 15 verification, library, decision-lock, diff, AOI, extension & export tools.',
+    '- **Deterministic Judge & Guardrail (`eda-bench`)**: 21 verification, library, decision-lock, diff, AOI, BOM optimization, deterministic fix-planning, sign-off & PCBA release tools.',
     '',
     'Mandatory Dual-MCP Execution Protocol:',
     '1. **Baseline & Discovery**: Call `eda_doctor` and `eda_verify_board` (`includePcb: true`, `verifyLcsc: true`) to establish baseline scorecard & BOM.',
-    '2. **Part Selection (if adding/replacing parts)**: Call `eda_search_jlc_library` first to pick official JLCEDA Basic Parts with verified footprints & 3D models.',
-    '3. **Pre-Write Guardrail**: Before ANY mutation via `LCEDA-Pro.call`, call `eda_check_decisions` with `proposedMutation`. Never bypass `BLOCKED_BY_DECISION_GATE`.',
-    '4. **Targeted Build/Edit**: Use `LCEDA-Pro.help` -> `LCEDA-Pro.discover` -> `LCEDA-Pro.call` (or minimal `.esch2`/`.epcb2` edits) to execute the goal.',
-    '5. **Post-Edit Judge & Regression Gate**: Re-run `eda_verify_board` (and `eda_diff_judge` if a baseline copy exists) until `overallGate === "READY"`.',
-    '6. **Manufacture Delivery**: Call `eda_export_manufacture_pack` to verify `.eprj3/.ecfg/.epan2` integrity and emit Gerber/PnP/BOM/ODB++/3D STEP/PDF.',
-    '7. **Zero-Leak Attestation**: Call `eda_doctor` and `eda_verify_ledger` to confirm `activeHeadlessSessions === 0` and valid SHA-256 chain.',
+    '2. **Deterministic Fix Plan & BOM Optimization**: Call `eda_suggest_fixes` for exact E24/IPC-2221B/derating values and `eda_optimize_bom` for JLCPCB Basic drop-in savings.',
+    '3. **Part Selection (if adding/replacing parts)**: Call `eda_search_jlc_library` first to pick official JLCEDA Basic Parts with verified footprints & 3D models.',
+    '4. **Pre-Write Guardrail**: Before ANY mutation via `LCEDA-Pro.call`, call `eda_check_decisions` with `proposedMutation`. Never bypass `BLOCKED_BY_DECISION_GATE`.',
+    '5. **Targeted Build/Edit**: Use `LCEDA-Pro.help` -> `LCEDA-Pro.discover` -> `LCEDA-Pro.call` (or minimal `.esch2`/`.epcb2` edits) to execute the goal.',
+    '6. **Post-Edit Judge & Regression Gate**: Re-run `eda_verify_board` (and `eda_diff_judge` if a baseline copy exists) until `overallGate === "READY"`.',
+    '7. **Signed PCBA Delivery & Zero-Leak Attestation**: Call `eda_export_pcba_pack` (or `eda_export_manufacture_pack`), `eda_doctor`, and `eda_verify_ledger` to confirm verified release ZIP, `activeHeadlessSessions === 0`, and valid SHA-256 chain.',
   ].join('\n');
 }

@@ -198,6 +198,33 @@ test('INV-SDD-3: bidirectional 1:1 export contract parity between SPEC-01, expec
       ['DERATING_PROFILES', 'evaluateFabSignOffGate', 'compareModelPredictionsToPhysics'],
     ],
     [
+      '../core/signoff-ack.js',
+      [
+        'sha256HexPure',
+        'isProfileAtLeastAsStrict',
+        'computeBoardFingerprintFromFiles',
+        'evaluateSignOffAgainstFabGate',
+        'buildCleanPnpCsv',
+        'buildJlcBomCsv',
+        'evaluatePcbaReleaseGate',
+      ],
+    ],
+    ['../core/auto-board-rules.js', ['computeIpc2221ClearanceMm', 'evaluateAutoBoardRules']],
+    [
+      '../core/bom-optimizer.js',
+      ['JLC_BASIC_DROPIN_CATALOG', 'computeBatchPcbaCost', 'optimizeBomForJlcpcb'],
+    ],
+    [
+      '../core/fix-planner.js',
+      [
+        'nearestE24Ohm',
+        'nextStandardVoltageV',
+        'nextStandardSmdPackage',
+        'computeI2cPullupTargetOhm',
+        'buildDeterministicFixPlan',
+      ],
+    ],
+    [
       '../core/agent-distribution.js',
       [
         'EDA_BENCH_REPO_URL',
@@ -355,6 +382,10 @@ test('INV-SDD-3: bidirectional 1:1 export contract parity between SPEC-01, expec
     ['../eval/real-world-parser.js', ['parseRealWorldStressJson']],
     ['../ledger/hash-ledger.js', ['EventLedger', 'verifyEventLedger']],
     ['../ledger/decision-store.js', ['loadDecisionLedger', 'appendDecision', 'supersedeDecision']],
+    [
+      '../ledger/signoff-store.js',
+      ['computeBoardFingerprintFromDir', 'loadSignOffLedger', 'verifySignOffLedger', 'appendSignOffAck'],
+    ],
     ['../drivers/lceda-cli.js', ['parseVersionHeader', 'detectCli', 'evaluateSessionListEnvelope', 'LcedaCliDriver']],
     ['../drivers/ngspice-driver.js', ['detectNgspice', 'NgspiceCliDriver']],
     ['../drivers/lcsc-catalog.js', ['LcscCatalogClient']],
@@ -396,6 +427,7 @@ test('INV-SDD-3: bidirectional 1:1 export contract parity between SPEC-01, expec
     ['../runners/kicad-importer.js', ['importKicadProject']],
     ['../runners/bom-verifier.js', ['verifyProjectBomWithLcsc']],
     ['../runners/manufacture-exporter.js', ['auditEprj3FamilyFromDisk', 'exportManufacturePack']],
+    ['../runners/pcba-packager.js', ['exportVerifiedPcbaPack', 'verifyPcbaPackZip']],
     ['../runners/dual-mcp-verifier.js', ['probeStdioMcpServer', 'verifyDualMcpLive']],
     ['../runners/watch-runner.js', ['discoverActiveJlcGuiProjects', 'startEprj3Watch']],
     [

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { AutoBoardAuditResult } from '../core/auto-board-rules.js';
+import type { BomOptimizationReport } from '../core/bom-optimizer.js';
 import {
   computeUnifiedBoardScorecard,
   REFERENCE_BOARD_CONTRACTS,
@@ -9,7 +11,9 @@ import {
   type UnifiedBoardScorecard,
 } from '../core/bom-reconcile.js';
 import type { BoardVisionAnalysis } from '../core/board-vision.js';
+import type { DeterministicFixPlan } from '../core/fix-planner.js';
 import { parseBomCsv, parseJlcNetlist } from '../core/netlist-parser.js';
+import type { SignOffEvaluationResult } from '../core/signoff-ack.js';
 import type { SilkscreenLcscMatch } from '../runners/board-photo-runner.js';
 
 export interface WorkspacePhotoRef {
@@ -81,6 +85,7 @@ export interface WorkspaceFabSignOffSummary {
   summary?: string;
   jlcFreeProtoEligible: boolean;
   slotHoleCount?: number;
+  dnpDesignators?: string[];
   dnpLeakedInPnp?: string[];
   nonOrthogonalCount?: number;
   polarizedDriftCount?: number;
@@ -92,6 +97,11 @@ export interface WorkspaceFabSignOffSummary {
 export function extractOptionalAuditExtras(source: unknown): {
   powerTree?: WorkspacePowerTreeSummary;
   fabSignOff?: WorkspaceFabSignOffSummary;
+  boardFingerprint?: string;
+  signOffEvaluation?: SignOffEvaluationResult;
+  autoBoardAudit?: AutoBoardAuditResult;
+  bomOptimization?: BomOptimizationReport;
+  fixPlan?: DeterministicFixPlan;
 } {
   if (!source || typeof source !== 'object') return {};
   const rec = source as Record<string, unknown>;
@@ -160,6 +170,7 @@ export function extractOptionalAuditExtras(source: unknown): {
       summary: typeof f.summary === 'string' ? f.summary : undefined,
       jlcFreeProtoEligible: Boolean(f.jlcFreeProtoEligible),
       slotHoleCount: typeof f.slotHoleCount === 'number' ? f.slotHoleCount : undefined,
+      dnpDesignators: Array.isArray(f.dnpDesignators) ? f.dnpDesignators.map(String) : undefined,
       dnpLeakedInPnp: Array.isArray(f.dnpLeakedInPnp) ? f.dnpLeakedInPnp.map(String) : undefined,
       nonOrthogonalCount: Array.isArray(f.nonOrthogonalRotations)
         ? f.nonOrthogonalRotations.length
@@ -206,7 +217,35 @@ export function extractOptionalAuditExtras(source: unknown): {
         : [],
     };
   }
-  return { powerTree, fabSignOff };
+  const boardFingerprint =
+    typeof rec.boardFingerprint === 'string' && rec.boardFingerprint.trim().length > 0
+      ? rec.boardFingerprint.trim()
+      : undefined;
+  const signOffEvaluation =
+    rec.signOffEvaluation &&
+    typeof rec.signOffEvaluation === 'object' &&
+    typeof (rec.signOffEvaluation as Record<string, unknown>).effectiveGateStatus === 'string'
+      ? (rec.signOffEvaluation as SignOffEvaluationResult)
+      : undefined;
+  const autoBoardAudit =
+    rec.autoBoardAudit &&
+    typeof rec.autoBoardAudit === 'object' &&
+    typeof (rec.autoBoardAudit as Record<string, unknown>).status === 'string'
+      ? (rec.autoBoardAudit as AutoBoardAuditResult)
+      : undefined;
+  const bomOptimization =
+    rec.bomOptimization &&
+    typeof rec.bomOptimization === 'object' &&
+    Array.isArray((rec.bomOptimization as Record<string, unknown>).basicSubstitutions)
+      ? (rec.bomOptimization as BomOptimizationReport)
+      : undefined;
+  const fixPlan =
+    rec.fixPlan &&
+    typeof rec.fixPlan === 'object' &&
+    Array.isArray((rec.fixPlan as Record<string, unknown>).actions)
+      ? (rec.fixPlan as DeterministicFixPlan)
+      : undefined;
+  return { powerTree, fabSignOff, boardFingerprint, signOffEvaluation, autoBoardAudit, bomOptimization, fixPlan };
 }
 
 export interface BoardWorkspaceRecord {
@@ -218,6 +257,8 @@ export interface BoardWorkspaceRecord {
   relPath?: string;
   hasPcb?: boolean;
   tips?: string;
+  /** Optional explicit sign-off ledger override; defaults to `<runsDir>/studio-workspaces/<id>/.eda-bench/signoffs.jsonl` */
+  signOffStorePath?: string;
   createdAt: string;
   updatedAt: string;
 
@@ -234,6 +275,7 @@ export interface BoardWorkspaceRecord {
   /** Latest verification results bound to this exact board */
   latestAudit?: {
     verdict: string;
+    fiveLayerVerdict?: string;
     score: number;
     componentCount: number;
     netCount: number;
@@ -248,6 +290,12 @@ export interface BoardWorkspaceRecord {
     lcscSummary?: unknown;
     powerTree?: WorkspacePowerTreeSummary;
     fabSignOff?: WorkspaceFabSignOffSummary;
+    boardFingerprint?: string;
+    signOffEvaluation?: SignOffEvaluationResult;
+    autoBoardAudit?: AutoBoardAuditResult;
+    bomOptimization?: BomOptimizationReport;
+    fixPlan?: DeterministicFixPlan;
+    artifactDirRel?: string;
     certificateUrl: string;
     ranAt: string;
   };
@@ -308,20 +356,61 @@ function slugId(prefix: string, raw: string): string {
   return `${prefix}-${clean || randomUUID().slice(0, 8)}`;
 }
 
+export function getWorkspaceSignOffStorePath(
+  runsDir: string,
+  ws: Pick<BoardWorkspaceRecord, 'id' | 'signOffStorePath'>,
+): string {
+  if (ws.signOffStorePath && ws.signOffStorePath.trim()) {
+    return path.resolve(ws.signOffStorePath);
+  }
+  return path.join(workspacesDir(runsDir), ws.id, '.eda-bench', 'signoffs.jsonl');
+}
+
 export function computeWorkspaceScorecard(ws: BoardWorkspaceRecord): UnifiedBoardScorecard {
   const fab = ws.latestAudit?.fabSignOff;
+  const so = ws.latestAudit?.signOffEvaluation;
+  const effSignOff = so?.effectiveGateStatus;
+  const rawFabHardFail = Boolean(fab?.dnpLeakedInPnp?.length) || fab?.gateStatus === 'FAIL';
+  const signOffCleared = effSignOff === 'PASS' && !rawFabHardFail;
+  const signOffError = effSignOff === 'ERROR' || (so !== undefined && !so.ledgerValid);
   const visionFailed = ws.latestVisionReconcile?.ok === false;
-  return computeUnifiedBoardScorecard({
+
+  const effectiveDesignVerdict = ws.latestAudit
+    ? signOffError
+      ? 'ERROR'
+      : signOffCleared && ws.latestAudit.verdict === 'FAIL' && ws.latestAudit.failingLayers.length === 0
+        ? (ws.latestAudit.fiveLayerVerdict ?? 'PASS')
+        : ws.latestAudit.verdict
+    : undefined;
+
+  const effectiveFab = fab
+    ? {
+        passed: signOffCleared ? true : effSignOff ? false : fab.passed,
+        profile: so?.profile ?? fab.profile,
+        dnpLeakedInPnp: fab.dnpLeakedInPnp,
+        summary: so?.summary ?? fab.summary,
+        gateStatus: signOffCleared ? 'PASS' : (effSignOff ?? fab.gateStatus),
+      }
+    : so && effSignOff && effSignOff !== 'PASS'
+      ? {
+          passed: false,
+          profile: so.profile,
+          summary: so.summary,
+          gateStatus: effSignOff,
+        }
+      : undefined;
+
+  const scorecard = computeUnifiedBoardScorecard({
     workspaceId: ws.id,
     boardName: ws.name,
     kind: ws.kind,
     designAudit: ws.latestAudit
       ? {
-          verdict: ws.latestAudit.verdict,
+          verdict: effectiveDesignVerdict ?? ws.latestAudit.verdict,
           score: ws.latestAudit.score,
           componentCount: ws.latestAudit.componentCount,
           netCount: ws.latestAudit.netCount,
-          ledgerVerified: ws.latestAudit.ledgerVerified,
+          ledgerVerified: ws.latestAudit.ledgerVerified && !signOffError,
           failingLayers: ws.latestAudit.failingLayers,
         }
       : undefined,
@@ -349,20 +438,21 @@ export function computeWorkspaceScorecard(ws: BoardWorkspaceRecord): UnifiedBoar
           summary: ws.latestDiff.summary,
         }
       : undefined,
-    fabSignOff: fab
-      ? {
-          passed: fab.passed,
-          profile: fab.profile,
-          dnpLeakedInPnp: fab.dnpLeakedInPnp,
-          summary: fab.summary,
-          gateStatus: fab.gateStatus,
-        }
-      : undefined,
+    fabSignOff: effectiveFab,
     visionError: visionFailed
       ? ws.latestVisionReconcile?.parseWarning || 'Vision model response failed to parse'
       : undefined,
     realBoardReconcile: ws.latestVisionReconcile?.reconciliation,
   });
+
+  if (signOffError && scorecard.overallGate !== 'INFRA_ERROR') {
+    scorecard.overallGate = 'INFRA_ERROR';
+    scorecard.compositeScore = null;
+    scorecard.blockingIssues.unshift(
+      `[签核账本异常] ${so?.ledgerError ?? so?.summary ?? 'Sign-off ledger verification failed.'}`,
+    );
+  }
+  return scorecard;
 }
 
 const workspaceWriteQueues = new Map<string, Promise<unknown>>();
@@ -679,6 +769,12 @@ export async function syncVerifyBoardToStudioWorkspace(
       lcscRaw?: Record<string, unknown> | null;
       powerTree?: WorkspacePowerTreeSummary;
       fabSignOff?: WorkspaceFabSignOffSummary;
+      fiveLayerVerdict?: string;
+      boardFingerprint?: string;
+      signOffEvaluation?: SignOffEvaluationResult;
+      autoBoardAudit?: AutoBoardAuditResult;
+      bomOptimization?: BomOptimizationReport;
+      fixPlan?: DeterministicFixPlan;
       decisionCheck?: { blocked: boolean; activeRules: number; violationMessages: string[] };
     };
   },
@@ -781,6 +877,7 @@ export async function syncVerifyBoardToStudioWorkspace(
       const extras = extractOptionalAuditExtras(detail);
       target.latestAudit = {
         verdict: detail.verdict,
+        fiveLayerVerdict: detail.fiveLayerVerdict,
         score: detail.score,
         componentCount: detail.componentCount,
         netCount: detail.netCount,
@@ -790,6 +887,11 @@ export async function syncVerifyBoardToStudioWorkspace(
         lcscSummary: detail.lcscRaw ?? undefined,
         powerTree: detail.powerTree ?? extras.powerTree,
         fabSignOff: detail.fabSignOff ?? extras.fabSignOff,
+        boardFingerprint: detail.boardFingerprint ?? extras.boardFingerprint,
+        signOffEvaluation: detail.signOffEvaluation ?? extras.signOffEvaluation,
+        autoBoardAudit: detail.autoBoardAudit ?? extras.autoBoardAudit,
+        bomOptimization: detail.bomOptimization ?? extras.bomOptimization,
+        fixPlan: detail.fixPlan ?? extras.fixPlan,
         certificateUrl: certUrl,
         ranAt: now,
       };

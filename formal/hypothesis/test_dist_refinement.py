@@ -23,6 +23,11 @@ import { decideRepairLoopStep } from './dist/core/repair-loop.js';
 import { computeHardwareDiff } from './dist/core/hardware-diff.js';
 import { compareAgentRuns } from './dist/eval/run-comparator.js';
 import { parseEngineeringValue } from './dist/core/mna-solver.js';
+import { evaluateSignOffAgainstFabGate, evaluatePcbaReleaseGate } from './dist/core/signoff-ack.js';
+import { computeBatchPcbaCost, optimizeBomForJlcpcb } from './dist/core/bom-optimizer.js';
+import { nearestE24Ohm, nextStandardVoltageV, computeI2cPullupTargetOhm, buildDeterministicFixPlan } from './dist/core/fix-planner.js';
+import { computeIpc2221ClearanceMm, evaluateAutoBoardRules } from './dist/core/auto-board-rules.js';
+import { parseJlcNetlist } from './dist/core/netlist-parser.js';
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 rl.on('line', (line) => {
@@ -49,6 +54,45 @@ rl.on('line', (line) => {
       out = compareAgentRuns(req.base, req.cand);
     } else if (req.op === 'engval') {
       out = { value: parseEngineeringValue(req.text) };
+    } else if (req.op === 'signoff_gate') {
+      const signOff = evaluateSignOffAgainstFabGate(req.fabGate, req.acks, req.opts);
+      const release = evaluatePcbaReleaseGate({
+        judgeVerdict: req.judgeVerdict,
+        signOff,
+        hasGerber: req.hasGerber,
+        hasBom: req.hasBom,
+        hasPnp: req.hasPnp,
+      });
+      out = { signOff, release };
+    } else if (req.op === 'bom_cost') {
+      out = computeBatchPcbaCost(req.input);
+    } else if (req.op === 'bom_opt') {
+      const netlist = req.netlistJson ? parseJlcNetlist(req.netlistJson) : null;
+      out = optimizeBomForJlcpcb({ netlist, catalogParts: req.catalogParts });
+    } else if (req.op === 'fix_math') {
+      out = {
+        e24Nearest: nearestE24Ohm(req.targetOhm, 'nearest'),
+        e24Floor: nearestE24Ohm(req.targetOhm, 'floor'),
+        e24Ceil: nearestE24Ohm(req.targetOhm, 'ceil'),
+        e24Neg: nearestE24Ohm(-Math.abs(req.targetOhm), 'nearest'),
+        v1: nextStandardVoltageV(req.v1),
+        v2: nextStandardVoltageV(req.v2),
+        i2c: computeI2cPullupTargetOhm(req.i2cOpts),
+      };
+    } else if (req.op === 'fix_plan') {
+      out = buildDeterministicFixPlan(req.input);
+    } else if (req.op === 'ipc_clearance') {
+      out = {
+        v1Int: computeIpc2221ClearanceMm(req.v1, 'internal'),
+        v1Coat: computeIpc2221ClearanceMm(req.v1, 'external_coated'),
+        v1Uncoat: computeIpc2221ClearanceMm(req.v1, 'external_uncoated'),
+        v2Int: computeIpc2221ClearanceMm(req.v2, 'internal'),
+        v2Coat: computeIpc2221ClearanceMm(req.v2, 'external_coated'),
+        v2Uncoat: computeIpc2221ClearanceMm(req.v2, 'external_uncoated'),
+        negCoat: computeIpc2221ClearanceMm(-req.v1, 'external_coated'),
+      };
+    } else if (req.op === 'auto_board_skip') {
+      out = evaluateAutoBoardRules(req.input);
     }
     process.stdout.write(JSON.stringify({ ok: true, out }) + '\n');
   } catch (err) {
@@ -683,3 +727,326 @@ def test_parity_repair_diff_gate_regression_rollback(bridge):
         }
     )
     assert step_imp["action"] == "ACCEPT_AND_CONTINUE"
+
+
+# --- v1.2 Live Compiled dist/ Refinement Suites (Suites 11-14) ---
+
+PROFILES = ["desktop", "strict", "automotive"]
+PROFILE_RANK = {"desktop": 1, "strict": 2, "automotive": 3}
+SIGNOFF_IDS = ["SIGNOFF-THERMAL-PAD", "SIGNOFF-PIN1-ORIENTATION", "SIGNOFF-ROUTED-SLOTS"]
+BOARD_FPS = [
+    "a" * 64,
+    "b" * 64,
+    "c" * 64,
+]
+
+
+@settings(max_examples=140, deadline=None)
+@given(
+    raw_gate=st.sampled_from(["PASS", "NEEDS_SIGN_OFF", "FAIL"]),
+    has_dnp_leak=st.booleans(),
+    req_profile=st.sampled_from(PROFILES),
+    req_items=st.lists(st.sampled_from(SIGNOFF_IDS), min_size=0, max_size=3, unique=True),
+    board_fp=st.sampled_from(BOARD_FPS),
+    ledger_valid=st.booleans(),
+    judge_verdict=st.sampled_from(VERDICTS),
+    has_gerber=st.booleans(),
+    has_bom=st.booleans(),
+    has_pnp=st.booleans(),
+    acks=st.lists(
+        st.fixed_dictionaries(
+            {
+                "id": st.sampled_from(["ack-1", "ack-2", "ack-3", "ack-4"]),
+                "itemId": st.sampled_from(SIGNOFF_IDS),
+                "boardFingerprint": st.sampled_from(BOARD_FPS),
+                "profile": st.sampled_from(PROFILES),
+                "signedBy": st.sampled_from(["Alice", ""]),
+                "rationale": st.sampled_from(["Reviewed 3D SMT & stencil", ""]),
+                "signedAt": st.just("2027-01-01T00:00:00Z"),
+                "revoked": st.booleans(),
+            }
+        ),
+        min_size=0,
+        max_size=6,
+    ),
+)
+def test_prop_signoff_release_gate_lean_refinement(
+    bridge,
+    raw_gate,
+    has_dnp_leak,
+    req_profile,
+    req_items,
+    board_fp,
+    ledger_valid,
+    judge_verdict,
+    has_gerber,
+    has_bom,
+    has_pnp,
+    acks,
+):
+    """Suite 11: Live refinement parity between dist/core/signoff-ack.js and Lean 4 Theorems 12-16."""
+    fab_gate = {
+        "passed": raw_gate == "PASS" and not has_dnp_leak,
+        "gateStatus": raw_gate,
+        "profile": req_profile,
+        "profileConfig": {
+            "profile": req_profile,
+            "label": req_profile,
+            "capVoltageMultiplier": 1.5,
+            "resistorPowerLimitRatio": 0.5,
+            "resistorPowerLimitPct": 50,
+            "maxJunctionTempC": 105,
+            "requireMlccDcBiasSignOff": req_profile != "desktop",
+        },
+        "jlcFreeProtoEligible": True,
+        "inferredCopperLayers": 2,
+        "slotHoleCount": 0,
+        "dnpDesignators": ["R99"] if has_dnp_leak else [],
+        "dnpLeakedInPnp": ["R99"] if has_dnp_leak else [],
+        "nonOrthogonalRotations": [],
+        "polarizedRotationDrifts": [],
+        "checklist": [],
+        "humanSignOffItems": [
+            {"id": sid, "category": "signoff", "designators": ["U1"], "reason": "check", "requiredAction": "verify"}
+            for sid in req_items
+        ],
+        "findings": [],
+        "summary": "fuzz",
+    }
+    res = bridge.call(
+        {
+            "op": "signoff_gate",
+            "fabGate": fab_gate,
+            "acks": acks,
+            "opts": {"boardFingerprint": board_fp, "ledgerValid": ledger_valid},
+            "judgeVerdict": judge_verdict,
+            "hasGerber": has_gerber,
+            "hasBom": has_bom,
+            "hasPnp": has_pnp,
+        }
+    )
+    so = res["signOff"]
+    rel = res["release"]
+
+    # Reference model matching Lean 4 activeAcceptedItems + evaluateEffectiveFabGate
+    active: set[str] = set()
+    for a in acks:
+        if a["revoked"]:
+            if a["itemId"] and (not a["boardFingerprint"] or a["boardFingerprint"] == board_fp):
+                active.discard(a["itemId"])
+        elif (
+            a["itemId"]
+            and a["signedBy"].strip()
+            and a["rationale"].strip()
+            and a["boardFingerprint"] == board_fp
+            and PROFILE_RANK[a["profile"]] >= PROFILE_RANK[req_profile]
+        ):
+            active.add(a["itemId"])
+
+    # Theorem 14: No accepted ack may have mismatched boardFingerprint or weaker profile
+    for acc in so["acceptedAcks"]:
+        assert acc["boardFingerprint"] == board_fp
+        assert PROFILE_RANK[acc["profile"]] >= PROFILE_RANK[req_profile]
+        assert not acc.get("revoked", False)
+
+    # Theorem 12 & 15: Hard fab FAIL or DNP leak NEVER yields READY
+    if raw_gate == "FAIL" or has_dnp_leak:
+        assert rel["status"] != "READY"
+        assert rel["allowed"] is False
+        if ledger_valid:
+            assert so["effectiveGateStatus"] == "FAIL"
+
+    # Theorem 16: Invalid ledger or ERROR judge verdict ALWAYS produces BLOCKED_ERROR
+    if not ledger_valid or judge_verdict == "ERROR":
+        assert rel["status"] == "BLOCKED_ERROR"
+        assert rel["allowed"] is False
+        if not ledger_valid:
+            assert so["effectiveGateStatus"] == "ERROR"
+
+    # Theorem 13: NEEDS_SIGN_OFF with any unsigned item blocks READY
+    if ledger_valid and raw_gate == "NEEDS_SIGN_OFF" and not has_dnp_leak:
+        all_signed = len(req_items) > 0 and all(sid in active for sid in req_items)
+        expected_eff = "PASS" if all_signed else "NEEDS_SIGN_OFF"
+        assert so["effectiveGateStatus"] == expected_eff
+        if not all_signed:
+            assert rel["allowed"] is False
+            assert rel["status"] != "READY"
+
+    # Exact READY characterization
+    expected_ready = (
+        ledger_valid
+        and judge_verdict == "PASS"
+        and so["effectiveGateStatus"] == "PASS"
+        and has_gerber
+        and has_bom
+        and has_pnp
+    )
+    assert (rel["status"] == "READY") == expected_ready
+    assert rel["allowed"] == expected_ready
+
+
+@settings(max_examples=120, deadline=None)
+@given(
+    unit_cost=st.floats(min_value=0.0, max_value=25.0, allow_nan=False, allow_infinity=False),
+    ext_parts=st.integers(min_value=0, max_value=15),
+    th_parts=st.integers(min_value=0, max_value=8),
+    q1=st.integers(min_value=1, max_value=20),
+    dq1=st.integers(min_value=5, max_value=40),
+    dq2=st.integers(min_value=20, max_value=200),
+    hv_cap_v=st.sampled_from([63, 100, 200, 250]),
+    prec_tol=st.sampled_from(["0.1%", "0.5%"]),
+    ext_price=st.floats(min_value=0.0005, max_value=0.5, allow_nan=False, allow_infinity=False),
+)
+def test_prop_bom_optimizer_cost_conservation_and_safety(
+    bridge, unit_cost, ext_parts, th_parts, q1, dq1, dq2, hv_cap_v, prec_tol, ext_price
+):
+    """Suite 12: Live dist/core/bom-optimizer.js conservation, amortization, and safety rejections."""
+    qs = [q1, q1 + dq1, q1 + dq1 + dq2]
+    cost = bridge.call(
+        {
+            "op": "bom_cost",
+            "input": {
+                "bomUnitCostUsd": round(unit_cost, 4),
+                "extendedUniqueParts": ext_parts,
+                "throughHoleUniqueParts": th_parts,
+                "quantities": qs,
+            },
+        }
+    )
+    tiers = cost["tiers"]
+    assert [t["quantity"] for t in tiers] == qs
+    for t in tiers:
+        assert t["extendedFeederFeeUsd"] == round(ext_parts * 3, 2)
+        expected_th = round(3.5 + th_parts * 1.5, 2) if th_parts > 0 else 0
+        assert t["thSetupFeeUsd"] == expected_th
+        assert t["totalAssemblyDeltaUsd"] == round(t["partsTotalUsd"] + t["extendedFeederFeeUsd"] + t["thSetupFeeUsd"], 2)
+    if tiers[0]["setupFeesTotalUsd"] > 0:
+        assert tiers[0]["perBoardUsd"] > tiers[1]["perBoardUsd"] > tiers[2]["perBoardUsd"]
+
+    # Adversarial BOM safety check against compiled optimizeBomForJlcpcb
+    netlist_obj = {
+        "version": "2.0.0",
+        "projectId": "hyp-bom",
+        "components": {
+            "c_unk": {
+                "props": {"Designator": "C1", "Value": "100nF", "FootprintName": "C0603", "Supplier Part": "C980001", "JLCPCB Part Class": "Extended Part"},
+                "pinInfoMap": {"1": {"number": "1", "name": "1", "net": "VDD"}, "2": {"number": "2", "name": "2", "net": "GND"}},
+            },
+            "c_hv": {
+                "props": {"Designator": "C2", "Value": f"100nF {hv_cap_v}V", "FootprintName": "C0603", "Supplier Part": "C980002", "JLCPCB Part Class": "Extended Part"},
+                "pinInfoMap": {"1": {"number": "1", "name": "1", "net": "HV"}, "2": {"number": "2", "name": "2", "net": "GND"}},
+            },
+            "r_prec": {
+                "props": {"Designator": "R1", "Value": f"10kΩ {prec_tol}", "FootprintName": "R0603", "Supplier Part": "C980003", "JLCPCB Part Class": "Extended Part"},
+                "pinInfoMap": {"1": {"number": "1", "name": "1", "net": "VDD"}, "2": {"number": "2", "name": "2", "net": "GND"}},
+            },
+            "r_1206": {
+                "props": {"Designator": "R2", "Value": "10kΩ", "FootprintName": "R1206", "Supplier Part": "C980004", "JLCPCB Part Class": "Extended Part"},
+                "pinInfoMap": {"1": {"number": "1", "name": "1", "net": "VDD"}, "2": {"number": "2", "name": "2", "net": "GND"}},
+            },
+            "r_ok": {
+                "props": {"Designator": "R3", "Value": "10kΩ", "FootprintName": "R0603", "Supplier Part": "C980005", "JLCPCB Part Class": "Extended Part"},
+                "pinInfoMap": {"1": {"number": "1", "name": "1", "net": "VDD"}, "2": {"number": "2", "name": "2", "net": "GND"}},
+            },
+        },
+    }
+    catalog_parts = {
+        "C980005": {
+            "lcscCode": "C980005", "mfr": "EXT-10K", "packageName": "0603", "description": "10k 1% 100mW",
+            "stock": 50000, "unitPriceUsd": round(ext_price, 4), "isBasic": False, "isPreferred": False,
+            "category": "Resistors", "subcategory": "Chip", "inStock": True, "ratedVoltageV": 75, "ratedPowerMw": 100,
+            "source": "embedded-snapshot",
+        }
+    }
+    opt = bridge.call({"op": "bom_opt", "netlistJson": json.dumps(netlist_obj), "catalogParts": catalog_parts})
+    sub_from_keys = {s["fromPartKey"] for s in opt["basicSubstitutions"]}
+    # Safety invariants: unsafe parts MUST NEVER be substituted!
+    assert "C980001" not in sub_from_keys  # unknown cap voltage
+    assert "C980002" not in sub_from_keys  # >50V cap
+    assert "C980003" not in sub_from_keys  # 0.1%/0.5% precision resistor
+    assert "C980004" not in sub_from_keys  # cross-package 1206
+    assert "C980005" in sub_from_keys      # safe 0603 10k 1% -> C25804
+    assert opt["maxEstimatedSavingsUsd"] >= 0
+    assert opt["extendedUniqueAfter"] <= opt["extendedUniqueBefore"]
+
+
+@settings(max_examples=120, deadline=None)
+@given(
+    target_ohm=st.floats(min_value=1.0, max_value=9.1e7, allow_nan=False, allow_infinity=False),
+    v_a=st.floats(min_value=0.1, max_value=1000.0, allow_nan=False, allow_infinity=False),
+    v_b=st.floats(min_value=0.1, max_value=1000.0, allow_nan=False, allow_infinity=False),
+    tr_ns=st.floats(min_value=50.0, max_value=1200.0, allow_nan=False, allow_infinity=False),
+    cbus_pf=st.floats(min_value=10.0, max_value=400.0, allow_nan=False, allow_infinity=False),
+    profile=st.sampled_from(PROFILES),
+)
+def test_prop_fix_planner_e24_i2c_and_determinism(bridge, target_ohm, v_a, v_b, tr_ns, cbus_pf, profile):
+    """Suite 13: Live dist/core/fix-planner.js E24 bounds, voltage monotonicity, I2C window, & order determinism."""
+    v1, v2 = (v_a, v_b) if v_a <= v_b else (v_b, v_a)
+    m = bridge.call(
+        {
+            "op": "fix_math",
+            "targetOhm": target_ohm,
+            "v1": v1,
+            "v2": v2,
+            "i2cOpts": {"maxRiseTimeNs": tr_ns, "busCapacitancePf": cbus_pf, "vddV": 3.3, "maxSinkCurrentMa": 3.0},
+        }
+    )
+    assert m["e24Neg"] is None
+    assert m["e24Floor"] is not None and m["e24Ceil"] is not None and m["e24Nearest"] is not None
+    assert m["e24Floor"] <= target_ohm * (1 + 1e-9)
+    assert m["e24Ceil"] >= target_ohm * (1 - 1e-9)
+    assert m["e24Floor"] <= m["e24Nearest"] <= m["e24Ceil"]
+
+    assert m["v1"] is not None and m["v2"] is not None
+    assert m["v1"] >= v1 - 1e-9
+    assert m["v2"] >= v2 - 1e-9
+    assert m["v1"] <= m["v2"]
+
+    i2c = m["i2c"]
+    if i2c["recommendedE24Ohm"] is not None:
+        assert i2c["minOhm"] <= i2c["maxOhm"] + 1e-6
+        assert i2c["minOhm"] - 1e-2 <= i2c["recommendedE24Ohm"] <= i2c["maxOhm"] + 1e-2
+    elif i2c["minOhm"] > i2c["maxOhm"]:
+        assert i2c["recommendedE24Ohm"] is None
+
+    # Determinism under reversed finding order + priority sort invariant (P0 <= P1 <= P2)
+    findings = [
+        {"severity": "warn", "code": "AUTO_DECAP_DISTANCE", "designator": "U1", "net": "VDD_3V3", "measuredMm": 18.0, "message": "decap far"},
+        {"severity": "error", "code": "CAP_VOLTAGE_DERATING", "designator": "C1", "message": "Capacitor C1 across 5V rail"},
+        {"severity": "info", "code": "BOM_OPT_MIXED_TH_SMT", "location": "J1", "message": "mixed TH"},
+        {"severity": "error", "code": "FAB_DNP_IN_PNP", "location": "R99", "message": "DNP leaked: R99"},
+    ]
+    p_fwd = bridge.call({"op": "fix_plan", "input": {"profile": profile, "findings": findings}})
+    p_rev = bridge.call({"op": "fix_plan", "input": {"profile": profile, "findings": list(reversed(findings))}})
+    assert p_fwd == p_rev
+    prio_rank = {"P0_BLOCKER": 0, "P1_HIGH": 1, "P2_OPTIMIZE": 2}
+    ranks = [prio_rank[a["priority"]] for a in p_fwd["actions"]]
+    assert ranks == sorted(ranks)
+
+
+@settings(max_examples=120, deadline=None)
+@given(
+    v_a=st.floats(min_value=0.0, max_value=2000.0, allow_nan=False, allow_infinity=False),
+    v_b=st.floats(min_value=0.0, max_value=2000.0, allow_nan=False, allow_infinity=False),
+    profile=st.sampled_from(PROFILES),
+)
+def test_prop_auto_board_rules_ipc2221_and_skipped_safety(bridge, v_a, v_b, profile):
+    """Suite 14: Live dist/core/auto-board-rules.js IPC-2221B monotonicity/layer ordering & SKIPPED safety."""
+    v1, v2 = (v_a, v_b) if v_a <= v_b else (v_b, v_a)
+    c = bridge.call({"op": "ipc_clearance", "v1": v1, "v2": v2})
+    # Monotonicity in voltage for all 3 layer kinds
+    assert c["v1Int"] <= c["v2Int"]
+    assert c["v1Coat"] <= c["v2Coat"]
+    assert c["v1Uncoat"] <= c["v2Uncoat"]
+    # Layer ordering: internal <= external_coated <= external_uncoated
+    assert c["v1Int"] <= c["v1Coat"] <= c["v1Uncoat"]
+    assert c["v2Int"] <= c["v2Coat"] <= c["v2Uncoat"]
+    # Sign symmetry
+    assert c["negCoat"] == c["v1Coat"]
+
+    # Honest SKIPPED safety whenever PCB or netlist is missing
+    skip_res = bridge.call({"op": "auto_board_skip", "input": {"profile": profile, "pcb": None, "netlist": None}})
+    assert skip_res["status"] == "SKIPPED"
+    assert skip_res["passed"] is True
+    assert skip_res["rulesChecked"] == 0
+    assert skip_res["findings"] == []

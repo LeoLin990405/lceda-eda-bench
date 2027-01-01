@@ -287,8 +287,8 @@ test('Track C: scripts/sync-doc-metrics.mjs --json & --check return canonical me
   const metrics = JSON.parse(stdout) as Record<string, number>;
   assert.equal(metrics.tasksCount, 60);
   assert.equal(metrics.boardsCount, 7);
-  assert.equal(metrics.mcpToolsCount, 18);
-  assert.equal(metrics.formalTheoremsCount, 11);
+  assert.equal(metrics.mcpToolsCount, 21);
+  assert.equal(metrics.formalTheoremsCount, 16);
   assert.equal(metrics.crossOsTrialsCount, 360);
   assert.equal(metrics.realWorldBoardsCount, 5);
 
