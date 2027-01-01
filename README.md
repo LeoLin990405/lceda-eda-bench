@@ -2,8 +2,10 @@
 
 [![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/badge/Release-v1.0.0--rc1-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
+[![Unit Tests](https://img.shields.io/badge/Unit_Tests-129%2F129_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![3-Min Judges Guide](https://img.shields.io/badge/3--Min_Judges_Guide-Quick_Verify-1871FF)](docs/JUDGES_GUIDE.md)
 [![Formal Verification](https://img.shields.io/badge/Formal_Verification-Lean4_Z3_Quint_TLA%2B_5%2F5-2D6A4F)](docs/FORMAL_VERIFICATION.md)
+[![Real-World OSHW](https://img.shields.io/badge/Real--World_OSHW-5_MIT_Boards_1104%E2%86%920-2D6A4F)](docs/REAL_WORLD_ENGINEERING_BENCHMARK.md)
 [![Live Evidence Workbench](https://img.shields.io/badge/Live_Leaderboard-181_Trials_24_Vendors-D97757)](https://leolin990405.github.io/lceda-eda-bench/)
 [![60-Task Catalog](https://img.shields.io/badge/60--Task_Catalog-T1--T10-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/tasks.html)
 [![3-OS Oracle Calibration](https://img.shields.io/badge/3--OS_Oracle-360%2F360_v4.1.148-2D6A4F)](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
@@ -79,7 +81,7 @@ node dist/cli.js extension build --out runs/extension
 node dist/cli.js extension install --studio-url http://127.0.0.1:4546 --out runs/extension
 node dist/cli.js extension uninstall
 
-# 0e. 双 MCP 联合协同校验（官方 lceda-pro --mcp stdio 3 工具 + eda-bench mcp 17 工具，共 20 工具 0 命名冲突）
+# 0e. 双 MCP 联合协同校验（官方 lceda-pro --mcp stdio 3 工具 + eda-bench mcp 18 工具，共 21 工具 0 命名冲突）
 node dist/cli.js dual-mcp --verify
 
 # 0f. 双向画布交叉探针定位（直连当前嘉立创 EDA 桌面窗口，高亮器件/网络、绘制红/琥珀色指示圆环并自动缩放；支持 --from-report 批量标图与 --clear-markers 清屏）
@@ -89,7 +91,7 @@ node dist/cli.js locate --clear-markers
 # 1. 检测本地 lceda-pro CLI、桥接状态与运行模式
 npm run doctor
 
-# 2. 运行离线单元测试（110 组全覆盖 SDD/EDD/NDD/AIDD、形式化加固回归锁、真实开源多层板压测回归锁 BUG-RW-01~03、60 题基准、4 层叠层、@tracespace/core、rbush/polygon-clipping SI/EMC、决策闸门、闭环自愈、MCP 17T+4R+6P、原生 Agent 隔离沙箱与验证包导出、Cross-OS 与双语门户测试，无需启动客户端）
+# 2. 运行离线单元测试（129 组全覆盖 SDD/EDD/NDD/AIDD、形式化加固回归锁、真实开源多层板压测回归锁 BUG-RW-01~03、电源树/RC NGspice、Skill A/B 进化器、制板签核门禁、多 Agent 插件套件、60 题基准、4 层叠层、@tracespace/core、rbush/polygon-clipping SI/EMC、决策闸门、闭环自愈、MCP 18T+4R+6P、原生 Agent 隔离沙箱与验证包导出、Cross-OS 与双语门户 v9 测试，无需启动客户端）
 npm test
 
 # 2-formal. 一键复现 5 引擎形式化验证套件（Lean 4 + Z3 SMT + Quint + TLA+ TLC + Hypothesis -> reports/formal-verification-certificate.json）
@@ -189,11 +191,12 @@ node dist/cli.js dual-mcp --verify
 - **第三方开源硬件/EDA 基准十维对比与生态调研**：[docs/BENCHMARK_COMPARISON.md](docs/BENCHMARK_COMPARISON.md)（横向对比 PCBWorld-Bench / Open-Schematics-Eval / HWE-Bench / CircuitNet / KiCad Official Demos 与嘉立创官方生态仓库及受审三方依赖白名单）
 - **赛事评审维度全量审计与边界披露**：[docs/COMPETITION_AUDIT.md](docs/COMPETITION_AUDIT.md)（对照 `#嘉立创EDA AI生态热身赛` 六条红线、AI 初审 ≥80%、四大评审维度、多模型加分项与局限性坦诚披露）
 - **24 家独立全球模型厂商（20 家通过 · 181 轮真机沙箱）实测、对称消融与硬核分化报告**：[docs/MULTI_VENDOR_BENCHMARK_REPORT.md](docs/MULTI_VENDOR_BENCHMARK_REPORT.md) · [reports/leaderboard.md](reports/leaderboard.md) · [reports/ab-mistral-upgrade.md](reports/ab-mistral-upgrade.md)（181/181 SHA-256 账本验签、0 泄漏会话，含 `T1–T10` 厂商能力热力矩阵、7 厂商对称消融、`T6`–`T10` 工业板分化与 `compare-runs` A/B 回归实证）
-- **在线实时交互式证据工作台（GitHub Pages 数据驱动门户 v4）**：https://leolin990405.github.io/lceda-eda-bench/（与 Studio v2.2 统一 Precision Hardware Engineering Lab 视觉体系，支持多维筛选、列排序、点击单条试次展开 L1–L5 裁判明细 / 原理图 PNG / SHA-256 账本抽屉检察器；[60 题目录](https://leolin990405.github.io/lceda-eda-bench/tasks.html) · [15 套里程碑 / 130 轮 + 360/360 三端 `v4.1.148` 校准与命令台](https://leolin990405.github.io/lceda-eda-bench/calibration.html)）
+- **在线实时交互式证据工作台（GitHub Pages 嘉立创品牌色中英双语云端门户 v9）**：[中文版](https://leolin990405.github.io/lceda-eda-bench/) · [English](https://leolin990405.github.io/lceda-eda-bench/en/)（与本地暗色工程工作台 Studio v4.4 严格分离：云端只读门户支持多维筛选、列排序、单条试次 L1–L5 抽屉检察器；[60 题目录 & 7 板 `easyeda-viewer` 预览](https://leolin990405.github.io/lceda-eda-bench/tasks.html) · [360/360 三端校准 / 5 引擎形式化证书 / 5 块真实 MIT 多层板压测 / Skill A/B & 多 Agent 一键套件](https://leolin990405.github.io/lceda-eda-bench/calibration.html)）
+- **真实开源硬件极端工程压测与 Skill A/B 实测证据**：[docs/REAL_WORLD_ENGINEERING_BENCHMARK.md](docs/REAL_WORLD_ENGINEERING_BENCHMARK.md) · [reports/real-world-stress.json](reports/real-world-stress.json)（5 块非合成 MIT 多层板 `1,104 → 0` L1 修复与 `BUG-RW-01`–`BUG-RW-03` 根治）· [reports/skill-benchmark-ab.json](reports/skill-benchmark-ab.json)（真实 `Codex CLI` 隔离沙箱 Skill A/B 实跑与 `Trace2Skill` 差分结果）
 - **交互式排行榜本地副本（零外部 CDN 依赖，可直接浏览器打开）**：[reports/leaderboard.html](reports/leaderboard.html) · [reports/leaderboard.md](reports/leaderboard.md)（含 [矩阵分榜](reports/matrix/leaderboard.md) 与 [消融分榜](reports/ablation/leaderboard.md)）
 - **三端跨平台实机验证报告与 `v4.1.148` 全量校准**：[docs/CROSS_PLATFORM_REPORT.md](docs/CROSS_PLATFORM_REPORT.md) · [reports/v100-expansion-edd-scorecard.md](reports/v100-expansion-edd-scorecard.md)（macOS / Ubuntu 26.04 / Windows 11 三端统一 `JLCEDA Pro v4.1.148.7025a4ca` × **60 题 = 360/360** + 15 套里程碑 / **130 轮**全量 `FPR=0% / FNR=0% / 0 ERROR / 0 泄漏`，实时驱动门户 `calibration.html`）
 - **形式化验证与对抗式加固证书（5 引擎）**：[docs/FORMAL_VERIFICATION.md](docs/FORMAL_VERIFICATION.md) · [reports/formal-verification-certificate.json](reports/formal-verification-certificate.json)（Lean 4 · 9 定理 0 `sorry` / Z3 SMT 4 定理 + `memfw` UNSAT Core / Quint 2,000 轨迹 / TLA+ TLC 326 状态穷举 / Hypothesis `dist/` 精化，实捕并修复 `BUG-FV-01`–`BUG-FV-04`，并展示于 [Portal 校准页](https://leolin990405.github.io/lceda-eda-bench/calibration.html#formalVerificationCert)）
-- **官方 `.eext` 伴生扩展、双向画布交叉探针与 Dual-MCP 协同手册**：[docs/JLC_EXTENSION.md](docs/JLC_EXTENSION.md) · [docs/DUAL_MCP_SYNERGY.md](docs/DUAL_MCP_SYNERGY.md)（一键构建并安装至嘉立创 EDA 专业版内部菜单/IFrame，内置 `locate` 画布交叉探针与清屏控制，与 `lceda-pro --mcp` 组成 20 工具双 MCP 闭环）
+- **官方 `.eext` 伴生扩展、双向画布交叉探针与 Dual-MCP 协同手册**：[docs/JLC_EXTENSION.md](docs/JLC_EXTENSION.md) · [docs/DUAL_MCP_SYNERGY.md](docs/DUAL_MCP_SYNERGY.md)（一键构建并安装至嘉立创 EDA 专业版内部菜单/IFrame，内置 `locate` 画布交叉探针与清屏控制，与 `lceda-pro --mcp` 组成 21 工具双 MCP 闭环）
 - **官方上游缺陷贡献包**：[docs/UPSTREAM_KICAD_SCHEMA_FIX.md](docs/UPSTREAM_KICAD_SCHEMA_FIX.md) · 已实名提交官方仓 Issue [easyeda/kicad-to-easyeda-eprj3#5](https://github.com/easyeda/kicad-to-easyeda-eprj3/issues/5)（复现并给出 4 类 65 个 `.epcb2` Schema 错误的精准逐行修复方案）
 - **参赛演示视频与一键实机复现（G5）**：[demo/eda-bench-demo.mp4](demo/eda-bench-demo.mp4)（基线版成片 + 字幕 [demo/eda-bench-demo.srt](demo/eda-bench-demo.srt) + 分镜脚本 [docs/DEMO_VIDEO_SCRIPT.md](docs/DEMO_VIDEO_SCRIPT.md) + 实机复现脚本 `node scripts/run-demo-showcase.mjs`；正式封板 `v1.0.0` 前将同步更新终版 1080p 演示视频）
 - **目标验收表（对齐官方 AI 评审模板）**：[docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)
