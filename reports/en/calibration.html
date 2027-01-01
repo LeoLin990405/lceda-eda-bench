@@ -998,11 +998,11 @@
       </div>
       <div class="lat-row">
         <div style="font-size:12px;font-weight:700;">macOS <span class="sub">(arm64)</span></div>
-        <div class="lat-bars" title="P50 13615ms / P95 23983ms">
-          <div class="lat-p95" style="width:19.5%;"></div>
-          <div class="lat-p50" style="width:11.1%;"></div>
+        <div class="lat-bars" title="P50 11603ms / P95 15458ms">
+          <div class="lat-p95" style="width:12.6%;"></div>
+          <div class="lat-p50" style="width:9.4%;"></div>
         </div>
-        <div style="font-family:var(--font-mono);font-size:11.5px;text-align:right;font-variant-numeric:tabular-nums;">P50 <strong>13.6s</strong> · P95 24.0s</div>
+        <div style="font-family:var(--font-mono);font-size:11.5px;text-align:right;font-variant-numeric:tabular-nums;">P50 <strong>11.6s</strong> · P95 15.5s</div>
       </div>
       <div class="lat-row">
         <div style="font-size:12px;font-weight:700;">Ubuntu Linux <span class="sub">(x64)</span></div>
@@ -1028,11 +1028,11 @@
           <span class="badge badge-pass">✅ READY · 0 Leaked</span>
         </div>
         <div class="sub">CLI: <code>4.1.148.7025a4ca</code> · Node: <code>v26.15.1</code> · <code>HALF_OFFLINE</code></div>
-        <div class="sub">Unit Tests：<strong>100/100</strong> · Coverage：<strong>60 Tasks / 120 Trials</strong></div>
+        <div class="sub">Unit Tests：<strong>110/110</strong> · Coverage：<strong>60 Tasks / 120 Trials</strong></div>
         <div class="sub">Confusion：TP <strong>60</strong> / TN <strong>60</strong> / FP <strong>0</strong> / FN <strong>0</strong> · FPR <strong>0%</strong> / FNR <strong>0%</strong></div>
-        <div class="sub">Latency P50/P95：<strong>13615ms / 23983ms</strong> · Error: <strong>0</strong> · Leaked: <strong>0</strong></div>
+        <div class="sub">Latency P50/P95：<strong>11603ms / 15458ms</strong> · Error: <strong>0</strong> · Leaked: <strong>0</strong></div>
         <div class="row-between" style="margin-top:auto;">
-          <span class="sub">Verified: <code>2026-12-30T05:31:55Z</code></span>
+          <span class="sub">Verified: <code>2027-01-01T16:26:20Z</code></span>
           <a class="nav-pill" href="../macos-60task-edd-scorecard.md" target="_blank" rel="noopener">macos-60task-edd-scorecard.md ↗</a>
         </div>
       </article>
@@ -1192,7 +1192,67 @@
         </tbody>
       </table>
     </div>
-    <div class="sub" style="margin-top:10px;">Reproduce all 5 engines: <code>bash formal/run_formal.sh</code> (isolated in <code>formal/</code>, zero extra npm deps) · Generated: <code>2026-12-31T06:37:09Z</code></div>
+    <div class="sub" style="margin-top:10px;">Reproduce all 5 engines: <code>bash formal/run_formal.sh</code> (isolated in <code>formal/</code>, zero extra npm deps) · Generated: <code>2027-01-01T16:28:30Z</code></div>
+  </section>
+
+  <section class="card" id="realWorldStress">
+    <div class="sec-head">
+      <div>
+        <h2>Real-World Industrial OSHW Stress Benchmark (5 Non-Synthetic MIT KiCad Boards)</h2>
+        <p class="sub">Converted via official <code>easyeda/kicad-to-easyeda-eprj3</code> and audited end-to-end inside real headless <code>JLCEDA Pro v4.1.148.7025a4ca</code>. Uncovered & permanently fixed 3 real-world edge bugs (<code>BUG-RW-01, BUG-RW-02, BUG-RW-03</code>): L1 format errors <strong>1104 → 0</strong> (100% L1 pass), 0 infra crashes.</p>
+      </div>
+      <a class="nav-pill" href="../real-world-stress.json" target="_blank" rel="noopener">Stress JSON ↗</a>
+    </div>
+    <div style="overflow-x:auto;">
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+        <thead>
+          <tr style="text-align:left;border-bottom:1px solid var(--line-1);">
+            <th style="padding:8px 6px;">Real MIT Board</th>
+            <th style="padding:8px 6px;">Physical Complexity</th>
+            <th style="padding:8px 6px;">L1 Errors (Raw → Old → Fixed)</th>
+            <th style="padding:8px 6px;">L1–L5 Audit & Real Findings</th>
+            <th style="padding:8px 6px;">Time</th>
+          </tr>
+        </thead>
+        <tbody>
+        <tr>
+          <td><strong><code>USB_LiDAR_VL53L9</code></strong><br/><a class="sub" href="https://github.com/RemiFM/USB-LiDAR-VL53L9" target="_blank" rel="noopener">RemiFM/USB-LiDAR-VL53L9 (MIT) ↗</a></td>
+          <td style="font-size:12px;">6L · 30×30mm · 5 sh · 79 parts · 765 tracks · 187 drills</td>
+          <td style="font-family:var(--font-mono);white-space:nowrap;">690 → 127 → <strong style="color:var(--ok);">0</strong></td>
+          <td style="font-size:12px;"><code>PASS/PASS/FAIL/FAIL/PASS</code><br/><span class="sub">PCB_SYNC_ORPHAN_FOOTPRINT, PCB_PI_NARROW_POWER_RAIL</span></td>
+          <td style="font-family:var(--font-mono);">21.7s</td>
+        </tr>
+        <tr>
+          <td><strong><code>NeuroDAQ_ADS1299_Shield</code></strong><br/><a class="sub" href="https://github.com/carlos-lorenzo/neurodaq-hardware" target="_blank" rel="noopener">carlos-lorenzo/neurodaq-hardware (MIT) ↗</a></td>
+          <td style="font-size:12px;">4L · 45×42mm · 1 sh · 58 parts · 412 tracks · 118 drills</td>
+          <td style="font-family:var(--font-mono);white-space:nowrap;">299 → 51 → <strong style="color:var(--ok);">0</strong></td>
+          <td style="font-size:12px;"><code>PASS/PASS/FAIL/PASS/PASS</code><br/><span class="sub">PCB_PI_NARROW_POWER_RAIL</span></td>
+          <td style="font-family:var(--font-mono);">12.3s</td>
+        </tr>
+        <tr>
+          <td><strong><code>Kraken_ESP32_Main</code></strong><br/><a class="sub" href="https://github.com/Lab217MX/Kraken-Kit" target="_blank" rel="noopener">Lab217MX/Kraken-Kit (MIT) ↗</a></td>
+          <td style="font-size:12px;">2L · 57.02×64.01mm · 1 sh · 10 parts · 130 tracks · 80 drills</td>
+          <td style="font-family:var(--font-mono);white-space:nowrap;">65 → 6 → <strong style="color:var(--ok);">0</strong></td>
+          <td style="font-size:12px;"><code>PASS/FAIL/FAIL/FAIL/PASS</code><br/><span class="sub">PCB_SYNC_MISSING_FOOTPRINT, PCB_PI_NARROW_POWER_RAIL</span></td>
+          <td style="font-family:var(--font-mono);">13.4s</td>
+        </tr>
+        <tr>
+          <td><strong><code>Kraken_W5500_Ethernet</code></strong><br/><a class="sub" href="https://github.com/Lab217MX/Kraken-Kit" target="_blank" rel="noopener">Lab217MX/Kraken-Kit (MIT) ↗</a></td>
+          <td style="font-size:12px;">2L · 45.97×35.94mm · 1 sh · 4 parts · 41 tracks · 33 drills</td>
+          <td style="font-family:var(--font-mono);white-space:nowrap;">25 → 2 → <strong style="color:var(--ok);">0</strong></td>
+          <td style="font-size:12px;"><code>PASS/FAIL/FAIL/FAIL/PASS</code><br/><span class="sub">PCB_SYNC_MISSING_FOOTPRINT, PCB_PI_NARROW_POWER_RAIL</span></td>
+          <td style="font-family:var(--font-mono);">12.2s</td>
+        </tr>
+        <tr>
+          <td><strong><code>Kraken_PN532_NFC</code></strong><br/><a class="sub" href="https://github.com/Lab217MX/Kraken-Kit" target="_blank" rel="noopener">Lab217MX/Kraken-Kit (MIT) ↗</a></td>
+          <td style="font-size:12px;">2L · 74.04×43.94mm · 1 sh · 4 parts · 21 tracks · 24 drills</td>
+          <td style="font-family:var(--font-mono);white-space:nowrap;">25 → 2 → <strong style="color:var(--ok);">0</strong></td>
+          <td style="font-size:12px;"><code>PASS/FAIL/FAIL/FAIL/PASS</code><br/><span class="sub">PCB_SYNC_MISSING_FOOTPRINT, PCB_PI_NARROW_POWER_RAIL</span></td>
+          <td style="font-family:var(--font-mono);">12.0s</td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
   </section>
 </main>
 

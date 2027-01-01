@@ -94,13 +94,25 @@ export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
   }
 
   const delimiter: '\t' | ',' = nonEmpty[0]!.includes('\t') ? '\t' : ',';
-  const records = parseCsvSync(nonEmpty.join('\n'), {
-    delimiter,
-    relax_column_count: true,
-    relax_quotes: true,
-    skip_empty_lines: true,
-    trim: true,
-  }) as string[][];
+  let records: string[][];
+  try {
+    records = parseCsvSync(nonEmpty.join('\n'), {
+      delimiter,
+      relax_column_count: true,
+      relax_quotes: true,
+      skip_empty_lines: true,
+      trim: true,
+    }) as string[][];
+  } catch {
+    // JLCEDA Pro TSV exports wrap cells in "..." without escaping inner inch marks (e.g. "0.05" HEADER").
+    // Fall back to direct delimiter splitting + matching outer-quote stripping when csv-parse rejects unescaped quotes.
+    records = nonEmpty.map((line) =>
+      line.split(delimiter).map((cell) => {
+        const t = cell.trim();
+        return t.length >= 2 && t.startsWith('"') && t.endsWith('"') ? t.slice(1, -1).trim() : t;
+      }),
+    );
+  }
 
   if (records.length === 0) {
     return {

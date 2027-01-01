@@ -12,4 +12,4 @@
 | Precision / Recall | 100% / 100% | 100% / 100% |
 | Abstention Rate (INCONCLUSIVE) | 0% | 0% |
 | Infra Error Rate (ERROR) | 0% | 0% |
-| Latency P50 / P95 | 13615 ms / 23983 ms | — |
+| Latency P50 / P95 | 11603 ms / 15458 ms | — |

@@ -11,6 +11,7 @@ import {
   type FormalVerificationCertificate,
   type ParsedEddScorecard,
 } from '../eval/scorecard-parser.js';
+import { parseRealWorldStressJson, type RealWorldStressReport } from '../eval/real-world-parser.js';
 import { VENDOR_PRESETS, type VendorPreset } from '../providers/presets.js';
 import { TASK_REGISTRY } from '../tasks/registry.js';
 import {
@@ -43,11 +44,13 @@ export interface BuildPortalResult {
   crossOsCount: number;
   crossOsTotalTrials: number;
   formalVerificationPassed: boolean;
+  realWorldBoardsVerified: number;
   tasksHtmlPath: string;
   calibrationHtmlPath: string;
   suites: ParsedEddScorecard[];
   crossOsRecords: CrossOsCalibrationRecord[];
   formalCertificate: FormalVerificationCertificate | null;
+  realWorldStress: RealWorldStressReport | null;
 }
 
 export async function buildPortalSite(
@@ -111,6 +114,14 @@ export async function buildPortalSite(
     // formal-verification-certificate.json is optional in isolated unit tests
   }
 
+  let realWorldStress: RealWorldStressReport | null = null;
+  try {
+    const rawRw = await readFile(path.join(options.reportsDir, 'real-world-stress.json'), 'utf8');
+    realWorldStress = parseRealWorldStressJson(rawRw);
+  } catch {
+    // real-world-stress.json is optional in isolated unit tests
+  }
+
   await mkdir(options.outDir, { recursive: true });
   const enOutDir = path.join(options.outDir, 'en');
   await mkdir(enOutDir, { recursive: true });
@@ -123,13 +134,13 @@ export async function buildPortalSite(
   await writeFile(tasksHtmlPath, renderTaskCatalogHtml(tasks, 'zh'), 'utf8');
   await writeFile(
     calibrationHtmlPath,
-    renderCalibrationPortalHtml(suites, tasks, vendors, crossOsRecords, formalCertificate, 'zh'),
+    renderCalibrationPortalHtml(suites, tasks, vendors, crossOsRecords, formalCertificate, 'zh', realWorldStress),
     'utf8',
   );
   await writeFile(enTasksHtmlPath, renderTaskCatalogHtml(tasks, 'en'), 'utf8');
   await writeFile(
     enCalibrationHtmlPath,
-    renderCalibrationPortalHtml(suites, tasks, vendors, crossOsRecords, formalCertificate, 'en'),
+    renderCalibrationPortalHtml(suites, tasks, vendors, crossOsRecords, formalCertificate, 'en', realWorldStress),
     'utf8',
   );
 
@@ -143,10 +154,12 @@ export async function buildPortalSite(
     crossOsCount: crossOsAgg.osCount,
     crossOsTotalTrials: crossOsAgg.totalTrials,
     formalVerificationPassed: formalCertificate?.allPassed ?? false,
+    realWorldBoardsVerified: realWorldStress?.summary.boardsTested ?? 0,
     tasksHtmlPath,
     calibrationHtmlPath,
     suites,
     crossOsRecords,
     formalCertificate,
+    realWorldStress,
   };
 }

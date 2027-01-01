@@ -691,11 +691,14 @@ export const STUDIO_APP_JS = `
     // 4. Right Card: Minimal Verdict & Blockers Only
     $('kbVerdictPill').innerHTML = badge(sc.overallGate);
     var auditSnap = ws.latestAudit || ws.latestDesign || null;
-    var scoreNum = auditSnap && auditSnap.score != null ? (auditSnap.score + '/100') : '—';
+    var dispScore = typeof sc.compositeScore === 'number'
+      ? sc.compositeScore
+      : (auditSnap && auditSnap.score != null ? auditSnap.score : null);
+    var scoreNum = dispScore != null ? (dispScore + '/100') : '—';
     $('kbScoreNum').textContent = scoreNum;
-    $('kbScoreNum').style.color = auditSnap && auditSnap.verdict === 'PASS'
+    $('kbScoreNum').style.color = sc.overallGate === 'READY'
       ? 'var(--pass-fg)'
-      : (auditSnap && auditSnap.verdict === 'FAIL' ? 'var(--fail-fg)' : 'var(--emerald)');
+      : (sc.overallGate === 'ACTION_REQUIRED' ? 'var(--fail-fg)' : 'var(--emerald)');
     var certHref = (auditSnap && auditSnap.certificateUrl) || (ws.truth && ws.truth.certificateUrl) || '';
     if ($('kbCertLink')) {
       if (certHref) {

@@ -48,6 +48,7 @@ export interface UnifiedBoardScorecard {
   workspaceId: string;
   boardName: string;
   overallGate: 'READY' | 'ACTION_REQUIRED' | 'IN_PROGRESS';
+  compositeScore: number | null;
   completedStages: number;
   totalStages: number;
   blockingIssues: string[];
@@ -343,10 +344,28 @@ export function computeUnifiedBoardScorecard(input: {
   const overallGate: UnifiedBoardScorecard['overallGate'] =
     blockingIssues.length > 0 ? 'ACTION_REQUIRED' : passedStages >= 1 ? 'READY' : 'IN_PROGRESS';
 
+  // Unified Composite Engineering Score: couples 5-layer structural score with supply-chain,
+  // memfw decision guard, PR regression, and real-board AOI penalties so ACTION_REQUIRED never shows 100/100.
+  let compositeScore: number | null = null;
+  if (completedStages > 0) {
+    let base = input.designAudit ? input.designAudit.score : 100;
+    if (input.lcscTruth) {
+      base -= Math.min(35, input.lcscTruth.notFoundCount * 15);
+      base -= Math.min(20, input.lcscTruth.outOfStockCount * 8);
+      base -= Math.min(24, input.lcscTruth.packageMismatchCount * 12);
+    }
+    if (input.decisionCheck?.blocked) base -= 25;
+    if (input.prDiff && (input.prDiff.gateVerdict === 'REGRESSION' || input.prDiff.gateVerdict === 'ERROR')) base -= 20;
+    if (input.realBoardReconcile) {
+      base -= Math.min(30, (input.realBoardReconcile.mismatchCount + input.realBoardReconcile.suspectedDefectsCount) * 15);
+    }
+    compositeScore = Math.max(0, Math.min(100, Math.round(base)));
+  }
+
   const agentFixPrompt = [
     `# EDA-Bench 工程验证修复任务包 · ${input.boardName}`,
     `工作区 ID: ${input.workspaceId}`,
-    `当前总门禁状态: ${overallGate}（已完成 ${completedStages}/${stages.length} 项工程验证）`,
+    `当前总门禁状态: ${overallGate}（已完成 ${completedStages}/${stages.length} 项工程验证${compositeScore !== null ? ` · 综合工程分 ${compositeScore}/100` : ''}）`,
     '',
     blockingIssues.length > 0 ? '## 需要立即修复的阻塞项' : '## 当前无阻塞项（可继续补充实板核销或锁规则）',
     ...(blockingIssues.length > 0 ? blockingIssues.map((b, i) => `${i + 1}. ${b}`) : ['- 所有已执行验证环节全部通过。']),
@@ -360,6 +379,7 @@ export function computeUnifiedBoardScorecard(input: {
     workspaceId: input.workspaceId,
     boardName: input.boardName,
     overallGate,
+    compositeScore,
     completedStages,
     totalStages: stages.length,
     blockingIssues,

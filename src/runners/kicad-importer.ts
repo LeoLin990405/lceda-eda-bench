@@ -2,7 +2,12 @@ import { execFile } from 'node:child_process';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { normalizeConvertedEpcb2, type KicadEpcb2NormalizationResult } from '../core/kicad-bridge.js';
+import {
+  normalizeConvertedEpcb2,
+  normalizeConvertedEsch2,
+  type KicadEpcb2NormalizationResult,
+  type KicadEsch2NormalizationResult,
+} from '../core/kicad-bridge.js';
 import type { EdaDriverPort } from '../core/types.js';
 import { discoverEprj3Files } from '../drivers/eprj3-fs.js';
 import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
@@ -32,6 +37,7 @@ export interface KicadImportResult {
   formatErrorsBefore: number;
   formatErrorsAfter: number;
   normalization: KicadEpcb2NormalizationResult | null;
+  schNormalization?: KicadEsch2NormalizationResult | null;
   auditSummary?: AuditSummaryRecord | null;
 }
 
@@ -98,12 +104,15 @@ export async function importKicadProject(opts: KicadImportOptions): Promise<Kica
   const formatErrorsBefore = driver ? await countFormatErrors(driver, allFormatFiles) : -1;
 
   let normalization: KicadEpcb2NormalizationResult | null = null;
+  let schNormalization: KicadEsch2NormalizationResult | null = null;
   if (opts.normalizeSchema !== false && discovered.epcb2Files.length > 0) {
     let agg: KicadEpcb2NormalizationResult = {
       normalizedText: '',
       footprintCanvasPatched: 0,
       illegalFootprintPartsRemoved: 0,
       ruleRecordsPatched: 0,
+      arcRecordsPatched: 0,
+      dimensionStubsRemoved: 0,
       totalPatches: 0,
     };
     for (const epcb of discovered.epcb2Files) {
@@ -115,9 +124,30 @@ export async function importKicadProject(opts: KicadImportOptions): Promise<Kica
       agg.footprintCanvasPatched += res.footprintCanvasPatched;
       agg.illegalFootprintPartsRemoved += res.illegalFootprintPartsRemoved;
       agg.ruleRecordsPatched += res.ruleRecordsPatched;
+      agg.arcRecordsPatched += res.arcRecordsPatched;
+      agg.dimensionStubsRemoved += res.dimensionStubsRemoved;
       agg.totalPatches += res.totalPatches;
     }
     normalization = agg;
+  }
+  if (opts.normalizeSchema !== false && discovered.esch2Files.length > 0) {
+    let schAgg: KicadEsch2NormalizationResult = {
+      normalizedText: '',
+      missingWireGroupsSynthesized: 0,
+      degenerateRectsRemoved: 0,
+      totalPatches: 0,
+    };
+    for (const esch of discovered.esch2Files) {
+      const raw = await readFile(esch, 'utf8');
+      const res = normalizeConvertedEsch2(raw);
+      if (res.totalPatches > 0) {
+        await writeFile(esch, res.normalizedText, 'utf8');
+      }
+      schAgg.missingWireGroupsSynthesized += res.missingWireGroupsSynthesized;
+      schAgg.degenerateRectsRemoved += res.degenerateRectsRemoved;
+      schAgg.totalPatches += res.totalPatches;
+    }
+    schNormalization = schAgg;
   }
 
   const formatErrorsAfter = driver ? await countFormatErrors(driver, allFormatFiles) : -1;
@@ -146,6 +176,7 @@ export async function importKicadProject(opts: KicadImportOptions): Promise<Kica
     formatErrorsBefore,
     formatErrorsAfter,
     normalization,
+    schNormalization,
     auditSummary,
   };
   await writeFile(path.join(outDir, 'kicad-import-report.json'), `${JSON.stringify(result, null, 2)}\n`, 'utf8');

@@ -128,13 +128,28 @@ export function parseBomCsv(csvText: string): BomRow[] {
   if (!cleaned) return [];
   const firstLine = cleaned.split(/\r?\n/, 1)[0] ?? '';
   const delimiter = firstLine.includes('\t') ? '\t' : ',';
-  const records = parseCsvSync(cleaned, {
-    delimiter,
-    relax_column_count: true,
-    relax_quotes: true,
-    skip_empty_lines: true,
-    trim: true,
-  }) as string[][];
+  let records: string[][];
+  try {
+    records = parseCsvSync(cleaned, {
+      delimiter,
+      relax_column_count: true,
+      relax_quotes: true,
+      skip_empty_lines: true,
+      trim: true,
+    }) as string[][];
+  } catch {
+    // Handle JLCEDA Pro TSV exports containing unescaped inch quotes (e.g. "0.05" HEADER")
+    records = cleaned
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((line) =>
+        line.split(delimiter).map((cell) => {
+          const t = cell.trim();
+          return t.length >= 2 && t.startsWith('"') && t.endsWith('"') ? t.slice(1, -1).trim() : t;
+        }),
+      );
+  }
   if (records.length < 2) return [];
 
   const headers = records[0]!;
