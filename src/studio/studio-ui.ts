@@ -46,9 +46,9 @@ export function renderStudioHtml(): string {
         <div class="more-dropdown" id="mainModeTabs" role="menu">
           <button class="more-item tab active" data-mode="kanban" type="button" role="menuitem" data-i18n="menuKanban">极简看板</button>
           <button class="more-item tab" data-mode="benchmark" type="button" role="menuitem" data-i18n="menuBenchmark">MCP 接入与基准校准</button>
-          <button class="more-item tab" data-mode="workspace" type="button" role="menuitem" data-i18n="menuToolbox">⚙ 工程调试工具箱</button>
+          <button class="more-item tab" data-mode="workspace" type="button" role="menuitem" data-i18n="menuToolbox">工程调试工具箱</button>
           <div class="more-sep"></div>
-          <a class="more-item" id="cloudPortalLink" href="https://leolin990405.github.io/lceda-eda-bench/" target="_blank" rel="noopener" data-i18n="cloudPortal">☁ 云端门户 ↗</a>
+          <a class="more-item" id="cloudPortalLink" href="https://leolin990405.github.io/lceda-eda-bench/" target="_blank" rel="noopener" data-i18n="cloudPortal">云端公开门户</a>
         </div>
       </details>
     </div>
@@ -104,8 +104,8 @@ export function renderStudioHtml(): string {
               </div>
             </div>
             <div class="row" style="gap:6px;">
-              <a class="btn primary sm hidden" id="kbBundleLink" href="#" download data-i18n="kbBundleLink">下载已验证工程 ⬇</a>
-              <a class="btn sm hidden" id="kbCertLink" href="#" target="_blank" rel="noopener" data-i18n="kbCertLink">证书 ↗</a>
+              <a class="btn primary sm hidden" id="kbBundleLink" href="#" download data-i18n="kbBundleLink">下载已验证工程</a>
+              <a class="btn sm hidden" id="kbCertLink" href="#" target="_blank" rel="noopener" data-i18n="kbCertLink">验收证书</a>
             </div>
           </div>
         </div>
@@ -126,10 +126,12 @@ export function renderStudioHtml(): string {
             <div id="kbFabSignOffBox" class="kb-history-box kb-info-box hidden"></div>
             <div class="kb-fold-sec-title hidden" id="kbAgentHistoryTitle" style="margin-top:12px;" data-i18n="kbFoldHistory">多原生 Agent 同板横向对比</div>
             <div id="kbAgentHistoryBox" class="kb-history-box hidden"></div>
-            <div class="kb-fold-sec-title hidden" id="kbAgentLogTitle" style="margin-top:12px;" data-i18n="kbFoldAgentLog">原生 Agent 输出摘要</div>
-            <pre class="kb-prompt-pre hidden" id="kbAgentLogPre"></pre>
-            <div class="kb-fold-sec-title" style="margin-top:12px;" data-i18n="kbFoldPrompt">封装给 AI 的运行提示词（drop-and-run）</div>
-            <pre class="kb-prompt-pre" id="kbPromptPreview"></pre>
+            <div class="kb-fold-sec-title hidden" id="kbAgentLogTitle" style="margin-top:14px;" data-i18n="kbFoldAgentLog">运行日志解读</div>
+            <div class="kb-history-box kb-info-box hidden" id="kbAgentLogBox"></div>
+            <details class="raw-log-fold" style="margin-top:14px;">
+              <summary data-i18n="kbFoldPrompt">查看封装给 AI 的提示词（drop-and-run）</summary>
+              <pre class="raw-log-pre" id="kbPromptPreview"></pre>
+            </details>
           </div>
         </details>
       </article>

@@ -18,8 +18,8 @@ export function renderJlcedaEcosystemLockup(lang: UiLang, env: 'cloud' | 'local'
   const brandTitle = env === 'local' ? "EDA-Bench Studio" : "EDA-Bench";
   const envBadge =
     env === 'cloud'
-      ? `<span class="env-badge env-cloud" title="${lang === 'en' ? "Public Read-Only Benchmark Portal on GitHub Pages" : "GitHub Pages 公开评测门户 · 在线浏览"}">☁ ${lang === 'en' ? "Cloud Portal" : "云端公开门户"}</span>`
-      : `<span class="env-local-badge" title="${lang === 'en' ? "Running locally on 127.0.0.1 connected to your JLCEDA Pro desktop" : "运行在本机 127.0.0.1，直连本机嘉立创 EDA 专业版桌面端"}"><span class="env-local-dot"></span>⚡ ${lang === 'en' ? "Local Studio" : "本地实机工作台"}</span>`;
+      ? `<span class="env-badge env-cloud" title="${lang === 'en' ? "Public Read-Only Benchmark Portal on GitHub Pages" : "GitHub Pages 公开评测门户 · 只读浏览"}">${lang === 'en' ? "Cloud Portal" : "云端门户"}</span>`
+      : `<span class="env-local-badge" title="${lang === 'en' ? "Running locally on 127.0.0.1 connected to your JLCEDA Pro desktop" : "运行在本机 127.0.0.1，直连本机嘉立创 EDA 专业版桌面端"}"><span class="env-local-dot"></span>${lang === 'en' ? "Local Studio" : "本地工作台"}</span>`;
 
   return `<div class="eco-lockup">
       <img class="jlc-logo jlc-logo-light" src="${lightSrc}" alt="${alt}" height="21" />

@@ -1,0 +1,248 @@
+/**
+ * Canonical bilingual catalog of EDA-Bench diagnostic codes & sign-off IDs (INV-SDD-1 pure).
+ */
+
+export interface DiagnosticRuleTemplate {
+  zhTitle: string;
+  zhExplain: string;
+  zhAction?: string;
+  enTitle: string;
+}
+
+export const LAYER_ZH_NAMES: Record<string, string> = {
+  L1_FORMAT: 'L1 格式校验',
+  L2_CONSISTENCY_LAYOUT: 'L2 落盘与布局',
+  L3_DRC: 'L3 电气与物理 DRC',
+  L4_TOPOLOGY_BOM: 'L4 网表、仿真与制板',
+  L5_EVIDENCE: 'L5 证据与账本',
+};
+
+export const DIAGNOSTIC_CODE_CATALOG: Record<string, DiagnosticRuleTemplate> = {
+  L1_FORMAT: {
+    zhTitle: '工程源码格式校验失败',
+    zhExplain: '原理图 (.esch2) 或 PCB (.epcb2) 中存在不符合嘉立创官方规范的字段，软件可能拒读或丢线。',
+    zhAction: '核对报错行号并修正字段类型或补齐父级记录。',
+    enTitle: 'Source format validation failed',
+  },
+  FORMAT_CORRUPTION: {
+    zhTitle: '工程源码存在格式损坏',
+    zhExplain: '底层 .esch2 / .epcb2 文本记录缺失必需字段或类型不合法。',
+    zhAction: '运行 lceda-pro format validate 定位具体行号后修复。',
+    enTitle: 'Corrupted .esch2/.epcb2 format',
+  },
+  COMPONENT_OVERLAP: {
+    zhTitle: '原理图器件发生重叠',
+    zhExplain: '原理图画布上有器件符号边界互相压叠，容易造成误接或可读性问题。',
+    zhAction: '拉开重叠器件间距并重新执行落盘与重叠检查。',
+    enTitle: 'Schematic component overlap detected',
+  },
+  SCH_DRC_ERROR: {
+    zhTitle: '原理图电气规则检查报错',
+    zhExplain: '原理图存在未连接引脚、网络冲突或违规电气连接。',
+    zhAction: '逐项排查报错位号与网络，补全连接或放置非连接标记。',
+    enTitle: 'Schematic DRC/ERC violation',
+  },
+  PCB_DRC: {
+    zhTitle: 'PCB 物理设计规则违规',
+    zhExplain: 'PCB 存在线距不足、焊盘短路、过孔过近或铜皮碰撞等物理规则违规。',
+    zhAction: '在嘉立创 EDA 中定位坐标并拉开间距或重走冲突走线。',
+    enTitle: 'PCB physical DRC violation',
+  },
+  PCB_DRC_ERROR: {
+    zhTitle: 'PCB 物理设计规则违规',
+    zhExplain: 'PCB 存在线距不足、焊盘短路、过孔过近或铜皮碰撞等物理规则违规。',
+    zhAction: '在嘉立创 EDA 中定位坐标并拉开间距或重走冲突走线。',
+    enTitle: 'PCB physical DRC violation',
+  },
+  PCB_RATLINE: {
+    zhTitle: 'PCB 仍有未布通飞线',
+    zhExplain: '原理图已连接的网络在 PCB 铜层上尚未连通，直接打样会导致断路。',
+    zhAction: '补全剩余飞线对应的铜箔走线或过孔连接。',
+    enTitle: 'Unrouted PCB ratlines remaining',
+  },
+  PCB_SYNC_MISSING_FOOTPRINT: {
+    zhTitle: '原理图器件在 PCB 中缺失封装',
+    zhExplain: '原理图里存在的器件未同步到 PCB，导致实物少件。',
+    zhAction: '在嘉立创 EDA 执行“设计 → 更新/转换原理图到 PCB”补齐封装。',
+    enTitle: 'Schematic component missing on PCB',
+  },
+  PCB_SYNC_ORPHAN_FOOTPRINT: {
+    zhTitle: 'PCB 存在多余的孤立封装',
+    zhExplain: 'PCB 上多出了原理图里没有的封装（如机械孔/测试点未建符号或残留旧封装）。',
+    zhAction: '确认是否为机械固定件，否则删除多余封装或在原理图补建对应器件。',
+    enTitle: 'Orphan PCB footprint not in schematic',
+  },
+  PCB_PI_NARROW_POWER_RAIL: {
+    zhTitle: '电源网络走线偏细',
+    zhExplain: '电源轨最小线宽低于推荐值，大电流下容易产生压降与温升。',
+    zhAction: '加宽电源主干走线或改为铺铜平面。',
+    enTitle: 'Power rail trace narrower than recommended',
+  },
+  PCB_COURTYARD_COLLISION: {
+    zhTitle: '器件物理外框发生碰撞',
+    zhExplain: '同面相邻器件的封装边界重叠，贴片焊接时会顶件或连锡。',
+    zhAction: '挪开冲突器件并留出贴片安全间距。',
+    enTitle: 'Component courtyard collision',
+  },
+  PCB_SILKSCREEN_ON_PAD: {
+    zhTitle: '丝印字符压在裸露焊盘上',
+    zhExplain: '位号丝印覆盖了焊盘开窗，制板时会被削字或影响焊接润湿。',
+    zhAction: '将丝印移出焊盘区域。',
+    enTitle: 'Silkscreen overlapping copper pad',
+  },
+  L4_SIM_I2C_RISETIME: {
+    zhTitle: 'I2C 上拉电阻过大导致上升沿超时',
+    zhExplain: '按总线寄生电容计算的 RC 上升时间超出 400kHz 快速模式上限（300ns），通信会丢包或锁死。',
+    zhAction: '将 SDA/SCL 上拉电阻调整到 2.2kΩ–4.7kΩ。',
+    enTitle: 'I2C pull-up rise time exceeds 400kHz spec',
+  },
+  L4_SIM_LED_OVERCURRENT: {
+    zhTitle: 'LED 支路限流不足存在烧毁风险',
+    zhExplain: '仿真电流超过安全工作区，通电后 LED 或驱动口可能过流烧毁。',
+    zhAction: '增大限流电阻阻值，把电流控制在安全范围内。',
+    enTitle: 'LED branch overcurrent risk',
+  },
+  LCSC_NOTFOUND: {
+    zhTitle: '立创商城未查到该编号（疑似编造料号）',
+    zhExplain: 'BOM 中填写的立创编号在官方目录不存在，下单贴片会直接卡单。',
+    zhAction: '替换为立创商城真实在售编号（优先 Basic 基础库）。',
+    enTitle: 'LCSC part code not found in catalog',
+  },
+  LCSC_OOS: {
+    zhTitle: '立创商城器件缺货',
+    zhExplain: '当前立创编号库存为 0，SMT 贴片无法直接备料。',
+    zhAction: '更换同规格有现货的立创料号。',
+    enTitle: 'LCSC component out of stock',
+  },
+  LCSC_PKG_MISMATCH: {
+    zhTitle: '原理图封装与立创料号封装不一致',
+    zhExplain: 'BOM 填写的立创编号对应实物封装与当前 PCB 焊盘不匹配，贴片会装不上。',
+    zhAction: '核对封装尺寸（如 0603 vs 0805），统一料号或修改封装。',
+    enTitle: 'Footprint mismatches LCSC catalog package',
+  },
+  BOM_CAP_DERATING: {
+    zhTitle: '电容耐压降额不足',
+    zhExplain: '电容额定耐压相对工作电压余量不足（推荐 ≥ 1.5×），长期通电易击穿。',
+    zhAction: '改选更高耐压等级电容。',
+    enTitle: 'Capacitor voltage derating below floor',
+  },
+  BOM_RES_DERATING: {
+    zhTitle: '电阻功耗降额不足',
+    zhExplain: '电阻实际耗散功率超过额定功率安全上限（推荐 ≤ 50%），容易过热漂移。',
+    zhAction: '换用更大封装功率等级的电阻或调整电路参数。',
+    enTitle: 'Resistor power dissipation above derating floor',
+  },
+  DFM_PNP_OUT_OF_BOUNDS: {
+    zhTitle: '贴片坐标落在板框之外',
+    zhExplain: 'Pick&Place 中有器件中心坐标超出 Gerber 板框范围，SMT 贴片机将报错。',
+    zhAction: '检查坐标原点并把越界器件移回板框内。',
+    enTitle: 'Pick&Place component outside board outline',
+  },
+  DFM_DRILL_TOO_SMALL: {
+    zhTitle: '钻孔孔径小于板厂工艺下限',
+    zhExplain: '最小钻孔直径低于嘉立创常规制板能力，需要额外加价或无法加工。',
+    zhAction: '将过孔/通孔孔径调整至 ≥ 0.2mm（推荐 ≥ 0.3mm）。',
+    enTitle: 'Drill diameter below fab capability',
+  },
+  DFM_MISSING_LAYER: {
+    zhTitle: 'Gerber 压缩包缺少关键制板层',
+    zhExplain: '缺少顶/底层铜皮、阻焊、钻孔或板框等必要文件，板厂无法投产。',
+    zhAction: '重新全量导出 Gerber 与钻孔文件。',
+    enTitle: 'Required Gerber layer missing',
+  },
+  FAB_DNP_IN_PNP: {
+    zhTitle: '标为不贴（DNP）的器件混入了贴片坐标',
+    zhExplain: 'BOM 中标为 DNP/空贴的位号仍出现在 Pick&Place 中，板厂会误贴收费甚至短路。',
+    zhAction: '从贴片坐标和 BOM 下单清单中剔除该 DNP 位号。',
+    enTitle: 'DNP component leaked into Pick&Place',
+  },
+  FAB_PNP_NON_ORTHOGONAL_ROT: {
+    zhTitle: '贴片元件旋转角度非 90° 整数倍',
+    zhExplain: '矩形贴片封装出现非正交角度，建议确认是否为刻意斜放，避免坐标导出偏差。',
+    zhAction: '在嘉立创 3D SMT 预览中核对元件角度。',
+    enTitle: 'Non-orthogonal SMT rotation angle',
+  },
+  FAB_POLARIZED_ROTATION_DRIFT: {
+    zhTitle: '同规格极性元件朝向不一致',
+    zhExplain: '相同型号/封装的二极管、LED 或芯片旋转角不统一，易发生贴反。',
+    zhAction: '在贴片预览图逐颗确认 1 脚标记与阴极方向。',
+    enTitle: 'Inconsistent polarized part orientation',
+  },
+  FAB_SLOT_HOLE_DETECTED: {
+    zhTitle: '检测到异形槽孔（Excellon G85）',
+    zhExplain: '钻孔文件包含铣槽指令，需确认槽宽与槽壁金属化要求符合板厂规范。',
+    zhAction: '在板厂下单界面确认槽孔层和属性无误。',
+    enTitle: 'Routed slot hole (G85) detected',
+  },
+  DECISION_VIOLATION: {
+    zhTitle: '触碰已锁定的硬件设计决策',
+    zhExplain: '修改尝试违反了人工在 memfw 账本中锁定的器件参数或网络约束。',
+    zhAction: '保持锁定参数不变，或经人工确认后在账本中显式废止旧决策。',
+    enTitle: 'Locked hardware decision violated',
+  },
+  NETLIST_PARSE_ERROR: {
+    zhTitle: '网表或坐标文件解析异常',
+    zhExplain: '导出文本中存在非标准编码或未转义特殊字符（如英寸引号），导致解析中断。',
+    zhAction: '查看下方隐藏的原始日志定位报错行号与具体器件。',
+    enTitle: 'Netlist or tabular export parse error',
+  },
+  'SIGNOFF-THERMAL-PAD': {
+    zhTitle: '散热焊盘钢网开窗与过孔处理',
+    zhExplain: '底部散热焊盘的锡膏开窗比例与热过孔盖油/塞孔无法仅靠网表确定。',
+    zhAction: '投板前核对 GTP/GBP 钢网开窗与散热过孔工艺。',
+    enTitle: 'Thermal pad stencil & via review',
+  },
+  'SIGNOFF-MECH-CLEARANCE': {
+    zhTitle: '接插件伸出量与结构外壳干涉',
+    zhExplain: 'USB/排针等接插件的插拔空间及外壳避让需结合 3D 结构图确认。',
+    zhAction: '在 3D STEP 视图中检查接口伸出边沿与外壳间距。',
+    enTitle: 'Connector overhang & enclosure clearance',
+  },
+  'SIGNOFF-PIN1-ORIENTATION': {
+    zhTitle: '极性器件 1 脚与阴极方向核对',
+    zhExplain: '不同封装库的丝印 1 脚点/阴极杠定义可能与立创 SMT 物料方向有 90°/180° 差异。',
+    zhAction: '下单贴片时对照芯片手册与立创 3D SMT 预览逐颗核对。',
+    enTitle: 'Pin-1 / cathode SMT polarity check',
+  },
+  'SIGNOFF-MLCC-DC-BIAS': {
+    zhTitle: '陶瓷电容直流偏置容值衰减（严格档位）',
+    zhExplain: 'MLCC 在高直流偏压与高温下有效容值会显著衰减，需查原厂 C(V) 曲线。',
+    zhAction: '核对电容规格书在工作电压和最高温度下的实测容值曲线。',
+    enTitle: 'MLCC DC-bias derating verification',
+  },
+  'SIGNOFF-SLOT-HOLE-FAB': {
+    zhTitle: '异形槽孔板厂工艺确认',
+    zhExplain: '存在 G85 槽孔，需人工确认金属化/非金属化属性及最小铣刀直径。',
+    zhAction: '上传 Gerber 后在板厂预览中核对槽孔形状。',
+    enTitle: 'Routed slot fabrication sign-off',
+  },
+  DRC_ALLOWED_ATTRMATCHCODE: {
+    zhTitle: '良性器件属性匹配提示（白名单允许）',
+    zhExplain: '嘉立创提示器件自定义属性与标准库编码略有差异，属于非阻断良性提示。',
+    enTitle: 'Allowed benign attribute match notice',
+  },
+  DRC_DISALLOWED_WARN: {
+    zhTitle: '电气规则检查触发禁止类告警',
+    zhExplain: '原理图 DRC 存在未豁免的告警项（如未连接引脚、网络冲突或悬空端口）。',
+    zhAction: '展开下方原始日志定位位号与引脚并补全连接。',
+    enTitle: 'Disallowed electrical DRC warning',
+  },
+  NET_OPEN_CIRCUIT: {
+    zhTitle: '关键网络存在开路/断连',
+    zhExplain: '预期应连通的器件引脚未落在同一电气网络中，实际电路将断路失效。',
+    zhAction: '检查对应引脚连线、网络标签拼写或跨页端口方向。',
+    enTitle: 'Required electrical connection broken',
+  },
+  NET_SHORT_CIRCUIT: {
+    zhTitle: '关键网络发生短路',
+    zhExplain: '本应隔离的两个网络（如电源与地或不同信号线）被错误短接。',
+    zhAction: '排查错误跨接导线或重名网络标签并断开短路点。',
+    enTitle: 'Forbidden short circuit between nets',
+  },
+  BOM_VALUE_MISMATCH: {
+    zhTitle: 'BOM 器件参数值不符合设计要求',
+    zhExplain: '实际器件阻容值、型号或料号与目标设计规范不符。',
+    zhAction: '核对位号对应的参数值与立创料号并更正。',
+    enTitle: 'BOM component value mismatches specification',
+  },
+};

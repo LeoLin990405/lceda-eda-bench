@@ -1,3 +1,5 @@
+import { buildClientErrorExplainerJs } from '../core/error-explainer.js';
+
 export const WORKBENCH_DRAWER_CSS = `
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
   .search-input, .select-input {
@@ -43,21 +45,22 @@ export const WORKBENCH_DRAWER_CSS = `
   .meta-box .k { font-size: 11px; color: var(--ink-3); }
   .meta-box .v { font-size: 14px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
   .layer-card {
-    background: var(--bg-canvas); border: 1px solid var(--line-1); border-radius: 8px;
+    background: var(--bg-canvas); border: 1px solid var(--line-1); border-radius: 4px;
     padding: 10px 12px; margin-bottom: 10px;
   }
   .layer-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-  .finding-ul { margin: 6px 0 0; padding-left: 16px; font-size: 12px; color: var(--ink-2); }
-  .finding-ul li { margin-bottom: 4px; }
-  .drawer-img { width: 100%; border: 1px solid var(--line-2); border-radius: 6px; background: #fff; margin-top: 8px; }
+  .finding-ul { margin: 6px 0 0; padding-left: 0; list-style: none; font-size: 12px; color: var(--ink-2); }
+  .finding-ul li { margin-bottom: 6px; }
+  .drawer-img { width: 100%; border: 1px solid var(--line-2); border-radius: 4px; background: #fff; margin-top: 8px; }
   .drawer-pre {
-    background: var(--bg-code); border: 1px solid var(--line-1); border-radius: 6px;
+    background: var(--bg-code); border: 1px solid var(--line-1); border-radius: 3px;
     padding: 10px; font-family: var(--font-mono); font-size: 11.5px;
     overflow-x: auto; white-space: pre-wrap; word-break: break-all; margin: 6px 0 0;
   }
 `;
 
 export const WORKBENCH_CLIENT_JS = `
+${buildClientErrorExplainerJs()}
   const savedTheme = localStorage.getItem('eda-bench-portal-theme');
   if (savedTheme === 'dark' || savedTheme === 'light') {
     document.documentElement.setAttribute('data-theme', savedTheme);
@@ -403,34 +406,48 @@ export const WORKBENCH_CLIENT_JS = `
 
     const layersHtml = (ev && ev.layers && ev.layers.length > 0)
       ? ev.layers.map((l) => {
+          const layerName = __edaLayerLabel(l.layer, IS_EN);
+          const layerSummary = IS_EN ? l.summary : __edaTranslateRawZh(l.summary);
           const findings = (l.findings && l.findings.length > 0)
-            ? '<ul class="finding-ul">' + l.findings.map((f) => '<li><code>' + escHtml(f.code) + '</code> — ' + escHtml(f.message) + (f.location ? ' <span class="sub">(' + escHtml(f.location) + ')</span>' : '') + '</li>').join('') + '</ul>'
-            : '<div class="sub">0 findings</div>';
-          return '<div class="layer-card"><div class="layer-card-head"><strong>' + escHtml(l.layer) + '</strong><span class="badge ' + badgeClass(l.verdict) + '">' + escHtml(l.verdict) + '</span></div><div class="sub">' + escHtml(l.summary) + '</div>' + findings + '</div>';
+            ? '<ul class="finding-ul">' + l.findings.map((f) => {
+                const ex = __edaExplainDiag(f, IS_EN);
+                const sevNorm = f.severity === 'info' ? 'info' : (f.severity === 'warn' || f.severity === 'warning' ? 'warn' : 'error');
+                return '<li class="diag-item diag-' + sevNorm + '">'
+                  + '<div class="diag-head"><span class="diag-title">' + escHtml(ex.title) + '</span>' + (ex.loc ? '<span class="diag-loc">' + escHtml(ex.loc) + '</span>' : '') + '</div>'
+                  + '<div class="diag-desc">' + escHtml(ex.desc) + '</div>'
+                  + (ex.action ? '<div class="diag-action">处理建议：' + escHtml(ex.action) + '</div>' : '')
+                  + __edaRenderLogFold(ex.raw, IS_EN, '查看具体报错日志', 'View raw error log')
+                  + '</li>';
+              }).join('') + '</ul>'
+            : '<div class="sub">' + (IS_EN ? '0 findings' : '无报错项') + '</div>';
+          const layerRawFold = (!IS_EN && l.summary && !__edaHasCjk(l.summary))
+            ? __edaRenderLogFold('[' + l.layer + '] ' + l.summary, false, '查看原始层摘要', 'View raw layer summary')
+            : '';
+          return '<div class="layer-card"><div class="layer-card-head"><strong>' + escHtml(layerName) + '</strong><span class="badge ' + badgeClass(l.verdict) + '">' + escHtml(l.verdict) + '</span></div><div class="sub">' + escHtml(layerSummary) + '</div>' + layerRawFold + findings + '</div>';
         }).join('')
-      : '<p class="sub">Per-layer report.json not embedded for this trial.</p>';
+      : '<p class="sub">' + (IS_EN ? 'Per-layer report.json not embedded for this trial.' : '该条历史试次未内嵌逐层明细。') + '</p>';
 
-    const ledgerHtml = '<div class="layer-card"><div class="layer-card-head"><strong>SHA-256 Audit Ledger</strong><span class="' + (t.ledgerVerified ? 'ok-txt' : 'err-txt') + '">' + (t.ledgerVerified ? '✓ VERIFIED' : 'Unverified') + '</span></div>'
-      + '<div class="sub">Head Hash: <code>' + escHtml(ev?.ledgerHeadHash || 'verified-at-run') + '</code>' + (ev?.ledgerEventCount ? ' · Events: ' + ev.ledgerEventCount : '') + '</div>'
-      + (ev?.hasGerber || ev?.hasPickAndPlace ? '<div class="sub" style="margin-top:4px;">Manufacturing Artifacts: ' + (ev.hasGerber ? '<code>gerber.zip ✓</code> ' : '') + (ev.hasPickAndPlace ? '<code>pick-and-place.csv ✓</code>' : '') + '</div>' : '')
+    const ledgerHtml = '<div class="layer-card"><div class="layer-card-head"><strong>' + (IS_EN ? 'SHA-256 Audit Ledger' : 'SHA-256 防篡改审计账本') + '</strong><span class="' + (t.ledgerVerified ? 'ok-txt' : 'err-txt') + '">' + (t.ledgerVerified ? (IS_EN ? 'VERIFIED' : '已验签') : (IS_EN ? 'Unverified' : '未验签')) + '</span></div>'
+      + '<div class="sub">' + (IS_EN ? 'Head Hash: ' : '链头哈希：') + '<code>' + escHtml(ev?.ledgerHeadHash || 'verified-at-run') + '</code>' + (ev?.ledgerEventCount ? ((IS_EN ? ' · Events: ' : ' · 事件数：') + ev.ledgerEventCount) : '') + '</div>'
+      + (ev?.hasGerber || ev?.hasPickAndPlace ? '<div class="sub" style="margin-top:4px;">' + (IS_EN ? 'Manufacturing Artifacts: ' : '制造交付物：') + (ev.hasGerber ? '<code>gerber.zip</code> ' : '') + (ev.hasPickAndPlace ? '<code>pick-and-place.csv</code>' : '') + '</div>' : '')
       + '</div>';
 
     const pngSrc = ev?.pngHash && WB.pngPool?.[ev.pngHash];
     const pngHtml = pngSrc
-      ? '<div style="margin-top:14px;"><strong>L5 Schematic Snapshot</strong><img class="drawer-img" src="' + pngSrc + '" alt="Schematic snapshot" /></div>'
+      ? '<div style="margin-top:14px;"><strong>' + (IS_EN ? 'L5 Schematic Snapshot' : 'L5 原理图实拍快照') + '</strong><img class="drawer-img" src="' + pngSrc + '" alt="Schematic snapshot" /></div>'
       : '';
 
     const costTxt = t.estimatedUsd > 0 ? '$' + Number(t.estimatedUsd).toFixed(4) : '—';
     drawerBody.innerHTML =
       '<div class="drawer-meta">'
-      + '<div class="meta-box"><div class="k">Score</div><div class="v">' + t.score + '/100</div></div>'
-      + '<div class="meta-box"><div class="k">Tokens (In/Out)</div><div class="v">' + (t.inputTokens || 0).toLocaleString() + ' / ' + (t.outputTokens || 0).toLocaleString() + '</div></div>'
-      + '<div class="meta-box"><div class="k">Cost / Latency</div><div class="v">' + costTxt + ' · ' + Math.round((t.totalDurationMs || 0) / 100) / 10 + 's</div></div>'
+      + '<div class="meta-box"><div class="k">' + (IS_EN ? 'Score' : '综合得分') + '</div><div class="v">' + t.score + '/100</div></div>'
+      + '<div class="meta-box"><div class="k">' + (IS_EN ? 'Tokens (In/Out)' : 'Token 消耗（入/出）') + '</div><div class="v">' + (t.inputTokens || 0).toLocaleString() + ' / ' + (t.outputTokens || 0).toLocaleString() + '</div></div>'
+      + '<div class="meta-box"><div class="k">' + (IS_EN ? 'Cost / Latency' : '成本与耗时') + '</div><div class="v">' + costTxt + ' · ' + Math.round((t.totalDurationMs || 0) / 100) / 10 + 's</div></div>'
       + '</div>'
       + ledgerHtml
-      + '<div style="margin-top:14px;"><strong>L1–L5 Deterministic Judge Breakdown</strong><div style="margin-top:8px;">' + layersHtml + '</div></div>'
+      + '<div style="margin-top:14px;"><strong>' + (IS_EN ? 'L1–L5 Deterministic Judge Breakdown' : 'L1–L5 确定性裁判与报错解读') + '</strong><div style="margin-top:8px;">' + layersHtml + '</div></div>'
       + pngHtml
-      + '<div style="margin-top:14px;"><strong>Reproducible CLI Command</strong><pre class="drawer-pre">' + escHtml(t.reproCommand) + '</pre></div>';
+      + '<div style="margin-top:14px;">' + __edaRenderLogFold(t.reproCommand, IS_EN, '查看本地复现命令', 'Show reproducible CLI command') + '</div>';
 
     drawer.classList.add('open');
     backdrop.classList.add('open');

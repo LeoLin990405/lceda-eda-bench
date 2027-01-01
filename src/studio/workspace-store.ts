@@ -235,7 +235,12 @@ export interface BoardWorkspaceRecord {
     netCount: number;
     ledgerVerified: boolean;
     failingLayers: string[];
-    layers: Array<{ layer: string; verdict: string; summary: string }>;
+    layers: Array<{
+      layer: string;
+      verdict: string;
+      summary: string;
+      findings?: Array<{ severity: string; code: string; message: string; location?: string }>;
+    }>;
     lcscSummary?: unknown;
     powerTree?: WorkspacePowerTreeSummary;
     fabSignOff?: WorkspaceFabSignOffSummary;
@@ -575,7 +580,12 @@ export async function syncVerifyBoardToStudioWorkspace(
       netCount: number;
       ledgerVerified: boolean;
       failingLayers: string[];
-      layers: Array<{ layer: string; verdict: string; summary: string }>;
+      layers: Array<{
+      layer: string;
+      verdict: string;
+      summary: string;
+      findings?: Array<{ severity: string; code: string; message: string; location?: string }>;
+    }>;
       certificateHtmlPath?: string;
       topSvgPath?: string;
       bottomSvgPath?: string;

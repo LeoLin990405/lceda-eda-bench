@@ -231,6 +231,12 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
                   layer: l.layer,
                   verdict: l.verdict,
                   summary: l.summary,
+                  findings: l.findings.slice(0, 30).map((f) => ({
+                    severity: f.severity,
+                    code: f.code,
+                    message: f.message,
+                    location: f.location,
+                  })),
                 })),
                 lcscSummary: lcscRaw,
                 certificateUrl: certUrl,

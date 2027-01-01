@@ -314,7 +314,12 @@ export async function verifyBoardUnified(opts: {
     netCount: number;
     ledgerVerified: boolean;
     failingLayers: string[];
-    layers: Array<{ layer: string; verdict: string; summary: string }>;
+    layers: Array<{
+      layer: string;
+      verdict: string;
+      summary: string;
+      findings?: Array<{ severity: string; code: string; message: string; location?: string }>;
+    }>;
     certificateHtmlPath?: string;
     topSvgPath?: string;
     bottomSvgPath?: string;
@@ -350,7 +355,12 @@ export async function verifyBoardUnified(opts: {
     netCount: number;
     ledgerVerified: boolean;
     failingLayers: string[];
-    layers: Array<{ layer: string; verdict: string; summary: string }>;
+    layers: Array<{
+      layer: string;
+      verdict: string;
+      summary: string;
+      findings?: Array<{ severity: string; code: string; message: string; location?: string }>;
+    }>;
     certificateHtmlPath?: string;
     topSvgPath?: string;
     bottomSvgPath?: string;
@@ -427,7 +437,17 @@ export async function verifyBoardUnified(opts: {
       netCount: auditRes.summary.netCount,
       ledgerVerified: auditRes.summary.ledgerVerified,
       failingLayers: designAuditSummary.failingLayers,
-      layers: auditRes.report.layers.map((l) => ({ layer: l.layer, verdict: l.verdict, summary: l.summary })),
+      layers: auditRes.report.layers.map((l) => ({
+        layer: l.layer,
+        verdict: l.verdict,
+        summary: l.summary,
+        findings: l.findings.slice(0, 30).map((f) => ({
+          severity: f.severity,
+          code: f.code,
+          message: f.message,
+          location: f.location,
+        })),
+      })),
       certificateHtmlPath: (await fileExists(auditRes.summary.certificateHtmlPath))
         ? auditRes.summary.certificateHtmlPath
         : undefined,

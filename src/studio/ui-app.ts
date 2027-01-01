@@ -1,13 +1,12 @@
+import { buildClientErrorExplainerJs } from '../core/error-explainer.js';
+
 /**
- * Unified Board Workspace client application for EDA-Bench Studio v2.2.
- * High-craft instrumentation UX:
- *  - Instant Board Workspace search + kind/status filter + `/` & `Cmd/Ctrl+K` shortcuts
- *  - Active-voice Toast notification system (zero silent actions)
- *  - Interactive Truth BOM search + Reconciled BOM filter + click-to-focus/pulse on DSLR visionCanvas
- *  - Ecosystem MCP Capabilities triad renderer (11 Tools, 3 Resources, 3 Prompts)
+ * Unified Board Workspace client application for EDA-Bench Studio v4.5.
+ * Precision hardware instrumentation UX + plain-Chinese error translation with hidden raw logs.
  */
 export const STUDIO_APP_JS = `
 (function() {
+${buildClientErrorExplainerJs()}
   var state = {
     overview: null,
     ecosystem: null,
@@ -34,27 +33,27 @@ export const STUDIO_APP_JS = `
 
   var STUDIO_I18N = {
     zh: {
-      cloudPortal: '☁ 云端门户 ↗',
+      cloudPortal: '云端公开门户',
       themeBtn: '深浅色',
-      moreBtn: '更多 ▾',
+      moreBtn: '更多',
       menuKanban: '极简看板',
       menuBenchmark: 'MCP 接入与基准校准',
-      menuToolbox: '⚙ 工程调试工具箱',
-      backKanban: '← 返回极简看板',
-      kbDropPrompt: '把工程 .zip 或实板照片拖到这里，选本机原生 Agent 开跑',
+      menuToolbox: '工程调试工具箱',
+      backKanban: '返回看板',
+      kbDropPrompt: '拖入工程 .zip 或实板照片，交给本机原生 Agent 跑完验证',
       kbDropPick: '选择文件',
       kbRunAgent: '开始运行',
       kbCopyBrief: '复制提示词',
       kbVerdictLbl: '验收结论',
-      kbBundleLink: '下载已验证工程 ⬇',
-      kbCertLink: '证书 ↗',
-      kbFoldSummary: '展开详情（5 阶段 · 电源树 · 制板签核 · 多 Agent 对比与日志）',
-      kbFoldStages: '5 阶段验证状态',
-      kbFoldPowerTree: '电源树与模拟 RC SPICE 仿真',
-      kbFoldFabSignOff: '制板签核门禁与人工确认项',
-      kbFoldHistory: '多原生 Agent 同板横向对比',
-      kbFoldAgentLog: '原生 Agent 输出摘要',
-      kbFoldPrompt: '封装给 AI 的运行提示词（drop-and-run）',
+      kbBundleLink: '下载已验证工程',
+      kbCertLink: '验收证书',
+      kbFoldSummary: '展开详情（五阶段 · 电源树 · 制板签核 · 对比与日志）',
+      kbFoldStages: '验证阶段',
+      kbFoldPowerTree: '电源树与模拟 RC 仿真',
+      kbFoldFabSignOff: '制板检查与人工签核',
+      kbFoldHistory: '多原生 Agent 同板对比',
+      kbFoldAgentLog: '运行日志解读',
+      kbFoldPrompt: '查看封装给 AI 的提示词（drop-and-run）',
       tabWorkspace: '工程验证脚手架（以单板为中心）',
       dropTitle: '拖入工程包或实板单反照片',
       pickFile: '选择文件 / 单反原图',
@@ -78,19 +77,19 @@ export const STUDIO_APP_JS = `
       bomHeading: '板级真值 BOM（与实板核销及决策锁共享）',
     },
     en: {
-      cloudPortal: '☁ Cloud Portal ↗',
+      cloudPortal: 'Cloud Portal',
       themeBtn: 'Theme',
-      moreBtn: 'More ▾',
-      menuKanban: 'Minimal Board',
+      moreBtn: 'More',
+      menuKanban: 'Board',
       menuBenchmark: 'MCP & Benchmarks',
-      menuToolbox: '⚙ Engineering Toolbox',
-      backKanban: '← Back to Minimal Board',
+      menuToolbox: 'Engineering Toolbox',
+      backKanban: 'Back to Board',
       kbDropPrompt: 'Drop a .zip or board photo here & run with your native Agent',
       kbDropPick: 'Choose File',
       kbRunAgent: 'Run Agent',
       kbCopyBrief: 'Copy Prompt',
       kbVerdictLbl: 'Verdict',
-      kbBundleLink: 'Download Verified .zip ⬇',
+      kbBundleLink: 'Download Verified .zip',
       kbCertLink: 'Certificate ↗',
       kbFoldSummary: 'Details (5 Stages · Power Tree · Fab Sign-Off · Agent Compare)',
       kbFoldStages: '5-Stage Verification',
@@ -715,25 +714,73 @@ export const STUDIO_APP_JS = `
     }
 
     var blockers = sc.blockingIssues || [];
-    if (blockers.length > 0) {
-      $('kbRisksBody').innerHTML = blockers.slice(0, 5).map(function(b) {
-        return '<div class="kb-item-card risk">'
-          + '<div class="kb-item-title"><span>' + esc(b.code || b.layer || 'BLOCKER') + '</span>' + badge(b.severity || 'FAIL') + '</div>'
-          + '<div class="kb-item-desc">' + esc(b.message || String(b)) + '</div>'
+    var detailedLayerFindings = [];
+    if (auditSnap && Array.isArray(auditSnap.layers)) {
+      auditSnap.layers.forEach(function(l) {
+        if (l.verdict === 'FAIL' || l.verdict === 'ERROR') {
+          var lf = Array.isArray(l.findings) ? l.findings.filter(function(f) {
+            var sv = String(f.severity || '').toLowerCase();
+            return sv === 'error' || sv === 'fail' || sv === 'fatal' || sv === 'warn' || sv === 'warning';
+          }) : [];
+          if (lf.length > 0) {
+            lf.slice(0, 4).forEach(function(f) {
+              detailedLayerFindings.push({
+                code: f.code || l.layer,
+                layer: l.layer,
+                severity: f.severity || l.verdict,
+                message: f.message || l.summary,
+                location: f.location,
+                rawLog: '[' + l.layer + '] [' + (f.severity || l.verdict) + '] [' + (f.code || 'ERR') + ']' + (f.location ? (' @ ' + f.location) : '') + '\\n' + (f.message || l.summary),
+              });
+            });
+          } else {
+            detailedLayerFindings.push({
+              code: l.layer,
+              layer: l.layer,
+              severity: l.verdict,
+              message: l.summary,
+              rawLog: '[' + l.layer + ' · ' + l.verdict + ']\\n' + l.summary,
+            });
+          }
+        }
+      });
+    }
+    var nonDesignBlockers = blockers
+      .map(function(b) {
+        return typeof b === 'string' ? { code: 'BLOCKER', severity: 'FAIL', message: b } : b;
+      })
+      .filter(function(b) {
+        if (b.stage === 'design' || b.stage === 'design_audit') return false;
+        if (detailedLayerFindings.length > 0 && typeof b.message === 'string' && b.message.indexOf('[设计稿未通过]') === 0) return false;
+        return true;
+      });
+    var riskCards = detailedLayerFindings.length > 0
+      ? detailedLayerFindings.concat(nonDesignBlockers)
+      : blockers;
+    if (riskCards.length > 0) {
+      $('kbRisksBody').innerHTML = riskCards.slice(0, 6).map(function(b) {
+        var ex = __edaExplainDiag(b, isEn);
+        var svLow = String(b.severity || '').toLowerCase();
+        var sevCls = (svLow === 'warn' || svLow === 'warning') ? 'warn' : 'risk';
+        return '<div class="kb-item-card ' + sevCls + '">'
+          + '<div class="kb-item-title"><span>' + esc(ex.title) + (ex.loc ? (' · ' + esc(ex.loc)) : '') + '</span>' + badge(b.severity || 'FAIL') + '</div>'
+          + '<div class="kb-item-desc">' + esc(ex.desc) + '</div>'
+          + (ex.action ? ('<div class="diag-action">' + (isEn ? 'Next: ' : '建议：') + esc(ex.action) + '</div>') : '')
+          + __edaRenderLogFold(ex.raw, isEn, '查看具体报错日志', 'View raw error log')
           + '</div>';
       }).join('');
     } else {
       $('kbRisksBody').innerHTML = '<div class="kb-clean-line">'
         + (sc.overallGate === 'READY'
-          ? (isEn ? '✓ All checks passed — ready for manufacturing.' : '✓ 全部检查通过，无阻断风险。')
-          : (isEn ? '✓ No blockers yet — hand prompt to AI to run verification.' : '✓ 当前无阻断项，把提示词交给 AI 即可开始全链路验证。'))
+          ? (isEn ? 'All checks passed — ready for manufacturing.' : '全部检查通过，当前无阻断风险。')
+          : (isEn ? 'No blockers yet — run your native Agent or copy the prompt above.' : '当前无阻断项，选本机原生 Agent 开跑或复制提示词即可开始验证。'))
         + '</div>';
     }
 
     // 5. Folded Details (closed by default)
     var stageTitleMap = isEn
-      ? ['01 Design L1–L5', '02 LCSC BOM Truth', '03 Decision Locks', '04 PR Diff Gate', '05 Real-Board AOI']
-      : ['01 设计五层体检', '02 立创 BOM 真值', '03 决策防误改锁', '04 改版 PR 回归', '05 实板照片核销'];
+      ? ['Design Audit (L1–L5)', 'LCSC BOM Truth', 'Decision Locks', 'PR Diff Gate', 'Real-Board AOI']
+      : ['设计五层体检', '立创 BOM 真值', '决策防误改锁', '改版 PR 回归', '实板照片核销'];
     $('kbStepper').innerHTML = (sc.stages || []).map(function(st, idx) {
       return '<div class="kb-step-row"><span>' + esc(stageTitleMap[idx] || st.label || st.id) + '</span>' + badge(st.status) + '</div>';
     }).join('');
@@ -741,8 +788,8 @@ export const STUDIO_APP_JS = `
     var decCount = state.decisionsSnap && state.decisionsSnap.activeDecisions ? state.decisionsSnap.activeDecisions.length : 0;
     var ledgerOk = !state.decisionsSnap || state.decisionsSnap.ok !== false;
     $('kbFoldMeta').textContent = isEn
-      ? ('Locks: ' + decCount + ' · SHA-256 Ledger: ' + (ledgerOk ? 'OK' : 'Alert') + ' · Dual-MCP: 21 tools · 6 Prompts')
-      : ('决策锁：' + decCount + ' 条 · SHA-256 账本：' + (ledgerOk ? '完好' : '告警') + ' · Dual-MCP：21 工具 · 6 提示词');
+      ? ('Locks: ' + decCount + '  |  SHA-256 Ledger: ' + (ledgerOk ? 'OK' : 'Alert') + '  |  Dual-MCP: 21 tools')
+      : ('决策锁 ' + decCount + ' 条  |  SHA-256 账本' + (ledgerOk ? '完好' : '告警') + '  |  双 MCP 21 工具');
 
     // 5b. Folded Power Tree & Analog SPICE Card (read-only, shown when present)
     var pt = auditSnap && auditSnap.powerTree ? auditSnap.powerTree : null;
@@ -783,34 +830,45 @@ export const STUDIO_APP_JS = `
       }
     }
 
-    // 5c. Folded Fab Sign-Off & Human Checklist Card (read-only, shown when present)
+    // 5c. Folded Fab Sign-Off & Human Checklist Card (clean instrument strip + plain Chinese + hidden raw English)
     var fab = auditSnap && auditSnap.fabSignOff ? auditSnap.fabSignOff : null;
     if ($('kbFabSignOffBox') && $('kbFabSignOffTitle')) {
       if (fab) {
         var dnpCnt = Array.isArray(fab.dnpLeakedInPnp) ? fab.dnpLeakedInPnp.length : 0;
         var slotCnt = Number(fab.slotHoleCount || 0);
         var rotCnt = Number(fab.nonOrthogonalCount || 0) + Number(fab.polarizedDriftCount || 0);
+        var profileLabel = fab.profile === 'strict'
+          ? (isEn ? 'strict' : '严格')
+          : (fab.profile === 'automotive' ? (isEn ? 'automotive' : '车规') : (isEn ? 'desktop' : '常规'));
         var fabParts = [
-          '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">'
-            + badge(fab.passed ? 'PASS' : 'FAIL')
-            + '<span class="chip">Profile: ' + esc(fab.profile || 'desktop') + '</span>'
-            + '<span class="badge ' + (fab.jlcFreeProtoEligible ? 'badge-pass' : 'badge-warn') + '">' + (fab.jlcFreeProtoEligible ? (isEn ? 'JLCPCB Free Proto ✓' : '立创免费打样 ✓') : (isEn ? 'Standard Paid Proto' : '常规计费打样')) + '</span>'
-            + '<span class="chip">DNP Leak: ' + dnpCnt + '</span>'
-            + '<span class="chip">Rot/Pol: ' + rotCnt + '</span>'
-            + '<span class="chip">G85 Slots: ' + slotCnt + '</span>'
+          '<div class="kb-spec-strip">'
+            + '<div class="kb-spec-cell">' + (isEn ? 'Gate' : '门禁') + '<strong class="' + (fab.passed ? 'ok' : 'fail') + '">' + (fab.passed ? (isEn ? 'PASS' : '通过') : (isEn ? 'FAIL' : '未过')) + '</strong></div>'
+            + '<div class="kb-spec-cell">' + (isEn ? 'Profile' : '降额档位') + '<strong>' + esc(profileLabel) + '</strong></div>'
+            + '<div class="kb-spec-cell">' + (isEn ? 'Proto' : '打样') + '<strong class="' + (fab.jlcFreeProtoEligible ? 'ok' : 'warn') + '">' + (fab.jlcFreeProtoEligible ? (isEn ? 'Free eligible' : '满足免费') : (isEn ? 'Paid' : '常规计费')) + '</strong></div>'
+            + '<div class="kb-spec-cell">' + (isEn ? 'DNP' : 'DNP 混入') + '<strong class="' + (dnpCnt > 0 ? 'fail' : '') + '">' + dnpCnt + '</strong></div>'
+            + '<div class="kb-spec-cell">' + (isEn ? 'Rot/Pol' : '旋偏/极性') + '<strong>' + rotCnt + '</strong></div>'
+            + '<div class="kb-spec-cell">' + (isEn ? 'G85 Slots' : '槽孔') + '<strong>' + slotCnt + '</strong></div>'
           + '</div>',
         ];
         if (Array.isArray(fab.findings) && fab.findings.length) {
-          fabParts.push('<div class="sub" style="margin-bottom:6px;">' + fab.findings.slice(0, 4).map(function(f) {
-            return '<code>' + esc(f.code) + '</code> ' + esc(f.message);
-          }).join(' · ') + '</div>');
+          fabParts.push('<div class="kb-signoff-list" style="margin-bottom:8px;">' + fab.findings.slice(0, 5).map(function(f) {
+            var ex = __edaExplainDiag(f, isEn);
+            return '<div class="kb-signoff-item">'
+              + '<div class="kb-signoff-head"><span class="kb-signoff-title">' + esc(ex.title) + '</span>' + badge(f.severity || 'WARN') + '</div>'
+              + '<div class="kb-signoff-desc">' + esc(ex.desc) + '</div>'
+              + __edaRenderLogFold(ex.raw, isEn, '查看原始告警日志', 'View raw finding')
+              + '</div>';
+          }).join('') + '</div>');
         }
         if (Array.isArray(fab.humanSignOffItems) && fab.humanSignOffItems.length) {
           var hsRows = fab.humanSignOffItems.map(function(h) {
             var partsTxt = (h.designators || []).join(', ');
+            var ex = __edaExplainDiag({ code: h.id, message: h.requiredAction || h.reason, rawLog: h.reason && h.requiredAction && h.reason !== h.requiredAction ? (h.reason + '\\nAction: ' + h.requiredAction) : '' }, isEn);
+            var zhBody = ex.action ? (ex.desc + ' ' + ex.action) : ex.desc;
             return '<div class="kb-signoff-item">'
-              + '<div class="kb-signoff-head"><code>' + esc(h.id || h.category) + '</code>' + (partsTxt ? ('<span class="chip">' + esc(partsTxt) + '</span>') : '') + '</div>'
-              + '<div class="kb-signoff-desc">' + esc(h.requiredAction || h.reason) + '</div>'
+              + '<div class="kb-signoff-head"><span class="kb-signoff-title">' + esc(ex.title) + '</span>' + (partsTxt ? ('<span class="kb-signoff-refs">' + esc(partsTxt) + '</span>') : '') + '</div>'
+              + '<div class="kb-signoff-desc">' + esc(isEn ? (h.requiredAction || h.reason) : zhBody) + '</div>'
+              + (!isEn ? __edaRenderLogFold(ex.raw, false, '查看英文原项', 'View raw item') : '')
               + '</div>';
           }).join('');
           fabParts.push('<div class="kb-signoff-list">' + hsRows + '</div>');
@@ -858,17 +916,21 @@ export const STUDIO_APP_JS = `
         $('kbAgentMeta').classList.add('hidden');
       }
     }
-    if ($('kbAgentLogPre') && $('kbAgentLogTitle')) {
+    if ($('kbAgentLogBox') && $('kbAgentLogTitle')) {
       var modList = (nrun && Array.isArray(nrun.modifiedFiles) && nrun.modifiedFiles.length)
         ? ((isEn ? 'Modified in sandbox: ' : '沙箱内已修改文件：') + nrun.modifiedFiles.join(', ') + '\\n\\n')
         : '';
-      var logTxt = nrun ? (modList + (nrun.stdoutTail || nrun.stderrTail || '')) : '';
-      if (logTxt) {
-        $('kbAgentLogPre').textContent = logTxt;
-        $('kbAgentLogPre').classList.remove('hidden');
+      var rawLogTxt = nrun ? (modList + [nrun.stderrTail || '', nrun.stdoutTail || ''].filter(Boolean).join('\\n---\\n')) : '';
+      if (rawLogTxt) {
+        var zhBrief = isEn
+          ? ((nrun.exitCode === 0 ? 'Native agent exited cleanly.' : ('Native agent exited with code ' + nrun.exitCode + '.')) + (nrun.modifiedFiles && nrun.modifiedFiles.length ? (' Edited ' + nrun.modifiedFiles.length + ' file(s).') : ''))
+          : ((nrun.exitCode === 0 ? '原生 Agent 执行完成，退出码为 0。' : ('原生 Agent 返回异常退出码 ' + nrun.exitCode + '。')) + ' ' + __edaTranslateRawZh(nrun.stderrTail || nrun.stdoutTail || ''));
+        $('kbAgentLogBox').innerHTML = '<div class="kb-signoff-desc" style="margin-top:0;">' + esc(zhBrief) + '</div>'
+          + __edaRenderLogFold(rawLogTxt, isEn, '查看完整原始运行日志', 'Show full stdout/stderr log');
+        $('kbAgentLogBox').classList.remove('hidden');
         $('kbAgentLogTitle').classList.remove('hidden');
       } else {
-        $('kbAgentLogPre').classList.add('hidden');
+        $('kbAgentLogBox').classList.add('hidden');
         $('kbAgentLogTitle').classList.add('hidden');
       }
     }
@@ -888,7 +950,7 @@ export const STUDIO_APP_JS = `
           var tok = Number(h.inputTokens || 0) + Number(h.outputTokens || 0);
           var modCnt = Array.isArray(h.modifiedFiles) ? h.modifiedFiles.length : 0;
           var zipCell = h.fixedBundleUrl
-            ? ('<a href="' + esc(h.fixedBundleUrl) + '" download style="color:var(--emerald);font-weight:600;text-decoration:none;">.zip ⬇</a>')
+            ? ('<a href="' + esc(h.fixedBundleUrl) + '" download style="color:var(--emerald);font-weight:600;text-decoration:none;">.zip</a>')
             : '—';
           var skillBadge = h.skillLabel
             ? (' <span class="chip">Skill: ' + esc(h.skillLabel) + '</span>')
@@ -1079,7 +1141,18 @@ export const STUDIO_APP_JS = `
     if (ws.latestAudit && ws.latestAudit.layers && ws.latestAudit.layers.length) {
       $('wsAuditLayers').classList.remove('hidden');
       $('wsAuditLayers').innerHTML = ws.latestAudit.layers.map(function(l) {
-        return '<div class="layer-card"><div class="layer-card-head"><strong>' + esc(l.layer) + '</strong>' + badge(l.verdict) + '</div><div class="sub" style="font-size:11.5px;margin-top:4px;">' + esc(l.summary) + '</div></div>';
+        var isEnL = state.lang === 'en';
+        var zhSummary = isEnL ? l.summary : __edaTranslateRawZh(l.summary);
+        var rawLines = ['[' + l.layer + ' · ' + l.verdict + '] ' + l.summary];
+        if (Array.isArray(l.findings) && l.findings.length) {
+          l.findings.forEach(function(f) {
+            rawLines.push('[' + (f.severity || 'info') + '] [' + (f.code || 'DIAG') + ']' + (f.location ? (' @ ' + f.location) : '') + ' ' + (f.message || ''));
+          });
+        }
+        return '<div class="layer-card"><div class="layer-card-head"><strong>' + esc(__edaLayerLabel(l.layer, isEnL)) + '</strong>' + badge(l.verdict) + '</div>'
+          + '<div class="sub" style="font-size:12px;margin-top:4px;">' + esc(zhSummary) + '</div>'
+          + __edaRenderLogFold(rawLines.join('\\n'), isEnL, '查看具体分层日志', 'Show raw layer log')
+          + '</div>';
       }).join('');
       $('wsOpenCertLink').href = ws.latestAudit.certificateUrl;
       $('wsOpenCertLink').classList.remove('hidden');

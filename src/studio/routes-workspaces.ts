@@ -428,7 +428,17 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           netCount: resAudit.summary.netCount,
           ledgerVerified: resAudit.summary.ledgerVerified,
           failingLayers: resAudit.report.layers.filter((l) => l.verdict === 'FAIL').map((l) => l.layer),
-          layers: resAudit.report.layers.map((l) => ({ layer: l.layer, verdict: l.verdict, summary: l.summary })),
+          layers: resAudit.report.layers.map((l) => ({
+            layer: l.layer,
+            verdict: l.verdict,
+            summary: l.summary,
+            findings: l.findings.slice(0, 30).map((f) => ({
+              severity: f.severity,
+              code: f.code,
+              message: f.message,
+              location: f.location,
+            })),
+          })),
           lcscSummary: lcscRaw,
           powerTree: auditExtras.powerTree,
           fabSignOff: auditExtras.fabSignOff,

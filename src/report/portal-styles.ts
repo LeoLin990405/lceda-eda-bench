@@ -4,7 +4,7 @@ export type PortalActivePage = 'leaderboard' | 'tasks' | 'calibration';
 
 export const PORTAL_BRAND_MARK_SVG = `<span class="brand-mark" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M8 12h8M12 8v8" /><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" /></svg></span>`;
 
-export const PORTAL_ENV_BADGE_HTML = `<span class="env-badge env-cloud" title="GitHub Pages 公开评测门户 · 在线浏览">☁ 云端公开门户</span>`;
+export const PORTAL_ENV_BADGE_HTML = `<span class="env-badge env-cloud" title="GitHub Pages 公开评测门户 · 只读浏览">云端门户</span>`;
 
 export function renderPortalBrandLockup(lang: UiLang = 'zh'): string {
   return renderJlcedaEcosystemLockup(lang, 'cloud');
@@ -49,7 +49,7 @@ export function renderPortalFooter(lang: UiLang = 'zh'): string {
   }
   return `<footer class="portal-footer">
   <div><strong>EDA-Bench</strong> · 面向 <strong>嘉立创 EDA 专业版（.eprj3 / CLI）</strong> 生态的开源硬件 AI 评测基准与确定性裁判台 · <code>#嘉立创EDA AI生态热身赛</code></div>
-  <div>☁ 当前为云端公开门户（只读）· 如需直连本机嘉立创 EDA 桌面端，请本地运行 <code>node dist/cli.js studio</code></div>
+  <div>当前为云端只读门户 · 如需直连本机嘉立创 EDA 桌面端，请本地运行 <code>node dist/cli.js studio</code></div>
 </footer>`;
 }
 
@@ -91,8 +91,8 @@ export const PORTAL_BASE_CSS = `
     --danger: #DC2626;
     --danger-soft: #FEF2F2;
     --danger-bg: var(--danger-soft);
-    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.045);
-    --shadow-float: 0 12px 30px rgba(15, 23, 42, 0.14);
+    --shadow-sm: none;
+    --shadow-float: 0 10px 26px rgba(15, 23, 42, 0.14);
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
     --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -345,11 +345,10 @@ export const PORTAL_BASE_CSS = `
     background: var(--bg-surface);
     border: 1px solid var(--line-1);
     border-left: 3px solid var(--accent);
-    border-radius: 8px;
-    padding: 22px 24px 0;
-    margin-bottom: 18px;
+    border-radius: 4px;
+    padding: 20px 22px 0;
+    margin-bottom: 16px;
     overflow: hidden;
-    box-shadow: var(--shadow-sm);
   }
   .hero-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .hero-top {
@@ -444,10 +443,9 @@ export const PORTAL_BASE_CSS = `
   .card {
     background: var(--bg-surface);
     border: 1px solid var(--line-1);
-    border-radius: 8px;
-    padding: 20px 22px;
-    margin-bottom: 18px;
-    box-shadow: var(--shadow-sm);
+    border-radius: 4px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
   }
   .sec-head {
     display: flex;
@@ -532,14 +530,59 @@ export const PORTAL_BASE_CSS = `
   .item-card {
     background: var(--bg-canvas);
     border: 1px solid var(--line-1);
-    border-radius: 6px;
-    padding: 14px 15px;
+    border-radius: 4px;
+    padding: 12px 14px;
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 6px;
     min-width: 0;
     transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out);
   }
+  .raw-log-fold { margin-top: 6px; }
+  .raw-log-fold > summary {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .raw-log-fold > summary::-webkit-details-marker { display: none; }
+  .raw-log-fold > summary::before { content: "▸"; font-size: 10px; opacity: 0.85; }
+  .raw-log-fold[open] > summary::before { content: "▾"; }
+  .raw-log-fold > summary:hover { color: var(--accent); }
+  .raw-log-pre {
+    margin: 6px 0 0;
+    padding: 8px 10px;
+    border-radius: 3px;
+    background: var(--bg-code);
+    border: 1px solid var(--line-1);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--ink-2);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 200px;
+    overflow: auto;
+  }
+  .diag-item {
+    border: 1px solid var(--line-1);
+    border-left: 2px solid var(--line-2);
+    border-radius: 3px;
+    background: var(--bg-surface);
+    padding: 8px 10px;
+    margin-top: 6px;
+  }
+  .diag-error { border-left-color: var(--danger); }
+  .diag-warn { border-left-color: var(--warn); }
+  .diag-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .diag-title { font-size: 12.5px; font-weight: 650; color: var(--ink-1); }
+  .diag-loc { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+  .diag-desc { font-size: 12px; color: var(--ink-2); margin-top: 3px; line-height: 1.5; }
+  .diag-action { font-size: 11.5px; color: var(--ink-3); margin-top: 3px; }
   @media (hover: hover) and (pointer: fine) {
     .item-card:hover { border-color: var(--accent); background: var(--bg-surface); }
   }

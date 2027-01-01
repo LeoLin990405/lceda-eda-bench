@@ -76,6 +76,17 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ],
     ['../core/pcb-stackup.js', ['parseEpcb2StackupSummary']],
     ['../core/kicad-bridge.js', ['normalizeConvertedEpcb2']],
+    ['../core/error-catalog.js', ['DIAGNOSTIC_CODE_CATALOG', 'LAYER_ZH_NAMES']],
+    [
+      '../core/error-explainer.js',
+      [
+        'explainDiagnosticEntry',
+        'translateLayerLabel',
+        'translateRawLogToZh',
+        'renderExplainedDiagnosticHtml',
+        'buildClientErrorExplainerJs',
+      ],
+    ],
     ['../core/tracespace-render.js', ['renderGerberStackupSvgs']],
     [
       '../core/board-vision.js',

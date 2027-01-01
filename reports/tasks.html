@@ -37,8 +37,8 @@
     --danger: #DC2626;
     --danger-soft: #FEF2F2;
     --danger-bg: var(--danger-soft);
-    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.045);
-    --shadow-float: 0 12px 30px rgba(15, 23, 42, 0.14);
+    --shadow-sm: none;
+    --shadow-float: 0 10px 26px rgba(15, 23, 42, 0.14);
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
     --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -291,11 +291,10 @@
     background: var(--bg-surface);
     border: 1px solid var(--line-1);
     border-left: 3px solid var(--accent);
-    border-radius: 8px;
-    padding: 22px 24px 0;
-    margin-bottom: 18px;
+    border-radius: 4px;
+    padding: 20px 22px 0;
+    margin-bottom: 16px;
     overflow: hidden;
-    box-shadow: var(--shadow-sm);
   }
   .hero-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .hero-top {
@@ -390,10 +389,9 @@
   .card {
     background: var(--bg-surface);
     border: 1px solid var(--line-1);
-    border-radius: 8px;
-    padding: 20px 22px;
-    margin-bottom: 18px;
-    box-shadow: var(--shadow-sm);
+    border-radius: 4px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
   }
   .sec-head {
     display: flex;
@@ -478,14 +476,59 @@
   .item-card {
     background: var(--bg-canvas);
     border: 1px solid var(--line-1);
-    border-radius: 6px;
-    padding: 14px 15px;
+    border-radius: 4px;
+    padding: 12px 14px;
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 6px;
     min-width: 0;
     transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out);
   }
+  .raw-log-fold { margin-top: 6px; }
+  .raw-log-fold > summary {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .raw-log-fold > summary::-webkit-details-marker { display: none; }
+  .raw-log-fold > summary::before { content: "▸"; font-size: 10px; opacity: 0.85; }
+  .raw-log-fold[open] > summary::before { content: "▾"; }
+  .raw-log-fold > summary:hover { color: var(--accent); }
+  .raw-log-pre {
+    margin: 6px 0 0;
+    padding: 8px 10px;
+    border-radius: 3px;
+    background: var(--bg-code);
+    border: 1px solid var(--line-1);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--ink-2);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 200px;
+    overflow: auto;
+  }
+  .diag-item {
+    border: 1px solid var(--line-1);
+    border-left: 2px solid var(--line-2);
+    border-radius: 3px;
+    background: var(--bg-surface);
+    padding: 8px 10px;
+    margin-top: 6px;
+  }
+  .diag-error { border-left-color: var(--danger); }
+  .diag-warn { border-left-color: var(--warn); }
+  .diag-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .diag-title { font-size: 12.5px; font-weight: 650; color: var(--ink-1); }
+  .diag-loc { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+  .diag-desc { font-size: 12px; color: var(--ink-2); margin-top: 3px; line-height: 1.5; }
+  .diag-action { font-size: 11.5px; color: var(--ink-3); margin-top: 3px; }
   @media (hover: hover) and (pointer: fine) {
     .item-card:hover { border-color: var(--accent); background: var(--bg-surface); }
   }
@@ -742,15 +785,15 @@
   .meta-box .k { font-size: 11px; color: var(--ink-3); }
   .meta-box .v { font-size: 14px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
   .layer-card {
-    background: var(--bg-canvas); border: 1px solid var(--line-1); border-radius: 8px;
+    background: var(--bg-canvas); border: 1px solid var(--line-1); border-radius: 4px;
     padding: 10px 12px; margin-bottom: 10px;
   }
   .layer-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-  .finding-ul { margin: 6px 0 0; padding-left: 16px; font-size: 12px; color: var(--ink-2); }
-  .finding-ul li { margin-bottom: 4px; }
-  .drawer-img { width: 100%; border: 1px solid var(--line-2); border-radius: 6px; background: #fff; margin-top: 8px; }
+  .finding-ul { margin: 6px 0 0; padding-left: 0; list-style: none; font-size: 12px; color: var(--ink-2); }
+  .finding-ul li { margin-bottom: 6px; }
+  .drawer-img { width: 100%; border: 1px solid var(--line-2); border-radius: 4px; background: #fff; margin-top: 8px; }
   .drawer-pre {
-    background: var(--bg-code); border: 1px solid var(--line-1); border-radius: 6px;
+    background: var(--bg-code); border: 1px solid var(--line-1); border-radius: 3px;
     padding: 10px; font-family: var(--font-mono); font-size: 11.5px;
     overflow-x: auto; white-space: pre-wrap; word-break: break-all; margin: 6px 0 0;
   }
@@ -768,7 +811,7 @@
       <img class="jlc-logo jlc-logo-dark" src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iMjgwcHgiIGhlaWdodD0iNDYuOXB4IiB2ZXJzaW9uPSIxLjEiIGlkPSLlm77lsYJfMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayIgeD0iMHB4IiB5PSIwcHgiCgkgdmlld0JveD0iMCAwIDI4MCA0Ni45IiBzdHlsZT0iZW5hYmxlLWJhY2tncm91bmQ6bmV3IDAgMCAyODAgNDYuOTsiIHhtbDpzcGFjZT0icHJlc2VydmUiPgo8c3R5bGUgdHlwZT0idGV4dC9jc3MiPgoJLnN0MHtmaWxsOiNGRkZGRkY7fQo8L3N0eWxlPgo8ZGVzYz5DcmVhdGVkIHdpdGggU2tldGNoLjwvZGVzYz4KPGc+Cgk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNNTMuOSwxMy4xYy0xLjEtMy0zLTUuNy01LjQtNy45QzQ0LjcsMS45LDM5LjksMCwzNC45LDBjLTQuNCwwLTguNSwxLjQtMTIsMy45Yy0xLjcsMS4yLTMuMSwyLjctNC40LDQuNAoJCWMtMC44LTAuMS0xLjUtMC4yLTIuMy0wLjJjLTQuMywwLTguNCwxLjctMTEuNSw0LjhDMS43LDE1LjksMCwyMCwwLDI0LjNjMCw0LDEuNSw3LjksNC4yLDEwLjljMi4yLDIuNCw0LjksNCw4LDQuOAoJCWMxLjMsNCw1LjEsNi44LDkuNSw2LjhjNS41LDAsMTAtNC41LDEwLTEwYzAtMC4zLDAtMC42LDAtMWwxNC03LjRsLTMuMS01LjNsLTEzLjQsN2MtMS44LTIuMS00LjUtMy40LTcuNS0zLjQKCQljLTQuMywwLTgsMi44LTkuNCw2LjZjLTMuNS0xLjYtNi01LjEtNi05LjJjMC01LjUsNC41LTEwLDEwLTEwYzEuOSwwLDMuOCwwLjYsNS4zLDEuNUMyMy41LDEwLDI4LjcsNiwzNSw2YzcuMiwwLDEzLjIsNS41LDE0LDEyLjUKCQljMC4zLDAsMC41LDAsMC44LDBjNC4zLDAsNy44LDMuNSw3LjgsNy44YzAsNC4xLTMuMSw3LjUtNy4yLDcuOGgtNC41Yy0wLjIsMC0wLjQtMC4xLTAuNi0wLjFjLTEuNywwLTMuMSwxLjQtMy4xLDMuMQoJCWMwLDEuNiwxLjMsMywyLjksMy4xbDAsMGg1LjNoMC4zSDUxYzMuNS0wLjMsNi43LTEuOSw5LjEtNC41YzIuNC0yLjYsMy43LTYsMy43LTkuNUM2My43LDIwLjIsNTkuNiwxNC45LDUzLjksMTMuMXogTTIxLjYsMzMKCQljMi4xLDAsMy45LDEuNywzLjksMy45YzAsMi4xLTEuNywzLjktMy45LDMuOWMtMi4xLDAtMy45LTEuNy0zLjktMy45UzE5LjUsMzMsMjEuNiwzM3oiLz4KCTxnPgoJCTxwYXRoIGNsYXNzPSJzdDAiIGQ9Ik0yMTcuNCw1LjZoLTE4LjVsLTQuNywzNC4yaDE5LjNsMCwwYzEuNiwwLDIuOS0xLjQsMi45LTNjMC0xLjctMS4zLTMtMy0zYy0wLjEsMC0xMiwwLTEyLDBsMS4zLTkuMQoJCQljMCwwLDEyLjIsMCwxMi4zLDBjMS43LDAsMy0xLjQsMy0zYzAtMS41LTEuMS0yLjgtMi41LTNoLTEybDEtNy4xYzAsMCwxMi43LDAsMTIuOCwwYzEuNywwLDMtMS40LDMtM0MyMjAuNCw3LDIxOSw1LjYsMjE3LjQsNS42egoJCQkiLz4KCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMjUwLjksMjJjMC0zLjQtMC44LTYuMy0yLjMtOC45Yy0xLjYtMi42LTMuNi00LjUtNi4xLTUuN3MtNi4zLTEuOC0xMS40LTEuOGgtNS40TDIyMSwzOS45aDEwLjYKCQkJYzQuNSwwLDgtMC43LDEwLjUtMnM0LjYtMy40LDYuMi02LjNDMjUwLDI4LjcsMjUwLjksMjUuNSwyNTAuOSwyMnogTTI0Mi40LDI5LjFjLTEuMiwxLjktMi45LDMuMi00LjksNGMtMS41LDAuNS0zLjgsMC44LTcuMSwwLjgKCQkJaC0yLjFsMy0yMi4yaDEuNmMyLjYsMCw0LjcsMC40LDYuMywxLjJzMi44LDIsMy43LDMuNXMxLjMsMy40LDEuMyw1LjdDMjQ0LjMsMjQuOSwyNDMuNywyNy4yLDI0Mi40LDI5LjF6Ii8+CgkJPGc+CgkJCTxwYXRoIGNsYXNzPSJzdDAiIGQ9Ik0yNzUuNSwyMS43bC0zLjcsMi4xYy0wLjMsMi43LTIuNiw0LjgtNS40LDQuOGMtMywwLTUuNC0yLjQtNS40LTUuNHMyLjQtNS40LDUuNC01LjRjMS4yLDAsMi4yLDAuNCwzLjEsMQoJCQkJbDQuNy0yLjZMMjcxLjYsNmgtNS4zbC0xOC4xLDMzLjZoNi44bDMuOC03LjFoMTMuM2wxLjgsNy4xaDYuMUwyNzUuNSwyMS43eiIvPgoJCQk8ZWxsaXBzZSBjbGFzcz0ic3QwIiBjeD0iMjY2LjUiIGN5PSIyMyIgcng9IjIuMSIgcnk9IjIuMSIvPgoJCTwvZz4KCQk8Zz4KCQkJPHBhdGggY2xhc3M9InN0MCIgZD0iTTE3Ni45LDMyLjhjMC40LDAuNCwxLDAuNywxLjYsMC43aDAuMWMxLjIsMCwyLjItMC45LDIuMy0yLjFMMTg0LjEsOWgtNC42bC0zLjEsMjIuMQoJCQkJQzE3Ni4zLDMxLjcsMTc2LjUsMzIuMywxNzYuOSwzMi44eiIvPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMTgyLjMsMzUuM2MwLDAuMy0wLjIsMC43LTAuNSwxcy0wLjYsMC40LTAuOSwwLjRoLTMuMWMtMS4yLDAtMi4yLDAuOS0yLjMsMi4xdjAuMQoJCQkJYy0wLjEsMC42LDAuMSwxLjIsMC41LDEuN2MwLjQsMC40LDEsMC43LDEuNiwwLjdoMy4xYzAuOCwwLDEuNi0wLjIsMi4zLTAuNWMyLjItMC45LDMuNi0yLjgsMy45LTUuMWwzLjktMzAuMmgtNC41TDE4Mi4zLDM1LjN6IgoJCQkJLz4KCQkJPHBhdGggY2xhc3M9InN0MCIgZD0iTTE3NS41LDE2LjhjMC42LDAsMS0wLjUsMS0xYzAtMC4xLDAtMC4yLDAtMC4zbDAsMGwtMS45LTYuNmwwLDBjLTAuNS0xLjMtMS4xLTIuMi0xLjktMi44TDE3Mi42LDYKCQkJCWMtMC45LTAuNi0yLTAuOS0zLjUtMC45SDE2NGMtMS40LDAtMi42LDAuMy0zLjYsMC45cy0xLjgsMS41LTIuNSwyLjdjMCwwLTIuNiw0LjQtNCw2LjZsMCwwYy0wLjEsMC4xLTAuMSwwLjMtMC4xLDAuNQoJCQkJYzAsMC42LDAuNSwxLDEsMWwwLDBoMy4yYzAuMy0wLjQsMC41LTAuOCwwLjgtMS4zbDAuMS0wLjFjMC44LTEuNSwxLjktMy4yLDIuNy00LjZsMCwwYzAuMi0wLjQsMC41LTAuNywwLjgtMC45czAuNi0wLjIsMS4xLTAuMgoJCQkJaDUuMWMwLjQsMCwwLjcsMC4xLDAuOSwwLjJjMC4yLDAuMiwwLjQsMC40LDAuNSwwLjdsMS44LDYuM2gzLjNsMCwwQzE3NS40LDE2LjgsMTc1LjUsMTYuOCwxNzUuNSwxNi44eiIvPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMTcwLjMsMTguMWgtOS41Yy0xLjMsMC0yLjYsMC41LTMuNywxLjVjLTEuMSwwLjktMS44LDIuMS0yLDMuNGwtMi4yLDEyLjNjLTAuMSwwLjgtMC4xLDEuNiwwLjEsMi4yCgkJCQljMC4zLDEuNCwxLjMsMi41LDIuNiwzLjFjMC42LDAuMywxLjMsMC41LDIuMiwwLjVoMTMuMWMxLjIsMCwyLjItMC45LDIuNC0yVjM5YzAuMS0wLjYsMC0xLjItMC40LTEuN2MtMC40LTAuNC0wLjktMC43LTEuNi0wLjcKCQkJCUgxNThjLTAuMywwLTAuNS0wLjEtMC43LTAuM2wwLDBjLTAuMS0wLjEtMC4yLTAuMy0wLjEtMC43bDIuMy0xMi4zYzAtMC4yLDAuMS0wLjMsMC4zLTAuNWwwLjEtMC4xYzAuMS0wLjEsMC4yLTAuMiwwLjUtMC4yaDkuNQoJCQkJYzAuMSwwLDAuMiwwLDAuMiwwdjAuMWMwLDAsMC4xLDAuMSwwLDAuM2wtMS4yLDUuMmMtMC4xLDAuNC0wLjQsMC43LTAuOCwwLjdoLTQuM2MtMS4yLDAtMi4yLDAuOS0yLjQsMnYwLjEKCQkJCWMtMC4xLDAuNiwwLDEuMiwwLjQsMS42YzAuNCwwLjUsMC45LDAuNywxLjYsMC43aDQuM2MwLjEsMCwwLjIsMCwwLjQsMGMwLjEsMCwwLjIsMCwwLjMsMGMyLjYsMCw0LjUtMS42LDQuNy0zLjgKCQkJCWMwLjItMC42LDEuNS02LjMsMS41LTYuM2MwLjEtMC43LDAuMS0xLjQtMC4xLTEuOUMxNzQsMTkuNCwxNzIuMywxOC4xLDE3MC4zLDE4LjF6Ii8+CgkJPC9nPgoJCTxnPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMTQ2LjIsMzYuN2gtMzJsLTAuMywzLjVsMCwwbDAsMGMwLDAuNiwwLjUsMSwxLDFsMCwwbDAsMGgzMWMxLjEsMCwyLjItMC45LDIuMy0yLjFWMzkKCQkJCWMwLjEtMC42LTAuMS0xLjItMC41LTEuN0MxNDcuNCwzNi45LDE0Ni44LDM2LjcsMTQ2LjIsMzYuN3oiLz4KCQkJPHBhdGggY2xhc3M9InN0MCIgZD0iTTEzNi44LDM1LjdsMC4yLDAuMWMwLjIsMCwwLjQsMC4xLDAuNiwwLjFsMCwwYzAuOSwwLDEuNy0wLjUsMi4xLTEuNGMyLjQtNS4yLDQuMy0xMy41LDYuMy0yMGwwLDB2LTAuMQoJCQkJaC00LjdjLTEuOSw2LjEtMy41LDEzLjktNS43LDE4LjVjLTAuMywwLjYtMC4zLDEuMiwwLDEuOEMxMzUuOSwzNS4xLDEzNi4zLDM1LjUsMTM2LjgsMzUuN3oiLz4KCQkJPHBhdGggY2xhc3M9InN0MCIgZD0iTTEyMy4yLDMzLjZjMC4yLDEsMSwxLjcsMiwxLjdjMC4yLDAsMC4zLDAsMC41LDBsMCwwYzEuMS0wLjMsMS45LTEuMywxLjgtMi40bC0xLjktMTguMmgtNC40bDAsMAoJCQkJTDEyMy4yLDMzLjZMMTIzLjIsMzMuNnoiLz4KCQkJPHBhdGggY2xhc3M9InN0MCIgZD0iTTE0Ny43LDguM2gtMTEuM2wwLjYtMy45aC0zLjVsMCwwYzAsMCwwLDAtMC4xLDBjLTAuNSwwLTAuOSwwLjQtMSwwLjlsMCwwbC0wLjUsM2MwLDAtMTMuNywwLTEzLjgsMAoJCQkJbC0wLjMsMy4yYzAsMC4xLDAsMC4xLDAsMC4yYzAsMC42LDAuNSwxLDEsMWwwLDBjNS40LDAsMjguNywwLDI4LjcsMGMxLjIsMCwyLjItMC45LDIuMy0ybDAsMGMwLjEtMC42LTAuMS0xLjItMC41LTEuNwoJCQkJUzE0OC40LDguMywxNDcuNyw4LjN6Ii8+CgkJPC9nPgoJCTxnPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNODMuNywzMS43aDMuN2MyLjMsMCwzLjIsMS4xLDIuOCwzLjRMODkuNywzOGMtMC4yLDIuMy0xLjQsMy4xLTQuMSwzLjJoLTQuN3YtM2gyLjljMS4yLDAsMS43LTAuNCwxLjktMQoJCQkJbDAuMi0wLjljMC4yLTAuOC0wLjMtMS4yLTEuNS0xLjJoLTJjLTEuOSwzLTQuOCw0LjctOS43LDYuMmwtMS4yLTNjMy4yLTEsNC41LTEuNSw2LjMtMy4xSDczbDAuNS0zLjRoNS45YzAtMC4xLDAuMS0wLjUsMC4zLTEKCQkJCWMwLjEtMC40LDAuNS0wLjcsMC45LTAuN2gzLjVMODMuNywzMS43eiIvPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNNzYuNiw5TDc3LDYuN2gxNS40bDAuMi0xLjZjMC4xLTAuNSwwLjUtMC44LDAuOS0wLjhoNC4xbC0wLjQsMi40SDExMWMxLDAsMS44LDAuOSwxLjcsMmwwLDAKCQkJCWMtMC4xLDAuOC0wLjgsMS40LTEuNywxLjRIOTYuOGwtMC4zLDEuN0gxMDhjMC45LDAsMS42LDAuOCwxLjQsMS43bDAsMGMtMC4xLDAuNy0wLjcsMS4yLTEuNCwxLjJINzkuMmMtMC42LDAtMS0wLjUtMC45LTEuMQoJCQkJbDAuMy0xLjhoMTNsMC4zLTEuN0g3Ny42Qzc3LDEwLjEsNzYuNSw5LjUsNzYuNiw5eiIvPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMTA4LjUsMjYuMWgtNy40YzAuMS0wLjEsMC4zLTAuMywwLjQtMC41YzAuMy0wLjYsMC42LTEsMC43LTEuNGgxLjVjMi42LDAsNC4xLTEuMSw0LjQtMy4ybDAuMy0xLjkKCQkJCWMwLjMtMi0wLjYtMy0yLjktM0g4MC45Yy0yLDAtMy4yLDEuMS0zLjYsMy4yTDc3LDIxLjJjLTAuMywyLDAuNiwzLDIuOSwzaDEuNWMwLjEsMC42LDAuMiwxLDAuMywxLjRjMC4xLDAuMiwwLjIsMC40LDAuMywwLjUKCQkJCWgtOC41TDczLjIsMjhjLTAuMSwwLjYsMC40LDEuMSwwLjksMS4xaDM0LjNjMC43LDAsMS40LTAuNSwxLjUtMS4zQzExMC4yLDI3LDEwOS40LDI2LjEsMTA4LjUsMjYuMXogTTgxLjQsMjAuNGwwLjEtMC43CgkJCQljMC4xLTAuNiwwLjUtMC44LDEuMS0wLjhIMTAzYzAuNywwLDEsMC4zLDAuOSwwLjhsLTAuMSwwLjdjLTAuMSwwLjgtMC41LDEuMi0xLjIsMS4ySDgyLjJDODEuNiwyMS42LDgxLjMsMjEuMiw4MS40LDIwLjR6CgkJCQkgTTk2LjUsMjUuNmMtMC4xLDAuMi0wLjMsMC40LTAuNCwwLjVIODdjLTAuMS0wLjEtMC4yLTAuMy0wLjMtMC41Yy0wLjEtMC42LTAuMi0xLTAuMy0xLjRoMTAuOEM5Ni45LDI0LjksOTYuNywyNS4zLDk2LjUsMjUuNnoiCgkJCQkvPgoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMTA1LjgsMzEuMUg5N2MtMi4zLDAtMy42LDEuMS0zLjksMy4ybC0wLjYsMy45Yy0wLjUsMi4xLDAuNCwzLDIuOSwzaDguNWMyLjUtMC4xLDMuNy0xLDQuMS0zLjJsMC42LTMuNgoJCQkJQzEwOC44LDMyLjIsMTA3LjksMzEuMSwxMDUuOCwzMS4xeiBNMTAzLjcsMzUuNWwtMC4yLDEuNGMtMC4xLDAuOS0wLjYsMS40LTEuNCwxLjRoLTMuOWMtMS4xLDAtMS42LTAuNC0xLjMtMS4ybDAuMi0xLjQKCQkJCWMwLjEtMC45LDAuNy0xLjQsMS42LTEuNGg0LjFDMTAzLjUsMzQuMywxMDMuOSwzNC43LDEwMy43LDM1LjV6Ii8+CgkJPC9nPgoJPC9nPgo8L2c+Cjwvc3ZnPgo=" alt="嘉立创EDA专业版生态" height="21" />
       <span class="eco-sep" aria-hidden="true">×</span>
       <strong class="eco-product">EDA-Bench</strong>
-      <span class="env-badge env-cloud" title="GitHub Pages 公开评测门户 · 在线浏览">☁ 云端公开门户</span>
+      <span class="env-badge env-cloud" title="GitHub Pages 公开评测门户 · 只读浏览">云端门户</span>
     </div>
       <nav class="nav-pills" aria-label="EDA-Bench 云端门户导航">
       <a class="nav-pill" href="index.html">证据排行榜</a>
@@ -1563,7 +1606,7 @@
 
 <footer class="portal-footer">
   <div><strong>EDA-Bench</strong> · 面向 <strong>嘉立创 EDA 专业版（.eprj3 / CLI）</strong> 生态的开源硬件 AI 评测基准与确定性裁判台 · <code>#嘉立创EDA AI生态热身赛</code></div>
-  <div>☁ 当前为云端公开门户（只读）· 如需直连本机嘉立创 EDA 桌面端，请本地运行 <code>node dist/cli.js studio</code></div>
+  <div>当前为云端只读门户 · 如需直连本机嘉立创 EDA 桌面端，请本地运行 <code>node dist/cli.js studio</code></div>
 </footer>
 
 <div id="drawerBackdrop" class="drawer-backdrop"></div>
@@ -1670,19 +1713,19 @@ function openTaskCard(card) {
   const modelCmd = 'node dist/cli.js run-model --vendor deepseek --task ' + t.id + ' --context-mode managed';
   const loopCmd = 'node dist/cli.js repair-loop --vendor deepseek --task ' + t.id + ' --max-attempts 3';
   const turnsHtml = t.followUpTurns.length
-    ? '<div class="layer-card"><strong>多轮追问（Follow-up Turns）</strong><ul class="finding-ul">' + t.followUpTurns.map((x) => '<li>' + escH(x) + '</li>').join('') + '</ul></div>'
+    ? '<div class="layer-card"><strong>' + ('多轮追问（Follow-up Turns）') + '</strong><ul class="finding-ul">' + t.followUpTurns.map((x) => '<li>' + escH(x) + '</li>').join('') + '</ul></div>'
     : '';
   document.getElementById('tdBody').innerHTML =
-    '<div class="layer-card"><strong>工程任务 Prompt</strong><pre class="drawer-pre">' + escH(t.prompt) + '</pre></div>'
+    '<div class="layer-card"><strong>' + ('工程任务 Prompt') + '</strong><pre class="drawer-pre">' + escH(t.prompt) + '</pre></div>'
     + turnsHtml
-    + '<div class="layer-card"><strong>确定性故障注入（Oracle Fault Injection）</strong><div class="sub" style="margin-top:4px;">预期捕获层：<code>' + escH(t.expectedFailingLayer || 'NONE') + '</code></div><p style="margin:6px 0 0;font-size:13px;">' + escH(t.faultDescription || '无（洁净基线任务）') + '</p></div>'
-    + '<div class="layer-card"><strong>确定性断言规约（' + t.assertionsPreview.length + ' 项）</strong><ul class="finding-ul">' + t.assertionsPreview.map((a) => '<li>' + escH(a) + '</li>').join('') + '</ul></div>'
-    + '<div class="layer-card"><div class="row-between"><strong>1. 验证官方 Oracle 校准</strong><button class="cp" type="button" data-c="' + escH(oracleCmd) + '">复制</button></div><pre class="drawer-pre">' + escH(oracleCmd) + '</pre></div>'
-    + '<div class="layer-card"><div class="row-between"><strong>2. 用大模型跑该任务</strong><button class="cp" type="button" data-c="' + escH(modelCmd) + '">复制</button></div><pre class="drawer-pre">' + escH(modelCmd) + '</pre></div>'
-    + '<div class="layer-card"><div class="row-between"><strong>3. 启动 Conductor 防回退闭环</strong><button class="cp" type="button" data-c="' + escH(loopCmd) + '">复制</button></div><pre class="drawer-pre">' + escH(loopCmd) + '</pre></div>';
+    + '<div class="layer-card"><strong>' + ('确定性故障注入（Oracle Fault Injection）') + '</strong><div class="sub" style="margin-top:4px;">' + ('预期捕获层：') + '<code>' + escH(t.expectedFailingLayer || 'NONE') + '</code></div><p style="margin:6px 0 0;font-size:13px;">' + escH(t.faultDescription || ('无（洁净基线任务）')) + '</p></div>'
+    + '<div class="layer-card"><strong>' + ('确定性断言规约（') + t.assertionsPreview.length + (' 项）') + '</strong><ul class="finding-ul">' + t.assertionsPreview.map((a) => '<li>' + escH(a) + '</li>').join('') + '</ul></div>'
+    + '<div class="layer-card"><div class="row-between"><strong>' + ('1. 验证官方 Oracle 校准') + '</strong><button class="cp" type="button" data-c="' + escH(oracleCmd) + '">' + ('复制') + '</button></div><pre class="drawer-pre">' + escH(oracleCmd) + '</pre></div>'
+    + '<div class="layer-card"><div class="row-between"><strong>' + ('2. 用大模型跑该任务') + '</strong><button class="cp" type="button" data-c="' + escH(modelCmd) + '">' + ('复制') + '</button></div><pre class="drawer-pre">' + escH(modelCmd) + '</pre></div>'
+    + '<div class="layer-card"><div class="row-between"><strong>' + ('3. 启动 Conductor 防回退闭环') + '</strong><button class="cp" type="button" data-c="' + escH(loopCmd) + '">' + ('复制') + '</button></div><pre class="drawer-pre">' + escH(loopCmd) + '</pre></div>';
   document.querySelectorAll('#tdBody .cp').forEach((b) => {
     b.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(b.dataset.c || ''); b.textContent = '已复制 ✓'; setTimeout(() => { b.textContent = '复制'; }, 1400); } catch {}
+      try { await navigator.clipboard.writeText(b.dataset.c || ''); b.textContent = '已复制'; setTimeout(() => { b.textContent = '复制'; }, 1400); } catch {}
     });
   });
   drawer.classList.add('open');

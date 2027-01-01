@@ -4,6 +4,7 @@ import {
   SUPPORTED_AGENT_TARGETS,
 } from '../core/agent-distribution.js';
 import type { TaskSpec } from '../core/types.js';
+import { explainDiagnosticEntry, translateRawLogToZh } from '../core/error-explainer.js';
 import {
   aggregateCalibrationSuites,
   aggregateCrossOsCalibration,
@@ -475,19 +476,19 @@ function openTaskCard(card) {
   const modelCmd = 'node dist/cli.js run-model --vendor deepseek --task ' + t.id + ' --context-mode managed';
   const loopCmd = 'node dist/cli.js repair-loop --vendor deepseek --task ' + t.id + ' --max-attempts 3';
   const turnsHtml = t.followUpTurns.length
-    ? '<div class="layer-card"><strong>多轮追问（Follow-up Turns）</strong><ul class="finding-ul">' + t.followUpTurns.map((x) => '<li>' + escH(x) + '</li>').join('') + '</ul></div>'
+    ? '<div class="layer-card"><strong>' + (${isEn ? "'Follow-up Turns'" : "'多轮追问（Follow-up Turns）'"}) + '</strong><ul class="finding-ul">' + t.followUpTurns.map((x) => '<li>' + escH(x) + '</li>').join('') + '</ul></div>'
     : '';
   document.getElementById('tdBody').innerHTML =
-    '<div class="layer-card"><strong>工程任务 Prompt</strong><pre class="drawer-pre">' + escH(t.prompt) + '</pre></div>'
+    '<div class="layer-card"><strong>' + (${isEn ? "'Engineering Prompt'" : "'工程任务 Prompt'"}) + '</strong><pre class="drawer-pre">' + escH(t.prompt) + '</pre></div>'
     + turnsHtml
-    + '<div class="layer-card"><strong>确定性故障注入（Oracle Fault Injection）</strong><div class="sub" style="margin-top:4px;">预期捕获层：<code>' + escH(t.expectedFailingLayer || 'NONE') + '</code></div><p style="margin:6px 0 0;font-size:13px;">' + escH(t.faultDescription || '无（洁净基线任务）') + '</p></div>'
-    + '<div class="layer-card"><strong>确定性断言规约（' + t.assertionsPreview.length + ' 项）</strong><ul class="finding-ul">' + t.assertionsPreview.map((a) => '<li>' + escH(a) + '</li>').join('') + '</ul></div>'
-    + '<div class="layer-card"><div class="row-between"><strong>1. 验证官方 Oracle 校准</strong><button class="cp" type="button" data-c="' + escH(oracleCmd) + '">复制</button></div><pre class="drawer-pre">' + escH(oracleCmd) + '</pre></div>'
-    + '<div class="layer-card"><div class="row-between"><strong>2. 用大模型跑该任务</strong><button class="cp" type="button" data-c="' + escH(modelCmd) + '">复制</button></div><pre class="drawer-pre">' + escH(modelCmd) + '</pre></div>'
-    + '<div class="layer-card"><div class="row-between"><strong>3. 启动 Conductor 防回退闭环</strong><button class="cp" type="button" data-c="' + escH(loopCmd) + '">复制</button></div><pre class="drawer-pre">' + escH(loopCmd) + '</pre></div>';
+    + '<div class="layer-card"><strong>' + (${isEn ? "'Deterministic Fault Injection (Oracle)'" : "'确定性故障注入（Oracle Fault Injection）'"}) + '</strong><div class="sub" style="margin-top:4px;">' + (${isEn ? "'Expected Catch Layer: '" : "'预期捕获层：'"}) + '<code>' + escH(t.expectedFailingLayer || 'NONE') + '</code></div><p style="margin:6px 0 0;font-size:13px;">' + escH(t.faultDescription || (${isEn ? "'None (clean baseline task)'" : "'无（洁净基线任务）'"})) + '</p></div>'
+    + '<div class="layer-card"><strong>' + (${isEn ? "'Deterministic Assertions ('" : "'确定性断言规约（'"}) + t.assertionsPreview.length + (${isEn ? "')'" : "' 项）'"}) + '</strong><ul class="finding-ul">' + t.assertionsPreview.map((a) => '<li>' + escH(a) + '</li>').join('') + '</ul></div>'
+    + '<div class="layer-card"><div class="row-between"><strong>' + (${isEn ? "'1. Verify Official Oracle Calibration'" : "'1. 验证官方 Oracle 校准'"}) + '</strong><button class="cp" type="button" data-c="' + escH(oracleCmd) + '">' + (${isEn ? "'Copy'" : "'复制'"}) + '</button></div><pre class="drawer-pre">' + escH(oracleCmd) + '</pre></div>'
+    + '<div class="layer-card"><div class="row-between"><strong>' + (${isEn ? "'2. Run Model Against This Task'" : "'2. 用大模型跑该任务'"}) + '</strong><button class="cp" type="button" data-c="' + escH(modelCmd) + '">' + (${isEn ? "'Copy'" : "'复制'"}) + '</button></div><pre class="drawer-pre">' + escH(modelCmd) + '</pre></div>'
+    + '<div class="layer-card"><div class="row-between"><strong>' + (${isEn ? "'3. Start Conductor Anti-Regression Loop'" : "'3. 启动 Conductor 防回退闭环'"}) + '</strong><button class="cp" type="button" data-c="' + escH(loopCmd) + '">' + (${isEn ? "'Copy'" : "'复制'"}) + '</button></div><pre class="drawer-pre">' + escH(loopCmd) + '</pre></div>';
   document.querySelectorAll('#tdBody .cp').forEach((b) => {
     b.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(b.dataset.c || ''); b.textContent = '已复制 ✓'; setTimeout(() => { b.textContent = '复制'; }, 1400); } catch {}
+      try { await navigator.clipboard.writeText(b.dataset.c || ''); b.textContent = ${isEn ? "'Copied'" : "'已复制'"}; setTimeout(() => { b.textContent = ${isEn ? "'Copy'" : "'复制'"}; }, 1400); } catch {}
     });
   });
   drawer.classList.add('open');
@@ -542,8 +543,8 @@ function renderCrossOsMatrixSection(records: CrossOsCalibrationRecord[], lang: U
       const ok = r.calibrationReady && r.activeSessionsRemaining === 0;
       const badgeCls = ok ? 'badge-pass' : 'badge-fail';
       const badgeLabel = ok
-        ? '✅ READY · 0 Leaked'
-        : `${r.calibrationReady ? '⚠️ READY' : '❌ CHECK'} · ${r.activeSessionsRemaining} Leaked`;
+        ? (isEn ? 'READY · 0 Leaked' : '已就绪 · 0 泄漏')
+        : `${r.calibrationReady ? (isEn ? 'READY' : '已校准') : (isEn ? 'CHECK' : '需核查')} · ${r.activeSessionsRemaining} ${isEn ? 'Leaked' : '泄漏'}`;
       const modeChip = r.mode ? ` · <code>${esc(r.mode)}</code>` : '';
       return `      <article class="item-card cross-os-card">
         <div class="row-between">
@@ -584,7 +585,7 @@ function renderCrossOsMatrixSection(records: CrossOsCalibrationRecord[], lang: U
         <h2>${isEn ? 'macOS / Ubuntu Linux / Windows 11 Cross-OS Calibration Matrix (Live JSON)' : 'macOS / Ubuntu Linux / Windows 11 三端实机互认矩阵（实时 JSON 驱动）'}</h2>
         <p class="sub">${isEn ? 'Unified <code>JLCEDA Pro v4.1.148.7025a4ca</code> headless engine · Blue bar = P50 median latency · Orange cap = P95 tail latency.' : '统一 <code>JLCEDA Pro v4.1.148.7025a4ca</code> 无头引擎；蓝条 = P50 中位延迟，立创橙包络 = P95 尾延迟。'}</p>
       </div>
-      <span class="badge ${bannerReady ? 'badge-pass' : 'badge-fail'}">${bannerReady ? '✅ ALL PLATFORMS CALIBRATED' : '❌ CHECK PLATFORMS'}</span>
+      <span class="badge ${bannerReady ? 'badge-pass' : 'badge-fail'}">${bannerReady ? (isEn ? 'ALL PLATFORMS CALIBRATED' : '三端实机全部校准') : (isEn ? 'CHECK PLATFORMS' : '需核查平台')}</span>
     </div>
     <div class="row-between" style="background:${bannerBg};border:1px solid var(--line-1);border-radius:6px;padding:10px 14px;margin-bottom:12px;">
       <strong style="color:${bannerColor};font-size:13px;font-family:var(--font-mono);">${esc(bannerText)}</strong>
@@ -622,32 +623,58 @@ function renderFormalVerificationSection(cert: FormalVerificationCertificate | n
       return `      <article class="item-card">
         <div class="row-between">
           <h3>${esc(e.name)}</h3>
-          <span class="badge ${cls}">${e.status === 'PASSED' ? '✅ PROVED' : '❌ FAILED'}</span>
+          <span class="badge ${cls}">${e.status === 'PASSED' ? (isEn ? 'PROVED' : '已证明') : (isEn ? 'FAILED' : '未通过')}</span>
         </div>
         <div class="sub"><strong>${esc(e.metric)}</strong> · <code>${esc(e.version)}</code></div>
-        <div class="sub">规范文件：<code>${esc(e.target)}</code></div>
+        <div class="sub">${isEn ? 'Spec' : '规范文件'}：<code>${esc(e.target)}</code></div>
         <ul class="finding-ul" style="margin:6px 0 0;padding-left:16px;font-size:12px;">${invHtml}</ul>
       </article>`;
     })
     .join('\n');
 
+  const fvBugZh: Record<string, { ce: string; fix: string }> = {
+    'BUG-FV-01': {
+      ce: '同一层（如 4 条 L1_FORMAT + L3_DRC）重复输入时，总分被累加至 105，突破 100 分上限。',
+      fix: '按 LayerId 去重并遵循最严判定优先（ERROR > FAIL > INCONCLUSIVE > PASS），已由 Lean 4 证明总分严格落在 [0, 100]。',
+    },
+    'BUG-FV-02': {
+      ce: "位号含大小写或空格（如 ' u1 '、'r1'）以及属性键小写（value）时，可绕过锁定器件与参数正则规则。",
+      fix: '统一对位号做去空格转大写、对属性键做去空格转小写，封堵锁定/移动/删件/改参全路径。',
+    },
+    'BUG-FV-03': {
+      ce: "含空格的 JSON 文本替换（'\"value\": \"U1\"'）及小写网络名（i2c_sda）绕过写前拦截门禁。",
+      fix: '在 replace_token 校验前规范化空白与大小写，并在 forbid_token_edit 中启用大小写无关匹配。',
+    },
+    'BUG-FV-04': {
+      ce: 'INCONCLUSIVE 候选结果因分数（50）高于 FAIL 基线（45）被误晋升为检查点，污染回滚基线。',
+      fix: '严格隔离 INCONCLUSIVE（一律回滚重试），仅允许零不可变漂移且分数单调不降的结果收敛，已由 TLA+ TLC 与 Quint 验证。',
+    },
+  };
+
   const bugRowsHtml = cert.bugsCaughtAndFixed
     .map((b) => {
-      const sevCls = b.severity === 'CRITICAL' ? 'badge-fail' : 'badge-pass';
+      const sevCls = b.severity === 'CRITICAL' ? 'badge-fail' : 'badge-warn';
+      const zh = fvBugZh[b.id];
+      const ceCell = isEn
+        ? esc(b.counterexample)
+        : `<div>${esc(zh ? zh.ce : translateRawLogToZh(b.counterexample))}</div><details class="raw-log-fold"><summary>查看原始英文反例</summary><pre class="raw-log-pre">${esc(b.counterexample)}</pre></details>`;
+      const fixCell = isEn
+        ? esc(b.fix)
+        : `<div>${esc(zh ? zh.fix : translateRawLogToZh(b.fix))}</div><details class="raw-log-fold"><summary>查看原始英文修复说明</summary><pre class="raw-log-pre">${esc(b.fix)}</pre></details>`;
       return `        <tr>
           <td><strong><code>${esc(b.id)}</code></strong><br/><span class="badge ${sevCls}">${esc(b.severity)}</span></td>
           <td><code>${esc(b.module)}</code></td>
-          <td>${esc(b.counterexample)}</td>
-          <td>${esc(b.fix)}</td>
+          <td>${ceCell}</td>
+          <td>${fixCell}</td>
         </tr>`;
     })
     .join('\n');
 
   const pipelineNodesHtml = cert.engines
-    .map((e, i) => {
+    .map((e) => {
       const shortMetric = e.metric.split('·')[0]?.trim() || e.metric;
       return `      <div class="fp-node ${e.status === 'PASSED' ? 'ok' : ''}">
-        <div class="fp-step">STAGE 0${i + 1} · ${esc(e.id.toUpperCase())}</div>
+        <div class="fp-step">${esc(e.id.toUpperCase())}</div>
         <div class="fp-name">${esc(e.name.split(' ')[0] + ' ' + (e.name.split(' ')[1] || ''))}</div>
         <div class="fp-stat">${esc(shortMetric)}</div>
       </div>`;
@@ -664,7 +691,7 @@ function renderFormalVerificationSection(cert: FormalVerificationCertificate | n
     </div>
     <div class="row-between" style="background:${bannerBg};border:1px solid var(--line-1);border-radius:6px;padding:10px 14px;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
       <strong style="color:${bannerColor};font-size:13px;font-family:var(--font-mono);">${esc(bannerText)}</strong>
-      <span class="badge ${ok ? 'badge-pass' : 'badge-fail'}">${ok ? '✅ MACHINE-CHECKED · 0 SORRY' : '❌ CHECK FORMAL'}</span>
+      <span class="badge ${ok ? 'badge-pass' : 'badge-fail'}">${ok ? 'MACHINE-CHECKED · 0 SORRY' : 'CHECK FORMAL'}</span>
     </div>
     <div class="formal-pipeline" aria-label="${isEn ? '5-Engine Formal Verification Pipeline' : '五引擎形式化验证流水线'}">
 ${pipelineNodesHtml}
@@ -702,12 +729,17 @@ function renderRealWorldStressSection(rw: RealWorldStressReport | null, lang: Ui
       const m = b.l4Metrics;
       const spec = `${m.pcbCopperLayers ?? 2}L · ${m.dfmBoardWidthMm ?? 0}×${m.dfmBoardHeightMm ?? 0}mm · ${b.sheets} ${isEn ? 'sh' : '页'} · ${m.componentCount ?? 0} ${isEn ? 'parts' : '器件'} · ${m.pcbTrackSegments ?? 0} ${isEn ? 'tracks' : '走线'} · ${m.dfmTotalHoles ?? 0} ${isEn ? 'drills' : '钻孔'}`;
       const repoLabel = b.upstreamRepo.replace(/^https?:\/\/github\.com\//, '');
+      const rawLayers = `${b.layerVerdicts.L1_FORMAT ?? ''}/${b.layerVerdicts.L2_CONSISTENCY_LAYOUT ?? ''}/${b.layerVerdicts.L3_DRC ?? ''}/${b.layerVerdicts.L4_TOPOLOGY_BOM ?? ''}/${b.layerVerdicts.L5_EVIDENCE ?? ''}`;
       const findings = b.l4FindingCodes.length > 0 ? b.l4FindingCodes.join(', ') : 'NONE';
+      const findingsZhList = b.l4FindingCodes.map((code) => explainDiagnosticEntry({ code }).zhTitle);
+      const auditCellHtml = isEn
+        ? `<code>${esc(rawLayers)}</code><br/><span class="sub">${esc(findings)}</span>`
+        : `<div>${findingsZhList.length > 0 ? esc(findingsZhList.join('；')) : '五层审计无额外 L4 阻断项'}</div><details class="raw-log-fold"><summary>查看原始分层与报错码</summary><pre class="raw-log-pre">L1–L5: ${esc(rawLayers)}\nCodes: ${esc(findings)}</pre></details>`;
       return `        <tr>
           <td><strong><code>${esc(b.boardName)}</code></strong><br/><a class="sub" href="${esc(b.upstreamRepo)}" target="_blank" rel="noopener">${esc(repoLabel)} (${esc(b.license)}) ↗</a></td>
           <td style="font-size:12px;">${esc(spec)}</td>
           <td style="font-family:var(--font-mono);white-space:nowrap;">${b.rawUpstreamL1Errors} → ${b.v012ResidualL1Errors} → <strong style="color:var(--ok);">${b.v1HardenedL1Errors}</strong></td>
-          <td style="font-size:12px;"><code>${esc(b.layerVerdicts.L1_FORMAT ?? '')}/${esc(b.layerVerdicts.L2_CONSISTENCY_LAYOUT ?? '')}/${esc(b.layerVerdicts.L3_DRC ?? '')}/${esc(b.layerVerdicts.L4_TOPOLOGY_BOM ?? '')}/${esc(b.layerVerdicts.L5_EVIDENCE ?? '')}</code><br/><span class="sub">${esc(findings)}</span></td>
+          <td style="font-size:12px;">${auditCellHtml}</td>
           <td style="font-family:var(--font-mono);">${(b.auditDurationMs / 1000).toFixed(1)}s</td>
         </tr>`;
     })
@@ -797,8 +829,9 @@ function renderSkillAbSection(report: ParsedSkillAbReport | null, lang: UiLang =
       </article>
       <article class="item-card">
         <div class="row-between"><strong>${isEn ? 'Verifier Delta Summary' : '裁判差分结论'}</strong><span class="chip">${c.layersFixed.length} ${isEn ? 'layers fixed' : '层修复'}</span></div>
-        <div class="sub">${esc(c.summary)}</div>
+        <div class="sub">${esc(isEn ? c.summary : translateRawLogToZh(c.summary))}</div>
         ${c.findingsResolved.length ? `<div class="sub">${isEn ? 'Resolved: ' : '已消除缺陷：'}<code>${esc(c.findingsResolved.join(', '))}</code></div>` : ''}
+        ${!isEn && c.summary ? `<details class="raw-log-fold"><summary>查看原始英文裁决</summary><pre class="raw-log-pre">${esc(c.summary)}${c.findingsResolved.length ? `\nResolved: ${esc(c.findingsResolved.join(', '))}` : ''}</pre></details>` : ''}
       </article>
     </div>
     ${
@@ -866,7 +899,7 @@ export function renderCalibrationPortalHtml(
       return `<article class="item-card">
         <div class="row-between">
           <h3>${esc(s.suiteName)}</h3>
-          <span class="badge ${gateCls}">${s.calibrationReady ? '✅ CALIBRATION READY' : '❌ NOT READY'}</span>
+          <span class="badge ${gateCls}">${s.calibrationReady ? (isEn ? 'CALIBRATION READY' : '校准通过') : (isEn ? 'NOT READY' : '未就绪')}</span>
         </div>
         <div class="sub">${isEn ? 'Trials' : '样本'}：<strong>${s.total}</strong>（TP ${s.truePositive} / TN ${s.trueNegative} / FP ${s.falsePositive} / FN ${s.falseNegative}）</div>
         <div class="sub">FPR: <strong>${s.fprPct}%</strong> · FNR: <strong>${s.fnrPct}%</strong> · Precision/Recall: <strong>${s.precisionPct}% / ${s.recallPct}%</strong></div>
