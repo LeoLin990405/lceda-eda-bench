@@ -36,8 +36,10 @@ const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
 const PRIVATE_PATTERNS: ReadonlyArray<{ label: string; regex: RegExp }> = [
-  { label: 'macOS /Users/ path', regex: /\/Users\//i },
-  { label: 'private hostname', regex: /\b(m5|leo-03|nucbox|n305|m4a)\b/i },
+  { label: 'macOS /Users/<name>/ path', regex: /\/Users\/[A-Za-z0-9._-]+\//i },
+  { label: 'Linux /home/<name>/ path', regex: /\/home\/[A-Za-z0-9._-]+\//i },
+  { label: 'Windows C:\\Users\\<name>\\ path', regex: /[A-Z]:\\Users\\[A-Za-z0-9._-]+\\/i },
+  { label: 'synthetic private hostname token', regex: /\bPRIVATE_TEST_HOST\b/i },
 ];
 
 const MANIFEST_FILES = [
@@ -219,9 +221,11 @@ test('Track D: install-agent-kit.mjs --target all --dry-run --print-json emits v
   assert.equal(preview.ok, true);
   assert.equal(preview.mode, 'dry-run');
   assert.equal(preview.repoRoot, REPO_ROOT);
+  const expectedCliTargets = SUPPORTED_AGENT_TARGETS.map((t) => t.cliTarget);
+  assert.deepEqual(expectedCliTargets, ['claude', 'codex', 'cursor', 'opencode', 'antigravity']);
   assert.deepEqual(
     preview.targets.map((t) => t.target),
-    ['claude', 'codex', 'cursor', 'opencode'],
+    expectedCliTargets,
   );
   assert.ok(preview.targets.every((t) => t.action === 'preview'));
 
@@ -249,6 +253,10 @@ test('Track D: install-agent-kit.mjs --target all --dry-run --print-json emits v
     };
     assert.equal(applied.ok, true);
     assert.equal(applied.mode, 'apply');
+    assert.deepEqual(
+      applied.targets.map((t) => t.target),
+      expectedCliTargets,
+    );
     assert.ok(applied.targets.every((t) => t.action === 'applied'));
 
     const mergedClaude = JSON.parse(await readFile(path.join(fakeHome, '.claude.json'), 'utf8')) as {
@@ -282,8 +290,15 @@ test('Track D: install-agent-kit.mjs --target all --dry-run --print-json emits v
     assert.ok('eda-bench' in openCodeJson.mcp);
     assert.ok('lceda-pro' in openCodeJson.mcp);
 
+    const antigravityJson = JSON.parse(
+      await readFile(path.join(fakeHome, '.gemini', 'antigravity', 'mcp_config.json'), 'utf8'),
+    ) as { mcpServers: Record<string, unknown> };
+    assert.ok('eda-bench' in antigravityJson.mcpServers);
+    assert.ok('lceda-pro' in antigravityJson.mcpServers);
+
     await access(path.join(fakeHome, '.claude', 'skills', 'eda-bench-verify', 'SKILL.md'));
     await access(path.join(fakeHome, '.codex', 'skills', 'eda-bench-verify', 'SKILL.md'));
+    await access(path.join(fakeHome, '.gemini', 'config', 'skills', 'eda-bench-verify', 'SKILL.md'));
   } finally {
     await rm(fakeHome, { recursive: true, force: true });
   }

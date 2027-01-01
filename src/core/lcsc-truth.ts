@@ -23,6 +23,25 @@ const JlcSearchResponseSchema = z.object({
   components: z.array(JlcSearchItemSchema),
 });
 
+export type LcscStockStatus = 'unknown' | 'in_stock' | 'out_of_stock';
+
+export type LcscCatalogPartWithStockStatus = LcscCatalogPart & {
+  stockStatus: LcscStockStatus;
+};
+
+/**
+ * Pure 3-state stock classifier (BUG-AUD-35): never conflates unknown native stock
+ * with verified in-stock or out-of-stock warehouse counts.
+ */
+export function deriveLcscStockStatus(
+  part: Pick<LcscCatalogPart, 'stock' | 'stockUnknown'> & { stockStatus?: LcscStockStatus },
+): LcscStockStatus {
+  if (part.stockUnknown === true || !Number.isFinite(part.stock) || part.stock < 0) {
+    return 'unknown';
+  }
+  return part.stock > 0 ? 'in_stock' : 'out_of_stock';
+}
+
 export interface LcscPartVerificationRow {
   designator: string;
   lcscCode: string;
@@ -36,6 +55,7 @@ export interface LcscPartVerificationRow {
   ratedVoltageV?: number | null;
   ratedPowerMw?: number | null;
   stockUnknown?: boolean;
+  stockStatus?: LcscStockStatus;
   deviceUuid?: string;
   symbolUuid?: string;
   footprintUuid?: string;
@@ -112,23 +132,27 @@ export function normalizeLcscCode(raw: string): string | null {
 export function parseJlcSearchPayload(
   raw: unknown,
   source: LcscCatalogPart['source'] = 'live-api',
-): LcscCatalogPart[] {
+): LcscCatalogPartWithStockStatus[] {
   const parsed = JlcSearchResponseSchema.safeParse(raw);
   if (!parsed.success) return [];
   return parsed.data.components.map((item) => {
     const codeNum = String(item.lcsc).replace(/^C/i, '');
+    const stockStatus = deriveLcscStockStatus({ stock: item.stock, stockUnknown: false });
+    const stockUnknown = stockStatus === 'unknown';
     return {
       lcscCode: `C${codeNum}`,
       mfr: item.mfr,
       packageName: item.package,
       description: item.description,
-      stock: item.stock,
+      stock: stockUnknown ? -1 : item.stock,
+      stockUnknown,
+      stockStatus,
       unitPriceUsd: parseFirstTierPriceUsd(item.price),
       isBasic: item.is_basic,
       isPreferred: item.is_preferred,
       category: item.category,
       subcategory: item.subcategory,
-      inStock: item.stock > 0,
+      inStock: stockStatus === 'in_stock',
       ratedVoltageV: extractVoltageV(item.description),
       ratedPowerMw: extractPowerMw(item.description),
       checkedAt: item.price_checked_at,
@@ -284,10 +308,12 @@ export function evaluateLcscPartTruth(
 
     let status: LcscPartVerificationRow['status'] = 'VERIFIED';
     const notes: string[] = [];
+    const stockStatus = deriveLcscStockStatus(part);
+    const isStockUnknown = stockStatus === 'unknown';
 
-    if (part.stockUnknown === true) {
+    if (isStockUnknown) {
       notes.push('JLCEDA原生官方库已验证(实时库存未查)');
-    } else if (part.stock < minStock) {
+    } else if ((minStock > 0 && !part.inStock) || part.stock < minStock) {
       status = 'OUT_OF_STOCK';
       outOfStockCount += 1;
       notes.push(`stock=${part.stock} < min ${minStock}`);
@@ -338,8 +364,9 @@ export function evaluateLcscPartTruth(
       status,
       catalogMfr: part.mfr,
       catalogPackage: part.packageName,
-      stock: part.stockUnknown ? undefined : part.stock,
-      stockUnknown: part.stockUnknown,
+      stock: isStockUnknown ? undefined : part.stock,
+      stockUnknown: isStockUnknown,
+      stockStatus,
       unitPriceUsd: part.unitPriceUsd,
       isBasic: part.isBasic,
       ratedVoltageV: part.ratedVoltageV,

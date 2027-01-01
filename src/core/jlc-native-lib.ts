@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { normalizeLcscCode, type LcscPartVerificationRow } from './lcsc-truth.js';
+import {
+  deriveLcscStockStatus,
+  normalizeLcscCode,
+  type LcscCatalogPartWithStockStatus,
+  type LcscPartVerificationRow,
+  type LcscStockStatus,
+} from './lcsc-truth.js';
 import type { LcscCatalogPart } from './sim-types.js';
 
 const RefAssetSchema = z
@@ -82,13 +88,42 @@ function extractNativePowerMw(text: string): number | null {
   return m[2]?.toLowerCase() === 'w' ? p * 1000 : p;
 }
 
+function parseVerifiedNativeStock(
+  rawObj: Record<string, unknown>,
+  props: Record<string, unknown> | undefined,
+): number | null {
+  const candidates: unknown[] = [rawObj.stock, props?.stock, props?.Stock, props?.['LCSC Stock']];
+  for (const val of candidates) {
+    if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+      return Math.floor(val);
+    }
+    if (typeof val === 'string' && /^\d+$/.test(val.trim())) {
+      const n = Number.parseInt(val.trim(), 10);
+      if (Number.isFinite(n) && n >= 0) return n;
+    }
+  }
+  return null;
+}
+
+function normalizePartStockFields(part: LcscCatalogPart): LcscCatalogPartWithStockStatus {
+  const stockStatus = deriveLcscStockStatus(part);
+  const stockUnknown = stockStatus === 'unknown';
+  return {
+    ...part,
+    stock: stockUnknown ? -1 : part.stock,
+    stockUnknown,
+    inStock: stockStatus === 'in_stock',
+    stockStatus,
+  };
+}
+
 /**
  * Pure Zod-validated parser for native JLCEDA Pro `eda.lib_Device.getByLcscIds(...)`
  * and `eda.lib_Device.search(...)` responses (INV-SDD-1, zero I/O).
  */
-export function parseJlcNativeDeviceItems(raw: unknown): LcscCatalogPart[] {
+export function parseJlcNativeDeviceItems(raw: unknown): LcscCatalogPartWithStockStatus[] {
   const list = Array.isArray(raw) ? raw : [];
-  const out: LcscCatalogPart[] = [];
+  const out: LcscCatalogPartWithStockStatus[] = [];
   const seen = new Set<string>();
 
   for (const item of list) {
@@ -127,6 +162,14 @@ export function parseJlcNativeDeviceItems(raw: unknown): LcscCatalogPart[] {
     const model3DName = d.model3DName || d.model3D?.name || readPropStr(props, ['3D Model Title']) || undefined;
 
     const categories = Array.isArray(d.classification) ? d.classification : [];
+    const verifiedStock = parseVerifiedNativeStock(d as Record<string, unknown>, props);
+    const stockUnknown = verifiedStock === null;
+    const stock = stockUnknown ? -1 : verifiedStock;
+    const stockStatus: LcscStockStatus = stockUnknown
+      ? 'unknown'
+      : stock > 0
+        ? 'in_stock'
+        : 'out_of_stock';
 
     out.push({
       lcscCode,
@@ -134,14 +177,15 @@ export function parseJlcNativeDeviceItems(raw: unknown): LcscCatalogPart[] {
       manufacturerPart: manufacturerPart || undefined,
       packageName,
       description,
-      stock: -1,
-      stockUnknown: true,
+      stock,
+      stockUnknown,
+      stockStatus,
       unitPriceUsd: null,
       isBasic,
       isPreferred,
       category: categories[0] ?? readPropStr(props, ['Type']),
       subcategory: categories[1] ?? '',
-      inStock: true,
+      inStock: stockStatus === 'in_stock',
       ratedVoltageV: extractNativeVoltageV(voltageText),
       ratedPowerMw: extractNativePowerMw(powerText),
       deviceUuid: d.uuid || undefined,
@@ -166,10 +210,17 @@ export function parseJlcNativeDeviceItems(raw: unknown): LcscCatalogPart[] {
 export function mergeNativeAndMirrorCatalogPart(
   nativePart: LcscCatalogPart | null | undefined,
   mirrorPart: LcscCatalogPart | null | undefined,
-): LcscCatalogPart | null {
+): LcscCatalogPartWithStockStatus | null {
   if (!nativePart && !mirrorPart) return null;
-  if (!nativePart) return mirrorPart ?? null;
-  if (!mirrorPart) return nativePart;
+  if (!nativePart) return mirrorPart ? normalizePartStockFields(mirrorPart) : null;
+  if (!mirrorPart) return normalizePartStockFields(nativePart);
+
+  const mirrorStatus = deriveLcscStockStatus(mirrorPart);
+  const nativeStatus = deriveLcscStockStatus(nativePart);
+  const useNativeStock = mirrorStatus === 'unknown' && nativeStatus !== 'unknown';
+  const stockStatus = useNativeStock ? nativeStatus : mirrorStatus;
+  const stockUnknown = stockStatus === 'unknown';
+  const stock = stockUnknown ? -1 : useNativeStock ? nativePart.stock : mirrorPart.stock;
 
   return {
     lcscCode: nativePart.lcscCode || mirrorPart.lcscCode,
@@ -177,14 +228,15 @@ export function mergeNativeAndMirrorCatalogPart(
     manufacturerPart: nativePart.manufacturerPart || mirrorPart.manufacturerPart,
     packageName: nativePart.packageName || mirrorPart.packageName,
     description: nativePart.description || mirrorPart.description,
-    stock: mirrorPart.stock,
-    stockUnknown: mirrorPart.stockUnknown === true,
+    stock,
+    stockUnknown,
+    stockStatus,
     unitPriceUsd: mirrorPart.unitPriceUsd,
     isBasic: nativePart.isBasic || mirrorPart.isBasic,
     isPreferred: nativePart.isPreferred || mirrorPart.isPreferred,
     category: mirrorPart.category || nativePart.category,
     subcategory: mirrorPart.subcategory || nativePart.subcategory,
-    inStock: mirrorPart.inStock,
+    inStock: stockStatus === 'in_stock',
     ratedVoltageV: nativePart.ratedVoltageV ?? mirrorPart.ratedVoltageV,
     ratedPowerMw: nativePart.ratedPowerMw ?? mirrorPart.ratedPowerMw,
     checkedAt: mirrorPart.checkedAt,

@@ -1,18 +1,18 @@
 {
   "schemaVersion": "eda-bench.formal-certificate/v1",
-  "generatedAt": "2027-01-01T17:53:38Z",
+  "generatedAt": "2027-01-01T19:48:59Z",
   "allPassed": true,
   "summary": {
     "enginesPassed": 5,
     "enginesTotal": 5,
-    "leanTheoremsProved": 9,
+    "leanTheoremsProved": 11,
     "leanSorryCount": 0,
     "z3ProofsProved": 4,
     "quintSamplesChecked": 2000,
-    "tlcStatesGenerated": 326,
-    "tlcDistinctStates": 46,
+    "tlcStatesGenerated": 1285,
+    "tlcDistinctStates": 141,
     "tlcSearchDepth": 7,
-    "hypothesisSuitesPassed": 6,
+    "hypothesisSuitesPassed": 10,
     "realBugsCaughtAndFixed": 4
   },
   "engines": [
@@ -22,15 +22,17 @@
       "version": "Lean 4.37.1",
       "target": "formal/lean/EdaBenchFormal/JudgeAxioms.lean",
       "status": "PASSED",
-      "metric": "9 theorems proved · 0 sorry",
+      "metric": "11 theorems proved · 0 sorry",
       "invariants": [
         "verdict_error_absorbs (ERROR > FAIL > INCONCLUSIVE > PASS)",
         "verdict_fail_dominates_pass & verdict_all_pass_iff",
         "confusion_error_invariant (INV-EDD-1)",
         "confusion_inconclusive_invariant (INV-NDD-2)",
+        "confusion_positive_class_exact (BUG-AUD-29: FF/PF/PP/FP defect-detection cells)",
         "dual_denominator_le (INV-EDD-3)",
         "calibration_gate_sound (INV-EDD-4)",
-        "dedup_score_bounded (BUG-FV-01: 0 <= score <= 100)"
+        "dedup_score_bounded (BUG-FV-01: 0 <= score <= 100)",
+        "layer_points_exact_vectors (BUG-AUD-30: [20,15,25,30,10] & half-up [10,8,13,15,5])"
       ]
     },
     {
@@ -60,7 +62,8 @@
         "zeroLeakedSessionsAtTerminal",
         "boundedCliPool (<= 1)",
         "noErrorResumePoison",
-        "boundedAttempts (<= 3)"
+        "boundedAttempts (<= 3)",
+        "NoRegressionPromotion (BUG-AUD-31: diffGateVerdict rollback guard)"
       ]
     },
     {
@@ -69,14 +72,15 @@
       "version": "TLC2 2026.12.27.014309 (rev: 52a6ba2)",
       "target": "formal/tla/ConductorRepair.tla",
       "status": "PASSED",
-      "metric": "326 states / 46 distinct / depth 7 · 0 errors",
+      "metric": "1285 states / 141 distinct / depth 7 · 0 errors",
       "invariants": [
         "TypeOK",
         "NoCorruptCommit",
         "AtomicRollbackMonotone",
         "ZeroLeakedSessionsAtTerminal",
         "NoErrorResumePoison",
-        "BoundedTermination"
+        "BoundedTermination",
+        "NoRegressionPromotion"
       ]
     },
     {
@@ -85,13 +89,13 @@
       "version": "Hypothesis + pytest on compiled Node.js dist/",
       "target": "formal/hypothesis/test_dist_refinement.py",
       "status": "PASSED",
-      "metric": "6/6 property suites (~640 generated cases)",
+      "metric": "10/10 property & parity suites (~940+ generated cases)",
       "invariants": [
-        "aggregateVerdict & computeDeterministicScore [0, 100]",
-        "computeEddConfusionMetrics 4-state isolation",
+        "aggregateVerdict & computeDeterministicScore [0, 100] + Lean weight/half-up parity",
+        "computeEddConfusionMetrics 4-state isolation + Lean FF/PF/PP/FP cell parity",
         "buildVendorLeaderboard dual-denominator monotonicity",
         "evaluatePreWriteGate case/whitespace/JSON bypass resistance",
-        "decideRepairLoopStep safety & non-promotion of INCONCLUSIVE"
+        "decideRepairLoopStep & computeHardwareDiff NoRegressionPromotion parity"
       ]
     }
   ],

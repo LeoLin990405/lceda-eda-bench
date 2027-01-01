@@ -237,6 +237,40 @@ export async function detectCli(): Promise<CliDetection> {
   };
 }
 
+export interface SessionListEvaluation {
+  ok: boolean;
+  activeHeadlessSessions: SessionInfo[];
+  activeSessionsRemaining: number | null;
+  error?: string;
+}
+
+/**
+ * Evaluates a `listSessions()` envelope without masking bridge/CLI errors as zero leaked sessions.
+ * Only counts open headless/CLI sessions; user GUI desktop sessions are never counted or touched.
+ */
+export function evaluateSessionListEnvelope(
+  envelope: CliEnvelope<SessionInfo[]>,
+): SessionListEvaluation {
+  if (!envelope.ok || !Array.isArray(envelope.value)) {
+    const code = envelope.error?.code ?? 'SESSION_LIST_UNAVAILABLE';
+    const message = envelope.error?.message ?? 'session list unavailable or non-array value';
+    return {
+      ok: false,
+      activeHeadlessSessions: [],
+      activeSessionsRemaining: null,
+      error: `${code}: ${message}`,
+    };
+  }
+  const activeHeadlessSessions = envelope.value.filter(
+    (s) => s.status !== 'closed' && (s.headless === true || s.origin === 'cli'),
+  );
+  return {
+    ok: true,
+    activeHeadlessSessions,
+    activeSessionsRemaining: activeHeadlessSessions.length,
+  };
+}
+
 export class LcedaCliDriver implements EdaDriverPort {
   constructor(public readonly executable: string) {}
 
@@ -247,7 +281,20 @@ export class LcedaCliDriver implements EdaDriverPort {
   }
 
   async listSessions(timeoutMs = 15_000): Promise<CliEnvelope<SessionInfo[]>> {
-    return parseEnvelope<SessionInfo[]>(await runRaw(this.executable, ['session', 'list'], timeoutMs));
+    const res = parseEnvelope<SessionInfo[]>(
+      await runRaw(this.executable, ['session', 'list'], timeoutMs),
+    );
+    if (!res.ok) return res;
+    if (!Array.isArray(res.value)) {
+      return {
+        ok: false,
+        error: {
+          code: 'INVALID_SESSION_LIST',
+          message: 'CLI session list returned ok:true without an array value',
+        },
+      };
+    }
+    return res;
   }
 
   async openHeadless(projectPath?: string, timeoutMs = 30_000): Promise<CliEnvelope<{ sessionId: string }>> {
@@ -299,12 +346,20 @@ export class LcedaCliDriver implements EdaDriverPort {
       );
     }
     const sessionId = openRes.value.sessionId;
-    await hooks?.onOpen?.(sessionId);
+    let hasPrimaryError = false;
     try {
+      await hooks?.onOpen?.(sessionId);
       return await fn(sessionId);
+    } catch (err) {
+      hasPrimaryError = true;
+      throw err;
     } finally {
       const closed = await this.closeSession(sessionId).catch(() => ({ ok: false }));
-      await hooks?.onClose?.(sessionId, Boolean(closed.ok));
+      try {
+        await hooks?.onClose?.(sessionId, Boolean(closed.ok));
+      } catch (closeHookErr) {
+        if (!hasPrimaryError) throw closeHookErr;
+      }
     }
   }
 }

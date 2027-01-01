@@ -9,9 +9,9 @@
 | MCP Server | 角色定位 | 暴露能力 | 核心职责 |
 |---|---|---|---|
 | **`lceda-pro --mcp stdio`**（官方） | **Builder / 动手执行器** | 3 Tools：`LCEDA-Pro.help`、`LCEDA-Pro.discover`、`LCEDA-Pro.call` | 放器件、改原理图/PCB、调用编辑器底层命令 |
-| **`eda-bench mcp`**（本项目） | **Judge / 确定性裁判与护栏** | **14 Tools + 4 Resources + 4 Prompts** | 五层四态审计、SHA-256 防篡改账本、`memfw` 改前防误改拦截、PR Diff 门禁、双源官方器件库检索、全套 9 类制造包导出、单反实板光学 BOM 核销 |
+| **`eda-bench mcp`**（本项目） | **Judge / 确定性裁判与护栏** | **18 Tools + 4 Resources + 6 Prompts** | 五层四态审计、SHA-256 防篡改账本、`memfw` 改前防误改拦截、PR Diff 门禁、双源官方器件库检索、全套 9 类制造包导出、单反实板光学 BOM 核销、原生 `.eext` 扩展管理、双模型对比、画布交叉探针定位与 Skill A/B 实测（`#18 eda_eval_skill`） |
 
-两者**命名空间零冲突**（`LCEDA-Pro.*` vs `eda_*`），挂载在同一个 Claude Code / Cursor / Codex / Antigravity 会话里，天然形成**「选料 → 改前锁校验 → 官方 MCP 动手 → 五层确定性裁判 → 全套制造包交付」**的闭环。
+两者**命名空间零冲突**（`LCEDA-Pro.*` vs `eda_*`，**Dual-MCP 共 21 工具**），挂载在同一个 Claude Code / Cursor / Codex / OpenCode / Antigravity 会话里，天然形成**「选料 → 改前锁校验 → 官方 MCP 动手 → 五层确定性裁判 → 全套制造包交付」**的闭环。
 
 ## 2. 一键挂载配置与实机自检命令
 

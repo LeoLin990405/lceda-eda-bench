@@ -1,4 +1,7 @@
-# EDA-Bench 参赛演示视频脚本与复现清单（G5 验收产物）
+# EDA-Bench 参赛演示视频脚本与复现清单（G5 验收产物 · `v0.8` 历史基线稿）
+
+<!-- eda-bench:historical-baseline version=v0.8 date=2026-12-25 -->
+> **历史基线声明（Historical Baseline Notice）**：本分镜脚本与对应成片 [`demo/eda-bench-demo.mp4`](../demo/eda-bench-demo.mp4) 录制于 **`2026-12-25`（基线版本 `v0.8`：5 板 × 26 题 / 三端 156/156 Oracle / 13 家厂商 105 轮 / 8 工具 MCP / `lceda-pro v4.1.128`）**。以下时间轴与口播文案严格如实记录已成片视频的实际画面，**不伪造未重录的新镜头**；当前 `v1.0.0-rc1` 最新实测数据（7 板 × 60 题 / 三端 `v4.1.148` 360/360 / 24 家厂商 181 轮 / 18 MCP Tools + 4 Resources + 6 Prompts / 5 引擎形式化验证 / 5 块真实 MIT 多层板压测）请以 [`README.md`](../README.md) 与 [`docs/JUDGES_GUIDE.md`](./JUDGES_GUIDE.md) 为准。
 
 > **必填赛事话题**：`#嘉立创EDA AI生态热身赛`（工具生态赛道）  
 > **成片文件**：[demo/eda-bench-demo.mp4](../demo/eda-bench-demo.mp4)（`1920×1080`, `30 fps`, H.264/AAC, `3m 07s`, `6.84 MB`）  

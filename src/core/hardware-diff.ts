@@ -69,6 +69,7 @@ export interface HardwareDiffInput {
   headNetlist?: ParsedNetlist | null;
   immutableDesignators?: string[];
   includePcb?: boolean;
+  timestamp?: string;
 }
 
 export interface HardwareDiffReport {
@@ -370,7 +371,11 @@ export function computeHardwareDiff(input: HardwareDiffInput): HardwareDiffRepor
 
   return {
     schemaVersion: 'eda-bench.diff-judge/v1',
-    timestamp: new Date().toISOString(),
+    timestamp:
+      input.timestamp ||
+      input.headReport.timestamp ||
+      input.baseReport.timestamp ||
+      '1970-01-01T00:00:00.000Z',
     baseLabel: input.baseLabel,
     headLabel: input.headLabel,
     gateVerdict,

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   computeUnifiedBoardScorecard,
@@ -77,6 +77,8 @@ export interface WorkspacePowerTreeSummary {
 export interface WorkspaceFabSignOffSummary {
   profile: string;
   passed: boolean;
+  gateStatus?: string;
+  summary?: string;
   jlcFreeProtoEligible: boolean;
   slotHoleCount?: number;
   dnpLeakedInPnp?: string[];
@@ -154,6 +156,8 @@ export function extractOptionalAuditExtras(source: unknown): {
     fabSignOff = {
       profile: String(f.profile ?? 'desktop'),
       passed: Boolean(f.passed),
+      gateStatus: typeof f.gateStatus === 'string' ? f.gateStatus : undefined,
+      summary: typeof f.summary === 'string' ? f.summary : undefined,
       jlcFreeProtoEligible: Boolean(f.jlcFreeProtoEligible),
       slotHoleCount: typeof f.slotHoleCount === 'number' ? f.slotHoleCount : undefined,
       dnpLeakedInPnp: Array.isArray(f.dnpLeakedInPnp) ? f.dnpLeakedInPnp.map(String) : undefined,
@@ -279,6 +283,8 @@ export interface BoardWorkspaceRecord {
     model: string;
     durationMs: number;
     regionLabel: string;
+    ok?: boolean;
+    parseWarning?: string;
     analysis: BoardVisionAnalysis;
     lcscMatches: SilkscreenLcscMatch[];
     reconciliation: BomReconciliationReport;
@@ -303,6 +309,8 @@ function slugId(prefix: string, raw: string): string {
 }
 
 export function computeWorkspaceScorecard(ws: BoardWorkspaceRecord): UnifiedBoardScorecard {
+  const fab = ws.latestAudit?.fabSignOff;
+  const visionFailed = ws.latestVisionReconcile?.ok === false;
   return computeUnifiedBoardScorecard({
     workspaceId: ws.id,
     boardName: ws.name,
@@ -341,16 +349,92 @@ export function computeWorkspaceScorecard(ws: BoardWorkspaceRecord): UnifiedBoar
           summary: ws.latestDiff.summary,
         }
       : undefined,
+    fabSignOff: fab
+      ? {
+          passed: fab.passed,
+          profile: fab.profile,
+          dnpLeakedInPnp: fab.dnpLeakedInPnp,
+          summary: fab.summary,
+          gateStatus: fab.gateStatus,
+        }
+      : undefined,
+    visionError: visionFailed
+      ? ws.latestVisionReconcile?.parseWarning || 'Vision model response failed to parse'
+      : undefined,
     realBoardReconcile: ws.latestVisionReconcile?.reconciliation,
   });
 }
 
-export async function saveWorkspace(runsDir: string, ws: BoardWorkspaceRecord): Promise<BoardWorkspaceRecord> {
-  const dir = workspacesDir(runsDir);
+const workspaceWriteQueues = new Map<string, Promise<unknown>>();
+
+function workspaceQueueKey(runsDir: string, wsId: string): string {
+  return `${path.resolve(runsDir)}::${wsId}`;
+}
+
+async function withWorkspaceLock<T>(runsDir: string, wsId: string, fn: () => Promise<T>): Promise<T> {
+  const key = workspaceQueueKey(runsDir, wsId);
+  const prev = workspaceWriteQueues.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = prev.then(
+    () => gate,
+    () => gate,
+  );
+  workspaceWriteQueues.set(key, tail);
+  await prev.catch(() => {});
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (workspaceWriteQueues.get(key) === tail) {
+      workspaceWriteQueues.delete(key);
+    }
+  }
+}
+
+async function writeWorkspaceFileAtomic(dir: string, ws: BoardWorkspaceRecord): Promise<void> {
   await mkdir(dir, { recursive: true });
-  ws.updatedAt = new Date().toISOString();
-  await writeFile(path.join(dir, `${ws.id}.json`), `${JSON.stringify(ws, null, 2)}\n`, 'utf8');
-  return ws;
+  const finalPath = path.join(dir, `${ws.id}.json`);
+  const tmpPath = path.join(dir, `.${ws.id}.${process.pid}.${randomUUID()}.tmp`);
+  try {
+    await writeFile(tmpPath, `${JSON.stringify(ws, null, 2)}\n`, 'utf8');
+    await rename(tmpPath, finalPath);
+  } catch (err) {
+    await unlink(tmpPath).catch(() => {});
+    throw err;
+  }
+}
+
+export async function saveWorkspace(runsDir: string, ws: BoardWorkspaceRecord): Promise<BoardWorkspaceRecord> {
+  return withWorkspaceLock(runsDir, ws.id, async () => {
+    ws.updatedAt = new Date().toISOString();
+    await writeWorkspaceFileAtomic(workspacesDir(runsDir), ws);
+    return ws;
+  });
+}
+
+/**
+ * Serialized in-process per-workspace read-modify-write + atomic temp-file rename (BUG-AUD-21).
+ * Re-reads the latest workspace state under lock before invoking `mutator` so concurrent
+ * requests (e.g. simultaneous photo uploads or audit + photo upload) never clobber each other.
+ */
+export async function updateWorkspaceAtomic(
+  runsDir: string,
+  wsId: string,
+  mutator: (ws: BoardWorkspaceRecord) => void | BoardWorkspaceRecord | Promise<void | BoardWorkspaceRecord>,
+): Promise<BoardWorkspaceRecord | null> {
+  if (!/^[A-Za-z0-9_-]+$/.test(wsId)) return null;
+  return withWorkspaceLock(runsDir, wsId, async () => {
+    const current = await loadWorkspace(runsDir, wsId);
+    if (!current) return null;
+    const maybeNext = await mutator(current);
+    const next = maybeNext ?? current;
+    next.updatedAt = new Date().toISOString();
+    await writeWorkspaceFileAtomic(workspacesDir(runsDir), next);
+    return next;
+  });
 }
 
 export async function loadWorkspace(runsDir: string, id: string): Promise<BoardWorkspaceRecord | null> {
@@ -467,9 +551,11 @@ export async function syncAndListWorkspaces(
       await saveWorkspace(runsDir, ws);
       existingMap.set(ws.id, ws);
     } else if (existing.eprj3Path !== p.eprj3Path) {
-      existing.eprj3Path = p.eprj3Path;
-      existing.relPath = p.relPath;
-      await saveWorkspace(runsDir, existing);
+      const updated = await updateWorkspaceAtomic(runsDir, existing.id, (fresh) => {
+        fresh.eprj3Path = p.eprj3Path;
+        fresh.relPath = p.relPath;
+      });
+      if (updated) existingMap.set(updated.id, updated);
     }
   }
 
@@ -636,7 +722,9 @@ export async function syncVerifyBoardToStudioWorkspace(
   }
 
   const now = new Date().toISOString();
+  let isNewWorkspace = false;
   if (!ws) {
+    isNewWorkspace = true;
     const id = slugId('ws-board', input.boardName);
     ws = {
       id,
@@ -650,85 +738,103 @@ export async function syncVerifyBoardToStudioWorkspace(
       truth: { bom: input.expectedBom },
       photos: [],
     };
-  } else if (
-    resolvedTarget &&
-    resolvedTarget.toLowerCase().endsWith('.eprj3') &&
-    (!ws.eprj3Path || !ws.eprj3Path.toLowerCase().endsWith('.eprj3'))
-  ) {
-    ws.eprj3Path = resolvedTarget;
   }
 
+  const targetWsId = ws.id;
   const mirrorArtifact = async (srcPath: string | undefined, destName: string): Promise<string | undefined> => {
     if (!srcPath) return undefined;
-    const artRoot = path.join(dir, 'artifacts', ws!.id);
+    const artRoot = path.join(dir, 'artifacts', targetWsId);
     await mkdir(artRoot, { recursive: true });
     const dest = path.join(artRoot, destName);
     await copyFile(srcPath, dest);
-    return `/runs/studio-workspaces/artifacts/${ws!.id}/${destName}`;
+    return `/runs/studio-workspaces/artifacts/${targetWsId}/${destName}`;
   };
 
   const detail = input.designAuditDetail;
-  if (detail) {
-    const topUrl = (await mirrorArtifact(detail.topSvgPath, 'pcb-top.svg')) ?? ws.truth.topSvgUrl;
-    const botUrl = (await mirrorArtifact(detail.bottomSvgPath, 'pcb-bottom.svg')) ?? ws.truth.bottomSvgUrl;
-    const waveUrl = (await mirrorArtifact(detail.waveformSvgPath, 'waveform.svg')) ?? ws.truth.waveformSvgUrl;
-    const certUrl = (await mirrorArtifact(detail.certificateHtmlPath, 'audit-certificate.html')) ?? ws.truth.certificateUrl ?? '';
+  const mirroredTopUrl = detail ? await mirrorArtifact(detail.topSvgPath, 'pcb-top.svg') : undefined;
+  const mirroredBotUrl = detail ? await mirrorArtifact(detail.bottomSvgPath, 'pcb-bottom.svg') : undefined;
+  const mirroredWaveUrl = detail ? await mirrorArtifact(detail.waveformSvgPath, 'waveform.svg') : undefined;
+  const mirroredCertUrl = detail ? await mirrorArtifact(detail.certificateHtmlPath, 'audit-certificate.html') : undefined;
 
-    ws.truth = {
-      bom: input.expectedBom.length > 0 ? input.expectedBom : ws.truth.bom,
-      topSvgUrl: topUrl,
-      bottomSvgUrl: botUrl,
-      waveformSvgUrl: waveUrl,
-      certificateUrl: certUrl || undefined,
-      extractedAt: now,
-    };
-    const extras = extractOptionalAuditExtras(detail);
-    ws.latestAudit = {
-      verdict: detail.verdict,
-      score: detail.score,
-      componentCount: detail.componentCount,
-      netCount: detail.netCount,
-      ledgerVerified: detail.ledgerVerified,
-      failingLayers: detail.failingLayers,
-      layers: detail.layers,
-      lcscSummary: detail.lcscRaw ?? undefined,
-      powerTree: detail.powerTree ?? extras.powerTree,
-      fabSignOff: detail.fabSignOff ?? extras.fabSignOff,
-      certificateUrl: certUrl,
-      ranAt: now,
-    };
-    if (detail.lcscRaw) {
-      const rowsArr = Array.isArray(detail.lcscRaw.rows) ? detail.lcscRaw.rows : [];
-      const verifiedCount = Number(detail.lcscRaw.verifiedCount ?? 0);
-      const outOfStockCount = Number(detail.lcscRaw.outOfStockCount ?? 0);
-      const notFoundCount = Number(detail.lcscRaw.notFoundCount ?? 0);
-      const packageMismatchCount = Number(detail.lcscRaw.packageMismatchCount ?? 0);
-      const uncheckedCount = Number(detail.lcscRaw.uncheckedCount ?? 0);
-      ws.latestLcsc = {
-        verifiedCount,
-        totalWithLcsc:
-          Number(detail.lcscRaw.totalWithLcsc ?? 0) ||
-          rowsArr.length ||
-          verifiedCount + outOfStockCount + notFoundCount + packageMismatchCount + uncheckedCount,
-        outOfStockCount,
-        notFoundCount,
-        packageMismatchCount,
-        estimatedBoardBomUsd: Number(detail.lcscRaw.estimatedUnitBomUsd ?? detail.lcscRaw.estimatedBoardBomUsd ?? 0),
-        rawTruth: detail.lcscRaw,
+  const applySyncMutation = (target: BoardWorkspaceRecord): void => {
+    if (
+      resolvedTarget &&
+      resolvedTarget.toLowerCase().endsWith('.eprj3') &&
+      (!target.eprj3Path || !target.eprj3Path.toLowerCase().endsWith('.eprj3'))
+    ) {
+      target.eprj3Path = resolvedTarget;
+    }
+    if (detail) {
+      const topUrl = mirroredTopUrl ?? target.truth.topSvgUrl;
+      const botUrl = mirroredBotUrl ?? target.truth.bottomSvgUrl;
+      const waveUrl = mirroredWaveUrl ?? target.truth.waveformSvgUrl;
+      const certUrl = mirroredCertUrl ?? target.truth.certificateUrl ?? '';
+
+      target.truth = {
+        bom: input.expectedBom.length > 0 ? input.expectedBom : target.truth.bom,
+        topSvgUrl: topUrl,
+        bottomSvgUrl: botUrl,
+        waveformSvgUrl: waveUrl,
+        certificateUrl: certUrl || undefined,
+        extractedAt: now,
+      };
+      const extras = extractOptionalAuditExtras(detail);
+      target.latestAudit = {
+        verdict: detail.verdict,
+        score: detail.score,
+        componentCount: detail.componentCount,
+        netCount: detail.netCount,
+        ledgerVerified: detail.ledgerVerified,
+        failingLayers: detail.failingLayers,
+        layers: detail.layers,
+        lcscSummary: detail.lcscRaw ?? undefined,
+        powerTree: detail.powerTree ?? extras.powerTree,
+        fabSignOff: detail.fabSignOff ?? extras.fabSignOff,
+        certificateUrl: certUrl,
         ranAt: now,
       };
+      if (detail.lcscRaw) {
+        const rowsArr = Array.isArray(detail.lcscRaw.rows) ? detail.lcscRaw.rows : [];
+        const verifiedCount = Number(detail.lcscRaw.verifiedCount ?? 0);
+        const outOfStockCount = Number(detail.lcscRaw.outOfStockCount ?? 0);
+        const notFoundCount = Number(detail.lcscRaw.notFoundCount ?? 0);
+        const packageMismatchCount = Number(detail.lcscRaw.packageMismatchCount ?? 0);
+        const uncheckedCount = Number(detail.lcscRaw.uncheckedCount ?? 0);
+        target.latestLcsc = {
+          verifiedCount,
+          totalWithLcsc:
+            Number(detail.lcscRaw.totalWithLcsc ?? 0) ||
+            rowsArr.length ||
+            verifiedCount + outOfStockCount + notFoundCount + packageMismatchCount + uncheckedCount,
+          outOfStockCount,
+          notFoundCount,
+          packageMismatchCount,
+          estimatedBoardBomUsd: Number(detail.lcscRaw.estimatedUnitBomUsd ?? detail.lcscRaw.estimatedBoardBomUsd ?? 0),
+          rawTruth: detail.lcscRaw,
+          ranAt: now,
+        };
+      }
+      if (detail.decisionCheck) {
+        target.latestDecisionCheck = {
+          ...detail.decisionCheck,
+          ranAt: now,
+        };
+      }
+    } else if (input.expectedBom.length > 0 && target.truth.bom.length === 0) {
+      target.truth.bom = input.expectedBom;
+      target.truth.extractedAt = now;
     }
-    if (detail.decisionCheck) {
-      ws.latestDecisionCheck = {
-        ...detail.decisionCheck,
-        ranAt: now,
-      };
+  };
+
+  if (isNewWorkspace) {
+    applySyncMutation(ws);
+    await saveWorkspace(runsDir, ws);
+  } else {
+    const updated = await updateWorkspaceAtomic(runsDir, targetWsId, applySyncMutation);
+    if (!updated) {
+      applySyncMutation(ws);
+      await saveWorkspace(runsDir, ws);
     }
-  } else if (input.expectedBom.length > 0 && ws.truth.bom.length === 0) {
-    ws.truth.bom = input.expectedBom;
-    ws.truth.extractedAt = now;
   }
-
-  await saveWorkspace(runsDir, ws);
-  return { synced: true, workspaceId: ws.id };
+  return { synced: true, workspaceId: targetWsId };
 }

@@ -1,12 +1,20 @@
 import {
   parseEngineeringValue,
+  resolveDiodePins,
   solveLinearDcMna,
   type DcOperatingPoint,
+  type ResolvedDiodePins,
 } from './mna-solver.js';
 import type { ParsedNetlist } from './netlist-parser.js';
 import type { LayerResult, PhysicsSimSpec } from './types.js';
 
-export { parseEngineeringValue, solveLinearDcMna, type DcOperatingPoint };
+export {
+  parseEngineeringValue,
+  resolveDiodePins,
+  solveLinearDcMna,
+  type DcOperatingPoint,
+  type ResolvedDiodePins,
+};
 
 type Finding = LayerResult['findings'][number];
 
@@ -31,9 +39,54 @@ function round3(n: number): number {
   return Math.round(n * 1000) / 1000;
 }
 
-function sanitizeSpiceNode(net: string, groundNet: string): string {
-  if (net === groundNet) return '0';
-  return net.replace(/[^a-zA-Z0-9_]/g, '_') || 'NC';
+function rawSpiceNodeBase(net: string): string {
+  const replaced = net
+    .replace(/\+/g, '_P')
+    .replace(/-/g, '_N')
+    .replace(/[^a-zA-Z0-9_]/g, '_');
+  return replaced || 'NC';
+}
+
+function createSpiceNodeMapper(
+  netlist: ParsedNetlist,
+  spec: PhysicsSimSpec,
+): (net: string) => string {
+  const groundNet = spec.groundNet ?? 'GND';
+  const netToNode = new Map<string, string>([[groundNet, '0']]);
+  // SPICE node identifiers are case-insensitive; reserve '0' for groundNet.
+  const usedLower = new Set<string>(['0']);
+
+  const rawNets = new Set<string>();
+  for (const sup of spec.supplies ?? []) rawNets.add(sup.net);
+  for (const c of netlist.componentsByDesignator.values()) {
+    for (const p of c.pins) rawNets.add(p.net);
+  }
+  rawNets.delete(groundNet);
+
+  const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+  const isCleanIdent = (n: string): boolean => n.length > 0 && /^[a-zA-Z0-9_]+$/.test(n) && n !== '0';
+  const ordered = [
+    ...[...rawNets].filter(isCleanIdent).sort(cmp),
+    ...[...rawNets].filter((n) => !isCleanIdent(n)).sort(cmp),
+  ];
+
+  const resolve = (net: string): string => {
+    const existing = netToNode.get(net);
+    if (existing !== undefined) return existing;
+    const base = rawSpiceNodeBase(net);
+    let candidate = base;
+    let suffix = 2;
+    while (usedLower.has(candidate.toLowerCase())) {
+      candidate = `${base}_${suffix}`;
+      suffix++;
+    }
+    usedLower.add(candidate.toLowerCase());
+    netToNode.set(net, candidate);
+    return candidate;
+  };
+
+  for (const net of ordered) resolve(net);
+  return resolve;
 }
 
 /**
@@ -41,6 +94,7 @@ function sanitizeSpiceNode(net: string, groundNet: string): string {
  */
 export function exportSpiceNetlist(netlist: ParsedNetlist, spec: PhysicsSimSpec): string {
   const gnd = spec.groundNet ?? 'GND';
+  const nodeFor = createSpiceNodeMapper(netlist, spec);
   const lines: string[] = [
     `* EDA-Bench L4-SIM SPICE Export (ground=${gnd})`,
     '.model D_LED D(IS=1e-18 N=2.2 RS=15)',
@@ -48,7 +102,7 @@ export function exportSpiceNetlist(netlist: ParsedNetlist, spec: PhysicsSimSpec)
   ];
 
   for (const sup of spec.supplies ?? []) {
-    const node = sanitizeSpiceNode(sup.net, gnd);
+    const node = nodeFor(sup.net);
     lines.push(`V_${node} ${node} 0 DC ${sup.voltageV}`);
   }
 
@@ -57,8 +111,8 @@ export function exportSpiceNetlist(netlist: ParsedNetlist, spec: PhysicsSimSpec)
   );
   for (const c of comps) {
     if (c.pins.length < 2) continue;
-    const p1 = sanitizeSpiceNode(c.pins[0]!.net, gnd);
-    const p2 = sanitizeSpiceNode(c.pins[1]!.net, gnd);
+    const p1 = nodeFor(c.pins[0]!.net);
+    const p2 = nodeFor(c.pins[1]!.net);
     const siVal = parseEngineeringValue(c.value || c.comment || '');
 
     if (/^R\d+/i.test(c.designator) && siVal !== null && siVal > 0) {
@@ -66,10 +120,13 @@ export function exportSpiceNetlist(netlist: ParsedNetlist, spec: PhysicsSimSpec)
     } else if (/^C\d+/i.test(c.designator) && siVal !== null && siVal > 0) {
       lines.push(`${c.designator} ${p1} ${p2} ${siVal}`);
     } else if (/^(LED|D)\d+/i.test(c.designator)) {
-      const anode = c.pins.find((p) => /^A$/i.test(p.name) || p.number === '1') ?? c.pins[0]!;
-      const cathode = c.pins.find((p) => /^K$/i.test(p.name) || p.number === '2') ?? c.pins[1]!;
-      const model = /^LED/i.test(c.designator) ? 'D_LED' : 'D_SCHOTTKY';
-      lines.push(`D_${c.designator} ${sanitizeSpiceNode(anode.net, gnd)} ${sanitizeSpiceNode(cathode.net, gnd)} ${model}`);
+      const resolved = resolveDiodePins(c.pins);
+      if (resolved) {
+        const model = /^LED/i.test(c.designator) ? 'D_LED' : 'D_SCHOTTKY';
+        lines.push(
+          `D_${c.designator} ${nodeFor(resolved.anode.net)} ${nodeFor(resolved.cathode.net)} ${model}`,
+        );
+      }
     }
   }
 
@@ -97,7 +154,17 @@ export function evaluatePhysicsSimulation(
     });
   }
 
+  const floatingSet = new Set(dcOp.floatingNets);
   for (const vCheck of spec.dcNodeVoltages ?? []) {
+    if (floatingSet.has(vCheck.net)) {
+      findings.push({
+        severity: 'error',
+        code: 'L4_SIM_FLOATING_NET',
+        message: `[${vCheck.id}] ${vCheck.description ? `${vCheck.description}: ` : ''}Net "${vCheck.net}" has no DC reference path to "${dcOp.groundNet}" or any voltage source (floating island); absolute DC voltage is undefined.`,
+        location: vCheck.net,
+      });
+      continue;
+    }
     const actual = dcOp.nodeVoltagesV[vCheck.net];
     if (actual === undefined) {
       findings.push({
@@ -121,7 +188,7 @@ export function evaluatePhysicsSimulation(
       findings.push({
         severity: 'error',
         code: 'SIM_VOLTAGE_OUT_OF_RANGE',
-        message: `[${vCheck.id}] ${vCheck.description}: V(${vCheck.net})=${actual}V outside [${vCheck.minV}, ${vCheck.maxV}]V.`,
+        message: `[${vCheck.id}] ${vCheck.description ? `${vCheck.description}: ` : ''}V(${vCheck.net})=${actual}V outside [${vCheck.minV}, ${vCheck.maxV}]V.`,
         location: vCheck.net,
       });
     }

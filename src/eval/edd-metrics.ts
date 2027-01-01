@@ -5,6 +5,10 @@ export interface EddLabeledTrial {
   expectedVerdict: 'PASS' | 'FAIL';
   actualVerdict: Verdict;
   durationMs: number;
+  /** Optional relative/source path recorded when collected from disk (e.g. unreadable Oracle report). */
+  sourcePath?: string;
+  /** Optional diagnostic message when an Oracle report could not be read, parsed, or validated. */
+  readError?: string;
 }
 
 export interface EddConfusionMetrics {
@@ -30,7 +34,9 @@ export interface EddConfusionMetrics {
   infraErrorRatePct: number;
   latencyP50Ms: number;
   latencyP95Ms: number;
-  /** INV-EDD-4: calibrationReady iff FPR=0, FNR=0, error=0, abstention=0, decisive>=2 */
+  /** Optional list of unreadable/invalid Oracle report paths folded into errorCount */
+  unreadablePaths?: string[];
+  /** INV-EDD-4: calibrationReady iff raw counts fp=0, fn=0, errorCount=0, inconclusiveCount=0, decisiveCount>=2 */
   calibrationReady: boolean;
 }
 
@@ -55,14 +61,22 @@ export function computeEddConfusionMetrics(trials: EddLabeledTrial[]): EddConfus
   let fp = 0;
   let inconclusiveCount = 0;
   let errorCount = 0;
+  const unreadablePaths: string[] = [];
 
   for (const t of trials) {
+    if (t.readError && t.sourcePath) {
+      unreadablePaths.push(t.sourcePath);
+    }
     if (t.actualVerdict === 'ERROR') {
       errorCount++;
       continue;
     }
     if (t.actualVerdict === 'INCONCLUSIVE') {
       inconclusiveCount++;
+      continue;
+    }
+    if (t.actualVerdict !== 'PASS' && t.actualVerdict !== 'FAIL') {
+      errorCount++;
       continue;
     }
     if (t.expectedVerdict === 'FAIL') {
@@ -84,12 +98,13 @@ export function computeEddConfusionMetrics(trials: EddLabeledTrial[]): EddConfus
   const infraErrorRatePct = total > 0 ? Number(((errorCount / total) * 100).toFixed(2)) : 0;
   const { p50, p95 } = computeLatencyPercentiles(trials.map((t) => t.durationMs));
 
+  // INV-EDD-4 (BUG-AUD-10): gate strictly on raw integer counts, never rounded display percentages
   const calibrationReady =
     decisiveCount >= 2 &&
-    fprPct === 0 &&
-    fnrPct === 0 &&
-    infraErrorRatePct === 0 &&
-    abstentionRatePct === 0;
+    fp === 0 &&
+    fn === 0 &&
+    errorCount === 0 &&
+    inconclusiveCount === 0;
 
   return {
     total,
@@ -108,6 +123,7 @@ export function computeEddConfusionMetrics(trials: EddLabeledTrial[]): EddConfus
     infraErrorRatePct,
     latencyP50Ms: p50,
     latencyP95Ms: p95,
+    ...(unreadablePaths.length > 0 ? { unreadablePaths } : {}),
     calibrationReady,
   };
 }

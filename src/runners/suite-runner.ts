@@ -1,6 +1,6 @@
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { ContextMode, ProviderProtocol, TrialSummaryRecord } from '../core/types.js';
+import type { ContextMode, EdaDriverPort, ProviderProtocol, TrialSummaryRecord } from '../core/types.js';
 import {
   compareAgentRuns,
   renderAgentComparisonMarkdown,
@@ -28,6 +28,9 @@ export interface EvalSuiteOptions {
   contextMode?: ContextMode;
   resume?: boolean;
   timeoutSec?: number;
+  timeoutMs?: number;
+  injectFault?: boolean;
+  driver?: EdaDriverPort;
 }
 
 export interface EvalSuiteResult {
@@ -35,8 +38,10 @@ export interface EvalSuiteResult {
   suiteTitle: string;
   outDir: string;
   tasksTotal: number;
+  decisiveCount: number;
   passCount: number;
   failCount: number;
+  inconclusiveCount: number;
   errorCount: number;
   resumedCount: number;
   decisivePassRatePct: number;
@@ -94,6 +99,7 @@ export async function runEvaluationSuite(opts: EvalSuiteOptions): Promise<EvalSu
     }
 
     const fixtureDir = path.join(opts.repoRoot, 'fixtures', task.fixtureName);
+    const injectFault = opts.injectFault ?? true;
     if (opts.byoCmd) {
       const res = await runByoAgent({
         task,
@@ -102,10 +108,16 @@ export async function runEvaluationSuite(opts: EvalSuiteOptions): Promise<EvalSu
         modelLabel: opts.model ?? opts.byoName ?? 'custom',
         command: opts.byoCmd,
         contextMode,
-        injectFault: true,
+        injectFault,
         outDir: taskOutDir,
-        timeoutMs: (opts.timeoutSec ?? 240) * 1000,
+        timeoutMs: opts.timeoutMs ?? (opts.timeoutSec ?? 240) * 1000,
+        driver: opts.driver,
       });
+      // INV-NDD-2 / INV-EDD-3: timed-out or unlaunched BYO agent runs MUST stay ERROR (never decisive FAIL)
+      if ((res.timedOut || res.spawnError) && res.summary.verdict !== 'ERROR') {
+        res.summary.verdict = 'ERROR';
+        res.summary.score = 0;
+      }
       records.push(res.summary);
     } else {
       const res = await runReferenceHarness({
@@ -117,8 +129,9 @@ export async function runEvaluationSuite(opts: EvalSuiteOptions): Promise<EvalSu
         apiKeyEnv: opts.apiKeyEnv,
         protocol: opts.protocol,
         contextMode,
-        injectFault: true,
+        injectFault,
         outDir: taskOutDir,
+        driverPort: opts.driver,
       });
       records.push(res.summary);
     }
@@ -126,9 +139,10 @@ export async function runEvaluationSuite(opts: EvalSuiteOptions): Promise<EvalSu
 
   const passCount = records.filter((r) => r.verdict === 'PASS').length;
   const failCount = records.filter((r) => r.verdict === 'FAIL').length;
+  const inconclusiveCount = records.filter((r) => r.verdict === 'INCONCLUSIVE').length;
   const errorCount = records.filter((r) => r.verdict === 'ERROR').length;
-  const decisive = passCount + failCount;
-  const decisivePassRatePct = decisive > 0 ? Number(((passCount / decisive) * 100).toFixed(1)) : 0;
+  const decisiveCount = passCount + failCount;
+  const decisivePassRatePct = decisiveCount > 0 ? Number(((passCount / decisiveCount) * 100).toFixed(1)) : 0;
   const endToEndPassRatePct =
     records.length > 0 ? Number(((passCount / records.length) * 100).toFixed(1)) : 0;
   const allLedgersVerified = records.every((r) => r.ledgerVerified);
@@ -149,14 +163,14 @@ export async function runEvaluationSuite(opts: EvalSuiteOptions): Promise<EvalSu
     `> **#嘉立创EDA AI生态热身赛** · 自动生成于 \`${new Date().toISOString()}\``,
     `> 套题：\`${profile.id}\` — ${profile.title} · 模式：\`${contextMode}\` · SHA-256 账本全验签：${allLedgersVerified ? '✅ PASS' : '❌ CHECK'}`,
     '',
-    `- **决断通过率 (Capability)**：**${decisivePassRatePct}%** (${passCount}/${decisive})`,
+    `- **决断通过率 (Capability)**：**${decisivePassRatePct}%** (${passCount}/${decisiveCount})`,
     `- **端到端可用率 (Reliability)**：**${endToEndPassRatePct}%** (${passCount}/${records.length}) · ERROR: ${errorCount}`,
     '',
     '| 任务 ID | 四态裁决 | 五层得分 | 耗时 | SHA-256 账本 |',
     '|---|---|---:|---:|---|',
     ...records.map(
       (r) =>
-        `| \`${r.taskId}\` | **${r.verdict}** | ${r.score} | ${r.totalDurationMs} ms | ${r.ledgerVerified ? '✅ VERIFIED' : '❌'} |`,
+        `| \`${r.taskId}\` | **${r.verdict}**${r.verdict === 'ERROR' && r.failureMode !== 'NONE' ? ` (${r.failureMode})` : ''} | ${r.score} | ${r.totalDurationMs} ms | ${r.ledgerVerified ? '✅ VERIFIED' : '❌'} |`,
     ),
     '',
   ];
@@ -168,8 +182,10 @@ export async function runEvaluationSuite(opts: EvalSuiteOptions): Promise<EvalSu
     suiteTitle: profile.title,
     outDir: opts.outDir,
     tasksTotal: records.length,
+    decisiveCount,
     passCount,
     failCount,
+    inconclusiveCount,
     errorCount,
     resumedCount,
     decisivePassRatePct,

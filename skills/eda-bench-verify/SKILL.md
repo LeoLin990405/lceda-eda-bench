@@ -103,5 +103,5 @@ Or run the CLI directly from the repository root (`node dist/cli.js <command>`).
 ## Deep References
 
 - [references/workflows.md](references/workflows.md) — detailed CLI & MCP playbooks for all 6 workflows, KiCad import, `check-pins`, and GitHub Actions CI gate.
-- [references/mcp-tools.md](references/mcp-tools.md) — complete schemas, return shapes, client config snippets, and JSON-RPC framing details for all 17 tools, 4 resources, and 4 prompts.
+- [references/mcp-tools.md](references/mcp-tools.md) — complete schemas, return shapes, client config snippets, and JSON-RPC framing details for all 18 tools, 4 resources, and 6 prompts.
 - [references/real-board-aoi.md](references/real-board-aoi.md) — DSLR optical BOM reconciliation protocol, Reference Board Contracts, ROI/tile strategy, and defect triage.

@@ -3338,9 +3338,10 @@ function __edaTranslateRawZh(raw) {
 }
 function __edaExplainDiag(item, isEn) {
   var obj = (typeof item === 'string') ? { code: 'DIAGNOSTIC', message: item } : (item || {});
-  var code = String(obj.code || obj.id || obj.layer || 'DIAGNOSTIC');
+  var code = String(obj.code || obj.id || obj.layer || 'DIAGNOSTIC').trim();
   var msg = String(obj.message || obj.requiredAction || obj.reason || obj.summary || '').trim();
-  var rawExtra = String(obj.rawLog || '').trim();
+  var rawExtra = typeof obj.rawLog === 'string' ? obj.rawLog : '';
+  var hasVerbatimRawLog = rawExtra.trim().length > 0;
   var loc = obj.location ? String(obj.location) : '';
   var tpl = __EDA_ERR_CAT[code];
   var title = isEn ? code : (tpl ? tpl[0] : (__EDA_LAYER_ZH[code] || (__edaHasCjk(msg) ? msg.slice(0, 34) : ('工程告警（' + code + '）'))));
@@ -3350,20 +3351,46 @@ function __edaExplainDiag(item, isEn) {
     ? (msg || code)
     : (tpl ? (tpl[1] + (usefulTr ? (' ' + usefulTr) : '')) : (__edaHasCjk(msg) ? msg : __edaTranslateRawZh(msg || rawExtra)));
   var action = (!isEn && tpl && tpl[2]) ? tpl[2] : '';
+  var metaHeader = code ? ('[' + code + ']' + (loc ? (' @ ' + loc) : '')) : '';
+  var normLog = rawExtra.replace(/\r\n/g, '\n');
+  var normMsg = msg.replace(/\r\n/g, '\n');
+  var logHasCode = !code || rawExtra.indexOf(code) !== -1;
+  var logHasMsg = Boolean(normMsg) && normLog.indexOf(normMsg) !== -1;
+  var metaParts = [];
   var rawParts = [];
-  if (rawExtra && (!code || rawExtra.indexOf(code) !== -1) && (!msg || rawExtra.indexOf(msg) !== -1)) {
+  if (hasVerbatimRawLog) {
+    if (metaHeader && !logHasCode) { rawParts.push(metaHeader); metaParts.push(metaHeader); }
+    if (msg && !logHasMsg) { rawParts.push(msg); metaParts.push(msg); }
     rawParts.push(rawExtra);
   } else {
-    if (code) rawParts.push('[' + code + ']' + (loc ? (' @ ' + loc) : ''));
+    if (metaHeader) rawParts.push(metaHeader);
     if (msg) rawParts.push(msg);
-    if (rawExtra && rawExtra !== msg) rawParts.push(rawExtra);
   }
-  return { code: code, title: title, desc: desc, action: action, loc: loc, raw: rawParts.join('\n').trim() };
+  return {
+    code: code,
+    title: title,
+    desc: desc,
+    action: action,
+    loc: loc,
+    hasVerbatimRawLog: hasVerbatimRawLog,
+    metaHeader: metaHeader,
+    metaDetail: metaParts.join(' · '),
+    rawLog: hasVerbatimRawLog ? rawExtra : '',
+    raw: rawParts.join('\n'),
+  };
 }
-function __edaRenderLogFold(rawText, isEn, labelZh, labelEn) {
-  var raw = String(rawText || '').trim();
-  if (!raw) return '';
-  return '<details class="raw-log-fold"><summary>' + (isEn ? (labelEn || 'Show raw log') : (labelZh || '查看具体原始日志')) + '</summary><pre class="raw-log-pre">' + __edaEsc(raw) + '</pre></details>';
+function __edaRenderLogFold(rawText, isEn, labelZh, labelEn, metaNote) {
+  var raw = rawText == null ? '' : String(rawText);
+  if (!raw.trim()) return '';
+  var metaHtml = metaNote ? ('<div class="raw-log-meta">' + __edaEsc(metaNote) + '</div>') : '';
+  return '<details class="raw-log-fold"><summary>' + __edaEsc(isEn ? (labelEn || 'View raw log') : (labelZh || '查看具体原始日志')) + '</summary>' + metaHtml + '<pre class="raw-log-pre">' + __edaEsc(raw) + '</pre></details>';
+}
+function __edaRenderDiagFold(ex, isEn) {
+  if (!ex) return '';
+  if (ex.hasVerbatimRawLog) {
+    return __edaRenderLogFold(ex.rawLog, isEn, '查看具体原始日志', 'View raw log', ex.metaDetail);
+  }
+  return __edaRenderLogFold(ex.raw, isEn, '查看诊断详情', 'View diagnostic detail');
 }
 
   const savedTheme = localStorage.getItem('eda-bench-portal-theme');

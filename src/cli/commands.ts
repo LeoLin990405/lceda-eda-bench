@@ -15,7 +15,7 @@ import { classifyFailure } from '../core/taxonomy.js';
 import type { ContextMode, ProviderProtocol, TaskSpec, TrialSummaryRecord } from '../core/types.js';
 import { createSandboxCopy } from '../drivers/eprj3-fs.js';
 import { DualSourceLcscCatalogClient } from '../drivers/jlc-native-lib.js';
-import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
+import { detectCli, evaluateSessionListEnvelope, LcedaCliDriver } from '../drivers/lceda-cli.js';
 import { detectNgspice } from '../drivers/ngspice-driver.js';
 import { computeEddConfusionMetrics } from '../eval/edd-metrics.js';
 import { renderEddScorecardMarkdown } from '../eval/scorecard.js';
@@ -808,7 +808,9 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         // Best-effort Studio live sync
       }
       console.log(JSON.stringify(res, null, 2));
-      return res.scorecard.overallGate === 'ACTION_REQUIRED' ? 1 : 0;
+      if (res.scorecard.overallGate === 'INFRA_ERROR') return 2;
+      if (res.scorecard.overallGate === 'ACTION_REQUIRED') return 1;
+      return 0;
     }
     case 'inspect-photo': {
       const photoPath = typeof flags.photo === 'string' ? flags.photo : positional[0];
@@ -841,7 +843,9 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         // Best-effort Studio live sync
       }
       console.log(JSON.stringify(res, null, 2));
-      return res.scorecard.overallGate === 'ACTION_REQUIRED' ? 1 : 0;
+      if (res.scorecard.overallGate === 'INFRA_ERROR') return 2;
+      if (res.scorecard.overallGate === 'ACTION_REQUIRED') return 1;
+      return 0;
     }
     case 'watch': {
       let projectPath = typeof flags.project === 'string' ? flags.project : positional[0];
@@ -1264,17 +1268,18 @@ async function runVerifyOracle(
 
   const driver = new LcedaCliDriver(detection.executable);
   const sessList = await driver.listSessions();
-  // Only count leaked CLI / headless sessions; ignore the user's own GUI desktop tabs
-  const activeSessions = (sessList.value ?? []).filter(
-    (s) => s.status !== 'closed' && (s.headless === true || s.origin === 'cli'),
-  );
+  const sessionEval = evaluateSessionListEnvelope(sessList);
+  const sessionListKnown = sessionEval.ok;
+  const zeroLeaked = sessionListKnown && sessionEval.activeSessionsRemaining === 0;
 
   console.log(
     JSON.stringify(
       {
-        oraclePassed: allOk && activeSessions.length === 0,
+        oraclePassed: allOk && zeroLeaked,
         tasksVerified: results.length,
-        activeSessionsRemaining: activeSessions.length,
+        sessionListStatus: sessionListKnown ? 'verified' : 'unknown',
+        sessionListError: sessionEval.error ?? null,
+        activeSessionsRemaining: sessionEval.activeSessionsRemaining,
         outDir: baseOut,
         results,
       },
@@ -1282,5 +1287,6 @@ async function runVerifyOracle(
       2,
     ),
   );
-  return allOk && activeSessions.length === 0 ? 0 : 1;
+  if (!sessionListKnown) return 2;
+  return allOk && zeroLeaked ? 0 : 1;
 }

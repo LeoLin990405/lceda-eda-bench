@@ -410,10 +410,21 @@ body::before {
   max-height: 220px;
   overflow: auto;
 }
+.raw-log-meta {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 .diag-action {
   margin-top: 4px;
-  font-size: 11.5px;
-  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .kb-history-table {
   width: 100%;

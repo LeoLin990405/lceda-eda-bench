@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
+import { access, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +7,12 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
+
+const TYPE_ONLY_PURE_MODULES = new Set([
+  'src/core/types.ts',
+  'src/core/pcb-types.ts',
+  'src/core/sim-types.ts',
+]);
 
 async function listTsFiles(dir: string): Promise<string[]> {
   const out: string[] = [];
@@ -17,6 +23,43 @@ async function listTsFiles(dir: string): Promise<string[]> {
     else if (e.isFile() && e.name.endsWith('.ts')) out.push(full);
   }
   return out;
+}
+
+function parseSpec01ModuleTable(markdown: string): Map<string, string[]> {
+  const sectionStart = markdown.indexOf('## 2. Canonical Module & Export Registry');
+  assert.ok(sectionStart >= 0, 'SPEC-01 must contain Section 2 ("## 2. Canonical Module & Export Registry")');
+  const nextSection = markdown.indexOf('\n## ', sectionStart + 1);
+  const sectionBody = nextSection >= 0 ? markdown.slice(sectionStart, nextSection) : markdown.slice(sectionStart);
+
+  const registry = new Map<string, string[]>();
+  for (const rawLine of sectionBody.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line.startsWith('| `src/')) continue;
+    const cells = line.split('|').slice(1, -1).map((c) => c.trim());
+    assert.ok(cells.length >= 2, `Malformed SPEC-01 table row: ${line}`);
+    const modMatch = cells[0]!.match(/^`(src\/[^`]+\.ts)`$/);
+    assert.ok(modMatch?.[1], `Invalid module cell in SPEC-01: ${cells[0]}`);
+    const modPath = modMatch[1];
+    assert.ok(!registry.has(modPath), `Duplicate module "${modPath}" in SPEC-01 Section 2`);
+
+    const symbols = [...cells[1]!.matchAll(/`([A-Za-z0-9_$]+)`/g)].map((m) => m[1]!);
+    assert.ok(symbols.length > 0, `SPEC-01 module "${modPath}" must list at least one exported symbol`);
+    const uniqueSymbols = [...new Set(symbols)];
+    assert.equal(uniqueSymbols.length, symbols.length, `Duplicate symbol listed for "${modPath}" in SPEC-01`);
+    registry.set(modPath, symbols);
+  }
+  assert.ok(registry.size > 0, 'Parsed 0 modules from SPEC-01 Section 2');
+  return registry;
+}
+
+function distImportPathToSrcPath(modPath: string): string {
+  assert.ok(modPath.startsWith('../') && modPath.endsWith('.js'), `Unexpected expectedExports path: ${modPath}`);
+  return `src/${modPath.slice(3, -3)}.ts`;
+}
+
+function srcPathToDistImportPath(srcRelPath: string): string {
+  assert.ok(srcRelPath.startsWith('src/') && srcRelPath.endsWith('.ts'), `Unexpected src path: ${srcRelPath}`);
+  return `../${srcRelPath.slice(4, -3)}.js`;
 }
 
 test('INV-SDD-1: pure src/core/ and src/eval/ modules NEVER import I/O, child_process, drivers, or providers', async () => {
@@ -40,7 +83,7 @@ test('INV-SDD-1: pure src/core/ and src/eval/ modules NEVER import I/O, child_pr
   }
 });
 
-test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async () => {
+test('INV-SDD-3: bidirectional 1:1 export contract parity between SPEC-01, expectedExports, src/core+eval, and runtime dist/', async () => {
   const expectedExports: Array<[string, string[]]> = [
     ['../core/verdict.js', ['aggregateVerdict', 'computeDeterministicScore']],
     ['../core/audit-health.js', ['evaluateTaskAgnosticHealth']],
@@ -75,7 +118,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
       ],
     ],
     ['../core/pcb-stackup.js', ['parseEpcb2StackupSummary']],
-    ['../core/kicad-bridge.js', ['normalizeConvertedEpcb2']],
+    ['../core/kicad-bridge.js', ['normalizeConvertedEpcb2', 'normalizeConvertedEsch2']],
     ['../core/error-catalog.js', ['DIAGNOSTIC_CODE_CATALOG', 'LAYER_ZH_NAMES']],
     [
       '../core/error-explainer.js',
@@ -91,6 +134,9 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     [
       '../core/board-vision.js',
       [
+        'VisionComponentSchema',
+        'VisionDefectSchema',
+        'BoardVisionAnalysisSchema',
         'planHighResTileGrid',
         'computeHomography3x3',
         'applyHomography',
@@ -121,7 +167,11 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
       ],
     ],
     ['../core/repair-loop.js', ['decideRepairLoopStep', 'computeRepairConvergenceMetrics']],
-    ['../core/spice-sim.js', ['parseEngineeringValue', 'exportSpiceNetlist', 'solveLinearDcMna', 'evaluatePhysicsSimulation']],
+    ['../core/mna-solver.js', ['resolveDiodePins', 'parseEngineeringValue', 'solveLinearDcMna']],
+    [
+      '../core/spice-sim.js',
+      ['parseEngineeringValue', 'resolveDiodePins', 'exportSpiceNetlist', 'solveLinearDcMna', 'evaluatePhysicsSimulation'],
+    ],
     [
       '../core/waveform-sim.js',
       [
@@ -149,7 +199,26 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ],
     [
       '../core/agent-distribution.js',
-      ['SUPPORTED_AGENT_TARGETS', 'BENCHMARK_FIXTURE_BOARDS', 'buildAgentMcpConfig', 'buildEasyedaViewerLinks'],
+      [
+        'EDA_BENCH_REPO_URL',
+        'EASYEDA_VIEWER_REPO_URL',
+        'EASYEDA_VIEWER_RELEASE_URL',
+        'SUPPORTED_AGENT_TARGETS',
+        'BENCHMARK_FIXTURE_BOARDS',
+        'buildAgentMcpConfig',
+        'buildEasyedaViewerLinks',
+      ],
+    ],
+    [
+      '../core/native-agents.js',
+      [
+        'NATIVE_AGENT_ADAPTERS',
+        'getNativeAgentAdapter',
+        'buildNativeAgentInvocation',
+        'parseNativeAgentVersion',
+        'buildSandboxNativeAgentPrompt',
+        'extractNativeAgentSummary',
+      ],
     ],
     [
       '../core/dual-mcp.js',
@@ -159,6 +228,8 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
       '../core/jlc-extension.js',
       [
         'EDA_BENCH_EXTENSION_UUID',
+        'EDA_BENCH_EXTENSION_NAME',
+        'EDA_BENCH_EXTENSION_VERSION',
         'validateExtensionUuid',
         'buildCompanionExtensionManifest',
         'buildCompanionEntryScript',
@@ -168,7 +239,7 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ],
     [
       '../core/jlc-extension-iframe.js',
-      ['normalizeStudioBaseUrl', 'buildCompanionIframeHtml'],
+      ['normalizeStudioBaseUrl', 'buildCompanionIframeHtml', 'buildCompanionLogoPng'],
     ],
     [
       '../core/eprj3-family.js',
@@ -218,6 +289,10 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
         'mapFindingsToBoardMarkers',
         'computeGerberDiffSummary',
       ],
+    ],
+    [
+      '../core/gerber-scene.js',
+      ['extractGerberScene', 'mapFindingsToBoardMarkers', 'computeGerberDiffSummary'],
     ],
     ['../core/dfm-parser.js', ['decodePickAndPlaceText', 'parsePickAndPlaceBuffer', 'evaluateDfmManufacturability']],
     ['../core/l4-assertions.js', ['evaluateL4TopologyBom']],
@@ -277,9 +352,10 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
       ],
     ],
     ['../eval/skill-ab-parser.js', ['parseSkillAbJson']],
+    ['../eval/real-world-parser.js', ['parseRealWorldStressJson']],
     ['../ledger/hash-ledger.js', ['EventLedger', 'verifyEventLedger']],
     ['../ledger/decision-store.js', ['loadDecisionLedger', 'appendDecision', 'supersedeDecision']],
-    ['../drivers/lceda-cli.js', ['detectCli', 'LcedaCliDriver']],
+    ['../drivers/lceda-cli.js', ['parseVersionHeader', 'detectCli', 'evaluateSessionListEnvelope', 'LcedaCliDriver']],
     ['../drivers/ngspice-driver.js', ['detectNgspice', 'NgspiceCliDriver']],
     ['../drivers/lcsc-catalog.js', ['LcscCatalogClient']],
     ['../drivers/jlc-native-lib.js', ['JlcNativeLibDriver', 'DualSourceLcscCatalogClient']],
@@ -289,14 +365,24 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
       ['overrideComponentAttrInEsch2', 'replaceTokenInEsch2', 'replaceLastTokensInEsch2'],
     ],
     ['../judge/five-layer-judge.js', ['judgeProject']],
+    ['../judge/headless-probe.js', ['buildHeadlessProbeJs', 'HEADLESS_PROBE_JS']],
+    [
+      '../judge/layer-evaluators.js',
+      ['evaluateL2Layout', 'evaluateL3Drc', 'mergePcbSyncAndFabIntoL4', 'mergePhysicsSimIntoL4', 'archiveProbeArtifacts'],
+    ],
+    ['../judge/report-markdown.js', ['renderJudgeReportMarkdown']],
     ['../judge/powertree-sim.js', ['runAutoPowerTreeAndAnalogAudit']],
     ['../judge/sim-runner.js', ['runL4SimAndDerating', 'buildAutoAuditEnhancements']],
     ['../judge/active-lcsc-runner.js', ['runActivePowerSimChecks', 'runLcscTruthCheck', 'buildAutoActivePowerWaveform']],
     ['../mcp/tools.js', ['MCP_TOOLS', 'executeMcpTool']],
     ['../mcp/resources-prompts.js', ['MCP_RESOURCES', 'MCP_PROMPTS', 'readMcpResource', 'getMcpPrompt']],
-    ['../mcp/stdio-server.js', ['handleMcpRequest', 'createMcpStdioServer']],
+    [
+      '../mcp/stdio-server.js',
+      ['MCP_SUPPORTED_PROTOCOL_VERSIONS', 'MCP_SERVER_INFO', 'createSdkMcpServer', 'handleMcpRequest', 'createMcpStdioServer'],
+    ],
     ['../providers/presets.js', ['VENDOR_PRESETS', 'resolveProviderConfig', 'ProviderInfraError']],
     ['../providers/http-client.js', ['HttpLlmProvider', 'ProviderInfraError']],
+    ['../providers/vision-inspector.js', ['listVisionVendors', 'inspectBoardImagesWithVlm']],
     ['../runners/reference-harness.js', ['runReferenceHarness']],
     ['../runners/skill-benchmark.js', ['runSkillAbBenchmark']],
     ['../runners/suite-runner.js', ['runEvaluationSuite', 'compareRunsFromDisk']],
@@ -312,10 +398,26 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../runners/manufacture-exporter.js', ['auditEprj3FamilyFromDisk', 'exportManufacturePack']],
     ['../runners/dual-mcp-verifier.js', ['probeStdioMcpServer', 'verifyDualMcpLive']],
     ['../runners/watch-runner.js', ['discoverActiveJlcGuiProjects', 'startEprj3Watch']],
-    ['../tasks/external-loader.js', ['applyDeclarativeFaultRecipe', 'loadExternalTasksFromDir', 'resolveTaskRegistry', 'buildFuzzedTaskForBoard']],
+    [
+      '../runners/extension-packager.js',
+      ['verifyEntryBundleExports', 'buildCompanionEextPackage', 'installCompanionEextIntoJlc', 'uninstallCompanionEextFromJlc'],
+    ],
+    ['../runners/native-agent-runner.js', ['detectNativeAgents', 'runNativeAgentInSandbox']],
+    [
+      '../runners/board-photo-runner.js',
+      ['runBoardPhotoInspection', 'runMultiTileBoardInspection', 'resolveReferenceContractById', 'verifyBoardUnified'],
+    ],
+    [
+      '../tasks/external-loader.js',
+      ['applyDeclarativeFaultRecipe', 'materializeExternalTask', 'loadExternalTasksFromDir', 'resolveTaskRegistry', 'buildFuzzedTaskForBoard'],
+    ],
     ['../tasks/t10-ecosystem-tasks.js', ['BOARD_4LAYER_VERIFIED_LCSC_SNAPSHOT', 'T10_ECOSYSTEM_TASKS']],
     ['../tasks/registry.js', ['TASK_REGISTRY', 'findTask']],
     ['../report/audit-certificate.js', ['renderAuditCertificateHtml']],
+    [
+      '../report/brand-assets.js',
+      ['JLCEDA_LOGO_CN_LIGHT_URI', 'JLCEDA_LOGO_CN_DARK_URI', 'JLCEDA_LOGO_EN_LIGHT_URI', 'JLCEDA_LOGO_EN_DARK_URI', 'renderJlcedaEcosystemLockup'],
+    ],
     ['../report/diff-report.js', ['renderHardwareDiffMarkdown', 'renderHardwareDiffHtml']],
     [
       '../report/gerber-viewer.js',
@@ -330,23 +432,116 @@ test('INV-SDD-3: 1:1 export contract matches SPEC-01 canonical registry', async 
     ['../report/html-editorial.js', ['renderMarkdownLeaderboard', 'renderHtmlLeaderboard', 'generateReports']],
     ['../report/portal-pages.js', ['renderTaskCatalogHtml', 'renderCalibrationPortalHtml']],
     ['../report/portal-builder.js', ['buildPortalSite']],
-    ['../studio/server.js', ['createStudioHandler', 'startStudioServer']],
+    [
+      '../report/portal-styles.js',
+      [
+        'PORTAL_BRAND_MARK_SVG',
+        'PORTAL_ENV_BADGE_HTML',
+        'renderPortalBrandLockup',
+        'buildPortalNavPills',
+        'buildPortalLangSwitch',
+        'renderPortalFooter',
+        'PORTAL_BASE_CSS',
+        'PORTAL_THEME_SYNC_JS',
+      ],
+    ],
+    ['../report/workbench-script.js', ['WORKBENCH_DRAWER_CSS', 'WORKBENCH_CLIENT_JS']],
+    ['../studio/server.js', ['createStudioApp', 'createStudioHandler', 'startStudioServer']],
     ['../studio/studio-ui.js', ['renderStudioHtml']],
+    ['../studio/ui-app.js', ['STUDIO_APP_JS']],
+    ['../studio/ui-styles.js', ['STUDIO_CSS']],
+    ['../studio/ui-vision-canvas.js', ['VISION_CANVAS_JS']],
     ['../studio/job-bus.js', ['StudioJobBus']],
-    ['../studio/upload-store.js', ['saveUploadedProjectZip', 'saveUploadedBoardPhoto', 'listUploadedBoardPhotos']],
+    [
+      '../studio/upload-store.js',
+      [
+        'getStudioUploadsRoot',
+        'saveUploadedProjectZip',
+        'listUploadedProjects',
+        'saveUploadedBoardPhoto',
+        'listUploadedBoardPhotos',
+        'findUploadedBoardPhoto',
+      ],
+    ],
     ['../studio/routes-ecosystem.js', ['buildEcosystemIntegrationKit']],
     ['../studio/routes-vision.js', ['registerUploadAndVisionRoutes']],
-    ['../studio/workspace-store.js', ['syncAndListWorkspaces', 'loadWorkspace', 'saveWorkspace', 'computeWorkspaceScorecard']],
+    [
+      '../studio/workspace-store.js',
+      [
+        'extractOptionalAuditExtras',
+        'syncAndListWorkspaces',
+        'loadWorkspace',
+        'saveWorkspace',
+        'updateWorkspaceAtomic',
+        'computeWorkspaceScorecard',
+        'extractBoardTruthBomFromArtifacts',
+        'getWorkspacesRevision',
+        'syncVerifyBoardToStudioWorkspace',
+      ],
+    ],
     ['../studio/routes-workspaces.js', ['registerWorkspaceRoutes']],
     ['../studio/routes-watch.js', ['registerWatchRoutes']],
-    ['../providers/vision-inspector.js', ['listVisionVendors', 'inspectBoardImagesWithVlm']],
-    ['../runners/board-photo-runner.js', ['runBoardPhotoInspection', 'runMultiTileBoardInspection', 'verifyBoardUnified']],
+    ['../cli/args.js', ['parseCliArgs']],
+    ['../cli/commands.js', ['printHelp', 'dispatchCommand']],
   ];
 
+  // 1. Read & parse SPEC-01 Section 2 directly (no stale hardcoded one-way drift)
+  const specPath = path.join(REPO_ROOT, 'docs', 'specs', 'SPEC-01-modular-architecture.md');
+  const specRegistry = parseSpec01ModuleTable(await readFile(specPath, 'utf8'));
+
+  // 2. Build normalized expectedExports map & verify strict bidirectional parity with SPEC-01
+  const expectedMap = new Map<string, string[]>();
   for (const [modPath, symbols] of expectedExports) {
-    const mod = (await import(modPath)) as Record<string, unknown>;
+    const srcRel = distImportPathToSrcPath(modPath);
+    assert.ok(!expectedMap.has(srcRel), `Duplicate module "${srcRel}" in expectedExports`);
+    expectedMap.set(srcRel, symbols);
+  }
+
+  const specModules = [...specRegistry.keys()].sort();
+  const expectedModules = [...expectedMap.keys()].sort();
+  const specOnly = specModules.filter((m) => !expectedMap.has(m));
+  const testOnly = expectedModules.filter((m) => !specRegistry.has(m));
+  assert.deepEqual(specOnly, [], `INV-SDD-3 violation: modules in SPEC-01 missing from expectedExports: ${specOnly.join(', ')}`);
+  assert.deepEqual(testOnly, [], `INV-SDD-3 violation: modules in expectedExports missing from SPEC-01: ${testOnly.join(', ')}`);
+
+  for (const srcRel of specModules) {
+    const specSyms = [...specRegistry.get(srcRel)!].sort();
+    const expectedSyms = [...expectedMap.get(srcRel)!].sort();
+    assert.deepEqual(
+      expectedSyms,
+      specSyms,
+      `INV-SDD-3 violation: symbol drift between SPEC-01 and expectedExports for ${srcRel}`,
+    );
+  }
+
+  // 3. Every non-type-only module in src/core/ and src/eval/ MUST be registered in SPEC-01
+  for (const sub of ['core', 'eval']) {
+    const files = await listTsFiles(path.join(REPO_ROOT, 'src', sub));
+    for (const absFile of files) {
+      const rel = path.relative(REPO_ROOT, absFile).replace(/\\/g, '/');
+      if (TYPE_ONLY_PURE_MODULES.has(rel)) {
+        const mod = (await import(srcPathToDistImportPath(rel))) as Record<string, unknown>;
+        assert.deepEqual(
+          Object.keys(mod),
+          [],
+          `INV-SDD-3 violation: type-only module ${rel} gained runtime exports (${Object.keys(mod).join(', ')}); register it in SPEC-01`,
+        );
+        continue;
+      }
+      assert.ok(
+        specRegistry.has(rel),
+        `INV-SDD-3 violation: undocumented pure module "${rel}" is missing from SPEC-01 Section 2`,
+      );
+    }
+  }
+
+  // 4. Every registered SPEC-01 module MUST exist on disk under src/ and expose all declared exports in dist/
+  for (const [srcRel, symbols] of specRegistry.entries()) {
+    await access(path.join(REPO_ROOT, srcRel));
+    const distImport = srcPathToDistImportPath(srcRel);
+    const mod = (await import(distImport)) as Record<string, unknown>;
     for (const sym of symbols) {
-      assert.ok(sym in mod, `INV-SDD-3 violation: missing export "${sym}" in ${modPath}`);
+      assert.ok(sym in mod, `INV-SDD-3 violation: missing runtime export "${sym}" in ${distImport} (declared in SPEC-01 ${srcRel})`);
     }
   }
 });

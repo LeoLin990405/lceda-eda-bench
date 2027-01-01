@@ -24,6 +24,9 @@ export interface ExplainedDiagnostic {
   enSummary: string;
   location?: string;
   hasRawDetail: boolean;
+  hasVerbatimRawLog: boolean;
+  metaHeader: string;
+  rawLog?: string;
   rawDetail: string;
 }
 
@@ -141,7 +144,9 @@ export function explainDiagnosticEntry(input: DiagnosticLogInput): ExplainedDiag
   const code = (input.code ?? input.layer ?? 'DIAGNOSTIC').trim();
   const severity = normalizeSeverity(input.severity);
   const rawMsg = (input.message ?? '').trim();
-  const rawLog = (input.rawLog ?? '').trim();
+  const rawLogInput = typeof input.rawLog === 'string' ? input.rawLog : '';
+  const hasVerbatimRawLog = rawLogInput.trim().length > 0;
+  const verbatimRawLog = hasVerbatimRawLog ? rawLogInput : '';
   const tpl = DIAGNOSTIC_CODE_CATALOG[code];
 
   const zhTitle = tpl
@@ -158,21 +163,28 @@ export function explainDiagnosticEntry(input: DiagnosticLogInput): ExplainedDiag
   } else if (hasCjk(rawMsg)) {
     zhSummary = rawMsg;
   } else {
-    zhSummary = translatedMsg || '检测到一项需要关注的工程问题，可展开原始日志查看完整输出。';
+    zhSummary = translatedMsg || '检测到一项需要关注的工程问题，可展开诊断详情查看完整输出。';
   }
 
   const enTitle = tpl ? tpl.enTitle : code;
   const enSummary = rawMsg || tpl?.enTitle || code;
 
+  const metaHeader = code ? `[${code}]${input.location ? ` @ ${input.location}` : ''}` : '';
+  const normLog = verbatimRawLog.replace(/\r\n/g, '\n');
+  const normMsg = rawMsg.replace(/\r\n/g, '\n');
+  const logHasCode = !code || verbatimRawLog.includes(code);
+  const logHasMsg = Boolean(normMsg) && normLog.includes(normMsg);
+
   const rawPieces: string[] = [];
-  if (rawLog && (!code || rawLog.includes(code)) && (!rawMsg || rawLog.includes(rawMsg))) {
-    rawPieces.push(rawLog);
+  if (hasVerbatimRawLog) {
+    if (metaHeader && !logHasCode) rawPieces.push(metaHeader);
+    if (rawMsg && !logHasMsg) rawPieces.push(rawMsg);
+    rawPieces.push(verbatimRawLog);
   } else {
-    if (code) rawPieces.push(`[${code}]${input.location ? ` @ ${input.location}` : ''}`);
+    if (metaHeader) rawPieces.push(metaHeader);
     if (rawMsg) rawPieces.push(rawMsg);
-    if (rawLog && rawLog !== rawMsg) rawPieces.push(rawLog);
   }
-  const rawDetail = rawPieces.join('\n').trim();
+  const rawDetail = rawPieces.join('\n');
 
   return {
     code,
@@ -183,7 +195,10 @@ export function explainDiagnosticEntry(input: DiagnosticLogInput): ExplainedDiag
     enTitle,
     enSummary,
     location: input.location,
-    hasRawDetail: rawDetail.length > 0,
+    hasRawDetail: rawDetail.trim().length > 0,
+    hasVerbatimRawLog,
+    metaHeader,
+    rawLog: hasVerbatimRawLog ? verbatimRawLog : undefined,
     rawDetail,
   };
 }
@@ -199,7 +214,7 @@ function escHtml(s: string): string {
 
 /**
  * Renders a calm, instrument-grade diagnostic block for server-rendered HTML
- * (Portal & Audit Certificate): Chinese explanation first, exact raw log folded in `<details>`.
+ * (Portal & Audit Certificate): Header -> Action/Conclusion -> Explanation -> Closed raw log/detail `<details>`.
  */
 export function renderExplainedDiagnosticHtml(
   input: DiagnosticLogInput,
@@ -211,10 +226,22 @@ export function renderExplainedDiagnosticHtml(
   const body = isEn ? ex.enSummary : ex.zhSummary;
   const loc = ex.location ? ` <span class="diag-loc">${escHtml(ex.location)}</span>` : '';
   const action = !isEn && ex.zhAction ? `<div class="diag-action">处理建议：${escHtml(ex.zhAction)}</div>` : '';
-  const fold = ex.hasRawDetail
-    ? `<details class="raw-log-fold"><summary>${isEn ? 'View raw log' : '查看具体原始日志'}</summary><pre class="raw-log-pre">${escHtml(ex.rawDetail)}</pre></details>`
-    : '';
-  return `<div class="diag-item diag-${ex.severity}"><div class="diag-head"><span class="diag-title">${escHtml(title)}</span>${loc}</div><div class="diag-desc">${escHtml(body)}</div>${action}${fold}</div>`;
+  let fold = '';
+  if (ex.hasVerbatimRawLog && ex.rawLog !== undefined) {
+    const summaryLabel = isEn ? 'View raw log' : '查看具体原始日志';
+    const rawMsg = (input.message ?? '').trim();
+    const normLog = ex.rawLog.replace(/\r\n/g, '\n');
+    const normMsg = rawMsg.replace(/\r\n/g, '\n');
+    const metaParts: string[] = [];
+    if (ex.metaHeader && (!ex.code || !ex.rawLog.includes(ex.code))) metaParts.push(ex.metaHeader);
+    if (rawMsg && !normLog.includes(normMsg)) metaParts.push(rawMsg);
+    const metaHtml = metaParts.length > 0 ? `<div class="raw-log-meta">${escHtml(metaParts.join(' · '))}</div>` : '';
+    fold = `<details class="raw-log-fold"><summary>${summaryLabel}</summary>${metaHtml}<pre class="raw-log-pre">${escHtml(ex.rawLog)}</pre></details>`;
+  } else if (ex.hasRawDetail) {
+    const summaryLabel = isEn ? 'View diagnostic detail' : '查看诊断详情';
+    fold = `<details class="raw-log-fold"><summary>${summaryLabel}</summary><pre class="raw-log-pre">${escHtml(ex.rawDetail)}</pre></details>`;
+  }
+  return `<div class="diag-item diag-${ex.severity}"><div class="diag-head"><span class="diag-title">${escHtml(title)}</span>${loc}</div>${action}<div class="diag-desc">${escHtml(body)}</div>${fold}</div>`;
 }
 
 /**
@@ -274,9 +301,10 @@ function __edaTranslateRawZh(raw) {
 }
 function __edaExplainDiag(item, isEn) {
   var obj = (typeof item === 'string') ? { code: 'DIAGNOSTIC', message: item } : (item || {});
-  var code = String(obj.code || obj.id || obj.layer || 'DIAGNOSTIC');
+  var code = String(obj.code || obj.id || obj.layer || 'DIAGNOSTIC').trim();
   var msg = String(obj.message || obj.requiredAction || obj.reason || obj.summary || '').trim();
-  var rawExtra = String(obj.rawLog || '').trim();
+  var rawExtra = typeof obj.rawLog === 'string' ? obj.rawLog : '';
+  var hasVerbatimRawLog = rawExtra.trim().length > 0;
   var loc = obj.location ? String(obj.location) : '';
   var tpl = __EDA_ERR_CAT[code];
   var title = isEn ? code : (tpl ? tpl[0] : (__EDA_LAYER_ZH[code] || (__edaHasCjk(msg) ? msg.slice(0, 34) : ('工程告警（' + code + '）'))));
@@ -286,20 +314,46 @@ function __edaExplainDiag(item, isEn) {
     ? (msg || code)
     : (tpl ? (tpl[1] + (usefulTr ? (' ' + usefulTr) : '')) : (__edaHasCjk(msg) ? msg : __edaTranslateRawZh(msg || rawExtra)));
   var action = (!isEn && tpl && tpl[2]) ? tpl[2] : '';
+  var metaHeader = code ? ('[' + code + ']' + (loc ? (' @ ' + loc) : '')) : '';
+  var normLog = rawExtra.replace(/\\r\\n/g, '\\n');
+  var normMsg = msg.replace(/\\r\\n/g, '\\n');
+  var logHasCode = !code || rawExtra.indexOf(code) !== -1;
+  var logHasMsg = Boolean(normMsg) && normLog.indexOf(normMsg) !== -1;
+  var metaParts = [];
   var rawParts = [];
-  if (rawExtra && (!code || rawExtra.indexOf(code) !== -1) && (!msg || rawExtra.indexOf(msg) !== -1)) {
+  if (hasVerbatimRawLog) {
+    if (metaHeader && !logHasCode) { rawParts.push(metaHeader); metaParts.push(metaHeader); }
+    if (msg && !logHasMsg) { rawParts.push(msg); metaParts.push(msg); }
     rawParts.push(rawExtra);
   } else {
-    if (code) rawParts.push('[' + code + ']' + (loc ? (' @ ' + loc) : ''));
+    if (metaHeader) rawParts.push(metaHeader);
     if (msg) rawParts.push(msg);
-    if (rawExtra && rawExtra !== msg) rawParts.push(rawExtra);
   }
-  return { code: code, title: title, desc: desc, action: action, loc: loc, raw: rawParts.join('\\n').trim() };
+  return {
+    code: code,
+    title: title,
+    desc: desc,
+    action: action,
+    loc: loc,
+    hasVerbatimRawLog: hasVerbatimRawLog,
+    metaHeader: metaHeader,
+    metaDetail: metaParts.join(' · '),
+    rawLog: hasVerbatimRawLog ? rawExtra : '',
+    raw: rawParts.join('\\n'),
+  };
 }
-function __edaRenderLogFold(rawText, isEn, labelZh, labelEn) {
-  var raw = String(rawText || '').trim();
-  if (!raw) return '';
-  return '<details class="raw-log-fold"><summary>' + (isEn ? (labelEn || 'Show raw log') : (labelZh || '查看具体原始日志')) + '</summary><pre class="raw-log-pre">' + __edaEsc(raw) + '</pre></details>';
+function __edaRenderLogFold(rawText, isEn, labelZh, labelEn, metaNote) {
+  var raw = rawText == null ? '' : String(rawText);
+  if (!raw.trim()) return '';
+  var metaHtml = metaNote ? ('<div class="raw-log-meta">' + __edaEsc(metaNote) + '</div>') : '';
+  return '<details class="raw-log-fold"><summary>' + __edaEsc(isEn ? (labelEn || 'View raw log') : (labelZh || '查看具体原始日志')) + '</summary>' + metaHtml + '<pre class="raw-log-pre">' + __edaEsc(raw) + '</pre></details>';
+}
+function __edaRenderDiagFold(ex, isEn) {
+  if (!ex) return '';
+  if (ex.hasVerbatimRawLog) {
+    return __edaRenderLogFold(ex.rawLog, isEn, '查看具体原始日志', 'View raw log', ex.metaDetail);
+  }
+  return __edaRenderLogFold(ex.raw, isEn, '查看诊断详情', 'View diagnostic detail');
 }
 `;
 }

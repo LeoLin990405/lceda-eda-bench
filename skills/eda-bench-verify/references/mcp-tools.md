@@ -1,4 +1,4 @@
-# EDA-Bench MCP Server Reference (15 Tools · 4 Resources · 4 Prompts)
+# EDA-Bench MCP Server Reference (18 Tools · 4 Resources · 6 Prompts)
 
 EDA-Bench ships an official `@modelcontextprotocol/sdk` stdio server (`node dist/cli.js mcp`) supporting both **NDJSON** (standard MCP) and **Content-Length** (LSP-style) JSON-RPC 2.0 framing.
 
@@ -34,7 +34,7 @@ args = ["/abs/path/to/lceda-eda-bench/dist/cli.js", "mcp"]
 
 ---
 
-## Tools Reference (15 Tools)
+## Tools Reference (18 Tools)
 
 ### 1. `eda_doctor`
 Detects local `lceda-pro` / `easyeda-pro`, CLI version, bridge mode (`HALF_OFFLINE` / `ONLINE`), and leaked headless CLI sessions.
@@ -53,8 +53,9 @@ Task-agnostic L1–L5 audit in an isolated sandbox (never mutates source files).
 - **Arguments**:
   - `projectPath: string` (**required**) — `.eprj3` file or directory containing one `.eprj3`
   - `includePcb?: boolean` — enable `.epcb2` checks, PCB DRC, ratlines, footprint sync, Gerber/Pick&Place DFM
+  - `profile?: "desktop" | "strict" | "automotive"` — optional reliability derating profile for Fab Sign-Off Gate (default: `"desktop"`)
   - `outDir?: string` — directory for `report.json`, `events.jsonl`, `artifacts/`, `audit-certificate.html`
-- **Key Output Fields**: `summary` (`verdict`, `score`, `ledgerVerified`, `certificateHtmlPath`), `layers[]`, `health`, `artifacts`.
+- **Key Output Fields**: `summary` (`verdict`, `score`, `ledgerVerified`, `certificateHtmlPath`), `layers[]`, `health`, `powerTree`, `fabSignOff`, `artifacts`.
 
 ### 4. `eda_judge_task`
 Judges a `.eprj3` against a specific benchmark task spec (`PASS | FAIL | INCONCLUSIVE | ERROR`).
@@ -122,6 +123,7 @@ Runs **Design Audit (L1–L5) + Live LCSC Truth + `memfw` Decision Guard + optio
   - `contractId?: string` — built-in Reference Board Contract ID
   - `includePcb?: boolean` — include PCB DRC, ratlines, footprint sync, Gerber/PnP DFM, and 4-layer SI
   - `verifyLcsc?: boolean` — default `true`; query live JLCPCB/LCSC truth
+  - `profile?: "desktop" | "strict" | "automotive"` — optional reliability derating profile for Fab Sign-Off Gate (default `"desktop"`)
   - `decisionsStorePath?: string` — optional `decisions.jsonl` ledger path
   - `photoPath?: string` — optional real-board DSLR photo for optical BOM reconciliation
   - `vendorId?: string` — VLM vendor ID when `photoPath` is set (default `"ollama"`)
@@ -140,7 +142,7 @@ Searches JLCEDA Pro's native official System Library (`eda.lib_Device.search`) f
   - `query: string` (**required**) — keyword or part number (e.g. `"4.7k 0603"`, `"AMS1117-3.3"`, `"RK809-5"`)
   - `limit?: number` — `1..20` (default `6`)
   - `nativeOnly?: boolean` — query only native `eda.lib_Device` without mirror HTTP enrichment
-- **Key Output Fields**: `query`, `count`, `nativeCount`, `items[]` (`lcscCode`, `mfr`, `manufacturerPart`, `packageName`, `isBasic`, `stock`, `unitPriceUsd`, `deviceUuid`, `symbolUuid`, `footprintUuid`, `model3DUuid`, `model3DName`, `datasheetUrl`, `source`).
+- **Key Output Fields**: `query`, `count`, `nativeCount`, `items[]` (`lcscCode`, `mfr`, `manufacturerPart`, `packageName`, `isBasic`, `stock`, `stockUnknown`, `inStock`, `stockStatus` (`"in_stock" | "out_of_stock" | "unknown"`), `unitPriceUsd`, `deviceUuid`, `symbolUuid`, `footprintUuid`, `model3DUuid`, `model3DName`, `datasheetUrl`, `source`).
 
 ### 14. `eda_export_manufacture_pack`
 Audits the full `.eprj3` format family (`.eprj3` manifest, `.ecfg` rules/board UUID bindings, `.epan2` panelization V-Cut/Stamp Holes/Fiducials) and exports a complete native JLCEDA Pro `PCB_ManufactureData` deliverable pack inside an isolated sandbox.
@@ -159,6 +161,49 @@ Builds, installs, or uninstalls the official JLCEDA Pro native Companion Extensi
   - `verifyInvoke?: boolean` — live-invoke `getCompanionStatus` after `install` (default `true`)
 - **Key Output Fields**: `ok`, `uuid`, `eextPath`, `sha256`, `exportedFunctions[]`, `registeredInSession`, `statusFlagsApplied`, `liveInvokeResult`, `sessionClosed`.
 
+### 16. `eda_compare_agent_runs`
+Compares two EDA-Bench run directories or two vendor/model selectors inside a runs directory side-by-side (`IMPROVED` / `REGRESSED` per task, ΔDecisivePassRate, ΔAvgScore, ΔP50Latency, ΔTokens, CI regression gate, and Markdown PR report).
+- **Arguments**:
+  - `baseline: string` (**required**) — baseline run directory path OR vendor/model selector substring (e.g. `"mistral:7b"`, `"Anthropic"`)
+  - `candidate: string` (**required**) — candidate run directory path OR vendor/model selector substring (e.g. `"mistral-nemo:12b"`, `"OpenAI"`)
+  - `runsDir?: string` — shared runs directory when comparing selectors (default `"runs/m3a"`)
+  - `contextMode?: "raw" | "managed"` — optional filter for context mode
+  - `outPath?: string` — optional Markdown output file path
+- **Key Output Fields**: `comparison` (`ciGate`, deltas, per-task rows), `markdownReport`, `outPath?`. Sets `isError: true` when `comparison.ciGate === "REGRESSION"`.
+
+### 17. `eda_locate_in_editor`
+Bidirectional JLCEDA Pro canvas cross-probe: selects & highlights components, pins, or nets (`doCrossProbeSelect` + `pcb_Net.highlightNet`), draws color-coded canvas indicator rings (`dmt_EditorControl.generateIndicatorMarkers`), zooms viewport, and pops a native toast without mutating or closing user tabs.
+- **Arguments**:
+  - `components?: string[]` — component designators to cross-probe and select (e.g. `["R3", "U1"]`)
+  - `pins?: string[]` — pin identifiers in `Designator_Pin` format (e.g. `["U1_1", "U1_2"]`)
+  - `nets?: string[]` — net names to cross-probe and highlight (e.g. `["VDD_3V3", "I2C_SDA"]`)
+  - `markers?: Array<{ xMm?, yMm?, radiusMm?, xRaw?, yRaw?, radiusRaw? }>` — optional canvas indicator ring coordinates
+  - `fromReportPath?: string` — optional path to an EDA-Bench `report.json` to auto-extract findings & pin markers
+  - `clearMarkers?: boolean` — when `true`, removes all canvas indicator markers, selections, and net highlights
+  - `severity?: "error" | "warn" | "info" | "success"` — marker & toast severity color
+  - `docKind?: "auto" | "sch" | "pcb"` — preferred target canvas (default `"auto"`)
+  - `message?: string` — custom native JLCEDA Pro toast message
+  - `sessionId?: string` — optional explicit GUI session ID
+  - `projectPath?: string` — optional project path to match open GUI window (or run isolated probe when `allowHeadlessProbe: true`)
+  - `allowHeadlessProbe?: boolean` — allow isolated temporary headless sandbox probe if no GUI session is open
+- **Key Output Fields**: `ok`, `sessionId`, `projectPath`, `appliedTargets`, `markerCount`, `warnings[]`. Sets `isError: true` when `ok === false`.
+
+### 18. `eda_eval_skill`
+Skill Benchmark & Verifier-Guided Skill Evolver (`Trace2Skill`): runs an isolated A/B native Agent benchmark comparing baseline (no skill) vs `SKILL.md` on a `.eprj3` project, OR directly synthesizes deduplicated `SKILL.md` patch rules when structured verifier `failures[]` are passed.
+- **Arguments**:
+  - `projectPath?: string` — path to `.eprj3` file or project directory for A/B benchmark mode
+  - `skillPath?: string` — path to target `SKILL.md` file to evaluate or patch
+  - `agentId?: string` — native CLI agent ID (`claude | codex | cursor-agent | opencode | gemini`, default `"claude"`)
+  - `customCommand?: string` — optional custom shell command instead of a built-in native CLI adapter
+  - `taskId?: string` — optional benchmark task ID from `eda_list_tasks` for task assertions
+  - `includePcb?: boolean` — include full PCB DRC, sync, and Gerber/Pick&Place judging
+  - `verifyLcsc?: boolean` — include LCSC catalog truth checks
+  - `timeoutMs?: number` — optional per-arm agent timeout in milliseconds
+  - `outDir?: string` — optional output directory for `skill-ab-report.{json,md}` and `suggested-skill-patch.md`
+  - `failures?: Array<{ taskId?, layer, code, message, location? }>` — structured L1–L5 failure list for direct patch synthesis mode
+  - `currentSkillMarkdown?: string` — optional inline `SKILL.md` markdown for deduplication in patch synthesis mode
+- **Key Output Fields**: `mode` (`"ab-benchmark" | "synthesize-patch"`), `report` (`baseline`, `withSkill`, `comparison`, `suggestions`), `reportJsonPath`, `reportMdPath`, `suggestedPatchPath`. Sets `isError: true` when `comparison.verdict` is `"SKILL_REGRESSED"` or `"INFRA_ERROR"`.
+
 ---
 
 ## Resources Reference (4 Resources)
@@ -172,7 +217,7 @@ Builds, installs, or uninstalls the official JLCEDA Pro native Companion Extensi
 
 ---
 
-## Prompts Reference (4 Prompts)
+## Prompts Reference (6 Prompts)
 
 | Prompt Name | Arguments | Purpose |
 |---|---|---|
@@ -180,6 +225,8 @@ Builds, installs, or uninstalls the official JLCEDA Pro native Companion Extensi
 | `pr-hardware-review` | `basePath` (required), `headPath` (required), `immutableDesignators?` | Hardware PR merge review: `eda_diff_judge` → BOM/netlist/PCB delta review → `eda_verify_bom` → ledger verification. |
 | `real-board-aoi` | `photoPath` (required), `contractId?`, `projectPath?` | Sim-to-Real DSLR inspection: `eda-bench://contracts` → `eda_verify_board`/`eda_reconcile_photo` → `MISMATCH`/`UNVERIFIED`/`EXTRA` triage. |
 | `dual-mcp-build-and-verify` | `projectPath` (required), `goal` (required) | Dual-MCP build-and-judge loop: `eda_search_jlc_library` → `eda_check_decisions` → `LCEDA-Pro.call` → `eda_verify_board` → `eda_export_manufacture_pack`. |
+| `drop-and-run` | `inputPath` (required), `goal?` | Zero-config universal drop-in entrypoint: auto-detect `.eprj3`, Gerber `.zip`, KiCad folder, or DSLR photo and auto-route verification, `memfw` locks, canvas highlight, and concise verdict reporting. |
+| `locate-and-fix-in-editor` | `projectPath` (required), `target?` | Live JLCEDA Pro Desktop cross-probe highlight + `memfw` guarded repair (`eda_list_gui_sessions` → `eda_verify_board` → `eda_locate_in_editor` → `eda_check_decisions` → minimal fix → re-verify). |
 
 ---
 

@@ -2,10 +2,10 @@
   EDA-Bench SPEC-02 Machine-Checked Formal Proofs (Lean 4)
   Covers:
     1. 4-State Verdict Precedence (ERROR > FAIL > INCONCLUSIVE > PASS)
-    2. EDD Confusion Matrix Isolation (INV-EDD-1 / INV-NDD-2)
+    2. EDD Confusion Matrix Isolation & Defect-Detection Positive Class (INV-EDD-1 / INV-NDD-2 / BUG-AUD-29)
     3. Dual-Denominator Monotonicity (INV-EDD-3)
     4. Calibration Gate Soundness (INV-EDD-4)
-    5. Deduplicated Worst-Case Deterministic Score Bounds [0, 100] (BUG-FV-01)
+    5. Deduplicated Worst-Case Deterministic Score Bounds [0, 100] & Exact Weights/Half-Up Rounding (BUG-FV-01 / BUG-AUD-30)
   Zero external dependencies, zero admitted/unproven goals.
 -/
 
@@ -137,19 +137,25 @@ structure ConfusionCounts where
   inc : Nat := 0
   deriving DecidableEq, Repr
 
-/-- Exact specification of `src/eval/edd-metrics.ts::computeEddConfusionMetrics`. -/
+/-- Exact specification of `src/eval/edd-metrics.ts::computeEddConfusionMetrics` (BUG-AUD-29).
+    Positive class = defect detection (expected = FAIL is positive, actual = FAIL is predicted positive):
+      - (FAIL, FAIL) -> tp + 1  (True Positive = Fault Caught)
+      - (PASS, FAIL) -> fp + 1  (False Positive = False Alarm)
+      - (PASS, PASS) -> tn + 1  (True Negative = Clean Passed)
+      - (FAIL, PASS) -> fn + 1  (False Negative = Missed Defect)
+      - ERROR / INCONCLUSIVE are isolated into err / inc and never perturb (tp, fp, tn, fn). -/
 def stepConfusion (c : ConfusionCounts) (t : Trial) : ConfusionCounts :=
   match t.actual with
   | Verdict.ERROR => { c with err := c.err + 1 }
   | Verdict.INCONCLUSIVE => { c with inc := c.inc + 1 }
-  | Verdict.PASS =>
-    match t.expected with
-    | ExpectedVerdict.PASS => { c with tp := c.tp + 1 }
-    | ExpectedVerdict.FAIL => { c with fp := c.fp + 1 }
   | Verdict.FAIL =>
     match t.expected with
-    | ExpectedVerdict.FAIL => { c with tn := c.tn + 1 }
-    | ExpectedVerdict.PASS => { c with fn := c.fn + 1 }
+    | ExpectedVerdict.FAIL => { c with tp := c.tp + 1 }
+    | ExpectedVerdict.PASS => { c with fp := c.fp + 1 }
+  | Verdict.PASS =>
+    match t.expected with
+    | ExpectedVerdict.PASS => { c with tn := c.tn + 1 }
+    | ExpectedVerdict.FAIL => { c with fn := c.fn + 1 }
 
 def computeConfusion (ts : List Trial) : ConfusionCounts :=
   ts.foldl stepConfusion {}
@@ -173,6 +179,17 @@ theorem confusion_inconclusive_invariant (ts : List Trial) (exp : ExpectedVerdic
   rw [List.foldl_append]
   simp [stepConfusion]
 
+/-- Theorem 5b (BUG-AUD-29): Exact cell-by-cell defect-detection parity with
+    `src/eval/edd-metrics.ts::computeEddConfusionMetrics` for FF, PF, PP, FP, ERROR, INCONCLUSIVE. -/
+theorem confusion_positive_class_exact :
+    coreMatrix (stepConfusion {} ⟨ExpectedVerdict.FAIL, Verdict.FAIL⟩) = (1, 0, 0, 0) ∧
+    coreMatrix (stepConfusion {} ⟨ExpectedVerdict.PASS, Verdict.FAIL⟩) = (0, 1, 0, 0) ∧
+    coreMatrix (stepConfusion {} ⟨ExpectedVerdict.PASS, Verdict.PASS⟩) = (0, 0, 1, 0) ∧
+    coreMatrix (stepConfusion {} ⟨ExpectedVerdict.FAIL, Verdict.PASS⟩) = (0, 0, 0, 1) ∧
+    (stepConfusion {} ⟨ExpectedVerdict.FAIL, Verdict.ERROR⟩).err = 1 ∧
+    (stepConfusion {} ⟨ExpectedVerdict.PASS, Verdict.INCONCLUSIVE⟩).inc = 1 := by
+  decide
+
 /-- Theorem 6 (INV-EDD-3): Dual-denominator monotonicity (cross-multiplied):
     end-to-end pass rate (pass / total) <= decisive pass rate (pass / decisive)
     whenever decisive <= total. -/
@@ -195,13 +212,21 @@ theorem calibration_gate_sound (c : ConfusionCounts) (h : calibrationReady c = t
   rcases h with ⟨⟨⟨⟨hfp, hfn⟩, herr⟩, hinc⟩, hdec⟩
   exact ⟨hfp, hfn, herr, hinc, hdec⟩
 
-/-- Exact layer weights matching `src/core/verdict.ts::LAYER_WEIGHTS`. -/
+/-- Exact layer weights matching `src/core/verdict.ts::LAYER_WEIGHTS` (sum = 100, BUG-AUD-30). -/
 def layerWeight : LayerId → Nat
   | LayerId.L1_FORMAT             => 20
-  | LayerId.L2_CONSISTENCY_LAYOUT => 20
+  | LayerId.L2_CONSISTENCY_LAYOUT => 15
   | LayerId.L3_DRC                => 25
-  | LayerId.L4_TOPOLOGY_BOM       => 25
+  | LayerId.L4_TOPOLOGY_BOM       => 30
   | LayerId.L5_EVIDENCE           => 10
+
+def allLayers : List LayerId :=
+  [ LayerId.L1_FORMAT
+  , LayerId.L2_CONSISTENCY_LAYOUT
+  , LayerId.L3_DRC
+  , LayerId.L4_TOPOLOGY_BOM
+  , LayerId.L5_EVIDENCE
+  ]
 
 def verdictRank : Verdict → Nat
   | Verdict.PASS         => 0
@@ -222,13 +247,16 @@ def layerVerdictFor (id : LayerId) (entries : List (LayerId × Verdict)) : Optio
       else acc)
     none
 
+/-- Exact per-layer points matching `src/core/verdict.ts::computeDeterministicScore` (BUG-AUD-30).
+    For INCONCLUSIVE, `(layerWeight id + 1) / 2` implements half-up rounding `Math.round(w * 0.5)`:
+    `[20, 15, 25, 30, 10]` -> `[10, 8, 13, 15, 5]`. -/
 def singleLayerPoints (id : LayerId) (entries : List (LayerId × Verdict)) : Nat :=
   match layerVerdictFor id entries with
   | some Verdict.PASS         => layerWeight id
-  | some Verdict.INCONCLUSIVE => layerWeight id / 2
+  | some Verdict.INCONCLUSIVE => (layerWeight id + 1) / 2
   | _                         => 0
 
-/-- Deduplicated worst-case deterministic score (post BUG-FV-01 fix). -/
+/-- Deduplicated worst-case deterministic score (post BUG-FV-01 & BUG-AUD-30 fixes). -/
 def computeDeterministicScore (entries : List (LayerId × Verdict)) : Nat :=
   singleLayerPoints LayerId.L1_FORMAT entries +
   singleLayerPoints LayerId.L2_CONSISTENCY_LAYOUT entries +
@@ -242,7 +270,7 @@ theorem singleLayerPoints_le_weight (id : LayerId) (entries : List (LayerId × V
   cases layerVerdictFor id entries with
   | none => exact Nat.zero_le _
   | some v =>
-    cases v <;> simp [layerWeight] <;> omega
+    cases v <;> cases id <;> simp [layerWeight]
 
 /-- Theorem 8 (BUG-FV-01 Guarantee): For ANY list of layer results (even with
     arbitrary duplicate LayerIds), computeDeterministicScore is ALWAYS in [0, 100]. -/
@@ -256,5 +284,16 @@ theorem dedup_score_bounded (entries : List (LayerId × Verdict)) :
   have h5 := singleLayerPoints_le_weight LayerId.L5_EVIDENCE entries
   simp only [layerWeight] at h1 h2 h3 h4 h5
   omega
+
+/-- Theorem 9 (BUG-AUD-30): Exact per-layer PASS (`[20, 15, 25, 30, 10]`) and
+    half-up INCONCLUSIVE (`[10, 8, 13, 15, 5]`) score vectors matching `src/core/verdict.ts`. -/
+theorem layer_points_exact_vectors :
+    allLayers.map (fun l => singleLayerPoints l [(l, Verdict.PASS)]) = [20, 15, 25, 30, 10] ∧
+    allLayers.map (fun l => singleLayerPoints l [(l, Verdict.INCONCLUSIVE)]) = [10, 8, 13, 15, 5] ∧
+    allLayers.map (fun l => singleLayerPoints l [(l, Verdict.FAIL)]) = [0, 0, 0, 0, 0] ∧
+    allLayers.map (fun l => singleLayerPoints l [(l, Verdict.ERROR)]) = [0, 0, 0, 0, 0] ∧
+    computeDeterministicScore (allLayers.map (fun l => (l, Verdict.PASS))) = 100 ∧
+    computeDeterministicScore (allLayers.map (fun l => (l, Verdict.INCONCLUSIVE))) = 51 := by
+  decide
 
 end EdaBenchFormal

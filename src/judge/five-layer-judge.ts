@@ -310,18 +310,18 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
   await archiveProbeArtifacts(p, artDir, artifacts);
 
   // --- L4: Topology + BOM + Immutable-Zone (+ PCB Sync & Fab when enabled) ---
-  if (!p.netlistText) {
+  if (!p.netlistText || p.exportErrors?.netlist) {
     layers.push({
       layer: 'L4_TOPOLOGY_BOM',
       verdict: 'ERROR',
-      summary: `Netlist export failed: ${p.exportErrors.netlist ?? 'empty netlist'}`,
+      summary: `Netlist export failed: ${p.exportErrors?.netlist ?? 'empty netlist'}`,
       durationMs: 0,
       metrics: {},
       findings: [
         {
           severity: 'error',
           code: 'NETLIST_EXPORT_FAILED',
-          message: p.exportErrors.netlist ?? 'No netlist text returned',
+          message: p.exportErrors?.netlist ?? 'No netlist text returned',
         },
       ],
     });
@@ -333,6 +333,7 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
       let l4 = pcbSpec
         ? mergePcbSyncAndFabIntoL4(baseL4, p, [...parsedNetlist.componentsByDesignator.keys()], pcbSpec, epcb2Text)
         : baseL4;
+      const preSimVerdict = l4.verdict;
       const a = options.task?.assertions;
       if (a?.physicsSim || a?.bomDerating || a?.lcscTruth || a?.pinContract || a?.crossSheetPorts) {
         const sheets = a.crossSheetPorts
@@ -341,6 +342,7 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
             )
           : undefined;
         l4 = await runL4SimAndDerating(l4, parsedNetlist, a, artDir, artifacts, options.spiceDriver, sheets);
+        if (preSimVerdict === 'ERROR' && l4.verdict !== 'ERROR') l4 = { ...l4, verdict: 'ERROR' };
       }
       layers.push(l4);
       await ledger.record('LAYER_COMPLETE', { layer: 'L4_TOPOLOGY_BOM', verdict: l4.verdict });

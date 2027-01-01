@@ -29,17 +29,8 @@ export function renderHardwareDiffMarkdown(
   diff: HardwareDiffReport,
   meta?: Partial<DiffReportRenderMeta>,
 ): string {
-  const icon =
-    diff.gateVerdict === 'IMPROVED'
-      ? '🟢'
-      : diff.gateVerdict === 'PASS_UNCHANGED'
-        ? '✅'
-        : diff.gateVerdict === 'REGRESSION'
-          ? '🔴'
-          : '🟠';
-
   const lines: string[] = [
-    `# ${icon} EDA-Bench Hardware PR Diff Gate: \`${diff.gateVerdict}\``,
+    `# EDA-Bench Hardware PR Diff Gate: \`${diff.gateVerdict}\``,
     '',
     `- **Base**: \`${diff.baseLabel}\` (\`${diff.baseVerdict}\`, score **${diff.baseScore}/100**)`,
     `- **Head**: \`${diff.headLabel}\` (\`${diff.headVerdict}\`, score **${diff.headScore}/100**, delta \`${diff.scoreDelta >= 0 ? '+' : ''}${diff.scoreDelta}\`)`,
@@ -71,7 +62,7 @@ export function renderHardwareDiffMarkdown(
     );
   }
 
-  lines.push('', `## 🔴 New Findings / Regressions (${diff.newFindings.length})`, '');
+  lines.push('', `## New Findings / Regressions (${diff.newFindings.length})`, '');
   if (diff.newFindings.length === 0) {
     lines.push('None.');
   } else {
@@ -80,7 +71,7 @@ export function renderHardwareDiffMarkdown(
     }
   }
 
-  lines.push('', `## 🟢 Resolved Findings (${diff.resolvedFindings.length})`, '');
+  lines.push('', `## Resolved Findings (${diff.resolvedFindings.length})`, '');
   if (diff.resolvedFindings.length === 0) {
     lines.push('None.');
   } else {
@@ -90,7 +81,7 @@ export function renderHardwareDiffMarkdown(
   }
 
   if (diff.immutableViolations.length > 0) {
-    lines.push('', `## ⛔ Immutable Guardrail Drift (${diff.immutableViolations.length})`, '');
+    lines.push('', `## Immutable Guardrail Drift (${diff.immutableViolations.length})`, '');
     for (const v of diff.immutableViolations) {
       lines.push(`- **${v.designator}** (\`${v.reason}\`): ${v.detail}`);
     }
@@ -225,46 +216,55 @@ export function renderHardwareDiffHtml(
 <title>EDA-Bench PR Diff Gate — ${esc(diff.baseLabel)} vs ${esc(diff.headLabel)}</title>
 <style>
   :root {
-    --bg: #F5F4EF; --surface: #FAF9F5; --text: #141413; --muted: #5E5D59;
-    --border: #E2E0D8; --accent: #C96442; --pass: #1F7A4D; --fail: #B42318; --warn: #B54708;
-    --font-serif: Georgia, "Noto Serif SC", serif;
-    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+    --bg: #F7F8FA; --surface: #FFFFFF; --surface-2: #F2F4F8; --text: #111827; --muted: #4B5563;
+    --border: #E3E7EE; --accent: #1871FF; --pass: #15803D; --fail: #DC2626; --warn: #B45309;
+    --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
   }
   [data-theme="dark"] {
-    --bg: #161615; --surface: #1F1F1D; --text: #EEEDE8; --muted: #A1A09A;
-    --border: #30302D; --accent: #E07A57; --pass: #4ADE80; --fail: #F87171; --warn: #FBBF24;
+    --bg: #16181D; --surface: #1D2026; --surface-2: #121418; --text: #E6EAF0; --muted: #9AA5B4;
+    --border: #2A2F39; --accent: #1890FF; --pass: #3ECF82; --fail: #F26D6D; --warn: #EAB348;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); line-height: 1.55; }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 36px 24px 72px; }
-  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 20px; margin-bottom: 24px; }
-  h1 { margin: 0 0 6px; font-family: var(--font-serif); font-size: 28px; font-weight: 600; }
-  h2 { margin: 0 0 12px; font-family: var(--font-serif); font-size: 19px; font-weight: 600; }
-  .sub { color: var(--muted); font-size: 13px; }
-  .btn { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer; }
-  .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-  .badge-pass { background: color-mix(in srgb, var(--pass) 15%, transparent); color: var(--pass); }
-  .badge-fail { background: color-mix(in srgb, var(--fail) 15%, transparent); color: var(--fail); }
-  .badge-warn { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px 16px; border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 20px; }
+  header > * { min-width: 0; max-width: 100%; }
+  h1 { margin: 0 0 6px; font-family: var(--font-sans); font-size: 24px; font-weight: 700; letter-spacing: -0.02em; overflow-wrap: anywhere; word-break: break-word; }
+  h2 { margin: 0 0 12px; font-family: var(--font-sans); font-size: 16px; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; word-break: break-word; }
+  .sub { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; word-break: break-word; }
+  .btn { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 4px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; max-width: 100%; }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 11.5px; font-weight: 700; font-family: var(--font-mono); }
+  .badge-pass { background: color-mix(in srgb, var(--pass) 14%, transparent); color: var(--pass); }
+  .badge-fail { background: color-mix(in srgb, var(--fail) 14%, transparent); color: var(--fail); }
+  .badge-warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
   .badge-neutral { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--muted); }
-  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-bottom: 20px; }
-  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
-  .kpi .k { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-  .kpi .v { font-size: 24px; font-weight: 700; margin-top: 4px; }
-  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; margin-bottom: 18px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr)); gap: 10px; margin-bottom: 18px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 12px 14px; min-width: 0; max-width: 100%; }
+  .kpi .k { font-size: 12px; color: var(--muted); letter-spacing: 0.02em; }
+  .kpi .v { font-size: 20px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 18px 20px; margin-bottom: 16px; min-width: 0; max-width: 100%; }
   .alert-panel { border-color: var(--fail); }
-  .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+  .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; }
+  .two-col > * { min-width: 0; max-width: 100%; }
+  .table-wrap { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; font-size: 12px; }
-  code { font-family: var(--font-mono); font-size: 12px; background: color-mix(in srgb, var(--muted) 12%, transparent); padding: 1px 5px; border-radius: 4px; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; background: var(--surface-2); }
+  code { font-family: var(--font-mono); font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; word-break: break-word; }
   .finding-list { margin: 0; padding-left: 18px; font-size: 13px; }
-  .finding-list li { margin-bottom: 6px; }
-  .chip { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--border); font-weight: 600; }
-  .compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; }
-  .compare-grid img { width: 100%; border: 1px solid var(--border); border-radius: 8px; margin-top: 6px; background: #fff; }
-  pre { margin: 0; padding: 12px; border-radius: 8px; background: color-mix(in srgb, var(--muted) 10%, transparent); overflow-x: auto; font-family: var(--font-mono); font-size: 12px; }
+  .finding-list li { margin-bottom: 6px; overflow-wrap: anywhere; word-break: break-word; }
+  .chip { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 3px; background: var(--border); font-weight: 600; }
+  .compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; }
+  .compare-grid > * { min-width: 0; max-width: 100%; }
+  .compare-grid img { width: 100%; max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 4px; margin-top: 6px; background: #fff; display: block; }
+  pre { margin: 0; padding: 12px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); max-width: 100%; overflow-x: auto; font-family: var(--font-mono); font-size: 12px; }
+  @media (max-width: 600px) {
+    .wrap { padding: 18px 12px 48px; }
+    .panel { padding: 14px 12px; }
+    h1 { font-size: 20px; }
+  }
 </style>
 </head>
 <body>
@@ -289,10 +289,12 @@ export function renderHardwareDiffHtml(
 
   <section class="panel">
     <h2>L1–L5 Layer Transitions</h2>
-    <table>
-      <thead><tr><th>Layer</th><th>Base</th><th>Head</th><th>Transition</th></tr></thead>
-      <tbody>${layerRows}</tbody>
-    </table>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Layer</th><th>Base</th><th>Head</th><th>Transition</th></tr></thead>
+        <tbody>${layerRows}</tbody>
+      </table>
+    </div>
   </section>
 
   <div class="two-col">
@@ -308,12 +310,12 @@ export function renderHardwareDiffHtml(
 
   <section class="panel">
     <h2>Component &amp; BOM Semantic Diff</h2>
-    ${compRows ? `<table><thead><tr><th>Change</th><th>Designator</th><th>Details</th></tr></thead><tbody>${compRows}</tbody></table>` : '<p class="sub">0 component or BOM attribute changes.</p>'}
+    ${compRows ? `<div class="table-wrap"><table><thead><tr><th>Change</th><th>Designator</th><th>Details</th></tr></thead><tbody>${compRows}</tbody></table></div>` : '<p class="sub">0 component or BOM attribute changes.</p>'}
   </section>
 
   <section class="panel">
     <h2>Netlist Topology Diff</h2>
-    ${netRows ? `<table><thead><tr><th>Change</th><th>Net</th><th>Pin Delta</th></tr></thead><tbody>${netRows}</tbody></table>` : '<p class="sub">0 netlist topology changes.</p>'}
+    ${netRows ? `<div class="table-wrap"><table><thead><tr><th>Change</th><th>Net</th><th>Pin Delta</th></tr></thead><tbody>${netRows}</tbody></table></div>` : '<p class="sub">0 netlist topology changes.</p>'}
   </section>
 
   ${gerberDiffSection}

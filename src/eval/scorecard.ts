@@ -7,7 +7,7 @@ export function renderEddScorecardMarkdown(
   title: string,
   metrics: EddConfusionMetrics,
 ): string {
-  const statusBadge = metrics.calibrationReady ? '✅ CALIBRATION READY' : '❌ NOT CALIBRATED';
+  const statusBadge = metrics.calibrationReady ? 'CALIBRATION READY' : 'NOT READY';
   return [
     `# EDD Evaluation Scorecard · ${title}`,
     '',

@@ -60,7 +60,11 @@ export function parseEddScorecardMarkdown(
   if (!titleMatch) return null;
 
   const suiteName = (titleMatch[1] ?? filename).trim();
-  const calibrationReady = /CALIBRATION READY/.test(markdown);
+  const gateLineMatch = markdown.match(/Calibration Gate\b[^:\n]*:\s*(.+)$/m);
+  const calibrationReady = gateLineMatch
+    ? /^\s*(?:✅\s*)?CALIBRATION READY\b/i.test(gateLineMatch[1] ?? '')
+    : /(?:^|[\s:])(?:✅\s*)?CALIBRATION READY\b/.test(markdown) &&
+      !/\bNOT\s+(?:CALIBRATION\s+)?READY\b/i.test(markdown);
   const total = matchInt(markdown, /Total Labeled Trials\*\*:\s*(\d+)/);
   const decisiveCount = matchInt(markdown, /Decisive:\s*(\d+)/);
   const inconclusiveCount = matchInt(markdown, /Inconclusive:\s*(\d+)/);

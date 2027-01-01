@@ -1,8 +1,7 @@
-import { exec, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { parseCliAgentUsage } from '../core/cli-token-parser.js';
 import {
   buildNativeAgentInvocation,
@@ -22,8 +21,6 @@ import type { EdaDriverPort, JudgeReport, TaskSpec } from '../core/types.js';
 import { createSandboxCopy } from '../drivers/eprj3-fs.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
 
-const execAsync = promisify(exec);
-
 export interface SkillAgentExecContext {
   arm: 'baseline' | 'with-skill';
   command: string;
@@ -39,6 +36,7 @@ export interface SkillAgentExecContext {
 export interface SkillAgentExecResult {
   exitCode: number;
   timedOut: boolean;
+  infraError?: string;
   stdout: string;
   stderr: string;
   durationMs?: number;
@@ -106,38 +104,110 @@ function buildCleanEnv(extra: Record<string, string | undefined>): Record<string
   return { ...env, ...extra };
 }
 
+function firstStderrLine(stderr: string): string {
+  return stderr.split(/\r?\n/).map((l) => l.trim()).find(Boolean)?.slice(0, 240) ?? '';
+}
+
+function detectExecInfraError(execRes: SkillAgentExecResult, command: string): string | undefined {
+  if (execRes.infraError && execRes.infraError.trim()) return execRes.infraError.trim();
+  if (execRes.timedOut) return `AGENT_TIMEOUT: ${command}`;
+  if (execRes.stderr.includes('SPAWN_ERROR:')) {
+    const line = execRes.stderr.split(/\r?\n/).find((l) => l.includes('SPAWN_ERROR:'))?.trim();
+    return line || `SPAWN_ERROR: ${command}`;
+  }
+  if (execRes.exitCode === 127) {
+    return `SPAWN_ENOENT (exit 127): ${firstStderrLine(execRes.stderr) || command}`;
+  }
+  if (execRes.exitCode === 126) {
+    return `SPAWN_EACCES (exit 126): ${firstStderrLine(execRes.stderr) || command}`;
+  }
+  if (
+    process.platform === 'win32' &&
+    (execRes.exitCode === 9009 || /is not recognized as an internal or external command/i.test(execRes.stderr))
+  ) {
+    return `SPAWN_ENOENT (exit ${execRes.exitCode}): ${firstStderrLine(execRes.stderr) || command}`;
+  }
+  return undefined;
+}
+
 async function defaultExecuteAgent(ctx: SkillAgentExecContext, useShellCommand: boolean): Promise<SkillAgentExecResult> {
   const t0 = Date.now();
-  if (useShellCommand) {
-    try {
-      const res = await execAsync(ctx.command, { cwd: ctx.cwd, env: ctx.env as NodeJS.ProcessEnv, timeout: ctx.timeoutMs, maxBuffer: 16 * 1024 * 1024 });
-      return { exitCode: 0, timedOut: false, stdout: String(res.stdout ?? ''), stderr: String(res.stderr ?? ''), durationMs: Date.now() - t0 };
-    } catch (err: unknown) {
-      const e = err as { code?: number; killed?: boolean; stdout?: string; stderr?: string; message?: string };
-      return { exitCode: typeof e.code === 'number' ? e.code : 1, timedOut: Boolean(e.killed), stdout: String(e.stdout ?? ''), stderr: String(e.stderr ?? e.message ?? err), durationMs: Date.now() - t0 };
-    }
-  }
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
     let timedOut = false;
+    let spawnInfraError: string | undefined;
     let settled = false;
-    const child = spawn(ctx.command, ctx.args, { cwd: ctx.cwd, env: ctx.env as NodeJS.ProcessEnv, shell: false, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    let killTimer: NodeJS.Timeout | undefined;
+    const isPosix = process.platform !== 'win32';
+
+    const child = spawn(ctx.command, useShellCommand ? [] : ctx.args, {
+      cwd: ctx.cwd,
+      env: ctx.env as NodeJS.ProcessEnv,
+      shell: useShellCommand,
+      detached: isPosix,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+
+    const terminateChild = (sig: NodeJS.Signals): void => {
+      if (isPosix && typeof child.pid === 'number') {
+        try {
+          process.kill(-child.pid, sig);
+          return;
+        } catch {
+          // fall back to direct signal
+        }
+      }
+      try {
+        child.kill(sig);
+      } catch {
+        // ignore if already exited
+      }
+    };
+
     const timer = setTimeout(() => {
       timedOut = true;
-      try { child.kill('SIGTERM'); } catch { /* ignore */ }
-      setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* ignore */ } }, 1500).unref();
+      terminateChild('SIGTERM');
+      killTimer = setTimeout(() => {
+        terminateChild('SIGKILL');
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+      }, 500);
+      killTimer.unref();
     }, ctx.timeoutMs);
+
     child.stdout?.on('data', (b: Buffer) => { if (stdout.length < 2 * 1024 * 1024) stdout += b.toString('utf8'); });
     child.stderr?.on('data', (b: Buffer) => { if (stderr.length < 512 * 1024) stderr += b.toString('utf8'); });
-    const finish = (exitCode: number): void => {
+
+    const finish = (rawCode: number | null): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ exitCode, timedOut, stdout, stderr, durationMs: Date.now() - t0 });
+      if (killTimer) clearTimeout(killTimer);
+      const exitCode = timedOut ? 124 : typeof rawCode === 'number' ? rawCode : spawnInfraError ? 127 : 1;
+      const draft: SkillAgentExecResult = {
+        exitCode,
+        timedOut,
+        infraError: spawnInfraError,
+        stdout,
+        stderr,
+        durationMs: Date.now() - t0,
+      };
+      const infraError = detectExecInfraError(draft, ctx.command);
+      resolve({
+        ...draft,
+        ...(infraError ? { infraError } : {}),
+      });
     };
-    child.on('error', (err) => { stderr += `\nSPAWN_ERROR: ${err.message}`; finish(127); });
-    child.on('close', (code) => finish(typeof code === 'number' ? code : timedOut ? 124 : 1));
+
+    child.on('error', (err: NodeJS.ErrnoException) => {
+      const codeTag = err.code ?? 'SPAWN_ERROR';
+      spawnInfraError = `SPAWN_${codeTag}: ${err.message}`;
+      stderr += `${stderr ? '\n' : ''}SPAWN_ERROR: ${err.message}`;
+      finish(127);
+    });
+    child.on('close', (code) => finish(code));
   });
 }
 
@@ -226,7 +296,8 @@ export async function runSkillAbBenchmark(opts: SkillAbBenchmarkOptions): Promis
         : await judgeProject({ eprj3Path: sandbox.eprj3Path, outDir: judgeOutDir, task: opts.task, runId: `${runPrefix}-${arm}-judge`, includePcb: opts.includePcb, driver: opts.driver });
 
       const usage = parseCliAgentUsage(execRes.stdout, execRes.stderr);
-      const infraFailed = execRes.timedOut || execRes.stderr.includes('SPAWN_ERROR:');
+      const infraError = detectExecInfraError(execRes, execCtx.command);
+      const infraFailed = Boolean(infraError);
       const outcome: SkillRunOutcome = {
         arm,
         verdict: infraFailed ? 'ERROR' : judgeReport.verdict,
@@ -234,10 +305,11 @@ export async function runSkillAbBenchmark(opts: SkillAbBenchmarkOptions): Promis
         durationMs: execRes.durationMs ?? Date.now() - t0,
         exitCode: execRes.exitCode,
         timedOut: execRes.timedOut,
+        ...(infraError ? { infraError } : {}),
         inputTokens: usage.inputTokens + usage.cachedInputTokens,
         outputTokens: usage.outputTokens,
         layers: judgeReport.layers,
-        summary: extractNativeAgentSummary(execRes.stdout, execRes.stderr),
+        summary: infraError ?? extractNativeAgentSummary(execRes.stdout, execRes.stderr),
       };
       return { outcome, judgeReport };
     } finally {
@@ -248,8 +320,12 @@ export async function runSkillAbBenchmark(opts: SkillAbBenchmarkOptions): Promis
   const baselineRun = await runArm('baseline');
   const withSkillRun = await runArm('with-skill');
   const comparison = compareSkillAbRuns(baselineRun.outcome, withSkillRun.outcome, { name: skillName, path: absSkillPath, sha256: skillSha256 });
-  const residualFailures = withSkillRun.outcome.verdict === 'ERROR' ? [] : extractFailuresFromJudgeReport(withSkillRun.judgeReport);
-  const { suggestions, patchMarkdown } = synthesizeSkillPatchSuggestions(residualFailures, skillMarkdown);
+  const { suggestions, patchMarkdown } = comparison.verdict === 'INFRA_ERROR'
+    ? {
+        suggestions: [],
+        patchMarkdown: '## Verifier-Guided Skill Patch\n\nSkipped: A/B benchmark ended in `INFRA_ERROR` (no patch rules synthesized from an incomplete/unlaunched run).\n',
+      }
+    : synthesizeSkillPatchSuggestions(extractFailuresFromJudgeReport(withSkillRun.judgeReport), skillMarkdown);
 
   const report: SkillEvolutionReport = {
     schemaVersion: 'eda-bench.skill-eval/v1',

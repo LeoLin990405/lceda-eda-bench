@@ -15,12 +15,20 @@ export interface NativeAgentAdapter {
   command: string;
   versionArgs: string[];
   supportsMcpConfig: boolean;
+  supportsMaxTurns: boolean;
   homepage: string;
   buildArgs: (opts: {
     prompt: string;
     mcpConfigPath?: string;
     maxTurns?: number;
   }) => string[];
+}
+
+export interface NativeAgentInvocation {
+  adapter: NativeAgentAdapter;
+  command: string;
+  args: string[];
+  warnings?: string[];
 }
 
 export interface NativeAgentStatus {
@@ -30,6 +38,11 @@ export interface NativeAgentStatus {
   available: boolean;
   version?: string;
   supportsMcpConfig: boolean;
+  supportsMaxTurns?: boolean;
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0;
 }
 
 export const NATIVE_AGENT_ADAPTERS: readonly NativeAgentAdapter[] = [
@@ -39,11 +52,15 @@ export const NATIVE_AGENT_ADAPTERS: readonly NativeAgentAdapter[] = [
     command: 'claude',
     versionArgs: ['--version'],
     supportsMcpConfig: true,
+    supportsMaxTurns: true,
     homepage: 'https://docs.anthropic.com/en/docs/claude-code',
-    buildArgs: ({ prompt, mcpConfigPath }) => {
+    buildArgs: ({ prompt, mcpConfigPath, maxTurns }) => {
       const args = ['-p', prompt, '--output-format', 'json'];
       if (mcpConfigPath) {
         args.push('--mcp-config', mcpConfigPath);
+      }
+      if (isPositiveInteger(maxTurns)) {
+        args.push('--max-turns', String(maxTurns));
       }
       return args;
     },
@@ -54,6 +71,7 @@ export const NATIVE_AGENT_ADAPTERS: readonly NativeAgentAdapter[] = [
     command: 'codex',
     versionArgs: ['--version'],
     supportsMcpConfig: false,
+    supportsMaxTurns: false,
     homepage: 'https://github.com/openai/codex',
     buildArgs: ({ prompt }) => ['exec', '--sandbox', 'workspace-write', '--skip-git-repo-check', '--json', prompt],
   },
@@ -63,6 +81,7 @@ export const NATIVE_AGENT_ADAPTERS: readonly NativeAgentAdapter[] = [
     command: 'cursor-agent',
     versionArgs: ['--version'],
     supportsMcpConfig: false,
+    supportsMaxTurns: false,
     homepage: 'https://cursor.com',
     buildArgs: ({ prompt }) => ['-p', '--output-format', 'json', prompt],
   },
@@ -72,6 +91,7 @@ export const NATIVE_AGENT_ADAPTERS: readonly NativeAgentAdapter[] = [
     command: 'opencode',
     versionArgs: ['--version'],
     supportsMcpConfig: false,
+    supportsMaxTurns: false,
     homepage: 'https://opencode.ai',
     buildArgs: ({ prompt }) => ['run', '--format', 'json', prompt],
   },
@@ -81,6 +101,7 @@ export const NATIVE_AGENT_ADAPTERS: readonly NativeAgentAdapter[] = [
     command: 'gemini',
     versionArgs: ['--version'],
     supportsMcpConfig: false,
+    supportsMaxTurns: false,
     homepage: 'https://github.com/google-gemini/gemini-cli',
     buildArgs: ({ prompt }) => ['-p', prompt, '--output-format', 'json'],
   },
@@ -94,15 +115,28 @@ export function getNativeAgentAdapter(id: string): NativeAgentAdapter | undefine
 export function buildNativeAgentInvocation(
   agentId: string,
   opts: { prompt: string; mcpConfigPath?: string; maxTurns?: number },
-): { adapter: NativeAgentAdapter; command: string; args: string[] } {
+): NativeAgentInvocation {
   const adapter = getNativeAgentAdapter(agentId);
   if (!adapter) {
     throw new Error(`UNKNOWN_NATIVE_AGENT:${agentId}`);
+  }
+  const warnings: string[] = [];
+  if (opts.maxTurns !== undefined) {
+    if (!isPositiveInteger(opts.maxTurns)) {
+      warnings.push(
+        `Ignored invalid maxTurns=${String(opts.maxTurns)} for native agent "${adapter.id}": expected a positive integer.`,
+      );
+    } else if (!adapter.supportsMaxTurns) {
+      warnings.push(
+        `Native agent "${adapter.id}" (${adapter.displayName}) does not support a CLI turn-cap flag (supportsMaxTurns=false); requested maxTurns=${opts.maxTurns} was not applied.`,
+      );
+    }
   }
   return {
     adapter,
     command: adapter.command,
     args: adapter.buildArgs(opts),
+    ...(warnings.length > 0 ? { warnings } : {}),
   };
 }
 

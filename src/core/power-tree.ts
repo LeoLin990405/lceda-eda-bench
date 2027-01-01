@@ -59,7 +59,7 @@ export interface AnalogRcStage {
   tauUs: number;
 }
 
-export interface ExtractPowerTreeOptions { ambientTempC?: number; assumedLoadMa?: number; }
+export interface ExtractPowerTreeOptions { ambientTempC?: number; assumedLoadMa?: number; switchingEfficiency?: number; }
 type TwoPinPassive = { designator: string; value: number; netA: string; netB: string };
 
 const GND_NET_RE = /(?:^|[_+-])(?:[adps]?gnd|vss|0v)(?:$|[_+-])/i;
@@ -215,6 +215,8 @@ function findFeedbackDivider(
 export function extractPowerTree(netlist: ParsedNetlist, opts: ExtractPowerTreeOptions = {}): PowerTreeAnalysis {
   const ambientTempC = opts.ambientTempC ?? 25;
   const assumedLoadMa = opts.assumedLoadMa ?? 200;
+  const requestedEta = opts.switchingEfficiency ?? 0.88;
+  const validSwitchingEta = Number.isFinite(requestedEta) && requestedEta > 0 && requestedEta <= 1;
   const comps = sortedComponents(netlist);
   const resistors = collectPassives(comps, /^R\d+/i);
   const rails: Record<string, number> = {};
@@ -250,7 +252,7 @@ export function extractPowerTree(netlist: ParsedNetlist, opts: ExtractPowerTreeO
       inputRail, outputRail, inputVoltageV: inputRail ? (rails[inputRail] ?? null) : null,
       namedOutputVoltageV, computedVoutV, effectiveOutputVoltageV,
       voltageMismatchPct: fbFound?.divider.voltageMismatchPct ?? null, feedbackDivider: fbFound?.divider ?? null,
-      assumedLoadMa, efficiency: isSwitching ? 0.88 : null, powerDissW: null,
+      assumedLoadMa, efficiency: isSwitching ? (validSwitchingEta ? requestedEta : null) : null, powerDissW: null,
       thetaJaCPerW: inferThetaJaCPerW(comp.footprintName), estimatedTjC: null, thermalWarning: false, warnings: [],
     });
   }
@@ -263,10 +265,23 @@ export function extractPowerTree(netlist: ParsedNetlist, opts: ExtractPowerTreeO
     }
     const iLoadA = node.assumedLoadMa / 1000;
     const vOut = node.effectiveOutputVoltageV;
-    if (node.efficiency !== null && vOut !== null) node.powerDissW = round3((1 - node.efficiency) * vOut * iLoadA);
-    else if (node.inputVoltageV !== null && vOut !== null) node.powerDissW = round3(Math.max(0, node.inputVoltageV - vOut) * iLoadA);
-    if (node.powerDissW !== null) {
-      node.estimatedTjC = round2(ambientTempC + node.powerDissW * node.thetaJaCPerW);
+    const isSwitching = node.topology === 'buck' || node.topology === 'boost' || node.topology === 'buck_boost' || node.topology === 'pmic';
+    let rawPowerDissW: number | null = null;
+    if (isSwitching) {
+      if (node.efficiency === null || node.efficiency <= 0 || node.efficiency > 1) {
+        const msg = `${node.designator} (${node.partName}) invalid switching efficiency ${requestedEta} (must satisfy 0 < η <= 1); thermal dissipation indeterminate`;
+        node.warnings.push(msg);
+        allWarnings.push(msg);
+      } else if (vOut !== null) {
+        // Exact energy conservation: Pin = Pout / eta => Pdiss = Pin - Pout = Pout * (1/eta - 1)
+        rawPowerDissW = Math.max(0, vOut * iLoadA) * (1 / node.efficiency - 1);
+      }
+    } else if (node.inputVoltageV !== null && vOut !== null) {
+      rawPowerDissW = Math.max(0, node.inputVoltageV - vOut) * iLoadA;
+    }
+    if (rawPowerDissW !== null) {
+      node.powerDissW = round3(rawPowerDissW);
+      node.estimatedTjC = round2(ambientTempC + rawPowerDissW * node.thetaJaCPerW);
       node.thermalWarning = node.estimatedTjC > 100;
     }
     if (node.feedbackDivider?.mismatchWarning) {

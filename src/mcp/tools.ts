@@ -6,6 +6,7 @@ import {
   type ProposedHardwareMutation,
 } from '../core/decision-guard.js';
 import type { DeratingProfile } from '../core/fab-verify.js';
+import { deriveLcscStockStatus } from '../core/lcsc-truth.js';
 import {
   synthesizeSkillPatchSuggestions,
   type SkillFailureEvidence,
@@ -380,7 +381,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: 'eda_search_jlc_library',
     description:
-      'Search official JLCEDA Pro native System Library (eda.lib_Device.batchSearchDevices / search) fused with live JLCPCB/LCSC stock & pricing, returning official deviceUuid, symbolUuid, footprintUuid, 3D model UUID, Basic/Extended tier, and datasheet URLs.',
+      'Search official JLCEDA Pro native System Library (eda.lib_Device.batchSearchDevices / search) fused with live JLCPCB/LCSC stock & pricing, returning official deviceUuid, symbolUuid, footprintUuid, 3D model UUID, 3-state stockStatus (in_stock|out_of_stock|unknown), Basic/Extended tier, and datasheet URLs.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -967,7 +968,18 @@ export async function executeMcpTool(
               detectCliFn: deps.detectCliFn,
               nativeOnly: args.nativeOnly === true,
             });
-      const items = await client.searchByKeyword!(query, limit);
+      const rawItems = await client.searchByKeyword!(query, limit);
+      const items = rawItems.map((item) => {
+        const stockStatus = deriveLcscStockStatus(item);
+        const stockUnknown = stockStatus === 'unknown';
+        return {
+          ...item,
+          stock: stockUnknown ? -1 : item.stock,
+          stockUnknown,
+          inStock: stockStatus === 'in_stock',
+          stockStatus,
+        };
+      });
       return okJson({
         query,
         count: items.length,

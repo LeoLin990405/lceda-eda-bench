@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { AuditHealthSummary } from '../core/audit-health.js';
 import type { BomDeratingResult } from '../core/bom-derating.js';
 import {
@@ -11,7 +12,7 @@ import type { LcscTruthResult } from '../core/lcsc-truth.js';
 import type { PcbStackupSummary } from '../core/pcb-stackup.js';
 import type { PowerTreeNode } from '../core/power-tree.js';
 import type { TracespaceStackupResult } from '../core/tracespace-render.js';
-import type { JudgeReport } from '../core/types.js';
+import type { JudgeReport, Verdict } from '../core/types.js';
 import type { AnalogRcSimResult } from '../judge/powertree-sim.js';
 import type { LedgerVerification } from '../ledger/hash-ledger.js';
 import { renderGerberStackupWidget, renderGerberViewerWidget } from './gerber-viewer.js';
@@ -30,6 +31,7 @@ export interface CertificatePowerTreeInput {
 export interface CertificateFabSignOffInput {
   profile: DeratingProfile;
   passed: boolean;
+  gateStatus?: 'PASS' | 'NEEDS_SIGN_OFF' | 'FAIL';
   jlcFreeProtoEligible: boolean;
   slotHoleCount: number;
   dnpDesignators: string[];
@@ -50,10 +52,57 @@ function esc(str: string): string {
     .replaceAll('"', '&quot;');
 }
 
+function isAbsoluteAnyPlatform(p: string): boolean {
+  return path.isAbsolute(p) || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\');
+}
+
+function sanitizeCertificateSourcePath(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || !isAbsoluteAnyPlatform(trimmed)) return trimmed.replaceAll('\\', '/');
+  if (path.isAbsolute(trimmed)) {
+    const rel = path.relative(path.resolve(process.cwd()), path.resolve(trimmed));
+    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
+      return rel.split(path.sep).join('/');
+    }
+  }
+  const base = path.posix.basename(trimmed.replaceAll('\\', '/'));
+  return `<project-dir>/${base || 'project.eprj3'}`;
+}
+
+function sanitizeCertificateOutPath(raw: string, runId: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || !isAbsoluteAnyPlatform(trimmed)) return trimmed.replaceAll('\\', '/');
+  if (path.isAbsolute(trimmed)) {
+    const rel = path.relative(path.resolve(process.cwd()), path.resolve(trimmed));
+    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
+      return rel.split(path.sep).join('/');
+    }
+  }
+  const cleanRunId = (runId || 'run').replace(/[^a-zA-Z0-9._-]/g, '_');
+  return cleanRunId.startsWith('audit-') ? `runs/${cleanRunId}` : `runs/audit-${cleanRunId}`;
+}
+
+function sanitizeCertificateReproCommand(cmd: string, runId: string): string {
+  return cmd
+    .replace(/(--project\s+)(?:"([^"]+)"|'([^']+)'|(\S+))/g, (_m, prefix: string, q1?: string, q2?: string, bare?: string) => {
+      const val = q1 ?? q2 ?? bare ?? '';
+      const clean = sanitizeCertificateSourcePath(val);
+      return q1 !== undefined ? `${prefix}"${clean}"` : q2 !== undefined ? `${prefix}'${clean}'` : `${prefix}${clean}`;
+    })
+    .replace(/(--out\s+)(?:"([^"]+)"|'([^']+)'|(\S+))/g, (_m, prefix: string, q1?: string, q2?: string, bare?: string) => {
+      const val = q1 ?? q2 ?? bare ?? '';
+      const clean = sanitizeCertificateOutPath(val, runId);
+      return q1 !== undefined ? `${prefix}"${clean}"` : q2 !== undefined ? `${prefix}'${clean}'` : `${prefix}${clean}`;
+    });
+}
+
 export interface AuditCertificateInput {
   projectName: string;
   sourceProjectPath: string;
   report: JudgeReport;
+  finalVerdict?: Verdict;
+  finalScore?: number;
+  fabGateStatus?: 'PASS' | 'NEEDS_SIGN_OFF' | 'FAIL' | 'NOT_RUN';
   health: AuditHealthSummary | null;
   ledger: LedgerVerification;
   schematicPngBase64?: string;
@@ -94,10 +143,27 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
     boardMarkers,
     reproCommand,
   } = input;
+  const safeSourceProjectPath = sanitizeCertificateSourcePath(sourceProjectPath);
+  const safeReproCommand = sanitizeCertificateReproCommand(reproCommand, report.runId);
+  const fabGateLabel =
+    input.fabGateStatus ??
+    (fabSignOff
+      ? fabSignOff.gateStatus ?? (fabSignOff.passed ? 'PASS' : fabSignOff.dnpLeakedInPnp.length > 0 || fabSignOff.findings.some((f) => f.severity === 'error') ? 'FAIL' : 'NEEDS_SIGN_OFF')
+      : 'NOT_RUN');
+  const displayVerdict: Verdict =
+    input.finalVerdict ??
+    (report.verdict === 'ERROR' ? 'ERROR' : fabSignOff && !fabSignOff.passed ? 'FAIL' : report.verdict);
+  const displayScore =
+    input.finalScore ??
+    (report.verdict === 'ERROR'
+      ? report.score
+      : fabSignOff && !fabSignOff.passed
+        ? Math.min(report.score, fabGateLabel === 'FAIL' ? 65 : 85)
+        : report.score);
   const verdictCls =
-    report.verdict === 'PASS'
+    displayVerdict === 'PASS'
       ? 'badge-pass'
-      : report.verdict === 'FAIL'
+      : displayVerdict === 'FAIL'
         ? 'badge-fail'
         : 'badge-warn';
 
@@ -172,17 +238,21 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
     : '';
 
   const stackupHtml =
-    pcbStackup && pcbStackup.layers.length > 0
-      ? `<div style="margin:0 0 14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);">
-          <div style="font-size:13px;font-weight:600;margin-bottom:8px;">Physical PCB Layer Stackup (${pcbStackup.copperLayerCount}-Layer · Total ${pcbStackup.totalThicknessMm}mm · Outer H=${pcbStackup.outerDielectricHeightMm}mm, Er=${pcbStackup.outerDielectricEr}, Cu=${pcbStackup.outerCopperThicknessMm}mm · <code>${esc(pcbStackup.source)}</code>)</div>
-          <table><thead><tr><th>Layer</th><th>Kind</th><th>Material</th><th>Thickness</th><th>Er</th></tr></thead>
+    pcbStackup && (pcbStackup.layers.length > 0 || pcbStackup.copperLayerCount > 0)
+      ? `<div style="margin:0 0 14px;padding:12px;border:1px solid var(--line);border-radius:4px;background:var(--surface-2);min-width:0;max-width:100%;">
+          <div style="font-size:13px;font-weight:600;margin-bottom:${pcbStackup.layers.length > 0 ? '8px' : '0'};overflow-wrap:anywhere;">Physical PCB Layer Stackup (${pcbStackup.copperLayerCount}-Layer · Total ${pcbStackup.totalThicknessMm}mm · Outer H=${pcbStackup.outerDielectricHeightMm}mm, Er=${pcbStackup.outerDielectricEr}, Cu=${pcbStackup.outerCopperThicknessMm}mm · <code>${esc(pcbStackup.source)}</code>)</div>
+          ${
+            pcbStackup.layers.length > 0
+              ? `<div class="table-wrap"><table><thead><tr><th>Layer</th><th>Kind</th><th>Material</th><th>Thickness</th><th>Er</th></tr></thead>
           <tbody>${pcbStackup.layers
             .filter((l) => l.kind === 'copper' || l.kind === 'dielectric')
             .map(
               (l) =>
                 `<tr><td><strong>${esc(l.layerName)}</strong> <span class="sub">(L${l.layerId})</span></td><td class="sub">${esc(l.kind)}</td><td class="sub">${esc(l.material)}</td><td>${l.thicknessMm} mm</td><td>${l.permittivity > 0 ? l.permittivity : '—'}</td></tr>`,
             )
-            .join('')}</tbody></table>
+            .join('')}</tbody></table></div>`
+              : ''
+          }
         </div>`
       : '';
 
@@ -194,13 +264,18 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
         ${gerberStackup ? renderGerberStackupWidget(gerberStackup) : ''}
         ${renderGerberViewerWidget({ widgetId: 'cert_gb', title: projectName, scene: gerberScene, markers: boardMarkers ?? [] })}
       </section>`
-    : '';
+    : stackupHtml
+      ? `<section class="panel">
+        <h2>Physical PCB Layer Stackup</h2>
+        ${stackupHtml}
+      </section>`
+      : '';
 
   const simWaveformSection = waveformSvg
     ? `<section class="panel">
         <h2>SPICE Transient &amp; AC Bode Simulation (${esc(simEngine ?? 'ngspice')})</h2>
         <div class="sub" style="margin-bottom:12px;">Real time-domain step response (.tran) and frequency-domain Bode transfer (.ac) computed deterministically from extracted .enet passives.</div>
-        <div style="display:flex;justify-content:center;">${waveformSvg}</div>
+        <div style="display:flex;justify-content:center;overflow-x:auto;max-width:100%;">${waveformSvg}</div>
       </section>`
     : '';
 
@@ -212,25 +287,25 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
           ${
             powerTree.nodes.length > 0
               ? `<h3 style="margin:14px 0 6px;font-size:15px;">Detected Regulators &amp; Thermal Estimation (${powerTree.nodes.length})</h3>
-                 <table><thead><tr><th>Ref</th><th>Part</th><th>Topology</th><th>Rail Flow</th><th>Vout</th><th>P_diss</th><th>Est. Tj</th><th>Status</th></tr></thead>
+                 <div class="table-wrap"><table><thead><tr><th>Ref</th><th>Part</th><th>Topology</th><th>Rail Flow</th><th>Vout</th><th>P_diss</th><th>Est. Tj</th><th>Status</th></tr></thead>
                  <tbody>${powerTree.nodes
                    .map(
                      (n) =>
                        `<tr><td><strong>${esc(n.designator)}</strong></td><td>${esc(n.partName)}</td><td><code>${esc(n.topology)}</code></td><td class="sub">${esc(n.inputRail || '?')} &rarr; ${esc(n.outputRail || '?')}</td><td>${n.effectiveOutputVoltageV !== null ? `${n.effectiveOutputVoltageV.toFixed(2)}V` : '—'}</td><td>${n.powerDissW !== null ? `${n.powerDissW}W` : '—'}</td><td>${n.estimatedTjC !== null ? `${n.estimatedTjC}&deg;C` : '—'}</td><td><span class="badge ${n.warnings.length > 0 ? 'badge-warn' : 'badge-pass'}">${n.warnings.length > 0 ? 'WARN' : 'OK'}</span></td></tr>`,
                    )
-                   .join('')}</tbody></table>`
+                   .join('')}</tbody></table></div>`
               : ''
           }
           ${
             powerTree.rcSimResults.length > 0
               ? `<h3 style="margin:14px 0 6px;font-size:15px;">Auto-Discovered Analog RC Stages (${powerTree.rcSimResults.length} simulated)</h3>
-                 <table><thead><tr><th>Stage</th><th>Kind</th><th>Components</th><th>Calc fc</th><th>Sim fc</th><th>Error</th><th>Engine</th><th>Status</th></tr></thead>
+                 <div class="table-wrap"><table><thead><tr><th>Stage</th><th>Kind</th><th>Components</th><th>Calc fc</th><th>Sim fc</th><th>Error</th><th>Engine</th><th>Status</th></tr></thead>
                  <tbody>${powerTree.rcSimResults
                    .map(
                      (r) =>
                        `<tr><td><code>${esc(r.stage.id)}</code></td><td class="sub">${esc(r.stage.kind)}</td><td>${esc(r.stage.resistorDesignator)} / ${esc(r.stage.capacitorDesignator)}</td><td>${r.calculatedCutoffHz} Hz</td><td>${r.simulatedCutoffHz} Hz</td><td>${r.errorPct}%</td><td><code>${esc(r.engine)}</code></td><td><span class="badge ${r.passed ? 'badge-pass' : 'badge-fail'}">${r.passed ? 'PASS' : 'FAIL'}</span></td></tr>`,
                    )
-                   .join('')}</tbody></table>`
+                   .join('')}</tbody></table></div>`
               : ''
           }
         </section>`
@@ -241,20 +316,20 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
         <h2>Zero-Failure Fabrication &amp; Explicit Human Sign-Off Gate (${esc(fabSignOff.profile)})</h2>
         <p class="sub">${esc(fabSignOff.summary)}</p>
         <div class="kpis" style="margin:12px 0 14px;">
-          <div class="kpi"><div class="lbl">Fab Gate</div><div class="val">${fabSignOff.passed ? 'PASS' : 'FAIL'}</div></div>
+          <div class="kpi"><div class="lbl">Fab Gate</div><div class="val">${esc(fabGateLabel)}</div></div>
           <div class="kpi"><div class="lbl">Derating Profile</div><div class="val">${esc(fabSignOff.profile)}</div></div>
           <div class="kpi"><div class="lbl">JLCPCB Free-Proto</div><div class="val">${fabSignOff.jlcFreeProtoEligible ? 'ELIGIBLE' : 'CHECK'}</div></div>
           <div class="kpi"><div class="lbl">DNP Leaked / G85 Slots</div><div class="val">${fabSignOff.dnpLeakedInPnp.length} / ${fabSignOff.slotHoleCount}</div></div>
           <div class="kpi"><div class="lbl">Human Sign-Off Items</div><div class="val">${fabSignOff.humanSignOffItems.length}</div></div>
         </div>
         <h3 style="margin:10px 0 6px;font-size:15px;">Fabrication Checklist</h3>
-        <table><thead><tr><th>Check Item</th><th>Status</th><th>Detail</th></tr></thead>
+        <div class="table-wrap"><table><thead><tr><th>Check Item</th><th>Status</th><th>Detail</th></tr></thead>
         <tbody>${fabSignOff.checklist
           .map(
             (c) =>
               `<tr><td><strong>${esc(c.item)}</strong></td><td><span class="badge ${c.status === 'PASS' ? 'badge-pass' : c.status === 'FAIL' ? 'badge-fail' : 'badge-warn'}">${esc(c.status)}</span></td><td class="sub">${esc(c.detail)}</td></tr>`,
           )
-          .join('')}</tbody></table>
+          .join('')}</tbody></table></div>
         ${
           fabSignOff.humanSignOffItems.length > 0
             ? `<h3 style="margin:14px 0 6px;font-size:14.5px;">需人工签核确认项</h3>
@@ -290,13 +365,13 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
         ${
           derating.capacitorChecks.length > 0
             ? `<h3 style="margin:10px 0 6px;font-size:15px;">Capacitor Voltage Derating (V_rated / V_applied &ge; 1.5&times;)</h3>
-               <table><thead><tr><th>Ref</th><th>Nets</th><th>Applied</th><th>Rated</th><th>Ratio</th><th>Status</th></tr></thead>
+               <div class="table-wrap"><table><thead><tr><th>Ref</th><th>Nets</th><th>Applied</th><th>Rated</th><th>Ratio</th><th>Status</th></tr></thead>
                <tbody>${derating.capacitorChecks
                  .map(
                    (c) =>
                      `<tr><td><strong>${esc(c.designator)}</strong></td><td class="sub">${esc(c.netA)} / ${esc(c.netB)}</td><td>${c.appliedV}V</td><td>${c.ratedV}V</td><td>${c.ratio}&times;</td><td><span class="badge ${c.passed ? 'badge-pass' : 'badge-fail'}">${c.passed ? 'PASS' : 'FAIL'}</span></td></tr>`,
                  )
-                 .join('')}</tbody></table>`
+                 .join('')}</tbody></table></div>`
             : ''
         }
         ${
@@ -314,14 +389,14 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
           lcscTruth && lcscTruth.rows.some((r) => r.status !== 'UNCHECKED')
             ? `<h3 style="margin:16px 0 6px;font-size:15px;">LCSC / JLCPCB Live Catalog Truth (${lcscTruth.verifiedCount} verified · Est. BOM $${lcscTruth.estimatedUnitBomUsd}/board)</h3>
                <p class="sub" style="margin:0 0 8px;">${esc(lcscTruth.summary)}</p>
-               <table><thead><tr><th>Ref</th><th>LCSC</th><th>Footprint</th><th>Catalog Pkg</th><th>Tier</th><th>Stock</th><th>Unit USD</th><th>Status</th></tr></thead>
+               <div class="table-wrap"><table><thead><tr><th>Ref</th><th>LCSC</th><th>Footprint</th><th>Catalog Pkg</th><th>Tier</th><th>Stock</th><th>Unit USD</th><th>Status</th></tr></thead>
                <tbody>${lcscTruth.rows
                  .filter((r) => r.status !== 'UNCHECKED')
                  .map(
                    (r) =>
                      `<tr><td><strong>${esc(r.designator)}</strong></td><td><code>${esc(r.lcscCode)}</code></td><td class="sub">${esc(r.footprint)}</td><td class="sub">${esc(r.catalogPackage ?? '—')}</td><td>${r.isBasic === true ? '<span class="chip">Basic</span>' : r.isBasic === false ? '<span class="chip">Extended</span>' : '—'}</td><td>${r.stock !== undefined ? r.stock.toLocaleString() : '—'}</td><td>${r.unitPriceUsd !== null && r.unitPriceUsd !== undefined ? `$${r.unitPriceUsd}` : '—'}</td><td><span class="badge ${r.status === 'VERIFIED' ? 'badge-pass' : 'badge-fail'}">${esc(r.status)}</span></td></tr>`,
                  )
-                 .join('')}</tbody></table>`
+                 .join('')}</tbody></table></div>`
             : ''
         }
       </section>`
@@ -353,49 +428,61 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.6 "PingFang SC","Hiragino Sans GB","Microsoft YaHei",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
   .wrap { max-width:1120px; margin:0 auto; padding:28px 20px 64px; }
-  header { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; border-bottom:1px solid var(--line); padding-bottom:18px; margin-bottom:20px; }
-  h1 { margin:0 0 6px; font-size:24px; font-weight:700; letter-spacing:-0.02em; }
-  h2 { margin:0 0 12px; font-size:16px; font-weight:700; letter-spacing:-0.01em; }
-  .sub { color:var(--ink-2); font-size:12.5px; }
-  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap:10px; margin-bottom:18px; }
-  .kpi { background:var(--surface); border:1px solid var(--line); border-radius:4px; padding:12px 14px; }
+  header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:12px 16px; border-bottom:1px solid var(--line); padding-bottom:18px; margin-bottom:20px; }
+  header > * { min-width:0; max-width:100%; }
+  h1 { margin:0 0 6px; font-size:24px; font-weight:700; letter-spacing:-0.02em; overflow-wrap:anywhere; word-break:break-word; }
+  h2 { margin:0 0 12px; font-size:16px; font-weight:700; letter-spacing:-0.01em; overflow-wrap:anywhere; word-break:break-word; }
+  h3 { overflow-wrap:anywhere; word-break:break-word; }
+  .sub { color:var(--ink-2); font-size:12.5px; overflow-wrap:anywhere; word-break:break-word; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr)); gap:10px; margin-bottom:18px; }
+  .kpi { background:var(--surface); border:1px solid var(--line); border-radius:4px; padding:12px 14px; min-width:0; max-width:100%; }
   .kpi .lbl { font-size:12px; color:var(--ink-3); }
-  .kpi .val { font-size:20px; font-weight:700; margin-top:4px; font-variant-numeric:tabular-nums; }
-  .panel { background:var(--surface); border:1px solid var(--line); border-radius:4px; padding:18px 20px; margin-bottom:16px; }
-  .grid-2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:12px; }
-  .card { background:var(--surface-2); border:1px solid var(--line); border-radius:4px; padding:12px 14px; }
-  .card-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  .kpi .val { font-size:20px; font-weight:700; margin-top:4px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .panel { background:var(--surface); border:1px solid var(--line); border-radius:4px; padding:18px 20px; margin-bottom:16px; min-width:0; max-width:100%; }
+  .panel svg { max-width:100%; height:auto; }
+  .grid-2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:12px; }
+  .grid-2 > *, .card { min-width:0; max-width:100%; }
+  .card { background:var(--surface-2); border:1px solid var(--line); border-radius:4px; padding:12px 14px; overflow-wrap:anywhere; word-break:break-word; }
+  .card-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; }
   .badge { display:inline-block; padding:2px 8px; border-radius:3px; font-size:11.5px; font-weight:700; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
   .badge-pass { background:var(--pass-bg); color:var(--pass-fg); }
   .badge-fail { background:var(--fail-bg); color:var(--fail-fg); }
   .badge-warn { background:var(--warn-bg); color:var(--warn-fg); }
   .chip { display:inline-block; padding:1px 6px; border-radius:3px; background:var(--line); font-size:11px; font-weight:600; }
   .finding-list { margin:8px 0 0; padding-left:18px; font-size:13px; }
-  .diag-list { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
-  .diag-item { border:1px solid var(--line); border-left:2px solid var(--ink-3); border-radius:3px; background:var(--surface); padding:8px 10px; }
+  .finding-list li { overflow-wrap:anywhere; word-break:break-word; }
+  .diag-list { display:flex; flex-direction:column; gap:8px; margin-top:8px; min-width:0; }
+  .diag-item { border:1px solid var(--line); border-left:2px solid var(--ink-3); border-radius:3px; background:var(--surface); padding:8px 10px; min-width:0; max-width:100%; }
   .diag-error { border-left-color:var(--fail-fg); }
   .diag-warn { border-left-color:var(--warn-fg); }
   .diag-head { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; }
-  .diag-title { font-weight:650; font-size:13px; }
-  .diag-loc { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; color:var(--ink-3); }
-  .diag-desc { font-size:12.5px; color:var(--ink-2); margin-top:3px; }
-  .diag-action { font-size:12px; color:var(--ink-3); margin-top:3px; }
-  .raw-log-fold { margin-top:6px; }
+  .diag-title { font-weight:650; font-size:13px; overflow-wrap:anywhere; word-break:break-word; }
+  .diag-loc { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; color:var(--ink-3); overflow-wrap:anywhere; word-break:break-word; }
+  .diag-action { font-size:12.5px; color:var(--ink); font-weight:550; margin-top:4px; overflow-wrap:anywhere; word-break:break-word; }
+  .diag-desc { font-size:12.5px; color:var(--ink-2); margin-top:3px; overflow-wrap:anywhere; word-break:break-word; }
+  .raw-log-fold { margin-top:6px; max-width:100%; }
   .raw-log-fold > summary { font-size:11.5px; color:var(--ink-3); cursor:pointer; user-select:none; list-style:none; }
   .raw-log-fold > summary::-webkit-details-marker { display:none; }
   .raw-log-fold > summary::before { content:"▸ "; font-size:10px; }
   .raw-log-fold[open] > summary::before { content:"▾ "; }
   .raw-log-fold > summary:hover { color:var(--accent); }
-  .raw-log-pre { margin:6px 0 0; padding:8px 10px; border-radius:3px; background:var(--surface-2); border:1px solid var(--line); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; line-height:1.5; white-space:pre-wrap; word-break:break-word; max-height:220px; overflow:auto; }
+  .raw-log-meta { margin:6px 0 0; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; color:var(--ink-3); overflow-wrap:anywhere; word-break:break-word; }
+  .raw-log-pre { margin:6px 0 0; padding:8px 10px; border-radius:3px; background:var(--surface-2); border:1px solid var(--line); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; max-width:100%; max-height:220px; overflow:auto; }
+  .table-wrap { width:100%; max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch; }
   table { width:100%; border-collapse:collapse; font-size:13px; }
   th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
   th { color:var(--ink-2); font-weight:600; background:var(--surface-2); }
-  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; }
-  pre { background:var(--surface-2); border:1px solid var(--line); border-radius:3px; padding:10px 12px; overflow-x:auto; margin:8px 0 0; }
-  .img-wrap { background:#fff; border:1px solid var(--line); border-radius:4px; padding:12px; text-align:center; }
+  code { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; overflow-wrap:anywhere; word-break:break-word; }
+  pre { background:var(--surface-2); border:1px solid var(--line); border-radius:3px; padding:10px 12px; max-width:100%; overflow-x:auto; margin:8px 0 0; }
+  .img-wrap { background:#fff; border:1px solid var(--line); border-radius:4px; padding:12px; text-align:center; max-width:100%; }
   .img-wrap img { max-width:100%; height:auto; display:block; margin:0 auto; }
-  .btn { border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:4px; padding:6px 11px; cursor:pointer; font-size:12.5px; font-weight:600; }
+  .btn { border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:4px; padding:6px 11px; cursor:pointer; font-size:12.5px; font-weight:600; max-width:100%; }
   .btn:hover { border-color:var(--accent); color:var(--accent); }
+  @media (max-width: 600px) {
+    .wrap { padding:18px 12px 48px; }
+    .panel { padding:14px 12px; }
+    h1 { font-size:20px; }
+  }
 </style>
 </head>
 <body>
@@ -404,16 +491,16 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
     <div>
       <div class="sub">#嘉立创EDA AI生态热身赛 · EDA-Bench Deterministic Audit Certificate</div>
       <h1>${esc(projectName)}</h1>
-      <div class="sub">Source: <code>${esc(sourceProjectPath)}</code> · CLI <code>${esc(report.cliVersion)}</code> · ${esc(report.timestamp)}</div>
+      <div class="sub">Source: <code>${esc(safeSourceProjectPath)}</code> · CLI <code>${esc(report.cliVersion)}</code> · ${esc(report.timestamp)}</div>
     </div>
-    <div style="display:flex;gap:8px;align-items:center;">
-      <span class="badge ${verdictCls}" style="font-size:14px;padding:6px 14px;">${esc(report.verdict)} · ${report.score}/100</span>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:100%;">
+      <span class="badge ${verdictCls}" style="font-size:14px;padding:6px 14px;">${esc(displayVerdict)} · ${displayScore}/100</span>
       <button class="btn" id="themeBtn" type="button">深浅色</button>
     </div>
   </header>
 
   <section class="kpis">
-    <div class="kpi"><div class="lbl">综合裁决与得分</div><div class="val">${esc(report.verdict)} (${report.score})</div></div>
+    <div class="kpi"><div class="lbl">综合裁决与得分</div><div class="val">${esc(displayVerdict)} (${displayScore})</div>${displayVerdict !== report.verdict ? `<div class="sub">五层裁判 ${esc(report.verdict)} (${report.score}) · 制板签核 ${esc(fabGateLabel)}</div>` : ''}</div>
     <div class="kpi"><div class="lbl">器件 / 网络数</div><div class="val">${health ? `${health.componentCount} / ${health.netCount}` : '—'}</div></div>
     <div class="kpi"><div class="lbl">单端悬空网络</div><div class="val">${health ? health.danglingNets.length : '—'}</div></div>
     <div class="kpi"><div class="lbl">缺失立创料号</div><div class="val">${health ? health.missingLcscDesignators.length : '—'}</div></div>
@@ -449,7 +536,7 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
     <h3 style="margin:14px 0 6px;font-size:15px;">单端悬空网络</h3>
     ${danglingHtml}
     <h3 style="margin:16px 0 8px;font-size:15px;">物料清单与网络连接（共 ${health?.componentCount ?? 0} 颗器件）</h3>
-    <div style="overflow-x:auto;">
+    <div class="table-wrap">
       <table>
         <thead><tr><th>位号</th><th>参数值</th><th>原厂型号</th><th>立创料号</th><th>封装</th><th>关联网络</th></tr></thead>
         <tbody>${bomRowsHtml}</tbody>
@@ -461,7 +548,7 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
     <h2>防篡改 SHA-256 审计溯源</h2>
     <div class="sub">运行编号：<code>${esc(report.runId)}</code> · 账本事件数：<strong>${ledger.eventCount}</strong> · 哈希链校验：<strong>${ledger.ok ? '完好' : '失败'}</strong></div>
     <div class="sub" style="margin-top:4px;">账本链头哈希：<code>${esc(ledger.headHash)}</code></div>
-    <pre><code>${esc(reproCommand)}</code></pre>
+    <pre><code>${esc(safeReproCommand)}</code></pre>
   </section>
 </div>
 <script>

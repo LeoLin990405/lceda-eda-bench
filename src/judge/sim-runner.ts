@@ -62,6 +62,7 @@ export async function runL4SimAndDerating(
   let dcOpVoltages: Record<string, number> | undefined;
   let dcOpPowerMw: Record<string, number> | undefined;
   let simEngineUsed = 'mna-pure-ts';
+  let ngspiceInfraError = false;
 
   if (simSpec) {
     const baseSim = evaluatePhysicsSimulation(netlist, simSpec);
@@ -75,6 +76,19 @@ export async function runL4SimAndDerating(
       metrics[`sim_${m.id}`] = m.actual;
       notes.push(m.detail);
     }
+
+    const recordNgspiceError = (id: string, kind: string, loc: string, detail: string): void => {
+      ngspiceInfraError = true;
+      simEngineUsed = 'ngspice-error';
+      metrics[`sim_${id}`] = -1;
+      notes.push(`${kind}(${id}) ngspice-error: ${detail}`);
+      findings.push({
+        severity: 'error',
+        code: 'SIM_NGSPICE_EXECUTION_ERROR',
+        message: `[${id}] NGspice ${kind} simulation failed (${spice.version}): ${detail}`,
+        location: loc,
+      });
+    };
 
     for (const tr of simSpec.transientRises ?? []) {
       const rComp = netlist.componentsByDesignator.get(tr.resistorDesignator);
@@ -92,20 +106,22 @@ export async function runL4SimAndDerating(
       const capF = tr.busCapPf * 1e-12;
       const deck = buildRcSpiceDeck({
         title: `Transient ${tr.id} (${tr.resistorDesignator}=${rOhm}Ohm, C=${tr.busCapPf}pF)`,
-        resistanceOhm: rOhm,
-        capacitanceF: capF,
-        vddVolts: vdd,
-        runTran: true,
+        resistanceOhm: rOhm, capacitanceF: capF, vddVolts: vdd, runTran: true,
       });
       let samples: Array<{ timeS: number; vOut: number }> = [];
       if (spice.available) {
         const res = await spice.runDeck(deck);
-        if (res.ok) {
-          samples = parseNgspicePrintTable(res.stdout).transient;
-          if (samples.length >= 4) simEngineUsed = res.version ?? spice.version;
+        if (!res.ok) {
+          recordNgspiceError(tr.id, 'transient', tr.resistorDesignator, res.stderr.trim() || 'NGspice execution failed');
+          continue;
         }
-      }
-      if (samples.length < 4) {
+        samples = parseNgspicePrintTable(res.stdout).transient;
+        if (samples.length < 4) {
+          recordNgspiceError(tr.id, 'transient', tr.resistorDesignator, `insufficient data (${samples.length} points)`);
+          continue;
+        }
+        simEngineUsed = res.version ?? spice.version;
+      } else {
         samples = simulateTransientFallback(rOhm, capF, vdd);
         simEngineUsed = 'pure-ts-fallback';
       }
@@ -164,21 +180,22 @@ export async function runL4SimAndDerating(
       }
       const deck = buildRcSpiceDeck({
         title: `AC Bode ${ac.id} (${ac.resistorDesignator}=${rOhm}Ohm)`,
-        resistanceOhm: rOhm,
-        capacitanceF: capF,
-        runAc: true,
-        acStartHz: ac.startHz,
-        acStopHz: ac.stopHz,
+        resistanceOhm: rOhm, capacitanceF: capF, runAc: true, acStartHz: ac.startHz, acStopHz: ac.stopHz,
       });
       let samples: Array<{ freqHz: number; vMag: number; vDb: number }> = [];
       if (spice.available) {
         const res = await spice.runDeck(deck);
-        if (res.ok) {
-          samples = parseNgspicePrintTable(res.stdout).ac;
-          if (samples.length >= 4) simEngineUsed = res.version ?? spice.version;
+        if (!res.ok) {
+          recordNgspiceError(ac.id, 'AC Bode', ac.resistorDesignator, res.stderr.trim() || 'NGspice execution failed');
+          continue;
         }
-      }
-      if (samples.length < 4) {
+        samples = parseNgspicePrintTable(res.stdout).ac;
+        if (samples.length < 4) {
+          recordNgspiceError(ac.id, 'AC Bode', ac.resistorDesignator, `insufficient data (${samples.length} points)`);
+          continue;
+        }
+        simEngineUsed = res.version ?? spice.version;
+      } else {
         samples = simulateAcBodeFallback(rOhm, capF, ac.startHz, ac.stopHz);
         simEngineUsed = 'pure-ts-fallback';
       }
@@ -215,11 +232,11 @@ export async function runL4SimAndDerating(
       findings.push(...actRes.findings);
       Object.assign(metrics, actRes.metrics);
       notes.push(...actRes.notes);
-      if (actRes.engineUsed && actRes.engineUsed !== 'pure-ts-fallback') simEngineUsed = actRes.engineUsed;
+      if (!ngspiceInfraError && actRes.engineUsed && actRes.engineUsed !== 'pure-ts-fallback') simEngineUsed = actRes.engineUsed;
     }
 
-    metrics.simEngine = simEngineUsed;
-    metrics.simPassed = findings.every((f) => f.severity !== 'error');
+    metrics.simEngine = ngspiceInfraError ? 'ngspice-error' : simEngineUsed;
+    metrics.simPassed = !ngspiceInfraError && findings.every((f) => f.severity !== 'error');
   }
 
   if (waveforms.length > 0) {
@@ -263,12 +280,12 @@ export async function runL4SimAndDerating(
     notes.push(csRes.summary);
   }
 
-  const allOk = findings.every((f) => f.severity !== 'error');
-  const verdict: Verdict = l4.verdict === 'PASS' && allOk ? 'PASS' : 'FAIL';
+  const allOk = !ngspiceInfraError && findings.every((f) => f.severity !== 'error');
+  const verdict: Verdict = ngspiceInfraError || l4.verdict === 'ERROR' ? 'ERROR' : l4.verdict === 'PASS' && allOk ? 'PASS' : 'FAIL';
   l4 = {
     ...l4,
     verdict,
-    summary: `${l4.summary} | ${allOk ? 'L4-SIM/Derating OK' : 'L4-SIM/Derating FAILED'} (${notes.join('; ') || 'checked'}).`,
+    summary: `${l4.summary} | ${ngspiceInfraError ? 'L4-SIM NGSPICE ERROR' : allOk ? 'L4-SIM/Derating OK' : 'L4-SIM/Derating FAILED'} (${notes.join('; ') || 'checked'}).`,
     metrics: { ...l4.metrics, ...metrics },
     findings: [...l4.findings, ...findings],
   };
@@ -319,16 +336,15 @@ export async function buildAutoAuditEnhancements(
 
   if (spice.available) {
     const res = await spice.runDeck(deck);
-    if (res.ok) {
-      const parsed = parseNgspicePrintTable(res.stdout);
-      if (parsed.transient.length >= 4 && parsed.ac.length >= 4) {
-        tranSamples = parsed.transient;
-        acSamples = parsed.ac;
-        simEngine = res.version ?? spice.version;
-      }
+    if (!res.ok) return { derating, waveformSvg: '', simEngine: 'ngspice-error' };
+    const parsed = parseNgspicePrintTable(res.stdout);
+    if (parsed.transient.length < 4 || parsed.ac.length < 4) {
+      return { derating, waveformSvg: '', simEngine: 'ngspice-error' };
     }
-  }
-  if (tranSamples.length < 4) {
+    tranSamples = parsed.transient;
+    acSamples = parsed.ac;
+    simEngine = res.version ?? spice.version;
+  } else {
     tranSamples = simulateTransientFallback(targetR.ohms, capF, vdd);
     acSamples = simulateAcBodeFallback(targetR.ohms, capF);
   }

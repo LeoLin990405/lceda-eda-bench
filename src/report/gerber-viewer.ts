@@ -92,7 +92,7 @@ function drawDrillsAndPnp(ctx, scene, vis, scalePxPerMm, labelColor) {
       ctx.save();
       ctx.translate(c.xMm, c.yMm);
       ctx.scale(1, -1);
-      ctx.fillStyle = '#FAF9F5';
+      ctx.fillStyle = '#F8FAFC';
       ctx.fillText(c.designator, 0, -fontSize * 0.9);
       ctx.restore();
     }
@@ -140,20 +140,20 @@ export function renderGerberViewerWidget(opts: GerberViewerWidgetOptions): strin
           .slice(0, 24)
           .map(
             (m, i) =>
-              `<button type="button" class="btn" data-marker-idx="${i}" style="font-size:12px;padding:4px 9px;border-color:${m.severity === 'error' ? '#D9463E' : '#D97757'};">📍 ${esc(m.designator ?? m.code)} · ${esc(m.code)} (${m.xMm.toFixed(1)}, ${m.yMm.toFixed(1)}mm)</button>`,
+              `<button type="button" class="btn" data-marker-idx="${i}" style="font-size:12px;padding:4px 9px;max-width:100%;white-space:normal;text-align:left;overflow-wrap:anywhere;border-color:${m.severity === 'error' ? '#DC2626' : '#D97706'};"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${m.severity === 'error' ? '#DC2626' : '#D97706'};margin-right:6px;vertical-align:middle;" aria-hidden="true"></span>${esc(m.designator ?? m.code)} · ${esc(m.code)} (${m.xMm.toFixed(1)}, ${m.yMm.toFixed(1)}mm)</button>`,
           )
           .join('')}</div>`
       : '';
 
-  return `<div id="${id}_root" style="margin-top:8px;">
+  return `<div id="${id}_root" style="margin-top:8px;min-width:0;max-width:100%;">
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-    <div style="display:flex;flex-wrap:wrap;gap:6px;" id="${id}_layers">${checkboxes}</div>
-    <div style="display:flex;gap:6px;align-items:center;">
+    <div style="display:flex;flex-wrap:wrap;gap:6px;min-width:0;max-width:100%;" id="${id}_layers">${checkboxes}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0;max-width:100%;">
       <button type="button" class="btn" id="${id}_zin" style="padding:4px 10px;">+</button>
       <button type="button" class="btn" id="${id}_zout" style="padding:4px 10px;">−</button>
       <button type="button" class="btn" id="${id}_fit" style="padding:4px 10px;">Fit</button>
       <button type="button" class="btn" id="${id}_flip" style="padding:4px 10px;">Flip Bottom</button>
-      <span id="${id}_coord" class="sub" style="font-family:ui-monospace,monospace;min-width:130px;text-align:right;">Board: ${scene.bounds.widthMm}×${scene.bounds.heightMm} mm</span>
+      <span id="${id}_coord" class="sub" style="font-family:ui-monospace,monospace;text-align:right;overflow-wrap:anywhere;">Board: ${scene.bounds.widthMm}×${scene.bounds.heightMm} mm</span>
     </div>
   </div>
   <div style="position:relative;border-radius:10px;overflow:hidden;border:1px solid var(--line,var(--border,#3A3A36));background:#111714;">
@@ -338,22 +338,22 @@ export function renderGerberDiffViewerWidget(opts: GerberDiffViewerOptions): str
           .join(' ')}</div>`
       : '<div class="sub" style="margin-top:8px;">0 physical component displacements (&ge; 0.05mm) detected.</div>';
 
-  return `<div id="${id}_root">
+  return `<div id="${id}_root" style="min-width:0;max-width:100%;">
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-    <div style="display:flex;gap:6px;flex-wrap:wrap;" id="${id}_modes">
-      <button type="button" class="btn" data-mode="overlay">Overlay Diff (Red=Base / Green=Head)</button>
-      <button type="button" class="btn" data-mode="base">Base Only (${esc(opts.baseLabel)})</button>
-      <button type="button" class="btn" data-mode="head">Head Only (${esc(opts.headLabel)})</button>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;min-width:0;max-width:100%;" id="${id}_modes">
+      <button type="button" class="btn" data-mode="overlay" style="white-space:normal;text-align:left;overflow-wrap:anywhere;">Overlay Diff (Red=Base / Green=Head)</button>
+      <button type="button" class="btn" data-mode="base" style="white-space:normal;text-align:left;overflow-wrap:anywhere;">Base Only (${esc(opts.baseLabel)})</button>
+      <button type="button" class="btn" data-mode="head" style="white-space:normal;text-align:left;overflow-wrap:anywhere;">Head Only (${esc(opts.headLabel)})</button>
       <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;"><input type="checkbox" id="${id}_bot" checked /> Bottom Cu (GBL)</label>
       <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;"><input type="checkbox" id="${id}_arrows" checked /> Move Arrows</label>
     </div>
-    <div style="display:flex;gap:6px;">
+    <div style="display:flex;flex-wrap:wrap;gap:6px;">
       <button type="button" class="btn" id="${id}_zin">+</button>
       <button type="button" class="btn" id="${id}_zout">−</button>
       <button type="button" class="btn" id="${id}_fit">Fit</button>
     </div>
   </div>
-  <div style="border-radius:10px;overflow:hidden;border:1px solid var(--border,#3A3A36);background:#111714;">
+  <div style="border-radius:4px;overflow:hidden;border:1px solid var(--border,#3A3A36);background:#111714;">
     <canvas id="${id}_cv" style="display:block;width:100%;height:420px;cursor:grab;"></canvas>
   </div>
   ${movedHtml}
@@ -458,19 +458,19 @@ export function renderGerberStackupWidget(stackup: TracespaceStackupResult): str
   const layerList = stackup.identifiedLayers
     .map((l) => `${esc(l.filename)} (${esc(l.side)}/${esc(l.type)})`)
     .join(' · ');
-  return `<div style="margin-bottom:16px;">
+  return `<div style="margin-bottom:16px;min-width:0;max-width:100%;">
   <style>.ts-svg-box svg { width:100%; height:auto; max-height:340px; display:block; margin:0 auto; }</style>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;">
-    <div style="border:1px solid var(--border,var(--line,#3A3A36));border-radius:10px;padding:12px;background:#141A16;">
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;">
+    <div style="border:1px solid var(--border,var(--line,#3A3A36));border-radius:4px;padding:12px;background:#141A16;min-width:0;max-width:100%;">
       <div style="font-size:12px;font-weight:600;color:#B8E0C8;margin-bottom:8px;">Top PCB Stackup (@tracespace/core · SolderMask / Cu / Silk / Drills)</div>
       <div class="ts-svg-box">${stackup.topSvg}</div>
     </div>
-    <div style="border:1px solid var(--border,var(--line,#3A3A36));border-radius:10px;padding:12px;background:#141A16;">
+    <div style="border:1px solid var(--border,var(--line,#3A3A36));border-radius:4px;padding:12px;background:#141A16;min-width:0;max-width:100%;">
       <div style="font-size:12px;font-weight:600;color:#B8E0C8;margin-bottom:8px;">Bottom PCB Stackup (Mirrored Bottom View · ${stackup.layerCount} Layers)</div>
       <div class="ts-svg-box">${stackup.bottomSvg}</div>
     </div>
   </div>
-  <div class="sub" style="margin-top:6px;font-size:11px;">Identified Gerber/Excellon layers: ${layerList}</div>
+  <div class="sub" style="margin-top:6px;font-size:11px;overflow-wrap:anywhere;">Identified Gerber/Excellon layers: ${layerList}</div>
 </div>`;
 }
 
@@ -492,15 +492,16 @@ export function renderStandaloneGerberViewerHtml(
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>EDA-Bench Gerber Viewer · ${esc(title)}</title>
 <style>
-  :root { --bg:#FAF9F5; --surface:#FFFFFF; --ink:#262624; --ink-2:#5E5D59; --line:#E5E2D9; --accent:#D97757; }
+  :root { --bg:#F7F8FA; --surface:#FFFFFF; --ink:#111827; --ink-2:#4B5563; --line:#E3E7EE; --accent:#1871FF; }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.5 "PingFang SC","Hiragino Sans GB","Microsoft YaHei",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
   .wrap { max-width:1180px; margin:0 auto; padding:24px 20px 48px; }
-  h1 { margin:0 0 6px; font-family:Georgia,serif; font-size:24px; }
-  .sub { color:var(--ink-2); font-size:13px; }
-  .panel { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:18px; margin-top:16px; }
-  .btn { border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:8px; padding:5px 11px; cursor:pointer; font-size:12px; }
+  h1 { margin:0 0 6px; font-size:24px; font-weight:700; letter-spacing:-0.02em; overflow-wrap:anywhere; word-break:break-word; }
+  .sub { color:var(--ink-2); font-size:13px; overflow-wrap:anywhere; word-break:break-word; }
+  .panel { background:var(--surface); border:1px solid var(--line); border-radius:4px; padding:18px; margin-top:16px; min-width:0; max-width:100%; }
+  .btn { border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:4px; padding:5px 11px; cursor:pointer; font-size:12px; font-weight:600; max-width:100%; }
   .btn:hover { border-color:var(--accent); color:var(--accent); }
+  @media (max-width: 600px) { .wrap { padding:16px 12px 40px; } .panel { padding:14px 12px; } }
 </style>
 </head>
 <body>

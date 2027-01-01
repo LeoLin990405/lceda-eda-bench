@@ -35,30 +35,43 @@ try {
     if (pcbTab) {
       await eda.dmt_EditorControl.waitForDocumentReady(pcbTab, 60000);
     }
-    const pcbComps = await eda.pcb_PrimitiveComponent.getAll().catch(() => []);
-    const componentDesignators = Array.isArray(pcbComps)
-      ? pcbComps.map(c => String(c.getState_Designator ? c.getState_Designator() : '')).filter(Boolean)
-      : [];
-    const rat = await eda.pcb_Document.getRatlines().catch(() => ({ items: [] }));
-    const ratlineCount = Array.isArray(rat && rat.items) ? rat.items.length : (Array.isArray(rat) ? rat.length : 0);
-    const drcPassed = Boolean(await eda.pcb_Drc.check(true, false, false).catch(() => false));
-    const drcTree = await eda.pcb_Drc.check(true, false, true).catch(() => []);
-    const drcCategories = Array.isArray(drcTree)
-      ? drcTree.map(cat => {
-          const samples = [];
-          const sub = Array.isArray(cat.list) ? cat.list : [];
-          for (const g of sub) {
-            const inner = Array.isArray(g.list) ? g.list : [g];
-            for (const item of inner) {
-              if (samples.length >= 5) break;
-              const s = (item && item.obj1 && item.obj1.suffix) || (item && item.net) || (g && g.name) || '';
-              if (s) samples.push(String(s));
-            }
-          }
-          return { name: String(cat.name || 'UNKNOWN'), count: Number(cat.count || sub.length || 0), samples };
-        })
-      : [];
     const pcbExportErrors = {};
+    let componentDesignators = [];
+    try {
+      const pcbComps = await eda.pcb_PrimitiveComponent.getAll();
+      componentDesignators = Array.isArray(pcbComps)
+        ? pcbComps.map(c => String(c.getState_Designator ? c.getState_Designator() : '')).filter(Boolean)
+        : [];
+    } catch (e) { pcbExportErrors.components = String(e); }
+
+    let ratlineCount = 0;
+    try {
+      const rat = await eda.pcb_Document.getRatlines();
+      ratlineCount = Array.isArray(rat && rat.items) ? rat.items.length : (Array.isArray(rat) ? rat.length : 0);
+    } catch (e) { pcbExportErrors.ratlines = String(e); }
+
+    let drcPassed = false;
+    let drcCategories = [];
+    try {
+      drcPassed = Boolean(await eda.pcb_Drc.check(true, false, false));
+      const drcTree = await eda.pcb_Drc.check(true, false, true);
+      drcCategories = Array.isArray(drcTree)
+        ? drcTree.map(cat => {
+            const samples = [];
+            const sub = Array.isArray(cat.list) ? cat.list : [];
+            for (const g of sub) {
+              const inner = Array.isArray(g.list) ? g.list : [g];
+              for (const item of inner) {
+                if (samples.length >= 5) break;
+                const s = (item && item.obj1 && item.obj1.suffix) || (item && item.net) || (g && g.name) || '';
+                if (s) samples.push(String(s));
+              }
+            }
+            return { name: String(cat.name || 'UNKNOWN'), count: Number(cat.count || sub.length || 0), samples };
+          })
+        : [];
+    } catch (e) { pcbExportErrors.drc = String(e); }
+
     let gerberBase64 = null;
     let gerberBytes = 0;
     let pickAndPlaceCsv = null;
@@ -67,15 +80,15 @@ try {
     try {
       const gb = await eda.pcb_ManufactureData.getGerberFile('eda_bench_gerber');
       if (gb) {
-        gerberBytes = Number(gb.size || 0);
         gerberBase64 = await blobToBase64(gb);
+        gerberBytes = Number(gb.size || 0);
       }
     } catch (e) { pcbExportErrors.gerber = String(e); }
     try {
       const pnp = await eda.pcb_ManufactureData.getPickAndPlaceFile('eda_bench_pnp', 'csv', 'mm');
       if (pnp) {
-        pickAndPlaceBytes = Number(pnp.size || 0);
         pickAndPlaceBase64 = await blobToBase64(pnp);
+        pickAndPlaceBytes = Number(pnp.size || 0);
       }
     } catch (e) { pcbExportErrors.pickAndPlace = String(e); }
     let stackup = null;
@@ -122,6 +135,7 @@ const allPages = (Array.isArray(schList) ? schList : []).flatMap(s => Array.isAr
 if (allPages.length === 0) {
   throw new Error('SCHEMATIC_MISSING: no schematic page found in project');
 }
+const exportErrors = {};
 let totalCheckedCount = 0;
 const allOverlaps = [];
 const sheetNames = [];
@@ -130,12 +144,16 @@ for (const p of allPages) {
   if (tabId) {
     await eda.dmt_EditorControl.waitForDocumentReady(tabId, 60000);
   }
-  const sheetOv = await eda.sch_Document.checkComponentOverlaps().catch(() => ({ checkedCount: 0, overlaps: [] }));
-  totalCheckedCount += Number(sheetOv && sheetOv.checkedCount ? sheetOv.checkedCount : 0);
-  if (sheetOv && Array.isArray(sheetOv.overlaps)) {
-    for (const item of sheetOv.overlaps) {
-      allOverlaps.push({ sheet: p.name || p.uuid, item });
+  try {
+    const sheetOv = await eda.sch_Document.checkComponentOverlaps();
+    totalCheckedCount += Number(sheetOv && sheetOv.checkedCount ? sheetOv.checkedCount : 0);
+    if (sheetOv && Array.isArray(sheetOv.overlaps)) {
+      for (const item of sheetOv.overlaps) {
+        allOverlaps.push({ sheet: p.name || p.uuid, item });
+      }
     }
+  } catch (e) {
+    exportErrors.overlaps = exportErrors.overlaps ? exportErrors.overlaps + '; ' + String(e) : String(e);
   }
   sheetNames.push(String(p.name || p.uuid));
 }
@@ -152,7 +170,13 @@ const overlaps = {
   sheetCount: allPages.length,
   sheetNames,
 };
-const drcViolations = await eda.sch_Drc.check(true, false, true);
+let drcViolations = [];
+try {
+  const rawDrc = await eda.sch_Drc.check(true, false, true);
+  drcViolations = Array.isArray(rawDrc) ? rawDrc : [];
+} catch (e) {
+  exportErrors.schDrc = String(e);
+}
 
 async function blobToText(blob) {
   return await new Promise((resolve, reject) => {
@@ -171,7 +195,6 @@ async function blobToBase64(blob) {
   });
 }
 
-const exportErrors = {};
 let netlistText = null;
 let bomCsvText = null;
 let pngBase64 = null;

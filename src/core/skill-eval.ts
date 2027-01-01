@@ -28,6 +28,7 @@ export interface SkillRunOutcome {
   durationMs: number;
   exitCode?: number;
   timedOut?: boolean;
+  infraError?: string;
   inputTokens?: number;
   outputTokens?: number;
   layers: LayerResult[];
@@ -35,6 +36,8 @@ export interface SkillRunOutcome {
   modifiedFiles?: string[];
   summary?: string;
 }
+
+export type SkillArmResult = SkillRunOutcome;
 
 export interface SkillAbComparison {
   skill: SkillMeta;
@@ -159,7 +162,15 @@ function collectActionableCodes(run: SkillRunOutcome): Set<string> {
 }
 
 function isNonDecisive(run: SkillRunOutcome): boolean {
-  return run.verdict === 'ERROR' || run.verdict === 'INCONCLUSIVE' || Boolean(run.timedOut) || run.layers.some((l) => l.verdict === 'ERROR');
+  return (
+    run.verdict === 'ERROR' ||
+    run.verdict === 'INCONCLUSIVE' ||
+    Boolean(run.timedOut) ||
+    run.exitCode === 127 ||
+    run.exitCode === 126 ||
+    Boolean(run.infraError) ||
+    run.layers.some((l) => l.verdict === 'ERROR')
+  );
 }
 
 function sortLayers(layers: Iterable<string>): string[] {
@@ -200,7 +211,15 @@ export function compareSkillAbRuns(
   let summary = `No decisive net change (baseline=${baseline.verdict}/${baseline.score}, with-skill=${withSkill.verdict}/${withSkill.score}).`;
   if (isNonDecisive(baseline) || isNonDecisive(withSkill)) {
     verdict = 'INFRA_ERROR';
-    summary = `Isolated as INFRA_ERROR (INV-NDD-2): baseline=${baseline.verdict}, with-skill=${withSkill.verdict}.`;
+    const reasons: string[] = [];
+    if (baseline.infraError) reasons.push(`baseline=${baseline.infraError}`);
+    else if (baseline.timedOut) reasons.push('baseline=TIMEOUT');
+    else if (baseline.exitCode === 127 || baseline.exitCode === 126) reasons.push(`baseline=exit(${baseline.exitCode})`);
+    if (withSkill.infraError) reasons.push(`with-skill=${withSkill.infraError}`);
+    else if (withSkill.timedOut) reasons.push('with-skill=TIMEOUT');
+    else if (withSkill.exitCode === 127 || withSkill.exitCode === 126) reasons.push(`with-skill=exit(${withSkill.exitCode})`);
+    const detail = reasons.length > 0 ? ` [${reasons.join('; ')}]` : '';
+    summary = `Isolated as INFRA_ERROR (INV-NDD-2): baseline=${baseline.verdict}, with-skill=${withSkill.verdict}${detail}.`;
   } else if (baseline.verdict === 'FAIL' && withSkill.verdict === 'PASS') {
     verdict = 'SKILL_IMPROVED';
     summary = `Skill lifted run from FAIL (${baseline.score}) to PASS (${withSkill.score}), Δscore=+${scoreDelta}.`;

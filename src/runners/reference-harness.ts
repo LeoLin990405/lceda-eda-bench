@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   buildConstraintLedgerBlock,
@@ -24,7 +24,7 @@ import type {
   TrialSummaryRecord,
 } from '../core/types.js';
 import { createSandboxCopy, discoverEprj3Files } from '../drivers/eprj3-fs.js';
-import { overrideComponentAttrInEsch2, replaceTokenInEsch2 } from '../drivers/esch2-mutator.js';
+import { overrideComponentAttrInEsch2Detailed, replaceTokenInEsch2 } from '../drivers/esch2-mutator.js';
 import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
 import { loadDecisionLedger } from '../ledger/decision-store.js';
@@ -113,6 +113,9 @@ export interface HarnessRunOptions {
   /** Optional injected ports for deterministic NDD testing (SPEC-03 / INV-NDD-1) */
   providerPort?: LlmProviderPort;
   driverPort?: EdaDriverPort;
+  cliVersionOverride?: string;
+  /** Optional directory to export the mutated candidate sandbox before cleanup (used by repair-orchestrator) */
+  exportSandboxDir?: string;
 }
 
 export interface HarnessRunResult {
@@ -143,12 +146,12 @@ export async function runReferenceHarness(opts: HarnessRunOptions): Promise<Harn
   let cliVersion: string;
   if (opts.driverPort) {
     driver = opts.driverPort;
-    cliVersion = 'injected-mock';
+    cliVersion = opts.cliVersionOverride ?? 'injected-mock';
   } else {
     const detection = await detectCli();
     if (!detection.ok) throw new Error(`CLI_NOT_FOUND: ${detection.warnings.join('; ')}`);
     driver = new LcedaCliDriver(detection.executable);
-    cliVersion = detection.version;
+    cliVersion = opts.cliVersionOverride ?? detection.version;
   }
 
   const sandbox = await createSandboxCopy(opts.fixtureDir, opts.task.eprj3Filename, runId);
@@ -300,8 +303,37 @@ export async function runReferenceHarness(opts: HarnessRunOptions): Promise<Harn
               };
             }
           }
-          const updatedKeys = await overrideComponentAttrInEsch2(p1Path, designator, mergedAttrs);
-          return { ok: true, output: JSON.stringify({ ok: true, updatedKeys }) };
+          const attrRes = await overrideComponentAttrInEsch2Detailed(p1Path, designator, mergedAttrs, {
+            strict: true,
+          });
+          if (!attrRes.ok) {
+            failedToolCalls++;
+            return {
+              ok: false,
+              output: JSON.stringify({
+                ok: false,
+                error:
+                  attrRes.missingKeys.length > 0
+                    ? 'MISSING_COMPONENT_ATTR_KEYS'
+                    : 'NO_COMPONENT_ATTR_KEYS_REQUESTED',
+                designator,
+                updatedKeys: attrRes.updatedCount,
+                updatedCount: attrRes.updatedCount,
+                matchedKeys: attrRes.matchedKeys,
+                missingKeys: attrRes.missingKeys,
+              }),
+            };
+          }
+          return {
+            ok: true,
+            output: JSON.stringify({
+              ok: true,
+              updatedKeys: attrRes.updatedCount,
+              updatedCount: attrRes.updatedCount,
+              matchedKeys: attrRes.matchedKeys,
+              missingKeys: attrRes.missingKeys,
+            }),
+          };
         }
         if (name === 'inspect_schematic') {
           const val = await driver.formatValidate(p1Path);
@@ -379,6 +411,10 @@ export async function runReferenceHarness(opts: HarnessRunOptions): Promise<Harn
         } catch (err) {
           if (err instanceof ProviderInfraError) {
             infraError = `${err.code}: ${err.message}`;
+            break;
+          }
+          if (err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError')) {
+            infraError = `${err.name.toUpperCase()}: ${err.message}`;
             break;
           }
           throw err;
@@ -511,6 +547,12 @@ export async function runReferenceHarness(opts: HarnessRunOptions): Promise<Harn
         ? path.relative(outDir, report.artifacts.schematicPngPath)
         : undefined,
     };
+
+    if (!infraError && report.verdict !== 'ERROR' && opts.exportSandboxDir) {
+      await rm(opts.exportSandboxDir, { recursive: true, force: true });
+      await mkdir(path.dirname(opts.exportSandboxDir), { recursive: true });
+      await cp(sandbox.sandboxDir, opts.exportSandboxDir, { recursive: true });
+    }
 
     await writeFile(path.join(outDir, 'trial-summary.json'), `${JSON.stringify(summary, null, 2)}\n`, 'utf8');
     return { summary, report };

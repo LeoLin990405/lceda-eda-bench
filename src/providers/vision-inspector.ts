@@ -144,14 +144,20 @@ export async function inspectBoardImagesWithVlm(
 
   const rawText = result.text ?? '';
   const parsed = parseBoardVisionJson(rawText);
+  const finishReason = (result as { finishReason?: string }).finishReason;
+  const parseWarning =
+    parsed.parseWarning ??
+    (finishReason === 'error' || finishReason === 'content-filter'
+      ? `Vision provider finished abnormally (${finishReason})`
+      : undefined);
   return {
-    ok: parsed.ok,
+    ok: parsed.ok && !parseWarning,
     vendorId: cfg.vendorId,
     model: cfg.model,
     durationMs,
     analysis: parsed.analysis,
     rawText,
-    parseWarning: parsed.parseWarning,
+    parseWarning,
     inputTokens: result.usage?.inputTokens ?? 0,
     outputTokens: result.usage?.outputTokens ?? 0,
   };

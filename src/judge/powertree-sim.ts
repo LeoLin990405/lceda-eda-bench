@@ -19,9 +19,10 @@ export interface AnalogRcSimResult {
   stage: AnalogRcStage;
   calculatedCutoffHz: number;
   simulatedCutoffHz: number;
-  engine: 'ngspice' | 'analytical';
+  engine: 'ngspice' | 'analytical' | 'ngspice-error';
   errorPct: number;
   passed: boolean;
+  error?: string;
 }
 
 export interface AutoPowerTreeAndAnalogAuditResult {
@@ -30,7 +31,7 @@ export interface AutoPowerTreeAndAnalogAuditResult {
   discoveredStagesCount: number;
   rcStages: AnalogRcStage[];
   rcSimulations: AnalogRcSimResult[];
-  engine: 'ngspice' | 'analytical';
+  engine: 'ngspice' | 'analytical' | 'ngspice-error';
   ngspiceVersion: string;
   passed: boolean;
   warnings: string[];
@@ -104,9 +105,6 @@ async function simulateRcStage(stage: AnalogRcStage, spice: SpiceEnginePort, max
   const acStopHz = Math.min(1e9, fc * 100);
   const measure = stage.kind === 'low_pass' ? measureAcCutoffHz : measureHighPassCutoffHz;
 
-  let engine: 'ngspice' | 'analytical' = 'analytical';
-  let simulatedCutoffHz: number | null = null;
-
   if (spice.available) {
     const deck =
       stage.kind === 'low_pass'
@@ -126,31 +124,52 @@ async function simulateRcStage(stage: AnalogRcStage, spice: SpiceEnginePort, max
             acStopHz,
           );
     const run = await spice.runDeck(deck);
-    if (run.ok) {
-      const ac = parseNgspicePrintTable(run.stdout).ac;
-      const measured = ac.length >= 6 ? measure(ac) : null;
-      if (measured !== null && measured > 0) {
-        simulatedCutoffHz = measured;
-        engine = 'ngspice';
-      }
+    if (!run.ok) {
+      return {
+        stage,
+        calculatedCutoffHz: fc,
+        simulatedCutoffHz: 0,
+        engine: 'ngspice-error',
+        errorPct: 100,
+        passed: false,
+        error: run.stderr.trim() || 'NGspice execution failed',
+      };
     }
+    const ac = parseNgspicePrintTable(run.stdout).ac;
+    const measured = ac.length >= 6 ? measure(ac) : null;
+    if (measured === null || !Number.isFinite(measured) || measured <= 0) {
+      return {
+        stage,
+        calculatedCutoffHz: fc,
+        simulatedCutoffHz: 0,
+        engine: 'ngspice-error',
+        errorPct: 100,
+        passed: false,
+        error: run.stderr.trim() || `NGspice returned unreadable AC sweep (${ac.length} points)`,
+      };
+    }
+    const errorPct = fc > 0 ? round3((Math.abs(measured - fc) / fc) * 100) : 0;
+    return {
+      stage,
+      calculatedCutoffHz: fc,
+      simulatedCutoffHz: measured,
+      engine: 'ngspice',
+      errorPct,
+      passed: errorPct <= maxErrorPct,
+    };
   }
 
-  if (simulatedCutoffHz === null) {
-    const fallback =
-      stage.kind === 'low_pass'
-        ? simulateAcBodeFallback(stage.resistanceOhm, stage.capacitanceF, acStartHz, acStopHz, 80)
-        : simulateHighPassFallback(stage.resistanceOhm, stage.capacitanceF, acStartHz, acStopHz, 80);
-    simulatedCutoffHz = measure(fallback) ?? fc;
-    engine = 'analytical';
-  }
-
+  const fallback =
+    stage.kind === 'low_pass'
+      ? simulateAcBodeFallback(stage.resistanceOhm, stage.capacitanceF, acStartHz, acStopHz, 80)
+      : simulateHighPassFallback(stage.resistanceOhm, stage.capacitanceF, acStartHz, acStopHz, 80);
+  const simulatedCutoffHz = measure(fallback) ?? fc;
   const errorPct = fc > 0 ? round3((Math.abs(simulatedCutoffHz - fc) / fc) * 100) : 0;
   return {
     stage,
     calculatedCutoffHz: fc,
     simulatedCutoffHz,
-    engine,
+    engine: 'analytical',
     errorPct,
     passed: Number.isFinite(simulatedCutoffHz) && simulatedCutoffHz > 0 && errorPct <= maxErrorPct,
   };
@@ -178,12 +197,22 @@ export async function runAutoPowerTreeAndAnalogAudit(
 
   const warnings = [...powerTree.warnings];
   for (const sim of rcSimulations) {
-    if (!sim.passed) {
+    if (sim.engine === 'ngspice-error') {
+      warnings.push(
+        `RC ${sim.stage.kind} (${sim.stage.resistorDesignator}/${sim.stage.capacitorDesignator}) NGspice failed: ${sim.error ?? 'execution error'}`,
+      );
+    } else if (!sim.passed) {
       warnings.push(
         `RC ${sim.stage.kind} (${sim.stage.resistorDesignator}/${sim.stage.capacitorDesignator}) cutoff mismatch: sim=${sim.simulatedCutoffHz}Hz vs calc=${sim.calculatedCutoffHz}Hz (${sim.errorPct}%)`,
       );
     }
   }
+
+  const engine: AutoPowerTreeAndAnalogAuditResult['engine'] = rcSimulations.some((r) => r.engine === 'ngspice-error')
+    ? 'ngspice-error'
+    : rcSimulations.some((r) => r.engine === 'ngspice')
+      ? 'ngspice'
+      : 'analytical';
 
   return {
     powerTree,
@@ -191,7 +220,7 @@ export async function runAutoPowerTreeAndAnalogAudit(
     discoveredStagesCount: allStages.length,
     rcStages: selectedStages,
     rcSimulations,
-    engine: rcSimulations.some((r) => r.engine === 'ngspice') ? 'ngspice' : 'analytical',
+    engine,
     ngspiceVersion: spice.available ? spice.version : 'unavailable',
     passed: warnings.length === 0 && rcSimulations.every((r) => r.passed),
     warnings,

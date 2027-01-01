@@ -37,7 +37,17 @@ export interface PcbStackupSummary {
   outerCopperThicknessMm: number;
   outerDielectricHeightMm: number;
   outerDielectricEr: number;
-  source: 'lceda-live-stackup' | 'epcb2-4layer-jlc-default' | 'epcb2-2layer-jlc-default';
+  /** False when dielectric geometry is unmeasured (e.g. >=6-layer or non-standard count without live stackup). */
+  dielectricKnown: boolean;
+  /** Outer dielectric thickness in mm, or null when unmeasured. */
+  dielectricThicknessMm: number | null;
+  /** Outer dielectric relative permittivity (Er), or null when unmeasured. */
+  dielectricEr: number | null;
+  source:
+    | 'lceda-live-stackup'
+    | 'epcb2-4layer-jlc-default'
+    | 'epcb2-2layer-jlc-default'
+    | 'epcb2-unmeasured-multilayer';
   layers: NormalizedStackupLayer[];
 }
 
@@ -96,8 +106,22 @@ export function parseEpcb2StackupSummary(
     const inUse = body.use !== false;
     if (isCopperId && inUse) {
       enabledCopper.set(lid, {
-        name: typeof body.layerName === 'string' ? body.layerName : `Layer${lid}`,
-        type: typeof body.layerType === 'string' ? body.layerType : lid >= 15 ? 'INNER' : 'SIGNAL',
+        name:
+          typeof body.layerName === 'string' && body.layerName.trim()
+            ? body.layerName.trim()
+            : lid === 1
+              ? 'Top Layer'
+              : lid === 2
+                ? 'Bottom Layer'
+                : `Inner${lid - 14}`,
+        type:
+          typeof body.layerType === 'string' && body.layerType.trim()
+            ? body.layerType.trim()
+            : lid === 1
+              ? 'TOP'
+              : lid === 2
+                ? 'BOTTOM'
+                : 'INNER',
       });
     }
   }
@@ -148,33 +172,39 @@ export function parseEpcb2StackupSummary(
   const liveFirstDiel = liveSubstrates[0];
   const requiredDielectrics = Math.max(1, copperLayerCount - 1);
 
-  // Use live stackup directly only when it has both all copper layers AND >= (N-1) substrate dielectric layers
+  // Use live stackup directly only when copper count matches AND >= (N-1) substrate dielectric layers exist
   if (
     liveLayers.length > 0 &&
-    liveCopperCount >= copperLayerCount &&
+    liveCopperCount === copperLayerCount &&
     liveSubstrates.length >= requiredDielectrics &&
     liveFirstDiel
   ) {
+    const outerEr = liveFirstDiel.permittivity > 1 ? liveFirstDiel.permittivity : 4.5;
     return {
       copperLayerCount,
       copperLayerIds,
       totalThicknessMm: toMm(liveStackup!.totalThickness, unit),
       outerCopperThicknessMm: liveTopCu?.thicknessMm && liveTopCu.thicknessMm > 0 ? liveTopCu.thicknessMm : 0.035,
       outerDielectricHeightMm: liveFirstDiel.thicknessMm,
-      outerDielectricEr: liveFirstDiel.permittivity > 1 ? liveFirstDiel.permittivity : 4.5,
+      outerDielectricEr: outerEr,
+      dielectricKnown: true,
+      dielectricThicknessMm: liveFirstDiel.thicknessMm,
+      dielectricEr: outerEr,
       source: 'lceda-live-stackup',
       layers: liveLayers,
     };
   }
 
-  // Synthesize standard JLCPCB JLC04161H-7628 4-layer stackup when Inner1/Inner2 are enabled
-  if (copperLayerCount >= 4) {
+  // Synthesize standard JLCPCB JLC04161H-7628 4-layer stackup ONLY for 4-layer boards
+  if (copperLayerCount === 4) {
+    const inner1Id = copperLayerIds[1] ?? 15;
+    const inner2Id = copperLayerIds[2] ?? 16;
     const layers: NormalizedStackupLayer[] = [
       { layerId: 1, layerName: 'Top Layer', layerType: 'TOP', kind: 'copper', material: 'Copper (1oz)', thicknessMm: 0.035, permittivity: 0, lossTangent: 0, zIndex: 1000 },
       { layerId: 361, layerName: 'Prepreg 7628', layerType: 'SUBSTRATE', kind: 'dielectric', material: 'FR4-7628', thicknessMm: 0.21, permittivity: 4.6, lossTangent: 0.02, zIndex: 1001 },
-      { layerId: 15, layerName: 'Inner1 (GND)', layerType: 'INNER', kind: 'copper', material: 'Copper (0.5oz)', thicknessMm: 0.0175, permittivity: 0, lossTangent: 0, zIndex: 2000 },
+      { layerId: inner1Id, layerName: 'Inner1 (GND)', layerType: 'INNER', kind: 'copper', material: 'Copper (0.5oz)', thicknessMm: 0.0175, permittivity: 0, lossTangent: 0, zIndex: 2000 },
       { layerId: 362, layerName: 'Core FR4', layerType: 'SUBSTRATE', kind: 'dielectric', material: 'FR4-Core', thicknessMm: 1.065, permittivity: 4.5, lossTangent: 0.02, zIndex: 2001 },
-      { layerId: 16, layerName: 'Inner2 (PWR)', layerType: 'INNER', kind: 'copper', material: 'Copper (0.5oz)', thicknessMm: 0.0175, permittivity: 0, lossTangent: 0, zIndex: 3000 },
+      { layerId: inner2Id, layerName: 'Inner2 (PWR)', layerType: 'INNER', kind: 'copper', material: 'Copper (0.5oz)', thicknessMm: 0.0175, permittivity: 0, lossTangent: 0, zIndex: 3000 },
       { layerId: 363, layerName: 'Prepreg 7628', layerType: 'SUBSTRATE', kind: 'dielectric', material: 'FR4-7628', thicknessMm: 0.21, permittivity: 4.6, lossTangent: 0.02, zIndex: 3001 },
       { layerId: 2, layerName: 'Bottom Layer', layerType: 'BOTTOM', kind: 'copper', material: 'Copper (1oz)', thicknessMm: 0.035, permittivity: 0, lossTangent: 0, zIndex: 9000 },
     ];
@@ -185,19 +215,63 @@ export function parseEpcb2StackupSummary(
       outerCopperThicknessMm: 0.035,
       outerDielectricHeightMm: 0.21,
       outerDielectricEr: 4.6,
+      dielectricKnown: true,
+      dielectricThicknessMm: 0.21,
+      dielectricEr: 4.6,
       source: 'epcb2-4layer-jlc-default',
       layers,
     };
   }
 
+  // Standard 2-layer JLCPCB default ONLY when copperLayerCount === 2
+  if (copperLayerCount === 2) {
+    const layers: NormalizedStackupLayer[] = [
+      { layerId: 1, layerName: 'Top Layer', layerType: 'TOP', kind: 'copper', material: 'Copper (1oz)', thicknessMm: 0.035, permittivity: 0, lossTangent: 0, zIndex: 1000 },
+      { layerId: 361, layerName: 'Core FR4', layerType: 'SUBSTRATE', kind: 'dielectric', material: 'FR4-Core', thicknessMm: 1.51, permittivity: 4.5, lossTangent: 0.02, zIndex: 5000 },
+      { layerId: 2, layerName: 'Bottom Layer', layerType: 'BOTTOM', kind: 'copper', material: 'Copper (1oz)', thicknessMm: 0.035, permittivity: 0, lossTangent: 0, zIndex: 9000 },
+    ];
+    return {
+      copperLayerCount,
+      copperLayerIds,
+      totalThicknessMm: 1.6,
+      outerCopperThicknessMm: 0.035,
+      outerDielectricHeightMm: 1.51,
+      outerDielectricEr: 4.5,
+      dielectricKnown: true,
+      dielectricThicknessMm: 1.51,
+      dielectricEr: 4.5,
+      source: 'epcb2-2layer-jlc-default',
+      layers,
+    };
+  }
+
+  // Unmeasured multilayer (>=6 layers) or odd/non-standard copper counts: preserve exact copper list, do NOT fabricate 4L defaults
+  const unmeasuredCopperLayers: NormalizedStackupLayer[] = copperLayerIds.map((id, idx) => {
+    const info = enabledCopper.get(id);
+    return {
+      layerId: id,
+      layerName: info?.name ?? (id === 1 ? 'Top Layer' : id === 2 ? 'Bottom Layer' : `Layer${id}`),
+      layerType: info?.type ?? (id === 1 ? 'TOP' : id === 2 ? 'BOTTOM' : 'INNER'),
+      kind: 'copper',
+      material: 'Copper (unmeasured)',
+      thicknessMm: 0,
+      permittivity: 0,
+      lossTangent: 0,
+      zIndex: id === 2 ? 9000 : (idx + 1) * 1000,
+    };
+  });
+
   return {
     copperLayerCount,
     copperLayerIds,
-    totalThicknessMm: liveStackup ? toMm(liveStackup.totalThickness, unit) : 1.6,
-    outerCopperThicknessMm: liveTopCu?.thicknessMm && liveTopCu.thicknessMm > 0 ? liveTopCu.thicknessMm : 0.035,
-    outerDielectricHeightMm: liveFirstDiel?.thicknessMm ?? 1.51,
-    outerDielectricEr: liveFirstDiel && liveFirstDiel.permittivity > 1 ? liveFirstDiel.permittivity : 4.5,
-    source: liveLayers.length > 0 ? 'lceda-live-stackup' : 'epcb2-2layer-jlc-default',
-    layers: liveLayers,
+    totalThicknessMm: 0,
+    outerCopperThicknessMm: 0,
+    outerDielectricHeightMm: 0,
+    outerDielectricEr: 0,
+    dielectricKnown: false,
+    dielectricThicknessMm: null,
+    dielectricEr: null,
+    source: 'epcb2-unmeasured-multilayer',
+    layers: unmeasuredCopperLayers,
   };
 }

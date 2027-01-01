@@ -21,7 +21,7 @@
 | **多厂商真机沙箱打榜** | **24 家独立全球模型厂商（20 家实测 PASS）· 181 轮**真实沙箱评测，181/181 SHA-256 哈希链账本验签通过，含 7 厂商长程上下文消融（Token 降幅 43.7%–81.3%） | 门户首页 · 点击任意试次展开 L1–L5 明细、原理图 PNG 与账本抽屉 |
 | **分级真板基准目录** | **7 块真实 `.eprj3` 硬件板 × 60 道分级任务**（覆盖 `T1`–`T10`，含原生 4 层 `JLC04161H-7628` 工业传感器集线板） | `/tasks.html` · 按 `T1–T10` / 难度 / 板卡筛选 |
 | **三端跨平台 Oracle 校准** | macOS / Ubuntu 26.04 / Windows 11 统一 `JLCEDA Pro v4.1.148.7025a4ca` × 60 题 = **360/360** 无头校准（`0% FPR / 0% FNR / 0 ERROR / 0 泄漏会话`） | `/calibration.html` · 三端指标与 P50/P95 时延矩阵 |
-| **5 引擎形式化验证证书** | **Lean 4（9 定理 · 0 `sorry`）** + **Z3 SMT（4 定理 + UNSAT Core）** + **Quint（2,000 轨迹）** + **TLA+ TLC（326 状态穷举）** + **Hypothesis（直测 `dist/`）**，实捕并修复 4 个真实边界缺陷（`BUG-FV-01`–`BUG-FV-04`） | `/calibration.html#formalVerificationCert` |
+| **5 引擎形式化验证证书** | **Lean 4（11 定理 · 0 `sorry`）** + **Z3 SMT（4 定理 + UNSAT Core）** + **Quint（2,000 轨迹）** + **TLA+ TLC（1,285 状态穷举）** + **Hypothesis（直测 `dist/`）**，实捕并修复 4 个真实边界缺陷（`BUG-FV-01`–`BUG-FV-04`） | `/calibration.html#formalVerificationCert` |
 | **真实 MIT 工业多层板压测** | **5 块真实 MIT 开源多层板**（含 6 层 5 页 79 器件 `USB_LiDAR_VL53L9` 与 4 层 58 器件 `NeuroDAQ_ADS1299_Shield`），L1 格式报错 **`1,104 → 0`**（根治 `BUG-RW-01`–`BUG-RW-03`） | [docs/REAL_WORLD_ENGINEERING_BENCHMARK.md](./REAL_WORLD_ENGINEERING_BENCHMARK.md) |
 
 ---
@@ -74,7 +74,7 @@ node dist/cli.js studio --port 4546
 
 | 报告文档 | 核心覆盖内容 | 对应机器产物 |
 |---|---|---|
-| [docs/FORMAL_VERIFICATION.md](./FORMAL_VERIFICATION.md) | 5 引擎形式化验证（Lean 4 · 9 定理 / Z3 SMT / Quint / TLA+ TLC / Hypothesis）与 `BUG-FV-01`–`BUG-FV-04` 实证修复 | [`reports/formal-verification-certificate.json`](../reports/formal-verification-certificate.json) |
+| [docs/FORMAL_VERIFICATION.md](./FORMAL_VERIFICATION.md) | 5 引擎形式化验证（Lean 4 · 11 定理 / Z3 SMT / Quint / TLA+ TLC / Hypothesis）与 `BUG-FV-01`–`BUG-FV-04` 实证修复 | [`reports/formal-verification-certificate.json`](../reports/formal-verification-certificate.json) |
 | [docs/REAL_WORLD_ENGINEERING_BENCHMARK.md](./REAL_WORLD_ENGINEERING_BENCHMARK.md) | 5 块真实 MIT 开源多层板（6L LiDAR / 4L EEG / 2L Kraken）压测，`1,104 → 0` L1 修复与 `BUG-RW-01`–`BUG-RW-03` | [`reports/real-world-stress.json`](../reports/real-world-stress.json) |
 | [docs/CROSS_PLATFORM_REPORT.md](./CROSS_PLATFORM_REPORT.md) | macOS / Ubuntu 26.04 / Windows 11 三端统一 `v4.1.148` **360/360** 零误差 Oracle 校准与 4 项跨平台缺陷根治 | [`reports/cross-os/`](../reports/cross-os/) |
 | [docs/MULTI_VENDOR_BENCHMARK_REPORT.md](./MULTI_VENDOR_BENCHMARK_REPORT.md) | **24 家独立全球模型厂商（20 家 PASS）· 181 轮**真机沙箱打榜、`raw` vs `managed` 消融与 `T6–T9` 硬核分化 | [`reports/leaderboard.md`](../reports/leaderboard.md) |

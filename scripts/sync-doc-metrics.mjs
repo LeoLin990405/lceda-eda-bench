@@ -5,6 +5,9 @@
  *
  * Usage:
  *   node scripts/sync-doc-metrics.mjs [--json] [--check] [--files a.md,b.md]
+ *
+ * Optional environment variable:
+ *   EDA_BENCH_PRIVATE_DENYLIST=token1,token2   Comma-separated local private tokens to block
  */
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -13,6 +16,71 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
+
+export const MANDATORY_CONTEST_TAG = '#嘉立创EDA AI生态热身赛';
+
+export const DEFAULT_CHECK_FILES = [
+  'README.md',
+  'docs/JUDGES_GUIDE.md',
+  'AGENTS.md',
+  'docs/BENCHMARK_COMPARISON.md',
+  'docs/COMPETITION_AUDIT.md',
+  'docs/DUAL_MCP_SYNERGY.md',
+];
+
+export const HISTORICAL_CHECK_FILES = ['docs/DEMO_VIDEO_SCRIPT.md'];
+
+export const COMPETITION_TAG_FILES = [
+  'README.md',
+  'docs/JUDGES_GUIDE.md',
+  'docs/BENCHMARK_COMPARISON.md',
+  'docs/COMPETITION_AUDIT.md',
+  'docs/DUAL_MCP_SYNERGY.md',
+  'docs/DEMO_VIDEO_SCRIPT.md',
+];
+
+const OFFICIAL_LCEDA_MCP_TOOLS_COUNT = 3;
+
+function normalizeRelLabel(docLabel) {
+  const normalized = path.isAbsolute(docLabel)
+    ? path.relative(REPO_ROOT, docLabel)
+    : docLabel;
+  return normalized.replace(/\\/g, '/').replace(/^\.\//, '');
+}
+
+function escapeRegex(literal) {
+  return literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function stripEmbeddedDataUris(text) {
+  return text.replace(/data:[a-zA-Z0-9/+.-]+;base64,[A-Za-z0-9+/=\s]+/g, 'data:embedded;base64,REDACTED');
+}
+
+export function buildPrivateLeakRules(denylistEnv = process.env.EDA_BENCH_PRIVATE_DENYLIST) {
+  const rules = [
+    { label: 'macOS personal home path', re: /\/Users\/[A-Za-z0-9._-]+\//g },
+    { label: 'Linux personal home path', re: /\/home\/[A-Za-z0-9._-]+\//g },
+    { label: 'Windows personal home path', re: /C:\\Users\\[A-Za-z0-9._-]+\\/gi },
+    { label: 'private Tailscale hostname', re: /\b[a-z0-9-]+\.tail[0-9a-f]+\.ts\.net\b/gi },
+  ];
+
+  if (typeof denylistEnv === 'string' && denylistEnv.trim()) {
+    const tokens = denylistEnv
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    for (const token of tokens) {
+      const escaped = escapeRegex(token);
+      const needsWordBoundary = /^[A-Za-z0-9_]/.test(token) && /[A-Za-z0-9_]$/.test(token);
+      const pattern = needsWordBoundary ? `\\b${escaped}\\b` : escaped;
+      rules.push({
+        label: 'local private denylist token',
+        re: new RegExp(pattern, 'gi'),
+      });
+    }
+  }
+  return rules;
+}
 
 async function countTasksFromSource() {
   const boardsDir = path.join(REPO_ROOT, 'src', 'tasks', 'boards');
@@ -98,6 +166,7 @@ export async function collectCanonicalMetrics() {
     mcpToolsCount: mcpCounts.mcpToolsCount,
     mcpResourcesCount: mcpCounts.mcpResourcesCount,
     mcpPromptsCount: mcpCounts.mcpPromptsCount,
+    dualMcpToolsCount: mcpCounts.mcpToolsCount + OFFICIAL_LCEDA_MCP_TOOLS_COUNT,
     formalTheoremsCount: Number(formalCert.summary?.leanTheoremsProved ?? 0),
     formalZ3ProofsCount: Number(formalCert.summary?.z3ProofsProved ?? 0),
     formalEnginesPassed: Number(formalCert.summary?.enginesPassed ?? 0),
@@ -110,20 +179,38 @@ export async function collectCanonicalMetrics() {
   };
 }
 
-const PRIVATE_LEAK_CHECKS = [
-  { label: 'macOS personal home path', re: /\/Users\/[A-Za-z0-9._-]+/g },
-  { label: 'Windows personal home path', re: /C:\\Users\\[A-Za-z0-9._-]+/gi },
-  { label: 'private homelab hostname', re: /\b(?:m4a|nucbox|leo-0[123]|ha500|gen8|r4s-direct|datang-direct)\b/gi },
-];
-
-function checkDocText(docLabel, text, metrics) {
+export function checkDocText(docLabel, text, metrics, options = {}) {
   const errors = [];
+  const relLabel = normalizeRelLabel(docLabel);
+  const requireContestTag = options.requireContestTag ?? COMPETITION_TAG_FILES.includes(relLabel);
+  const isHistorical = options.historical ?? HISTORICAL_CHECK_FILES.includes(relLabel);
 
-  for (const rule of PRIVATE_LEAK_CHECKS) {
-    const matches = [...text.matchAll(rule.re)];
+  // 1. Privacy & personal-path hygiene (strip embedded base64 data URIs first to prevent image false positives)
+  const sanitizedText = stripEmbeddedDataUris(text);
+  const leakRules = buildPrivateLeakRules(options.privateDenylist);
+  for (const rule of leakRules) {
+    const matches = [...sanitizedText.matchAll(rule.re)];
     for (const m of matches) {
       errors.push(`${docLabel}: forbidden ${rule.label} detected -> "${m[0]}"`);
     }
+  }
+
+  // 2. Mandatory competition hashtag check on competition deliverables
+  if (requireContestTag && !text.includes(MANDATORY_CONTEST_TAG)) {
+    errors.push(`${docLabel}: missing mandatory competition hashtag "${MANDATORY_CONTEST_TAG}"`);
+  }
+
+  // 3. Historical documents (e.g., recorded v0.8 demo video script) must carry explicit version & date baseline notice
+  //    instead of fabricating unrecorded metrics.
+  if (isHistorical) {
+    const hasBaselineTag = /<!--\s*eda-bench:historical-baseline\s+version=v\d+\.\d+(?:\.\d+)?\s+date=202\d-\d{2}-\d{2}\s*-->/i.test(text);
+    const hasVisibleNotice = /(?:历史基线声明|Historical Baseline Notice)/i.test(text);
+    if (!hasBaselineTag || !hasVisibleNotice) {
+      errors.push(
+        `${docLabel}: historical baseline document must include both an explicit baseline metadata comment (version + date) and visible historical notice`,
+      );
+    }
+    return errors;
   }
 
   const checkNumericPattern = (label, re, expected) => {
@@ -135,10 +222,43 @@ function checkDocText(docLabel, text, metrics) {
     }
   };
 
-  checkNumericPattern('tasksCount', /(\d+)\s*(?:道分级|道基准|道真实|题基准|-Task\b)/g, metrics.tasksCount);
+  checkNumericPattern('tasksCount', /(\d+)\s*(?:道分级|道基准|道真实|题基准|道实机校准任务|-Task\b)/g, metrics.tasksCount);
   checkNumericPattern('tasksCount (× N 题)', /×\s*(\d+)\s*题/g, metrics.tasksCount);
+  checkNumericPattern('tasksCount (English boards & tasks)', /\ball\s+\d+\s+real\s+boards\s*&\s*(\d+)\s+tasks\b/gi, metrics.tasksCount);
+  checkNumericPattern('tasksCount (N tasks / M boards)', /\b(\d+)\s*tasks?\s*\/\s*\d+\s*boards?\b/gi, metrics.tasksCount);
+
   checkNumericPattern('boardsCount', /(\d+)\s*块真实[^。\n]{0,20}?\.eprj3/g, metrics.boardsCount);
-  checkNumericPattern('mcpToolsCount', /(\d+)\s*(?:MCP\s*Tools|个原生\s*Tools|工具\s*`eda-bench mcp`)/g, metrics.mcpToolsCount);
+  checkNumericPattern('boardsCount (English real boards)', /\ball\s+(\d+)\s+real\s+boards\b/gi, metrics.boardsCount);
+  checkNumericPattern('boardsCount (N tasks / M boards)', /\b\d+\s*tasks?\s*\/\s*(\d+)\s*boards?\b/gi, metrics.boardsCount);
+
+  checkNumericPattern('mcpToolsCount', /(\d+)\s*(?:MCP\s*Tools|个原生\s*Tools|工具\s*`eda-bench mcp`)/gi, metrics.mcpToolsCount);
+
+  const checkMcpTriple = (label, re) => {
+    for (const m of text.matchAll(re)) {
+      const tools = Number.parseInt(m[1], 10);
+      const resources = Number.parseInt(m[2], 10);
+      const prompts = Number.parseInt(m[3], 10);
+      if (
+        tools !== metrics.mcpToolsCount ||
+        resources !== metrics.mcpResourcesCount ||
+        prompts !== metrics.mcpPromptsCount
+      ) {
+        errors.push(
+          `${docLabel}: stale ${label} "${m[0].trim()}" (found ${tools}/${resources}/${prompts}, canonical=${metrics.mcpToolsCount}/${metrics.mcpResourcesCount}/${metrics.mcpPromptsCount})`,
+        );
+      }
+    }
+  };
+  checkMcpTriple(
+    'mcpCapabilities',
+    /(\d+)\s*(?:MCP\s*)?Tools\s*[+/]\s*(\d+)\s*Resources(?:\s*\([^)]*\))?\s*[+/]\s*(\d+)\s*Prompts/gi,
+  );
+  checkMcpTriple('mcpCapabilities (compact)', /\b(\d+)T\+(\d+)R\+(\d+)P\b/g);
+
+  const expectedDualTools = metrics.dualMcpToolsCount ?? metrics.mcpToolsCount + OFFICIAL_LCEDA_MCP_TOOLS_COUNT;
+  checkNumericPattern('dualMcpToolsCount', /Dual-MCP\s*(?:共|合计|总计)?\s*(\d+)\s*(?:个)?(?:工具|Tools)/gi, expectedDualTools);
+  checkNumericPattern('dualMcpToolsCount', /(\d+)\s*(?:个)?工具(?:零冲突)?\s*(?:双\s*MCP|Dual-MCP)/gi, expectedDualTools);
+
   checkNumericPattern('formalTheoremsCount', /Lean\s*4[^。\n]{0,24}?(\d+)\s*(?:条)?定理/g, metrics.formalTheoremsCount);
   checkNumericPattern('realWorldBoardsCount', /(\d+)\s*块真实\s*MIT/g, metrics.realWorldBoardsCount);
 
@@ -164,7 +284,7 @@ async function main() {
   const targetFiles =
     filesIdx >= 0 && args[filesIdx + 1]
       ? args[filesIdx + 1].split(',').map((s) => s.trim()).filter(Boolean)
-      : ['README.md', 'docs/JUDGES_GUIDE.md'];
+      : [...DEFAULT_CHECK_FILES, ...HISTORICAL_CHECK_FILES];
 
   const metrics = await collectCanonicalMetrics();
 
@@ -179,7 +299,7 @@ async function main() {
       console.log(JSON.stringify({ ok: allErrors.length === 0, metrics, checkedFiles: targetFiles, errors: allErrors }, null, 2));
     } else if (allErrors.length === 0) {
       console.log(
-        `[OK] Doc metrics & privacy checks passed for ${targetFiles.join(', ')} (tasks=${metrics.tasksCount}, boards=${metrics.boardsCount}, mcpTools=${metrics.mcpToolsCount}, formalTheorems=${metrics.formalTheoremsCount}, crossOsTrials=${metrics.crossOsTrialsCount}, realWorldBoards=${metrics.realWorldBoardsCount}).`,
+        `[OK] Doc metrics & privacy checks passed for ${targetFiles.join(', ')} (tasks=${metrics.tasksCount}, boards=${metrics.boardsCount}, mcp=${metrics.mcpToolsCount}T/${metrics.mcpResourcesCount}R/${metrics.mcpPromptsCount}P, dualMcp=${metrics.dualMcpToolsCount}, formalTheorems=${metrics.formalTheoremsCount}, crossOsTrials=${metrics.crossOsTrialsCount}, realWorldBoards=${metrics.realWorldBoardsCount}).`,
       );
     } else {
       for (const err of allErrors) console.error(`[FAIL] ${err}`);

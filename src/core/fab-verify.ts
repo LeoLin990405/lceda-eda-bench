@@ -4,6 +4,7 @@ import type { GerberArchiveAnalysis } from './gerber-parser.js';
 import type { BomRow, ParsedComponent, ParsedNetlist } from './netlist-parser.js';
 
 export type DeratingProfile = 'desktop' | 'strict' | 'automotive';
+export type FabGateStatus = 'PASS' | 'NEEDS_SIGN_OFF' | 'FAIL';
 
 export interface DeratingProfileConfig {
   profile: DeratingProfile; label: string; capVoltageMultiplier: number;
@@ -43,7 +44,7 @@ export interface FabSignOffGateInput {
 }
 
 export interface FabSignOffGateResult {
-  passed: boolean; profile: DeratingProfile; profileConfig: DeratingProfileConfig;
+  passed: boolean; gateStatus: FabGateStatus; profile: DeratingProfile; profileConfig: DeratingProfileConfig;
   jlcFreeProtoEligible: boolean; inferredCopperLayers: number | null; slotHoleCount: number;
   dnpDesignators: string[]; dnpLeakedInPnp: string[];
   nonOrthogonalRotations: NonOrthogonalRotationItem[]; polarizedRotationDrifts: PolarizedRotationDriftGroup[];
@@ -182,12 +183,12 @@ export function evaluateFabSignOffGate(input: FabSignOffGateInput): FabSignOffGa
   }
   checklist.push({
     item: 'SMT Rotation & Polarity Consistency',
-    status: !input.pickAndPlace ? 'WARN' : nonOrthogonalRotations.length > 0 || polarizedRotationDrifts.length > 0 ? 'WARN' : 'PASS',
+    status: !input.pickAndPlace ? 'WARN' : nonOrthogonalRotations.length > 0 || polarizedRotationDrifts.length > 0 ? 'SIGN_OFF' : 'PASS',
     detail: !input.pickAndPlace ? 'Pick&Place data not provided' : `${nonOrthogonalRotations.length} non-orthogonal SMT angle(s), ${polarizedRotationDrifts.length} polarized drift group(s)`,
   });
 
   // 3. Excellon G85 Slot-Hole & JLCPCB Free-Proto Gate
-  const slotHoleCount = countG85Slots(input.rawExcellonText);
+  const slotHoleCount = Math.max(countG85Slots(input.rawExcellonText), input.gerber?.slots?.length ?? 0);
   if (slotHoleCount > 0) {
     findings.push({
       severity: 'warn', code: 'FAB_SLOT_HOLE_DETECTED', location: 'Drill_PTH_Through.DRL',
@@ -289,6 +290,14 @@ export function evaluateFabSignOffGate(input: FabSignOffGateInput): FabSignOffGa
       requiredAction: 'Verify manufacturer DC-bias C(V) derating curves at operating rail voltage and worst-case temperature.',
     });
   }
+  if (nonOrthogonalRotations.length > 0) {
+    humanSignOffItems.push({
+      id: 'SIGNOFF-NON-ORTHOGONAL-ROT', category: 'non-orthogonal-smt-rotation',
+      designators: nonOrthogonalRotations.map((r) => r.designator).sort(),
+      reason: `${nonOrthogonalRotations.length} rectangular SMT part(s) have non-90° rotation(s) requiring pick-and-place verification.`,
+      requiredAction: 'Confirm non-orthogonal SMT rotations on JLCPCB 3D SMT preview before releasing pick-and-place.',
+    });
+  }
   if (slotHoleCount > 0) {
     humanSignOffItems.push({
       id: 'SIGNOFF-ROUTED-SLOTS', category: 'excellon-routed-slots', designators: [],
@@ -301,10 +310,14 @@ export function evaluateFabSignOffGate(input: FabSignOffGateInput): FabSignOffGa
     detail: humanSignOffItems.length > 0 ? `${humanSignOffItems.length} item(s) deferred to human engineer sign-off` : 'No human sign-off items triggered',
   });
 
-  const passed = findings.every((f) => f.severity !== 'error');
-  const summary = `Fab Sign-Off Gate ${passed ? 'PASS' : 'FAIL'} (${profile}; errors=${findings.filter((f) => f.severity === 'error').length}, warns=${findings.filter((f) => f.severity === 'warn').length}, signOff=${humanSignOffItems.length}, freeProto=${jlcFreeProtoEligible}).`;
+  const hasHardErrors = findings.some((f) => f.severity === 'error');
+  const hasManufacturingAnomalies =
+    slotHoleCount > 0 || nonOrthogonalRotations.length > 0 || polarizedRotationDrifts.length > 0;
+  const gateStatus: FabGateStatus = hasHardErrors ? 'FAIL' : hasManufacturingAnomalies ? 'NEEDS_SIGN_OFF' : 'PASS';
+  const passed = gateStatus === 'PASS';
+  const summary = `Fab Sign-Off Gate ${gateStatus} (${profile}; errors=${findings.filter((f) => f.severity === 'error').length}, warns=${findings.filter((f) => f.severity === 'warn').length}, signOff=${humanSignOffItems.length}, freeProto=${jlcFreeProtoEligible}).`;
   return {
-    passed, profile, profileConfig, jlcFreeProtoEligible, inferredCopperLayers, slotHoleCount,
+    passed, gateStatus, profile, profileConfig, jlcFreeProtoEligible, inferredCopperLayers, slotHoleCount,
     dnpDesignators, dnpLeakedInPnp, nonOrthogonalRotations, polarizedRotationDrifts,
     checklist, humanSignOffItems, findings, summary,
   };

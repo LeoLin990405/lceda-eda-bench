@@ -82,13 +82,28 @@ export class NgspiceCliDriver implements SpiceEnginePort {
         durationMs: Date.now() - start,
       };
     } catch (err) {
-      const e = err as { stdout?: string; stderr?: string; message?: string };
+      const e = err as {
+        stdout?: string;
+        stderr?: string;
+        message?: string;
+        killed?: boolean;
+        signal?: string;
+        code?: number | string;
+      };
+      const timedOut = Boolean(
+        e.killed || e.signal === 'SIGTERM' || e.signal === 'SIGKILL' || e.code === 'ETIMEDOUT',
+      );
+      const rawErr = (e.stderr ?? '').trim() || (e.message ?? String(err)).trim();
+      const stderr =
+        timedOut && !/timeout|timed out/i.test(rawErr)
+          ? `ngspice timed out after ${timeoutMs}ms${rawErr ? `: ${rawErr}` : ''}`
+          : rawErr || 'ngspice execution failed';
       return {
         ok: false,
         engine: 'ngspice',
         version: this.version,
         stdout: e.stdout ?? '',
-        stderr: e.stderr ?? e.message ?? String(err),
+        stderr,
         durationMs: Date.now() - start,
       };
     } finally {

@@ -17,20 +17,37 @@ export function evaluateL2Layout(
 ): LayerResult {
   const overlapCount = Array.isArray(probe.overlaps?.overlaps) ? probe.overlaps.overlaps.length : 0;
   const maxOverlaps = task?.assertions.maxComponentOverlaps ?? 0;
+  const persistOk = probe.persisted?.ok === true;
+  const consistentTimeout = probe.consistent?.timeout === true;
+  const consistentOk = probe.consistent?.ok === true && !consistentTimeout;
+  const overlapsError = probe.exportErrors?.overlaps;
   const findings: LayerResult['findings'] = [];
 
-  if (!probe.persisted?.ok) {
+  if (!persistOk) {
     findings.push({
       severity: 'error',
       code: 'PERSIST_NOT_READY',
       message: `waitForPersistReady failed: ${JSON.stringify(probe.persisted)}`,
     });
   }
-  if (probe.consistent?.timeout) {
+  if (consistentTimeout) {
     findings.push({
       severity: 'error',
       code: 'CANVAS_CONSISTENCY_TIMEOUT',
       message: 'waitForAllDocsConsistent timed out.',
+    });
+  } else if (!consistentOk) {
+    findings.push({
+      severity: 'error',
+      code: 'CANVAS_NOT_CONSISTENT',
+      message: `waitForAllDocsConsistent failed: ${JSON.stringify(probe.consistent)}`,
+    });
+  }
+  if (overlapsError) {
+    findings.push({
+      severity: 'error',
+      code: 'INFRA_PROBE_OVERLAPS_FAILED',
+      message: `checkComponentOverlaps bridge call failed: ${overlapsError}`,
     });
   }
   if (overlapCount > maxOverlaps) {
@@ -41,12 +58,12 @@ export function evaluateL2Layout(
     });
   }
 
-  const verdict: Verdict =
-    !probe.persisted?.ok || probe.consistent?.timeout
-      ? 'ERROR'
-      : overlapCount > maxOverlaps
-        ? 'FAIL'
-        : 'PASS';
+  const infraError = !persistOk || !consistentOk || Boolean(overlapsError);
+  const verdict: Verdict = infraError
+    ? 'ERROR'
+    : overlapCount > maxOverlaps
+      ? 'FAIL'
+      : 'PASS';
 
   const sheetCount = probe.overlaps?.sheetCount ?? 1;
   return {
@@ -55,14 +72,16 @@ export function evaluateL2Layout(
     summary:
       verdict === 'PASS'
         ? `Persist & canvas consistent${sheetCount > 1 ? ` across ${sheetCount} sheets` : ''}; ${probe.overlaps?.checkedCount ?? 0} components checked, 0 overlaps.`
-        : `L2 failed (${overlapCount} overlaps across ${sheetCount} sheet(s), persistOk=${Boolean(probe.persisted?.ok)}).`,
+        : verdict === 'ERROR'
+          ? `L2 infra error (persistOk=${persistOk}, consistentOk=${consistentOk}${overlapsError ? `, overlapsError=${overlapsError}` : ''}).`
+          : `L2 failed (${overlapCount} overlaps across ${sheetCount} sheet(s), persistOk=${persistOk}, consistentOk=${consistentOk}).`,
     durationMs,
     metrics: {
       sheetCount,
       checkedComponents: probe.overlaps?.checkedCount ?? 0,
       overlapCount,
-      persistOk: Boolean(probe.persisted?.ok),
-      consistentOk: Boolean(probe.consistent?.ok),
+      persistOk,
+      consistentOk,
     },
     findings,
   };
@@ -80,34 +99,45 @@ export function evaluateL3Drc(
   let drcFatalOrError = 0;
   let drcDisallowedWarn = 0;
   let drcAllowedWarn = 0;
+  let infraError = false;
 
-  for (const v of probe.drcViolations) {
-    const type = (v.type ?? 'error').toLowerCase();
-    const rule = (v.rule ?? 'UNKNOWN').toUpperCase();
-    const targets = (v.primitives ?? []).map((x) => x.name || x.primitiveId).filter(Boolean).join(', ');
-    if (type === 'fatalerror' || type === 'error') {
-      drcFatalOrError++;
-      findings.push({
-        severity: 'error',
-        code: `DRC_${rule}`,
-        message: `${v.message ?? rule}${targets ? ` [${targets}]` : ''}`,
-        location: targets || undefined,
-      });
-    } else if (allowedWarns.has(rule)) {
-      drcAllowedWarn++;
-      findings.push({
-        severity: 'info',
-        code: `DRC_ALLOWED_${rule}`,
-        message: `Allowed benign warning ${rule}${targets ? ` [${targets}]` : ''}`,
-      });
-    } else {
-      drcDisallowedWarn++;
-      findings.push({
-        severity: 'error',
-        code: `DRC_WARN_${rule}`,
-        message: `Disallowed DRC warning ${rule}${targets ? ` [${targets}]` : ''}`,
-        location: targets || undefined,
-      });
+  const schDrcError = probe.exportErrors?.schDrc;
+  if (schDrcError) {
+    infraError = true;
+    findings.push({
+      severity: 'error',
+      code: 'INFRA_PROBE_SCH_DRC_FAILED',
+      message: `Schematic DRC bridge probe failed: ${schDrcError}`,
+    });
+  } else {
+    for (const v of probe.drcViolations ?? []) {
+      const type = (v.type ?? 'error').toLowerCase();
+      const rule = (v.rule ?? 'UNKNOWN').toUpperCase();
+      const targets = (v.primitives ?? []).map((x) => x.name || x.primitiveId).filter(Boolean).join(', ');
+      if (type === 'fatalerror' || type === 'error') {
+        drcFatalOrError++;
+        findings.push({
+          severity: 'error',
+          code: `DRC_${rule}`,
+          message: `${v.message ?? rule}${targets ? ` [${targets}]` : ''}`,
+          location: targets || undefined,
+        });
+      } else if (allowedWarns.has(rule)) {
+        drcAllowedWarn++;
+        findings.push({
+          severity: 'info',
+          code: `DRC_ALLOWED_${rule}`,
+          message: `Allowed benign warning ${rule}${targets ? ` [${targets}]` : ''}`,
+        });
+      } else {
+        drcDisallowedWarn++;
+        findings.push({
+          severity: 'error',
+          code: `DRC_WARN_${rule}`,
+          message: `Disallowed DRC warning ${rule}${targets ? ` [${targets}]` : ''}`,
+          location: targets || undefined,
+        });
+      }
     }
   }
 
@@ -115,7 +145,15 @@ export function evaluateL3Drc(
   let pcbDrcErrorCount = 0;
   let pcbRatlineCount = 0;
   if (pcbSpec) {
-    if (!probe.pcb) {
+    const pcbProbeError = probe.exportErrors?.pcb;
+    if (pcbProbeError) {
+      infraError = true;
+      findings.push({
+        severity: 'error',
+        code: 'INFRA_PROBE_PCB_FAILED',
+        message: `PCB document bridge probe failed: ${pcbProbeError}`,
+      });
+    } else if (!probe.pcb) {
       pcbFailed = true;
       findings.push({
         severity: 'error',
@@ -127,11 +165,16 @@ export function evaluateL3Drc(
       pcbDrcErrorCount = pcbRes.pcbDrcErrorCount;
       pcbRatlineCount = pcbRes.ratlineCount;
       findings.push(...pcbRes.findings);
-      if (!pcbRes.passed) pcbFailed = true;
+      if (pcbRes.infraError || pcbRes.verdict === 'ERROR') infraError = true;
+      else if (!pcbRes.passed) pcbFailed = true;
     }
   }
 
-  const verdict: Verdict = drcFatalOrError > 0 || drcDisallowedWarn > 0 || pcbFailed ? 'FAIL' : 'PASS';
+  const verdict: Verdict = infraError
+    ? 'ERROR'
+    : drcFatalOrError > 0 || drcDisallowedWarn > 0 || pcbFailed
+      ? 'FAIL'
+      : 'PASS';
   return {
     layer: 'L3_DRC',
     verdict,
@@ -140,15 +183,17 @@ export function evaluateL3Drc(
         ? pcbSpec
           ? `0 SCH DRC errors, 0 PCB DRC errors, 0 unrouted ratlines (${drcAllowedWarn} allowed notice).`
           : `0 electrical DRC errors, 0 disallowed warnings (${drcAllowedWarn} allowed notice).`
-        : pcbFailed
-          ? `DRC failed: SCH=${drcFatalOrError}, PCB=${pcbDrcErrorCount} error(s), ratlines=${pcbRatlineCount}.`
-          : `DRC failed: ${drcFatalOrError} error(s), ${drcDisallowedWarn} disallowed warning(s).`,
+        : verdict === 'ERROR'
+          ? `DRC probe infrastructure error (${findings.filter((f) => f.code.startsWith('INFRA_')).map((f) => f.code).join(', ')}).`
+          : pcbFailed
+            ? `DRC failed: SCH=${drcFatalOrError}, PCB=${pcbDrcErrorCount} error(s), ratlines=${pcbRatlineCount}.`
+            : `DRC failed: ${drcFatalOrError} error(s), ${drcDisallowedWarn} disallowed warning(s).`,
     durationMs: 0,
     metrics: {
       drcFatalOrError,
       drcDisallowedWarn,
       drcAllowedWarn,
-      drcTotal: probe.drcViolations.length,
+      drcTotal: (probe.drcViolations ?? []).length,
       ...(pcbSpec ? { pcbDrcErrorCount, pcbRatlineCount } : {}),
     },
     findings,
@@ -162,10 +207,26 @@ export function mergePcbSyncAndFabIntoL4(
   pcbSpec: PcbAssertions,
   epcb2Text?: string,
 ): LayerResult {
+  const pcbProbeError = probe.exportErrors?.pcb;
+  if (pcbProbeError) {
+    return {
+      ...l4,
+      verdict: 'ERROR',
+      summary: `${l4.summary} | PCB probe infrastructure error: ${pcbProbeError}`,
+      findings: [
+        ...l4.findings,
+        {
+          severity: 'error',
+          code: 'INFRA_PROBE_PCB_FAILED',
+          message: `PCB document bridge probe failed: ${pcbProbeError}`,
+        },
+      ],
+    };
+  }
   if (!probe.pcb) {
     return {
       ...l4,
-      verdict: 'FAIL',
+      verdict: l4.verdict === 'ERROR' ? 'ERROR' : 'FAIL',
       summary: `${l4.summary} | PCB sync/fab failed: PCB document missing.`,
       findings: [
         ...l4.findings,
@@ -195,8 +256,15 @@ export function mergePcbSyncAndFabIntoL4(
 
   const dfmPassed = dfmRes ? dfmRes.passed : true;
   const piPassed = piRes ? piRes.passed : true;
+  const hasInfraError = l4.verdict === 'ERROR' || syncRes.infraError || syncRes.verdict === 'ERROR';
   const allPassed = syncRes.passed && dfmPassed && piPassed;
-  const verdict: Verdict = l4.verdict === 'PASS' && allPassed ? 'PASS' : 'FAIL';
+  const verdict: Verdict = hasInfraError
+    ? 'ERROR'
+    : l4.verdict === 'FAIL' || !allPassed
+      ? 'FAIL'
+      : l4.verdict === 'INCONCLUSIVE'
+        ? 'INCONCLUSIVE'
+        : 'PASS';
   const dfmTag = dfmRes?.gerber?.outline
     ? `, DFM=${dfmRes.gerber.outline.widthMm}x${dfmRes.gerber.outline.heightMm}mm, drills=${dfmRes.gerber.totalHoles} (min=${dfmRes.gerber.minDrillMm ?? 0}mm), PnP=${dfmRes.pickAndPlace?.rows.length ?? 0}`
     : '';
@@ -204,9 +272,11 @@ export function mergePcbSyncAndFabIntoL4(
   return {
     ...l4,
     verdict,
-    summary: allPassed
-      ? `${l4.summary} | PCB sync & DFM OK (${probe.pcb.componentDesignators.length} footprints, Gerber=${probe.pcb.gerberBytes}B, PnP=${probe.pcb.pickAndPlaceBytes}B${dfmTag}).${piTag}`
-      : `${l4.summary} | PCB sync/DFM/PI failed (missing=${syncRes.missingOnPcb.length}, extra=${syncRes.extraOnPcb.length}, gerberOk=${syncRes.gerberOk}, pnpOk=${syncRes.pickAndPlaceOk}, dfmOk=${dfmPassed}, piOk=${piPassed}).${piTag}`,
+    summary: hasInfraError
+      ? `${l4.summary} | PCB sync/fab probe infrastructure error (${syncRes.findings.filter((f) => f.code.startsWith('INFRA_')).map((f) => f.code).join(', ') || 'ERROR'}).${piTag}`
+      : allPassed
+        ? `${l4.summary} | PCB sync & DFM OK (${probe.pcb.componentDesignators.length} footprints, Gerber=${probe.pcb.gerberBytes}B, PnP=${probe.pcb.pickAndPlaceBytes}B${dfmTag}).${piTag}`
+        : `${l4.summary} | PCB sync/DFM/PI failed (missing=${syncRes.missingOnPcb.length}, extra=${syncRes.extraOnPcb.length}, gerberOk=${syncRes.gerberOk}, pnpOk=${syncRes.pickAndPlaceOk}, dfmOk=${dfmPassed}, piOk=${piPassed}).${piTag}`,
     metrics: {
       ...l4.metrics,
       pcbFootprintCount: probe.pcb.componentDesignators.length,
@@ -245,7 +315,14 @@ export function mergePhysicsSimIntoL4(
   simSpec: PhysicsSimSpec,
 ): { layer: LayerResult; spiceCirText: string } {
   const sim = evaluatePhysicsSimulation(netlist, simSpec);
-  const verdict: Verdict = l4.verdict === 'PASS' && sim.passed ? 'PASS' : 'FAIL';
+  const verdict: Verdict =
+    l4.verdict === 'ERROR'
+      ? 'ERROR'
+      : l4.verdict === 'FAIL' || !sim.passed
+        ? 'FAIL'
+        : l4.verdict === 'INCONCLUSIVE'
+          ? 'INCONCLUSIVE'
+          : 'PASS';
   const summaryNote = sim.measurements.map((m) => m.detail).join('; ');
   const simMetrics: Record<string, number | string | boolean | null> = {
     simPassed: sim.passed,

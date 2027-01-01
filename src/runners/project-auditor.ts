@@ -46,15 +46,18 @@ export interface AuditPowerTreeSummary {
   asciiTree: string;
   rcSimResults: AuditRcSimSummary[];
   discoveredStagesCount: number;
-  engine: 'ngspice' | 'analytical';
+  engine: 'ngspice' | 'ngspice-error' | 'analytical';
   ngspiceVersion: string;
   passed: boolean;
   warnings: string[];
 }
 
+export type AuditFabGateStatus = 'PASS' | 'NEEDS_SIGN_OFF' | 'FAIL' | 'NOT_RUN';
+
 export interface AuditFabSignOffSummary {
   profile: DeratingProfile;
   passed: boolean;
+  gateStatus?: Exclude<AuditFabGateStatus, 'NOT_RUN'>;
   jlcFreeProtoEligible: boolean;
   slotHoleCount: number;
   dnpDesignators: string[];
@@ -94,6 +97,8 @@ export interface AuditSummaryRecord {
   sourceProjectPath: string;
   cliVersion: string;
   verdict: Verdict;
+  fiveLayerVerdict?: Verdict;
+  fabGateStatus?: AuditFabGateStatus;
   score: number;
   failureMode: FailureMode;
   totalDurationMs: number;
@@ -141,6 +146,25 @@ async function resolveEprj3Target(inputPath: string): Promise<{ projectDir: stri
   return { projectDir: path.dirname(abs), eprj3Filename: path.basename(abs), eprj3Path: abs };
 }
 
+function toPublicProjectPath(absPath: string, cwd = process.cwd()): string {
+  const resolved = path.resolve(absPath);
+  const rel = path.relative(path.resolve(cwd), resolved);
+  if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
+    return rel.split(path.sep).join('/');
+  }
+  return `<project-dir>/${path.basename(resolved)}`;
+}
+
+function toPublicOutDir(absOutDir: string, runId: string, cwd = process.cwd()): string {
+  const resolved = path.resolve(absOutDir);
+  const rel = path.relative(path.resolve(cwd), resolved);
+  if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) {
+    return rel.split(path.sep).join('/');
+  }
+  const cleanRunId = runId.replace(/[^a-zA-Z0-9._-]/g, '_');
+  return cleanRunId.startsWith('audit-') ? `runs/${cleanRunId}` : `runs/audit-${cleanRunId}`;
+}
+
 /**
  * One-command task-agnostic hardware project auditor (`eda-bench audit`).
  * Safely copies any .eprj3 project into an isolated JLCEDA Pro sandbox (never mutating the source),
@@ -157,6 +181,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
 
   const sandbox = await createSandboxCopy(target.projectDir, target.eprj3Filename, runId);
   let report: JudgeReport;
+  let sandboxEpcbText: string | null = null;
   try {
     report = await judgeProject({
       eprj3Path: sandbox.eprj3Path,
@@ -166,6 +191,17 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
       driver: opts.driver,
       cliVersionOverride: opts.cliVersionOverride,
     });
+    // Capture PCB stackup from the exact same immutable sandbox snapshot BEFORE cleanup (BUG-AUD-20)
+    if (opts.includePcb) {
+      try {
+        const sandboxFiles = await discoverEprj3Files(sandbox.eprj3Path);
+        if (sandboxFiles.epcb2Files[0]) {
+          sandboxEpcbText = await readFile(sandboxFiles.epcb2Files[0], 'utf8');
+        }
+      } catch {
+        sandboxEpcbText = null;
+      }
+    }
   } finally {
     await sandbox.cleanup();
   }
@@ -262,20 +298,16 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
   let parsedGerber: GerberArchiveAnalysis | null = null;
   let parsedPnp: PickAndPlaceAnalysis | null = null;
   let rawExcellonText: string | null = null;
-  if (opts.includePcb) {
+  if (opts.includePcb && sandboxEpcbText !== null) {
     try {
-      const files = await discoverEprj3Files(target.eprj3Path);
-      if (files.epcb2Files[0]) {
-        const epcbText = await readFile(files.epcb2Files[0], 'utf8');
-        let liveStackup = null;
-        try {
-          const rawStackup = await readFile(path.join(outDir, 'artifacts', 'stackup.json'), 'utf8');
-          liveStackup = JSON.parse(rawStackup);
-        } catch {
-          liveStackup = null;
-        }
-        pcbStackup = parseEpcb2StackupSummary(epcbText, liveStackup);
+      let liveStackup = null;
+      try {
+        const rawStackup = await readFile(path.join(outDir, 'artifacts', 'stackup.json'), 'utf8');
+        liveStackup = JSON.parse(rawStackup);
+      } catch {
+        liveStackup = null;
       }
+      pcbStackup = parseEpcb2StackupSummary(sandboxEpcbText, liveStackup);
     } catch {
       pcbStackup = null;
     }
@@ -341,9 +373,14 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
         rawExcellonText,
         profile: opts.profile ?? 'desktop',
       });
+      const fabHasHardErr =
+        fabRes.dnpLeakedInPnp.length > 0 || fabRes.findings.some((f) => f.severity === 'error');
+      const derivedFabStatus: Exclude<AuditFabGateStatus, 'NOT_RUN'> =
+        fabRes.gateStatus ?? (fabRes.passed ? 'PASS' : fabHasHardErr ? 'FAIL' : 'NEEDS_SIGN_OFF');
       fabSignOff = {
         profile: fabRes.profile,
         passed: fabRes.passed,
+        gateStatus: derivedFabStatus,
         jlcFreeProtoEligible: fabRes.jlcFreeProtoEligible,
         slotHoleCount: fabRes.slotHoleCount,
         dnpDesignators: fabRes.dnpDesignators,
@@ -368,13 +405,34 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     }
   }
 
+  // Merge mandatory Fab Sign-Off Gate into final audit verdict while preserving raw 5-layer report (BUG-AUD-01)
+  const fabGateStatus: AuditFabGateStatus = fabSignOff ? (fabSignOff.gateStatus ?? (fabSignOff.passed ? 'PASS' : 'FAIL')) : 'NOT_RUN';
+  const mergedVerdict: Verdict =
+    report.verdict === 'ERROR'
+      ? 'ERROR'
+      : fabSignOff && !fabSignOff.passed
+        ? 'FAIL'
+        : report.verdict;
+  const mergedScore =
+    report.verdict === 'ERROR'
+      ? report.score
+      : fabSignOff && !fabSignOff.passed
+        ? Math.min(report.score, fabGateStatus === 'FAIL' ? 65 : 85)
+        : report.score;
+
+  // Sanitize shareable paths & repro command to never expose host absolute paths (BUG-AUD-23)
+  const publicSourceProjectPath = toPublicProjectPath(target.eprj3Path);
+  const publicOutDir = toPublicOutDir(outDir, runId);
   const profileFlag = opts.profile && opts.profile !== 'desktop' ? ` --profile ${opts.profile}` : '';
-  const reproCommand = `node dist/cli.js audit --project "${target.eprj3Path}"${opts.includePcb ? ' --include-pcb' : ''}${profileFlag} --out "${outDir}"`;
+  const reproCommand = `node dist/cli.js audit --project "${publicSourceProjectPath}"${opts.includePcb ? ' --include-pcb' : ''}${profileFlag} --out "${publicOutDir}"`;
   const certificateHtmlPath = path.join(outDir, 'audit-certificate.html');
   const certHtml = renderAuditCertificateHtml({
     projectName,
-    sourceProjectPath: target.eprj3Path,
+    sourceProjectPath: publicSourceProjectPath,
     report,
+    finalVerdict: mergedVerdict,
+    finalScore: mergedScore,
+    fabGateStatus,
     health,
     ledger,
     schematicPngBase64,
@@ -395,17 +453,26 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
   const l2 = report.layers.find((l) => l.layer === 'L2_CONSISTENCY_LAYOUT');
   const l3 = report.layers.find((l) => l.layer === 'L3_DRC');
   const tax = classifyFailure(report);
+  const failureMode: FailureMode =
+    mergedVerdict === 'ERROR'
+      ? 'INFRA_ERROR'
+      : tax.primary === 'NONE' && fabSignOff && !fabSignOff.passed
+        ? 'DFM_MANUFACTURABILITY'
+        : tax.primary;
+  const localReportJsonPath = report.artifacts.reportJsonPath ?? path.join(outDir, 'report.json');
 
   const summary: AuditSummaryRecord = {
     schemaVersion: 'eda-bench.audit-summary/v1',
     runId,
     timestamp: report.timestamp,
     projectName,
-    sourceProjectPath: target.eprj3Path,
+    sourceProjectPath: publicSourceProjectPath,
     cliVersion: report.cliVersion,
-    verdict: report.verdict,
-    score: report.score,
-    failureMode: tax.primary,
+    verdict: mergedVerdict,
+    fiveLayerVerdict: report.verdict,
+    fabGateStatus,
+    score: mergedScore,
+    failureMode,
     totalDurationMs: report.totalDurationMs,
     componentCount: health?.componentCount ?? 0,
     netCount: health?.netCount ?? 0,
@@ -417,12 +484,18 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     ledgerEventCount: ledger.eventCount,
     ledgerRootHash: ledger.headHash,
     certificateHtmlPath,
-    reportJsonPath: report.artifacts.reportJsonPath ?? path.join(outDir, 'report.json'),
+    reportJsonPath: localReportJsonPath,
     reproCommand,
     powerTree,
     fabSignOff,
   };
 
-  await writeFile(path.join(outDir, 'audit-summary.json'), `${JSON.stringify(summary, null, 2)}\n`, 'utf8');
+  // Shareable audit-summary.json uses clean relative artifact paths (no host absolute paths)
+  const shareableSummary: AuditSummaryRecord = {
+    ...summary,
+    certificateHtmlPath: path.relative(outDir, certificateHtmlPath).split(path.sep).join('/'),
+    reportJsonPath: path.relative(outDir, localReportJsonPath).split(path.sep).join('/'),
+  };
+  await writeFile(path.join(outDir, 'audit-summary.json'), `${JSON.stringify(shareableSummary, null, 2)}\n`, 'utf8');
   return { summary, report, health, ledger, powerTree, fabSignOff };
 }

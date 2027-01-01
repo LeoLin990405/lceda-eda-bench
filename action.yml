@@ -23,6 +23,10 @@ inputs:
     description: 'Enable full-chain PCB DRC, ratlines, sync, and RS-274X Gerber/Excellon/Pick&Place DFM gate'
     required: false
     default: 'false'
+  profile:
+    description: 'Fab sign-off & derating profile for audit: desktop | strict | automotive'
+    required: false
+    default: 'desktop'
   immutable:
     description: 'Comma-separated immutable designators for diff-judge (e.g. U1,J1,R1)'
     required: false
@@ -53,12 +57,12 @@ runs:
       with:
         node-version: '22'
 
-    - name: Build EDA-Bench (zero runtime dependencies)
+    - name: Build EDA-Bench (audited runtime dependencies)
       shell: bash
       working-directory: ${{ github.action_path }}
       run: |
         if [ ! -f dist/cli.js ]; then
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund || npm install --no-audit --no-fund
           npm run build
         fi
 
@@ -71,6 +75,7 @@ runs:
         INPUT_BASE: ${{ inputs.base }}
         INPUT_HEAD: ${{ inputs.head }}
         INPUT_INCLUDE_PCB: ${{ inputs.include-pcb }}
+        INPUT_PROFILE: ${{ inputs.profile }}
         INPUT_IMMUTABLE: ${{ inputs.immutable }}
         INPUT_STORE: ${{ inputs.decisions-store }}
         INPUT_LEDGER: ${{ inputs.ledger-path }}
@@ -80,9 +85,13 @@ runs:
         if [ "$INPUT_INCLUDE_PCB" = "true" ]; then
           PCB_FLAG="--include-pcb"
         fi
+        PROFILE_FLAG=""
+        if [ -n "$INPUT_PROFILE" ] && [ "$INPUT_PROFILE" != "desktop" ]; then
+          PROFILE_FLAG="--profile $INPUT_PROFILE"
+        fi
         case "$INPUT_MODE" in
           audit)
-            node "$ACTION_CLI" audit "$INPUT_PROJECT" $PCB_FLAG --out "$INPUT_OUT"
+            node "$ACTION_CLI" audit "$INPUT_PROJECT" $PCB_FLAG $PROFILE_FLAG --out "$INPUT_OUT"
             ;;
           diff-judge)
             IMM_FLAG=""

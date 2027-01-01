@@ -92,10 +92,12 @@ export function decideRepairLoopStep(input: {
 
   // 2. Full convergence: PASS + zero immutable guardrail drift + no diff regression / score drop
   const scoreDropped = candidateReport.score < baselineReport.score;
+  const hasNewErrors = diff.newFindings.some((f) => f.severity === 'error');
   if (
     candidateReport.verdict === 'PASS' &&
     diff.immutableViolations.length === 0 &&
     diff.gateVerdict !== 'REGRESSION' &&
+    !hasNewErrors &&
     !scoreDropped
   ) {
     return {
@@ -106,7 +108,12 @@ export function decideRepairLoopStep(input: {
   }
 
   // 3. Regression or immutable guardrail drift detected -> atomic rollback to last checkpoint
-  if (diff.gateVerdict === 'REGRESSION' || diff.immutableViolations.length > 0 || scoreDropped) {
+  if (
+    diff.gateVerdict === 'REGRESSION' ||
+    diff.immutableViolations.length > 0 ||
+    hasNewErrors ||
+    scoreDropped
+  ) {
     const regDetails = [
       ...diff.newFindings.slice(0, 6).map((f) => `  * [${f.layer}] ${f.code}: ${f.message}`),
       ...diff.immutableViolations.map((v) => `  * [IMMUTABLE] ${v.designator}: ${v.detail}`),
@@ -163,16 +170,26 @@ export function computeRepairConvergenceMetrics(
   iterations: RepairIterationTelemetry[],
 ): RepairConvergenceMetrics {
   const scoreTrajectory = [initialScore, ...iterations.map((i) => i.candidateScore)];
-  const passAt1 = iterations.length > 0 && iterations[0]!.action === 'ACCEPT_AND_STOP';
-  const converged = iterations.some((i) => i.action === 'ACCEPT_AND_STOP');
+  const passAt1 =
+    iterations.length > 0 &&
+    iterations[0]!.action === 'ACCEPT_AND_STOP' &&
+    !iterations[0]!.rolledBack;
+  const converged = iterations.some(
+    (i) => i.action === 'ACCEPT_AND_STOP' && !i.rolledBack,
+  );
   const rollbackCount = iterations.filter((i) => i.rolledBack).length;
   const checkpointPromotions = iterations.filter(
-    (i) => i.action === 'ACCEPT_AND_CONTINUE' || i.action === 'ACCEPT_AND_STOP',
+    (i) =>
+      !i.rolledBack &&
+      (i.action === 'ACCEPT_AND_CONTINUE' || i.action === 'ACCEPT_AND_STOP'),
   ).length;
 
   let finalScore = initialScore;
   for (const it of iterations) {
-    if (!it.rolledBack && it.action !== 'ABORT_INFRA_ERROR') {
+    if (
+      !it.rolledBack &&
+      (it.action === 'ACCEPT_AND_CONTINUE' || it.action === 'ACCEPT_AND_STOP')
+    ) {
       finalScore = it.candidateScore;
     }
   }

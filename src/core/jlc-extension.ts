@@ -16,6 +16,7 @@ export { buildCompanionLogoPng };
 export const EDA_BENCH_EXTENSION_UUID = 'edab34c401a84f0e9b2d71c6f5e8a901';
 export const EDA_BENCH_EXTENSION_NAME = 'lceda-eda-bench-companion';
 export const EDA_BENCH_EXTENSION_VERSION = '1.0.0';
+const DETERMINISTIC_ZIP_MTIME = new Date(Date.UTC(2026, 0, 1, 0, 0, 0));
 
 export interface CompanionExtensionOptions {
   uuid?: string;
@@ -370,7 +371,7 @@ export function buildCompanionEextArchive(
     '关于 EDA-Bench Companion...': 'About EDA-Bench Companion...',
   };
 
-  const files: Record<string, Uint8Array> = {
+  const rawFiles: Record<string, Uint8Array> = {
     'extension.json': strToU8(`${JSON.stringify(manifest, null, 2)}\n`),
     'dist/index.js': strToU8(entryScript),
     'iframe/index.html': strToU8(iframeHtml),
@@ -380,10 +381,14 @@ export function buildCompanionEextArchive(
     'README.md': strToU8(`${readme}\n`),
   };
 
-  const zipBytes = zipSync(files, { level: 9 });
+  const fileList = Object.keys(rawFiles).sort();
+  const files: Record<string, Uint8Array> = {};
+  for (const key of fileList) files[key] = rawFiles[key]!;
+
+  const zipBytes = zipSync(files, { level: 9, mtime: DETERMINISTIC_ZIP_MTIME });
   return {
     manifest,
-    fileList: Object.keys(files).sort(),
+    fileList,
     files,
     zipBytes,
     entryScript,

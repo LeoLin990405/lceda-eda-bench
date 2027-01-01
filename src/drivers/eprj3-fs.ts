@@ -1,4 +1,4 @@
-import { cp, mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -81,12 +81,17 @@ export async function createSandboxCopy(
   eprj3Filename: string,
   runId: string,
 ): Promise<SandboxHandle> {
-  const safeId = runId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const safeId = runId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120) || 'sandbox';
   const root = resolveSandboxRoot();
-  const sandboxDir = path.join(root, safeId);
-  await rm(sandboxDir, { recursive: true, force: true });
-  await mkdir(sandboxDir, { recursive: true });
-  await cp(fixtureDir, sandboxDir, { recursive: true });
+  await mkdir(root, { recursive: true });
+  const sandboxDir = await mkdtemp(path.join(root, `${safeId}-`));
+
+  try {
+    await cp(fixtureDir, sandboxDir, { recursive: true });
+  } catch (err) {
+    await rm(sandboxDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }).catch(() => {});
+    throw err;
+  }
 
   const eprj3Path = path.join(sandboxDir, eprj3Filename);
   return {
@@ -94,7 +99,7 @@ export async function createSandboxCopy(
     sandboxDir,
     eprj3Path,
     cleanup: async () => {
-      await rm(sandboxDir, { recursive: true, force: true }).catch(() => {});
+      await rm(sandboxDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 }).catch(() => {});
     },
   };
 }

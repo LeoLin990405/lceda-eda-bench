@@ -22,7 +22,10 @@
   - `node:child_process`, `node:fs`, `node:fs/promises`, `node:os`, `node:http`, `node:https`
   - any module from `src/drivers/`, `src/providers/`, `src/runners/`, `src/judge/`, `src/cli/`, or `src/ledger/`
 - **INV-SDD-2 (Port-Driven Edges)**: All nondeterministic external interactions (JLCEDA Pro desktop CLI, HTTP LLM providers) MUST sit behind explicit typed ports (`EdaDriverPort`, `LlmProviderPort`) defined in `src/core/types.ts`, enabling deterministic replay and negative fault tests without live processes or API calls.
-- **INV-SDD-3 (1:1 Export Contract)**: Every canonical module and exported symbol listed in Section 2 MUST match compiled `dist/` exports 1:1 (verified automatically in CI by `sdd-architecture.test.ts`).
+- **INV-SDD-3 (Bidirectional Export Contract)**: Section 2 is the canonical module/export contract. `src/test/sdd-architecture.test.ts` parses Section 2 directly and enforces:
+  1. Strict bidirectional module & symbol parity between Section 2 of `SPEC-01` and `expectedExports`;
+  2. Complete coverage of all non-type-only modules under `src/core/` and `src/eval/` (plus existence of every registered module under `src/`);
+  3. Runtime presence of every declared export in compiled `dist/`.
 
 ---
 
@@ -39,59 +42,125 @@
 | `src/core/pcb-evaluator.ts` | `isBenignUpstreamEpcb2Error`, `evaluatePcbDrc`, `evaluatePcbSyncAndFab` | Pure PCB DRC, unrouted ratline, Schematic↔PCB footprint sync, and Gerber/Pick&Place gate |
 | `src/core/pcb-layout-quality.ts` | `parseEpcb2Geometry`, `evaluatePcbLayoutQuality` | Pure `.epcb2` geometry parser & physical SI/PI/EMC layout quality gate |
 | `src/core/pcb-geometry-deep.ts` | `computeIpc2221Ampacity`, `computeIpc2221MinWidthMm`, `computeArcLengthMm`, `computePourAreaMm2`, `parseEpcb2DeepGeometry`, `detectBodyCollisions`, `detectSilkscreenOnPads` | Pure IPC-2221B ampacity, ARC length, POUR polygon area, embedded footprint courtyard & silkscreen-on-pad geometry engine |
-| `src/core/pcb-deep-rules.ts` | `evaluateDeepPcbRules` |
-| `src/core/pcb-spatial-si.ts` | `computeMicrostripImpedanceOhm`, `computeDiffPairImpedanceOhm`, `detectBodyCollisionsIndexed`, `detectSilkscreenOnPadsIndexed`, `detectRefPlaneSplitCrossings`, `detectAcuteAngleTraps` |
-| `src/core/pcb-stackup.ts` | `parseEpcb2StackupSummary` |
-| `src/core/kicad-bridge.ts` | `normalizeConvertedEpcb2` |
-| `src/core/tracespace-render.ts` | `renderGerberStackupSvgs` | Pure industrial PCB rule evaluator (IPC-2221B ampacity, copper pour plane, differential pair symmetry, body collision, silk-on-pad) |
+| `src/core/pcb-deep-rules.ts` | `evaluateDeepPcbRules` | Pure industrial PCB rule evaluator (IPC-2221B ampacity, copper pour plane, differential pair symmetry, body collision, silk-on-pad) |
+| `src/core/pcb-spatial-si.ts` | `computeMicrostripImpedanceOhm`, `computeDiffPairImpedanceOhm`, `detectBodyCollisionsIndexed`, `detectSilkscreenOnPadsIndexed`, `detectRefPlaneSplitCrossings`, `detectAcuteAngleTraps` | Pure `rbush`/`polygon-clipping` spatial SI/EMC engine (IPC-2141 impedance, reference plane split crossings, acute acid traps) |
+| `src/core/pcb-stackup.ts` | `parseEpcb2StackupSummary` | Pure `.epcb2` layer stackup parser and 4-layer `JLC04161H-7628` dielectric resolver |
+| `src/core/kicad-bridge.ts` | `normalizeConvertedEpcb2`, `normalizeConvertedEsch2` | Pure KiCad-to-`.eprj3` schema normalizer for converted `.epcb2` and `.esch2` records (`BUG-RW-02`/`BUG-RW-03`) |
+| `src/core/error-catalog.ts` | `DIAGNOSTIC_CODE_CATALOG`, `LAYER_ZH_NAMES` | Canonical Chinese diagnostic catalog and layer display name registry |
+| `src/core/error-explainer.ts` | `explainDiagnosticEntry`, `translateLayerLabel`, `translateRawLogToZh`, `renderExplainedDiagnosticHtml`, `buildClientErrorExplainerJs` | Pure diagnostic explainer rendering human-readable Chinese summaries with folded raw logs |
+| `src/core/tracespace-render.ts` | `renderGerberStackupSvgs` | Pure `@tracespace/core` Gerber top/bottom photorealistic stackup SVG renderer |
+| `src/core/board-vision.ts` | `VisionComponentSchema`, `VisionDefectSchema`, `BoardVisionAnalysisSchema`, `planHighResTileGrid`, `computeHomography3x3`, `applyHomography`, `normalizeSilkscreenQuery`, `buildBoardVisionPrompt`, `parseBoardVisionJson`, `mapTileBboxToBoard`, `mergeMultiTileVisionAnalyses` | Pure high-resolution real-board AOI tile planner, 8-DOF homography mapper & Zod-validated VLM output merger |
+| `src/core/board-contracts.ts` | `REFERENCE_BOARD_CONTRACTS` | Built-in physical hardware reference board contracts (Pico 2 W, RK3566, RK3568, SPI-I2C Display) |
+| `src/core/live-watch.ts` | `classifyChangedEprj3File`, `planIncrementalWatchActions`, `summarizeJlcSessions`, `computeWatchDelta` | Pure live-watch file classifier, incremental check planner, GUI/CLI session separator & save-cycle delta calculator |
+| `src/core/bom-reconcile.ts` | `REFERENCE_BOARD_CONTRACTS`, `formatExpectedBomForVisionPrompt`, `reconcileBomWithVision`, `computeUnifiedBoardScorecard` | Pure Sim-to-Real BOM-vs-optical reconciler and unified multi-stage board gate scorecard |
 | `src/core/repair-loop.ts` | `decideRepairLoopStep`, `computeRepairConvergenceMetrics` | Pure `Conductor`-inspired closed-loop convergence, regression rollback decision & `pass@1` telemetry |
-| `src/core/spice-sim.ts` | `parseEngineeringValue`, `exportSpiceNetlist`, `solveLinearDcMna`, `evaluatePhysicsSimulation` | Pure zero-dep MNA DC linear solver, SPICE `.cir` exporter, I2C rise-time & 555 RC physics gate (`L4-SIM`) |
+| `src/core/mna-solver.ts` | `resolveDiodePins`, `parseEngineeringValue`, `solveLinearDcMna` | Pure engineering value parser, diode pin polarity resolver & linear DC MNA circuit solver |
+| `src/core/spice-sim.ts` | `parseEngineeringValue`, `resolveDiodePins`, `exportSpiceNetlist`, `solveLinearDcMna`, `evaluatePhysicsSimulation` | Pure SPICE `.cir` exporter, MNA DC linear solver, I2C rise-time & 555 RC physics gate (`L4-SIM`) |
 | `src/core/waveform-sim.ts` | `buildRcSpiceDeck`, `parseNgspicePrintTable`, `measureRiseTimeNs`, `measureAcCutoffHz`, `simulateTransientFallback`, `simulateAcBodeFallback`, `renderWaveformSvg` | Pure NGspice `.tran`/`.ac` deck generator, stdout table parser, analytical fallback solver & zero-dep inline SVG waveform plotter |
-| `src/core/bom-derating.ts` | `parseComponentRatings`, `evaluateBomDeratingAndCost` | Pure BOM electrical derating (capacitor `V_rated >= 1.5x`, resistor `P_diss <= 50%`) & JLCPCB Basic/Extended SMT feeder cost auditor |
+| `src/core/bom-derating.ts` | `parseComponentRatings`, `evaluateBomDeratingAndCost` | Pure BOM electrical derating (capacitor voltage, resistor power) & JLCPCB Basic/Extended SMT feeder cost auditor |
+| `src/core/power-tree.ts` | `inferRailVoltageV`, `extractPowerTree`, `discoverAnalogRcStages`, `renderPowerTreeAscii` | Pure automatic power-tree topology extractor, thermal $T_J$ estimator & passive RC filter discoverer |
+| `src/core/skill-eval.ts` | `compareSkillAbRuns`, `synthesizeSkillPatchSuggestions`, `renderSkillAbMarkdown` | Pure Skill A/B comparative scorer and judge-driven `Trace2Skill` rule patch synthesizer |
+| `src/core/fab-verify.ts` | `DERATING_PROFILES`, `evaluateFabSignOffGate`, `compareModelPredictionsToPhysics` | Pure fabrication sign-off gate (`desktop`/`strict`/`automotive`), DNP/polarity/slot checks & model-vs-physics hallucination ledger |
+| `src/core/agent-distribution.ts` | `EDA_BENCH_REPO_URL`, `EASYEDA_VIEWER_REPO_URL`, `EASYEDA_VIEWER_RELEASE_URL`, `SUPPORTED_AGENT_TARGETS`, `BENCHMARK_FIXTURE_BOARDS`, `buildAgentMcpConfig`, `buildEasyedaViewerLinks` | Pure multi-agent native plugin config builder & `easyeda-viewer` 7-board offline preview link catalog |
+| `src/core/native-agents.ts` | `NATIVE_AGENT_ADAPTERS`, `getNativeAgentAdapter`, `buildNativeAgentInvocation`, `parseNativeAgentVersion`, `buildSandboxNativeAgentPrompt`, `extractNativeAgentSummary` | Pure CLI adapter definitions, invocation command builder & output summarizer for native coding agents |
+| `src/core/dual-mcp.ts` | `buildDualMcpConfigs`, `analyzeDualMcpSynergy`, `buildDualMcpClosedLoopPrompt` | Pure Dual-MCP (`lceda-pro --mcp` + `eda-bench mcp`) config generator, namespace collision analyzer & closed-loop prompt builder |
+| `src/core/jlc-extension.ts` | `EDA_BENCH_EXTENSION_UUID`, `EDA_BENCH_EXTENSION_NAME`, `EDA_BENCH_EXTENSION_VERSION`, `validateExtensionUuid`, `buildCompanionExtensionManifest`, `buildCompanionEntryScript`, `buildCompanionLogoPng`, `buildCompanionEextArchive` | Pure JLCEDA Pro native `.eext` companion extension manifest, entry script & ZIP packager |
+| `src/core/jlc-extension-iframe.ts` | `normalizeStudioBaseUrl`, `buildCompanionIframeHtml`, `buildCompanionLogoPng` | Pure `.eext` companion IFrame panel HTML builder & Studio URL normalizer |
+| `src/core/eprj3-family.ts` | `parseEprj3Manifest`, `parseEpan2Panel`, `parseEcfgConfig`, `evaluateEprj3FamilyIntegrity`, `evaluateManufacturePackGate` | Pure `.eprj3`/`.epan2`/`.ecfg` project family integrity parser & 9-artifact manufacture pack gate |
+| `src/core/jlc-native-lib.ts` | `parseJlcNativeDeviceItems`, `mergeNativeAndMirrorCatalogPart`, `summarizeNativeLibraryCoverage` | Pure dual-source JLCEDA native library + LCSC mirror part normalizer and coverage summarizer |
 | `src/core/lcsc-truth.ts` | `normalizeLcscCode`, `parseJlcSearchPayload`, `normalizePackageFamily`, `arePackagesCompatible`, `evaluateLcscPartTruth` | Pure Zod-validated LCSC/JLCPCB catalog truth verifier (existence, stock, JEDEC package match, unit cost, catalog voltage derating) |
 | `src/core/active-spice.ts` | `buildActivePowerChainDeck`, `parseActivePowerTrace`, `simulateActivePowerFallback`, `analyzeActivePowerTelemetry`, `buildActivePowerWaveformSeries` | Pure active-device NGspice `.MODEL`/`.SUBCKT` (SS34 Schottky + closed-loop LDO) ripple, dropout & thermal junction-temp engine |
-| `src/core/zip-reader.ts` | `readZipEntries` | Pure zero-dependency ZIP archive reader (STORED + DEFLATE via `node:zlib`) |
+| `src/core/zip-reader.ts` | `readZipEntries` | Pure ZIP archive reader (`fflate`) with Zip-Slip path safety |
 | `src/core/gerber-parser.ts` | `parseGerberOutlineMm`, `parseExcellonDrill`, `parseGerberArchive` | Pure RS-274X Gerber layer inventory, board outline geometry (mm), and Excellon drill parser |
-| `src/core/gerber-primitives.ts` | `parseGerberLayerPrimitives`, `extractGerberScene`, `mapFindingsToBoardMarkers`, `computeGerberDiffSummary` | Pure RS-274X segments/arcs/flashes/G36-G37 polygons extractor, violation-to-coordinate mapper & physical Gerber diff delta calculator |
+| `src/core/gerber-primitives.ts` | `parseGerberLayerPrimitives`, `extractGerberScene`, `mapFindingsToBoardMarkers`, `computeGerberDiffSummary` | Pure RS-274X segments/arcs/flashes/G36-G37 polygons extractor and Gerber scene re-exports |
+| `src/core/gerber-scene.ts` | `extractGerberScene`, `mapFindingsToBoardMarkers`, `computeGerberDiffSummary` | Pure Gerber multi-layer scene builder, violation-to-board coordinate mapper & physical diff delta calculator |
 | `src/core/dfm-parser.ts` | `decodePickAndPlaceText`, `parsePickAndPlaceBuffer`, `evaluateDfmManufacturability` | Pure UTF-16LE/UTF-8 Pick&Place spatial parser & JLCPCB DFM manufacturability gate |
 | `src/core/l4-assertions.ts` | `evaluateL4TopologyBom` | Pure graph connectivity, no-short, immutable designator, and BOM spec assertions |
 | `src/core/pin-contract.ts` | `parseFirmwarePinHeader`, `parsePinContractJson`, `evaluatePinContract`, `extractCrossSheetTopology`, `evaluateCrossSheetPorts` | Pure Schematic ↔ Embedded Firmware `pins.h`/JSON pin contract gate & multi-sheet cross-sheet port continuity verifier |
 | `src/core/taxonomy.ts` | `classifyFailure` | Deterministic primary/secondary hardware failure classification |
+| `src/core/editor-crossprobe.ts` | `mmToPcbMil`, `severityToMarkerColor`, `convertMarkerToCanvasCircle`, `extractCrossProbeTargetsFromReport`, `buildCrossProbeInvokeScript` | Pure bidirectional live-editor cross-probe coordinate converter & invoke script generator |
 | `src/core/context-policy.ts` | `buildConstraintLedgerBlock`, `summarizeToolResultForManagedMode`, `compactManagedMessages` | Pure FreeHand `raw` vs `managed` context decoupling & pinned `[CONSTRAINT_LEDGER]` |
 | `src/core/decision-guard.ts` | `resolveActiveDecisions`, `buildDecisionsFromTaskSpec`, `evaluatePreWriteGate`, `evaluateDecisionsAgainstNetlist`, `formatDecisionsForPrompt` | Pure `memfw`-inspired `.eprj3` object-level decision provenance & Pre-Write Intercept Gate |
 | `src/eval/edd-metrics.ts` | `computeEddConfusionMetrics`, `computeLatencyPercentiles`, `buildVendorLeaderboard` | INV-EDD-1..3 confusion metrics (FPR/FNR/Precision/Recall/Abstention/ErrorRate), dual pass rates, P50/P95, Jev Cost-to-Outcome |
 | `src/eval/scorecard.ts` | `renderEddScorecardMarkdown` | Calibration readiness scorecard renderer |
-| `src/eval/scorecard-parser.ts` | `parseEddScorecardMarkdown`, `aggregateCalibrationSuites`, `parseCrossOsCalibrationJson`, `aggregateCrossOsCalibration` | Pure EDD scorecard Markdown parser, multi-suite calibration aggregator, and Cross-OS JSON calibration parser/aggregator |
+| `src/eval/suite-profiles.ts` | `SUITE_PROFILES`, `listSuiteProfiles`, `resolveSuiteProfile`, `extractCategoryCode`, `buildVendorCategoryHeatmap` | Named benchmark suite profiles (`smoke-3` .. `full-60`) and `T1`–`T10` vendor capability heatmap builder |
+| `src/eval/run-comparator.ts` | `compareAgentRuns`, `renderAgentComparisonMarkdown`, `renderEvaluationBadgeSvg` | Dual-run A/B regression comparator, Markdown report renderer & SVG badge generator |
+| `src/eval/scorecard-parser.ts` | `parseEddScorecardMarkdown`, `aggregateCalibrationSuites`, `parseCrossOsCalibrationJson`, `aggregateCrossOsCalibration`, `parseFormalCertificateJson` | Pure EDD scorecard Markdown parser, multi-suite calibration aggregator, Cross-OS JSON aggregator & formal certificate parser |
+| `src/eval/skill-ab-parser.ts` | `parseSkillAbJson` | Pure parser normalizing `reports/skill-benchmark-ab.json` artifacts for Cloud Portal rendering |
+| `src/eval/real-world-parser.ts` | `parseRealWorldStressJson` | Pure parser normalizing `reports/real-world-stress.json` MIT OSHW multilayer stress results |
 | `src/ledger/hash-ledger.ts` | `EventLedger`, `verifyEventLedger` | Append-only SHA-256 hash-linked audit trail (`GENESIS -> headHash`) |
 | `src/ledger/decision-store.ts` | `loadDecisionLedger`, `appendDecision`, `supersedeDecision` | SHA-256 hash-chained append-only hardware design decision ledger (`.eda-bench/decisions.jsonl`) |
-| `src/drivers/lceda-cli.ts` | `detectCli`, `LcedaCliDriver` | Cross-platform `lceda-pro`/`easyeda-pro` detection and headless session watchdog |
+| `src/drivers/lceda-cli.ts` | `parseVersionHeader`, `detectCli`, `evaluateSessionListEnvelope`, `LcedaCliDriver` | Cross-platform `lceda-pro`/`easyeda-pro` detection, session-list integrity evaluation and headless session watchdog |
 | `src/drivers/ngspice-driver.ts` | `detectNgspice`, `NgspiceCliDriver` | Isolated batch `ngspice -b` edge driver implementing `SpiceEnginePort` with clean unavailable fallback |
+| `src/drivers/lcsc-catalog.ts` | `LcscCatalogClient` | HTTP + disk-cached `jlcsearch` LCSC part catalog client with offline graceful degradation |
+| `src/drivers/jlc-native-lib.ts` | `JlcNativeLibDriver`, `DualSourceLcscCatalogClient` | Native JLCEDA device library query driver and dual-source LCSC catalog merger |
 | `src/drivers/eprj3-fs.ts` | `discoverEprj3Files`, `createSandboxCopy` | `.eprj3` manifest discovery and isolated sandbox snapshot lifecycle |
 | `src/drivers/esch2-mutator.ts` | `overrideComponentAttrInEsch2`, `replaceTokenInEsch2`, `replaceLastTokensInEsch2` | Surgical instance-level `ATTR` & net-label mutation on `.esch2` |
 | `src/judge/five-layer-judge.ts` | `judgeProject` | Orchestrates L1–L5 deterministic judge with L1 corruption short-circuit |
+| `src/judge/headless-probe.ts` | `buildHeadlessProbeJs`, `HEADLESS_PROBE_JS` | Generates in-editor JLCEDA Pro headless probe script capturing L2/L3/L4/PCB artifacts and bridge exceptions |
+| `src/judge/layer-evaluators.ts` | `evaluateL2Layout`, `evaluateL3Drc`, `mergePcbSyncAndFabIntoL4`, `mergePhysicsSimIntoL4`, `archiveProbeArtifacts` | Deterministic L2/L3/L4 probe evaluators and evidence artifact archiver |
+| `src/judge/report-markdown.ts` | `renderJudgeReportMarkdown` | Structured Markdown judge report renderer |
+| `src/judge/powertree-sim.ts` | `runAutoPowerTreeAndAnalogAudit` | Runs automatic power-tree extraction and NGspice/fallback `.ac` RC filter verification |
 | `src/judge/sim-runner.ts` | `runL4SimAndDerating`, `buildAutoAuditEnhancements` | Orchestrates NGspice `.tran`/`.ac` + pure-TS fallback, SVG waveform output & BOM derating/SMT cost gate |
-| `src/mcp/tools.ts` | `MCP_TOOLS`, `executeMcpTool` | Zero-dependency MCP tool schemas & handlers (`eda_doctor`, `eda_list_tasks`, `eda_audit_project`, `eda_judge_task`, `eda_verify_ledger`, `eda_edd_scorecard`) |
-| `src/mcp/stdio-server.ts` | `handleMcpRequest`, `createMcpStdioServer` | JSON-RPC 2.0 stdio MCP server supporting NDJSON and `Content-Length` framing |
-| `src/providers/presets.ts` | `VENDOR_PRESETS`, `resolveProviderConfig` | 17 global vendor configurations (16+ independent model families) and Jev token pricing |
-| `src/providers/http-client.ts` | `HttpLlmProvider`, `ProviderInfraError` | OpenAI-compatible / Anthropic Messages / Gemini Generate protocol adapter |
+| `src/judge/active-lcsc-runner.ts` | `runActivePowerSimChecks`, `runLcscTruthCheck`, `buildAutoActivePowerWaveform` | Orchestrates active-device SPICE checks and LCSC catalog truth verification inside L4 |
+| `src/mcp/tools.ts` | `MCP_TOOLS`, `executeMcpTool` | 18 MCP tool schemas & handlers (`eda_doctor` .. `eda_eval_skill`) |
+| `src/mcp/resources-prompts.ts` | `MCP_RESOURCES`, `MCP_PROMPTS`, `readMcpResource`, `getMcpPrompt` | 4 read-only MCP Resources (`eda-bench://*`) and 6 workflow Prompts |
+| `src/mcp/stdio-server.ts` | `MCP_SUPPORTED_PROTOCOL_VERSIONS`, `MCP_SERVER_INFO`, `createSdkMcpServer`, `handleMcpRequest`, `createMcpStdioServer` | `@modelcontextprotocol/sdk` JSON-RPC 2.0 stdio MCP server supporting NDJSON and `Content-Length` framing |
+| `src/providers/presets.ts` | `VENDOR_PRESETS`, `resolveProviderConfig`, `ProviderInfraError` | 26 global vendor configurations (24+ independent model families) and Jev token pricing |
+| `src/providers/http-client.ts` | `HttpLlmProvider`, `ProviderInfraError` | Vercel AI SDK v7 multi-protocol LLM provider adapter with HTTP 400 Prompt-JSON fallback |
+| `src/providers/vision-inspector.ts` | `listVisionVendors`, `inspectBoardImagesWithVlm` | Multimodal VLM real-board photo inspector for Sim-to-Real AOI silkscreen/BOM verification |
 | `src/runners/reference-harness.ts` | `runReferenceHarness` | Multi-turn tool harness with pluggable `LlmProviderPort`, Pre-Write Decision Gate & `raw`/`managed` ablation |
+| `src/runners/skill-benchmark.ts` | `runSkillAbBenchmark` | Dual-sandbox `baseline` vs `with-skill` A/B runner with `Trace2Skill` rule synthesis |
+| `src/runners/suite-runner.ts` | `runEvaluationSuite`, `compareRunsFromDisk` | Batch suite runner with `--resume` checkpointing and on-disk A/B run comparator |
+| `src/runners/editor-locator.ts` | `locateInLiveEditor` | Bidirectional live JLCEDA Pro GUI canvas cross-probe locator & marker clearer |
 | `src/runners/repair-orchestrator.ts` | `runGuardedRepairLoop` | `Conductor`-inspired Verify → Diff-Gate Rollback → Targeted Repair closed-loop orchestrator |
 | `src/runners/byo-agent.ts` | `runByoAgent` | External CLI / community Skill sandbox runner |
 | `src/runners/decision-runner.ts` | `checkProjectAgainstDecisions` | Verifies any `.eprj3` project against a SHA-256 decision ledger via isolated sandbox audit |
-| `src/runners/project-auditor.ts` | `auditProject` | One-command task-agnostic `.eprj3` auditor with isolated sandbox & portable HTML certificate |
+| `src/runners/project-auditor.ts` | `auditProject` | One-command task-agnostic `.eprj3` auditor with isolated sandbox, power-tree/fab-signoff & portable HTML certificate |
 | `src/runners/quickstart.ts` | `runQuickstartTour` | Zero-friction 5-step onboarding & Mass Review verification tour (`eda-bench quickstart`) |
 | `src/runners/diff-judge.ts` | `runDiffJudge` | Dual-version hardware PR regression diff judge with isolated base/head sandboxes and dual SHA-256 ledgers |
-| `src/tasks/external-loader.ts` | `applyDeclarativeFaultRecipe`, `loadExternalTasksFromDir`, `resolveTaskRegistry`, `buildFuzzedTaskForBoard` | Declarative JSON task-pack hot-loader (`--tasks-dir`) & seeded fuzz task materializer |
-| `src/tasks/registry.ts` | `TASK_REGISTRY`, `findTask` | Unified 40-task registry aggregated from modular per-board specs (T1–T10 across 6 boards) |
-| `src/report/audit-certificate.ts` | `renderAuditCertificateHtml` | Self-contained Claude.app Editorial HTML audit certificate with embedded PNG & SHA-256 fingerprint |
+| `src/runners/kicad-importer.ts` | `importKicadProject` | Official `kicad-to-easyeda-eprj3` bridge runner with automatic `.epcb2`/`.esch2` schema repair |
+| `src/runners/bom-verifier.ts` | `verifyProjectBomWithLcsc` | Dual-source native JLC library + LCSC catalog BOM truth runner |
+| `src/runners/manufacture-exporter.ts` | `auditEprj3FamilyFromDisk`, `exportManufacturePack` | `.eprj3` family auditor and chunked 9-artifact manufacture pack exporter (Gerber/PnP/BOM/ODB++/STEP/PDF/iBOM) |
+| `src/runners/dual-mcp-verifier.ts` | `probeStdioMcpServer`, `verifyDualMcpLive` | Live JSON-RPC handshake verifier for Dual-MCP (`lceda-pro --mcp` + `eda-bench mcp`) |
+| `src/runners/watch-runner.ts` | `discoverActiveJlcGuiProjects`, `startEprj3Watch` | Non-destructive desktop GUI session discovery & real-time filesystem watch runner |
+| `src/runners/extension-packager.ts` | `verifyEntryBundleExports`, `buildCompanionEextPackage`, `installCompanionEextIntoJlc`, `uninstallCompanionEextFromJlc` | Native `.eext` companion extension build, install, activation and uninstall lifecycle runner |
+| `src/runners/native-agent-runner.ts` | `detectNativeAgents`, `runNativeAgentInSandbox` | Local native CLI coding agent detector & isolated sandbox execution runner for Studio |
+| `src/runners/board-photo-runner.ts` | `runBoardPhotoInspection`, `runMultiTileBoardInspection`, `resolveReferenceContractById`, `verifyBoardUnified` | Real-board optical AOI runner and unified design + fab-signoff + LCSC + photo gate verifier |
+| `src/tasks/external-loader.ts` | `applyDeclarativeFaultRecipe`, `materializeExternalTask`, `loadExternalTasksFromDir`, `resolveTaskRegistry`, `buildFuzzedTaskForBoard` | Declarative JSON task-pack hot-loader (`--tasks-dir`) & seeded fuzz task materializer |
+| `src/tasks/t10-ecosystem-tasks.ts` | `BOARD_4LAYER_VERIFIED_LCSC_SNAPSHOT`, `T10_ECOSYSTEM_TASKS` | 4-layer industrial SI/PI/EMC, active SPICE & LCSC truth benchmark task definitions (`T10`) |
+| `src/tasks/registry.ts` | `TASK_REGISTRY`, `findTask` | Unified 60-task registry aggregated from modular per-board specs (`T1`–`T10` across 7 boards) |
+| `src/report/audit-certificate.ts` | `renderAuditCertificateHtml` | Self-contained Precision Paper HTML audit certificate with embedded PNG, Gerber stackup & SHA-256 fingerprint |
+| `src/report/brand-assets.ts` | `JLCEDA_LOGO_CN_LIGHT_URI`, `JLCEDA_LOGO_CN_DARK_URI`, `JLCEDA_LOGO_EN_LIGHT_URI`, `JLCEDA_LOGO_EN_DARK_URI`, `renderJlcedaEcosystemLockup` | Embedded JLCEDA brand lockup SVG assets for light/dark CN/EN reports and portals |
 | `src/report/diff-report.ts` | `renderHardwareDiffMarkdown`, `renderHardwareDiffHtml` | PR-comment Markdown & side-by-side HTML hardware regression review report with visual Gerber diff overlay |
-| `src/report/gerber-viewer.ts` | `renderGerberViewerWidget`, `renderGerberDiffViewerWidget`, `renderStandaloneGerberViewerHtml` | Zero-dependency interactive HTML5 Canvas Gerber Layer Viewer & Red/Green Before/After Diff Overlay |
+| `src/report/gerber-viewer.ts` | `renderGerberStackupWidget`, `renderGerberViewerWidget`, `renderGerberDiffViewerWidget`, `renderStandaloneGerberViewerHtml` | Interactive HTML5 Canvas Gerber Layer Viewer, `@tracespace/core` stackup widget & Before/After Diff Overlay |
 | `src/report/collector.ts` | `collectTrialSummaries`, `collectTrialEvidenceBundle`, `collectOracleLabeledTrials` | Trial summary, L1–L5 findings, SHA-256 ledger head, and content-deduplicated PNG collector |
-| `src/report/html-editorial.ts` | `renderMarkdownLeaderboard`, `renderHtmlLeaderboard`, `generateReports` | Claude.app Editorial zero-dependency HTML v2 Evidence Workbench (drawer + filters) & Pareto SVG |
-| `src/report/portal-pages.ts` | `renderTaskCatalogHtml`, `renderCalibrationPortalHtml` | GitHub Pages v3 interactive 26-task catalog browser & data-driven EDD + Cross-OS calibration / CLI-MCP-Action builder |
-| `src/report/portal-builder.ts` | `buildPortalSite` | Multi-page static portal generator reading live EDD scorecards, Cross-OS JSON reports, task registry, and vendor presets |
-| `src/studio/server.ts` | `createStudioHandler`, `startStudioServer` | Zero-dependency loopback (`127.0.0.1`) `node:http` + SSE server for `eda-bench studio` (live audit, 36-task Oracle runner, `memfw` decision ledger CRUD) |
-| `src/studio/studio-ui.ts` | `renderStudioHtml` | Self-contained Claude.app Editorial interactive Studio Web Workbench SPA |
+| `src/report/html-editorial.ts` | `renderMarkdownLeaderboard`, `renderHtmlLeaderboard`, `generateReports` | Precision Paper offline HTML Evidence Workbench (drawer + filters + Chart.js) & Pareto SVG |
+| `src/report/portal-pages.ts` | `renderTaskCatalogHtml`, `renderCalibrationPortalHtml` | GitHub Pages bilingual 60-task catalog browser & data-driven EDD / Cross-OS / Formal / Real-World / Skill A/B portal pages |
+| `src/report/portal-builder.ts` | `buildPortalSite` | Multi-page bilingual static portal generator (`/` and `/en/`) reading live scorecards, certificates and task registry |
+| `src/report/portal-styles.ts` | `PORTAL_BRAND_MARK_SVG`, `PORTAL_ENV_BADGE_HTML`, `renderPortalBrandLockup`, `buildPortalNavPills`, `buildPortalLangSwitch`, `renderPortalFooter`, `PORTAL_BASE_CSS`, `PORTAL_THEME_SYNC_JS` | Shared bilingual Cloud Portal v9 chrome, navigation, CSS tokens and theme-sync runtime |
+| `src/report/workbench-script.ts` | `WORKBENCH_DRAWER_CSS`, `WORKBENCH_CLIENT_JS` | Client-side interactive table filter, sort and L1–L5 evidence drawer bundle for HTML leaderboards |
+| `src/studio/server.ts` | `createStudioApp`, `createStudioHandler`, `startStudioServer` | Loopback (`127.0.0.1`) Hono + `@hono/node-server` + SSE server for `eda-bench studio` (v4.4) |
+| `src/studio/studio-ui.ts` | `renderStudioHtml` | Self-contained Studio v4.4 interactive Native Agent & Board Workbench SPA HTML |
+| `src/studio/ui-app.ts` | `STUDIO_APP_JS` | Client-side Studio v4.4 Kanban, Native Agent sandbox, live watch & diagnostic drawer controller |
+| `src/studio/ui-styles.ts` | `STUDIO_CSS` | Studio v4.4 industrial instrument stylesheet (dark/light themes, responsive grid) |
+| `src/studio/ui-vision-canvas.ts` | `VISION_CANVAS_JS` | Interactive real-board photo pan/zoom, ROI crop and BOM-to-silkscreen overlay canvas script |
+| `src/studio/job-bus.ts` | `StudioJobBus` | In-memory job lifecycle state and replayable SSE event stream bus for Studio long-running operations |
+| `src/studio/upload-store.ts` | `getStudioUploadsRoot`, `saveUploadedProjectZip`, `listUploadedProjects`, `saveUploadedBoardPhoto`, `listUploadedBoardPhotos`, `findUploadedBoardPhoto` | Safe upload persistence for user `.eprj3` ZIP archives and real-board AOI photos |
+| `src/studio/routes-ecosystem.ts` | `buildEcosystemIntegrationKit` | Studio ecosystem route payload builder (MCP configs, Dual-MCP, Companion `.eext`, Multi-Agent kit) |
+| `src/studio/routes-vision.ts` | `registerUploadAndVisionRoutes` | Studio HTTP endpoints for project ZIP upload, real-board photo upload and VLM AOI inspection |
+| `src/studio/workspace-store.ts` | `extractOptionalAuditExtras`, `syncAndListWorkspaces`, `loadWorkspace`, `saveWorkspace`, `updateWorkspaceAtomic`, `computeWorkspaceScorecard`, `extractBoardTruthBomFromArtifacts`, `getWorkspacesRevision`, `syncVerifyBoardToStudioWorkspace` | Atomic workspace persistence, artifact sync and unified scorecard computation for Studio |
+| `src/studio/routes-workspaces.ts` | `registerWorkspaceRoutes` | Studio HTTP endpoints for workspace CRUD, native agent runs, audits, fabrication verification & verified ZIP export |
+| `src/studio/routes-watch.ts` | `registerWatchRoutes` | Studio HTTP endpoints for desktop JLCEDA GUI session discovery, attach, live watch SSE and cross-probe locate |
+| `src/cli/args.ts` | `parseCliArgs` | Typed CLI flag and positional argument parser (`commander`-compatible interface) |
+| `src/cli/commands.ts` | `printHelp`, `dispatchCommand` | Thin CLI command router mapping subcommands to runners and standardized exit codes (`0`/`1`/`2`) |
+
+### 2.1 Type-Only, Entrypoint & Board-Spec Modules
+
+- **Type-Only Core Modules (0 runtime exports, verified in `dist/`)**: `src/core/types.ts`, `src/core/pcb-types.ts`, `src/core/sim-types.ts`.
+- **Top-Level Entrypoints**: `src/cli.ts` (executable binary wrapper), `src/index.ts` (public barrel re-export).
+- **Per-Board Task Specs**: `src/tasks/boards/*.ts` (aggregated and re-exported via `src/tasks/registry.ts`).
+- **Internal Helpers**: Individual modules MAY export small internal helper symbols needed by sibling modules or regression tests without weakening the required public exports in Section 2; every module under `src/core/` and `src/eval/` (outside the type-only set above) MUST be registered in Section 2.
 
 ---
 
@@ -99,6 +168,6 @@
 
 | Pillar | Automated Gate | Passing Condition |
 |---|---|---|
-| **SDD** | `src/test/sdd-architecture.test.ts` | Zero forbidden imports in `src/core/` & `src/eval/`; 100% of Section 2 exports present |
+| **SDD** | `src/test/sdd-architecture.test.ts` | Zero forbidden imports in `src/core/` & `src/eval/`; bidirectional parity between `SPEC-01` Section 2 and `expectedExports`; all non-type-only `src/core/` & `src/eval/` modules registered; 100% of Section 2 exports present in `dist/` |
 | **EDD** | `src/test/edd-metrics.test.ts` + `eda-bench edd-eval` | `INV-EDD-1..3` hold; Oracle scorecard reports `FPR = 0%`, `FNR = 0%`, `infraErrorRate = 0%` |
-| **NDD** | `src/test/ndd-negative.test.ts` | All negative/adversarial faults (CLI crash, HTTP 429, tampered SHA-256 chain, corrupt `.esch2`, power short, context overflow) produce exact expected `ERROR`/`FAIL` isolation |
+| **NDD** | `src/test/ndd-negative.test.ts` | All negative/adversarial faults (CLI crash, real `withHeadlessSession` cleanup on `invokeCode`/`onOpen`/cancel/close failure, HTTP 429, tampered SHA-256 chain, real corrupted `.esch2`, power short, context overflow) produce exact expected `ERROR`/`FAIL` isolation |

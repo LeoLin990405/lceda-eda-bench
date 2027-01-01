@@ -802,7 +802,7 @@
       <div class="gauge-cell"><div class="gauge-label">INV-EDD-4 Calibration Gate</div><div class="gauge-val" style="color:var(--ok);">ALL READY</div><div class="gauge-sub">0 FP · 0 FN</div></div>
       <div class="gauge-cell"><div class="gauge-label">Milestone Suites / Trials</div><div class="gauge-val">15 Suites / 130</div><div class="gauge-sub">Max P95 22420 ms</div></div>
       <div class="gauge-cell"><div class="gauge-label">Global FPR / FNR</div><div class="gauge-val" style="color:var(--ok);">0% / 0%</div><div class="gauge-sub">ERROR 0/130</div></div>
-      <div class="gauge-cell"><div class="gauge-label">Formal Proof Engines</div><div class="gauge-val" style="color:var(--ok);">5/5 PASS</div><div class="gauge-sub">Lean4 9 Thm · 0 sorry</div></div>
+      <div class="gauge-cell"><div class="gauge-label">Formal Proof Engines</div><div class="gauge-val" style="color:var(--ok);">5/5 PASS</div><div class="gauge-sub">Lean4 11 Thm · 0 sorry</div></div>
     </div>
   </section>
 
@@ -1206,14 +1206,14 @@
       <a class="nav-pill" href="../formal-verification-certificate.json" target="_blank" rel="noopener">Raw Proof JSON ↗</a>
     </div>
     <div class="row-between" style="background:var(--ok-soft);border:1px solid var(--line-1);border-radius:6px;padding:10px 14px;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
-      <strong style="color:var(--ok);font-size:13px;font-family:var(--font-mono);">5/5 Formal Engines PASSED · Lean 4: 9 Theorems (0 sorry) · Z3: 4 SMT Proofs · Quint: 2000 Traces · TLA+ TLC: 326 States (46 Distinct) · Hypothesis: 6 Suites · 4 Real Bugs Caught &amp; Fixed</strong>
+      <strong style="color:var(--ok);font-size:13px;font-family:var(--font-mono);">5/5 Formal Engines PASSED · Lean 4: 11 Theorems (0 sorry) · Z3: 4 SMT Proofs · Quint: 2000 Traces · TLA+ TLC: 1285 States (141 Distinct) · Hypothesis: 10 Suites · 4 Real Bugs Caught &amp; Fixed</strong>
       <span class="badge badge-pass">MACHINE-CHECKED · 0 SORRY</span>
     </div>
     <div class="formal-pipeline" aria-label="5-Engine Formal Verification Pipeline">
       <div class="fp-node ok">
         <div class="fp-step">LEAN4</div>
         <div class="fp-name">Lean 4</div>
-        <div class="fp-stat">9 theorems proved</div>
+        <div class="fp-stat">11 theorems proved</div>
       </div>
       <div class="fp-node ok">
         <div class="fp-step">Z3-SMT</div>
@@ -1228,12 +1228,12 @@
       <div class="fp-node ok">
         <div class="fp-step">TLA-TLC</div>
         <div class="fp-name">TLA+ TLC</div>
-        <div class="fp-stat">326 states / 46 distinct / depth 7</div>
+        <div class="fp-stat">1285 states / 141 distinct / depth 7</div>
       </div>
       <div class="fp-node ok">
         <div class="fp-step">HYPOTHESIS</div>
         <div class="fp-name">Hypothesis Spec-to-Code</div>
-        <div class="fp-stat">6/6 property suites (~640 generated cases)</div>
+        <div class="fp-stat">10/10 property &amp; parity suites (~940+ generated cases)</div>
       </div>
     </div>
     <div class="grid-cards">
@@ -1242,7 +1242,7 @@
           <h3>Lean 4 Machine-Checked Proofs</h3>
           <span class="badge badge-pass">PROVED</span>
         </div>
-        <div class="sub"><strong>9 theorems proved · 0 sorry</strong> · <code>Lean 4.37.1</code></div>
+        <div class="sub"><strong>11 theorems proved · 0 sorry</strong> · <code>Lean 4.37.1</code></div>
         <div class="sub">Spec：<code>formal/lean/EdaBenchFormal/JudgeAxioms.lean</code></div>
         <ul class="finding-ul" style="margin:6px 0 0;padding-left:16px;font-size:12px;"><li><code>verdict_error_absorbs (ERROR &gt; FAIL &gt; INCONCLUSIVE &gt; PASS)</code></li><li><code>verdict_fail_dominates_pass &amp; verdict_all_pass_iff</code></li><li><code>confusion_error_invariant (INV-EDD-1)</code></li><li><code>confusion_inconclusive_invariant (INV-NDD-2)</code></li></ul>
       </article>
@@ -1269,7 +1269,7 @@
           <h3>TLA+ TLC Exhaustive Model Checker</h3>
           <span class="badge badge-pass">PROVED</span>
         </div>
-        <div class="sub"><strong>326 states / 46 distinct / depth 7 · 0 errors</strong> · <code>TLC2 2026.12.27.014309 (rev: 52a6ba2)</code></div>
+        <div class="sub"><strong>1285 states / 141 distinct / depth 7 · 0 errors</strong> · <code>TLC2 2026.12.27.014309 (rev: 52a6ba2)</code></div>
         <div class="sub">Spec：<code>formal/tla/ConductorRepair.tla</code></div>
         <ul class="finding-ul" style="margin:6px 0 0;padding-left:16px;font-size:12px;"><li><code>TypeOK</code></li><li><code>NoCorruptCommit</code></li><li><code>AtomicRollbackMonotone</code></li><li><code>ZeroLeakedSessionsAtTerminal</code></li></ul>
       </article>
@@ -1278,9 +1278,9 @@
           <h3>Hypothesis Spec-to-Code Refinement (dist/)</h3>
           <span class="badge badge-pass">PROVED</span>
         </div>
-        <div class="sub"><strong>6/6 property suites (~640 generated cases)</strong> · <code>Hypothesis + pytest on compiled Node.js dist/</code></div>
+        <div class="sub"><strong>10/10 property &amp; parity suites (~940+ generated cases)</strong> · <code>Hypothesis + pytest on compiled Node.js dist/</code></div>
         <div class="sub">Spec：<code>formal/hypothesis/test_dist_refinement.py</code></div>
-        <ul class="finding-ul" style="margin:6px 0 0;padding-left:16px;font-size:12px;"><li><code>aggregateVerdict &amp; computeDeterministicScore [0, 100]</code></li><li><code>computeEddConfusionMetrics 4-state isolation</code></li><li><code>buildVendorLeaderboard dual-denominator monotonicity</code></li><li><code>evaluatePreWriteGate case/whitespace/JSON bypass resistance</code></li></ul>
+        <ul class="finding-ul" style="margin:6px 0 0;padding-left:16px;font-size:12px;"><li><code>aggregateVerdict &amp; computeDeterministicScore [0, 100] + Lean weight/half-up parity</code></li><li><code>computeEddConfusionMetrics 4-state isolation + Lean FF/PF/PP/FP cell parity</code></li><li><code>buildVendorLeaderboard dual-denominator monotonicity</code></li><li><code>evaluatePreWriteGate case/whitespace/JSON bypass resistance</code></li></ul>
       </article>
     </div>
     <h3 style="margin:18px 0 8px;font-size:14.5px;">4 Real Edge-Case Bugs Caught by Formal Adversarial Testing & Permanently Locked as Offline Unit Tests</h3>
@@ -1322,7 +1322,7 @@
         </tbody>
       </table>
     </div>
-    <div class="sub" style="margin-top:10px;">Reproduce all 5 engines: <code>bash formal/run_formal.sh</code> (isolated in <code>formal/</code>, zero extra npm deps) · Generated: <code>2027-01-01T17:53:38Z</code></div>
+    <div class="sub" style="margin-top:10px;">Reproduce all 5 engines: <code>bash formal/run_formal.sh</code> (isolated in <code>formal/</code>, zero extra npm deps) · Generated: <code>2027-01-01T19:48:59Z</code></div>
   </section>
 
   <section class="card" id="realWorldStress">

@@ -1,12 +1,60 @@
-import type { ParsedNetlist } from './netlist-parser.js';
+import type { ParsedNetlist, ParsedPin } from './netlist-parser.js';
 import type { PhysicsSimSpec } from './types.js';
 
 export interface DcOperatingPoint {
   converged: boolean;
   groundNet: string;
   nodeVoltagesV: Record<string, number>;
+  floatingNets: string[];
   resistorCurrentsMa: Record<string, number>;
   resistorPowerMw: Record<string, number>;
+}
+
+export interface ResolvedDiodePins {
+  anode: ParsedPin;
+  cathode: ParsedPin;
+  resolvedBy: 'pin_name' | 'pin_number' | 'positional_fallback';
+}
+
+const DIODE_ANODE_NAME_RE = /^A(?:NODE)?$/i;
+const DIODE_CATHODE_NAME_RE = /^K$|^C(?:ATHODE)?$/i;
+
+/**
+ * Resolves diode/LED anode and cathode pins without ever aliasing both roles to the same pin.
+ * Priority: (1) pin names across all pins -> (2) pin numbers '1'/'2' -> (3) distinct positional fallback.
+ */
+export function resolveDiodePins(pins: readonly ParsedPin[]): ResolvedDiodePins | null {
+  if (pins.length < 2) return null;
+
+  const namedAnode = pins.find((p) => DIODE_ANODE_NAME_RE.test(p.name.trim()));
+  const namedCathode = pins.find((p) => DIODE_CATHODE_NAME_RE.test(p.name.trim()) && p !== namedAnode);
+  if (namedAnode && namedCathode) {
+    return { anode: namedAnode, cathode: namedCathode, resolvedBy: 'pin_name' };
+  }
+  if (namedAnode) {
+    const other = pins.find((p) => p !== namedAnode)!;
+    return { anode: namedAnode, cathode: other, resolvedBy: 'pin_name' };
+  }
+  if (namedCathode) {
+    const other = pins.find((p) => p !== namedCathode)!;
+    return { anode: other, cathode: namedCathode, resolvedBy: 'pin_name' };
+  }
+
+  const numAnode = pins.find((p) => p.number.trim() === '1');
+  const numCathode = pins.find((p) => p.number.trim() === '2' && p !== numAnode);
+  if (numAnode && numCathode) {
+    return { anode: numAnode, cathode: numCathode, resolvedBy: 'pin_number' };
+  }
+  if (numAnode) {
+    const other = pins.find((p) => p !== numAnode)!;
+    return { anode: numAnode, cathode: other, resolvedBy: 'pin_number' };
+  }
+  if (numCathode) {
+    const other = pins.find((p) => p !== numCathode)!;
+    return { anode: other, cathode: numCathode, resolvedBy: 'pin_number' };
+  }
+
+  return { anode: pins[0]!, cathode: pins[1]!, resolvedBy: 'positional_fallback' };
 }
 
 const SI_MULT: Record<string, number> = {
@@ -24,26 +72,36 @@ const SI_MULT: Record<string, number> = {
   G: 1e9,
 };
 
+const UNIT_SUFFIX_RE = /\s*(?:ohms|ohm|Ω|Ω|farads|farad|henries|henry|f|h)$/i;
+const SHORTHAND_VAL_RE = /^(\d+)([pnuµμmrRkKMG])(\d+)$/;
+const STD_VAL_RE = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*([pnuµμmrRkKMG])?$/;
+
 /**
  * Parses real engineering component values into SI base units (Ohms, Farads, Henries).
- * Supports "4.7kΩ", "4k7", "2.4k", "100Ω", "510R", "22uF", "100nF", "47pF", "10M".
+ * Supports "4.7kΩ", "4.7kohm", "10ohms", "4k7", "2.4k", "100Ω", "510R", "22uF", "10µF", "100nF", "22pF", "10M".
+ * Rejects malformed numbers such as multiple decimal points ("1.2.3k", "1..2k").
  */
 export function parseEngineeringValue(raw: string): number | null {
-  const s = raw.trim().replace(/Ω|ohm|ohms|F|H/gi, '').replace(/\s+/g, '');
-  if (!s) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
 
-  const shorthand = s.match(/^(\d+)([pnuµμmrRkKMG])(\d+)$/);
+  const withoutUnit = trimmed.replace(UNIT_SUFFIX_RE, '').trim();
+  if (!withoutUnit) return null;
+
+  const shorthand = withoutUnit.match(SHORTHAND_VAL_RE);
   if (shorthand?.[1] && shorthand[2] && shorthand[3]) {
     const val = Number.parseFloat(`${shorthand[1]}.${shorthand[3]}`);
     const mult = SI_MULT[shorthand[2]] ?? 1;
-    return Number.isFinite(val) ? val * mult : null;
+    const out = val * mult;
+    return Number.isFinite(out) ? out : null;
   }
 
-  const std = s.match(/^([+-]?[\d.]+)([pnuµμmrRkKMG])?$/);
+  const std = withoutUnit.match(STD_VAL_RE);
   if (std?.[1]) {
     const val = Number.parseFloat(std[1]);
     const mult = std[2] ? (SI_MULT[std[2]] ?? 1) : 1;
-    return Number.isFinite(val) ? val * mult : null;
+    const out = val * mult;
+    return Number.isFinite(out) ? out : null;
   }
   return null;
 }
@@ -129,12 +187,17 @@ export function solveLinearDcMna(netlist: ParsedNetlist, spec: PhysicsSimSpec): 
   for (const dm of diodeModels) {
     const comp = netlist.componentsByDesignator.get(dm.designator);
     if (!comp || comp.pins.length < 2) continue;
-    const anodePin = comp.pins.find((p) => /^A$/i.test(p.name) || p.number === '1') ?? comp.pins[0]!;
-    const cathodePin = comp.pins.find((p) => /^K$/i.test(p.name) || p.number === '2') ?? comp.pins[1]!;
-    if (anodePin.net && cathodePin.net) {
-      ensureNode(anodePin.net);
-      ensureNode(cathodePin.net);
-      diodes.push({ anode: anodePin.net, cathode: cathodePin.net, vfV: dm.vfV, rOnOhm: dm.rOnOhm ?? 15 });
+    const resolved = resolveDiodePins(comp.pins);
+    if (!resolved) continue;
+    if (resolved.anode.net && resolved.cathode.net) {
+      ensureNode(resolved.anode.net);
+      ensureNode(resolved.cathode.net);
+      diodes.push({
+        anode: resolved.anode.net,
+        cathode: resolved.cathode.net,
+        vfV: dm.vfV,
+        rOnOhm: dm.rOnOhm ?? 15,
+      });
     }
   }
 
@@ -142,8 +205,55 @@ export function solveLinearDcMna(netlist: ParsedNetlist, spec: PhysicsSimSpec): 
   const numSources = supplies.length;
   const dim = numNodes + numSources;
   if (dim === 0) {
-    return { converged: true, groundNet, nodeVoltagesV: { [groundNet]: 0 }, resistorCurrentsMa: {}, resistorPowerMw: {} };
+    return {
+      converged: true,
+      groundNet,
+      nodeVoltagesV: { [groundNet]: 0 },
+      floatingNets: [],
+      resistorCurrentsMa: {},
+      resistorPowerMw: {},
+    };
   }
+
+  // Detect DC-floating islands BEFORE stamping 1e-12 gmin stabilization.
+  const dcAdj = new Map<string, Set<string>>();
+  const addDcEdge = (a: string, b: string): void => {
+    if (!a || !b || a === b) return;
+    let sa = dcAdj.get(a);
+    if (!sa) {
+      sa = new Set();
+      dcAdj.set(a, sa);
+    }
+    sa.add(b);
+    let sb = dcAdj.get(b);
+    if (!sb) {
+      sb = new Set();
+      dcAdj.set(b, sb);
+    }
+    sb.add(a);
+  };
+  for (const r of resistors) addDcEdge(r.n1, r.n2);
+  for (const d of diodes) addDcEdge(d.anode, d.cathode);
+
+  const anchored = new Set<string>([groundNet]);
+  const queue: string[] = [groundNet];
+  for (const sup of supplies) {
+    if (sup.net && !anchored.has(sup.net)) {
+      anchored.add(sup.net);
+      queue.push(sup.net);
+    }
+  }
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    for (const next of dcAdj.get(cur) ?? []) {
+      if (!anchored.has(next)) {
+        anchored.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  const floatingNets = [...nodeIndex.keys()].filter((net) => !anchored.has(net)).sort();
+  const floatingSet = new Set(floatingNets);
 
   const A = Array.from({ length: dim }, () => new Array<number>(dim).fill(0));
   const b = new Array<number>(dim).fill(0);
@@ -183,19 +293,33 @@ export function solveLinearDcMna(netlist: ParsedNetlist, spec: PhysicsSimSpec): 
 
   const sol = solveLinearSystem(A, b);
   if (!sol) {
-    return { converged: false, groundNet, nodeVoltagesV: { [groundNet]: 0 }, resistorCurrentsMa: {}, resistorPowerMw: {} };
+    return {
+      converged: false,
+      groundNet,
+      nodeVoltagesV: { [groundNet]: 0 },
+      floatingNets,
+      resistorCurrentsMa: {},
+      resistorPowerMw: {},
+    };
   }
 
   const nodeVoltagesV: Record<string, number> = { [groundNet]: 0 };
-  for (const [net, idx] of nodeIndex.entries()) nodeVoltagesV[net] = round3(sol[idx]!);
+  for (const [net, idx] of nodeIndex.entries()) {
+    if (!floatingSet.has(net)) nodeVoltagesV[net] = round3(sol[idx]!);
+  }
 
+  const rawV = (net: string): number => {
+    if (net === groundNet) return 0;
+    const idx = nodeIndex.get(net);
+    return idx === undefined ? 0 : (sol[idx] ?? 0);
+  };
   const resistorCurrentsMa: Record<string, number> = {};
   const resistorPowerMw: Record<string, number> = {};
   for (const r of resistors) {
-    const vDrop = Math.abs((nodeVoltagesV[r.n1] ?? 0) - (nodeVoltagesV[r.n2] ?? 0));
+    const vDrop = Math.abs(rawV(r.n1) - rawV(r.n2));
     const iAmps = vDrop / r.ohms;
     resistorCurrentsMa[r.designator] = round3(iAmps * 1000);
     resistorPowerMw[r.designator] = round3(vDrop * iAmps * 1000);
   }
-  return { converged: true, groundNet, nodeVoltagesV, resistorCurrentsMa, resistorPowerMw };
+  return { converged: true, groundNet, nodeVoltagesV, floatingNets, resistorCurrentsMa, resistorPowerMw };
 }

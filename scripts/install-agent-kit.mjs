@@ -4,7 +4,7 @@
  * Pure Node ESM, zero third-party dependencies.
  *
  * Usage:
- *   node scripts/install-agent-kit.mjs --target claude|codex|cursor|opencode|all [--dry-run] [--apply] [--print-json] [--home <dir>]
+ *   node scripts/install-agent-kit.mjs --target claude|codex|cursor|opencode|antigravity|all [--dry-run] [--apply] [--print-json] [--home <dir>]
  */
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
@@ -15,11 +15,48 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
 
-const VALID_TARGETS = new Set(['claude', 'claude-code', 'codex', 'cursor', 'opencode', 'antigravity', 'all']);
-const ALL_TARGETS = ['claude', 'codex', 'cursor', 'opencode'];
+const FALLBACK_ALL_TARGETS = ['claude', 'codex', 'cursor', 'opencode', 'antigravity'];
+const FALLBACK_TARGET_ALIASES = new Map([
+  ['claude', 'claude'],
+  ['claude-code', 'claude'],
+  ['codex', 'codex'],
+  ['cursor', 'cursor'],
+  ['opencode', 'opencode'],
+  ['antigravity', 'antigravity'],
+]);
 
-function parseArgs(argv) {
-  let target = 'all';
+function resolveFallbackTargets(rawTarget, allTargets = FALLBACK_ALL_TARGETS) {
+  const tokens = rawTarget
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (tokens.length === 0) {
+    throw new Error(`Invalid --target "${rawTarget}". Expected one of: ${allTargets.join('|')}|all`);
+  }
+  const out = [];
+  const seen = new Set();
+  const add = (t) => {
+    if (!seen.has(t)) {
+      seen.add(t);
+      out.push(t);
+    }
+  };
+  for (const token of tokens) {
+    if (token === 'all') {
+      for (const t of allTargets) add(t);
+      continue;
+    }
+    const resolved = FALLBACK_TARGET_ALIASES.get(token);
+    if (!resolved || !allTargets.includes(resolved)) {
+      throw new Error(`Invalid --target "${rawTarget}". Expected one of: ${allTargets.join('|')}|all`);
+    }
+    add(resolved);
+  }
+  return out;
+}
+
+function parseArgs(argv, resolveTargetsFn = resolveFallbackTargets) {
+  const rawTargets = [];
   let dryRunFlag = false;
   let applyFlag = false;
   let printJson = false;
@@ -37,10 +74,10 @@ function parseArgs(argv) {
     } else if (arg === '--print-json') {
       printJson = true;
     } else if (arg === '--target' && argv[i + 1]) {
-      target = argv[i + 1];
+      rawTargets.push(argv[i + 1]);
       i += 1;
     } else if (arg.startsWith('--target=')) {
-      target = arg.slice('--target='.length);
+      rawTargets.push(arg.slice('--target='.length));
     } else if (arg === '--home' && argv[i + 1]) {
       homeOverride = argv[i + 1];
       i += 1;
@@ -51,17 +88,12 @@ function parseArgs(argv) {
     }
   }
 
-  const normalized = target.trim().toLowerCase();
-  if (!VALID_TARGETS.has(normalized)) {
-    throw new Error(`Invalid --target "${target}". Expected one of: claude|codex|cursor|opencode|antigravity|all`);
-  }
+  const targetSpec = rawTargets.length > 0 ? rawTargets.join(',') : 'all';
+  const normalized = targetSpec.trim().toLowerCase();
+  const targets = help ? [] : resolveTargetsFn(targetSpec);
 
   // Safe by default: preview unless --apply is explicitly requested (and --dry-run always wins).
   const dryRun = dryRunFlag || !applyFlag;
-  const targets =
-    normalized === 'all'
-      ? [...ALL_TARGETS]
-      : [normalized === 'claude-code' ? 'claude' : normalized];
 
   return {
     help,
@@ -112,17 +144,30 @@ function buildFallbackAgentMcpConfig(repoRootAbs) {
   };
 }
 
-async function loadAgentMcpConfig(repoRootAbs) {
+async function loadAgentDistribution(repoRootAbs) {
   const distModPath = path.join(repoRootAbs, 'dist', 'core', 'agent-distribution.js');
   try {
     const mod = await import(pathToFileURL(distModPath).href);
-    if (typeof mod.buildAgentMcpConfig === 'function') {
-      return mod.buildAgentMcpConfig(repoRootAbs);
-    }
+    const bundle =
+      typeof mod.buildAgentMcpConfig === 'function'
+        ? mod.buildAgentMcpConfig(repoRootAbs)
+        : buildFallbackAgentMcpConfig(repoRootAbs);
+    const registryTargets = Array.isArray(mod.SUPPORTED_AGENT_TARGETS)
+      ? mod.SUPPORTED_AGENT_TARGETS.map((t) => t.cliTarget).filter(Boolean)
+      : FALLBACK_ALL_TARGETS;
+    const resolveTargets =
+      typeof mod.resolveAgentInstallTargets === 'function'
+        ? mod.resolveAgentInstallTargets
+        : (raw) => resolveFallbackTargets(raw, registryTargets);
+    return { bundle, resolveTargets, allTargets: registryTargets };
   } catch {
     // Allow running installer before `npm run build`.
   }
-  return buildFallbackAgentMcpConfig(repoRootAbs);
+  return {
+    bundle: buildFallbackAgentMcpConfig(repoRootAbs),
+    resolveTargets: resolveFallbackTargets,
+    allTargets: FALLBACK_ALL_TARGETS,
+  };
 }
 
 async function readJsonOrEmpty(filePath) {
@@ -312,16 +357,16 @@ function printHumanSummary(report) {
 }
 
 async function main() {
-  const opts = parseArgs(process.argv.slice(2));
+  const { bundle, resolveTargets, allTargets } = await loadAgentDistribution(REPO_ROOT);
+  const opts = parseArgs(process.argv.slice(2), resolveTargets);
   if (opts.help) {
     console.log(
-      'Usage: node scripts/install-agent-kit.mjs --target claude|codex|cursor|opencode|antigravity|all [--dry-run] [--apply] [--print-json] [--home <dir>]',
+      `Usage: node scripts/install-agent-kit.mjs --target ${allTargets.join('|')}|all [--dry-run] [--apply] [--print-json] [--home <dir>]`,
     );
     return;
   }
 
   const skillSourceDir = path.join(REPO_ROOT, 'skills', 'eda-bench-verify');
-  const bundle = await loadAgentMcpConfig(REPO_ROOT);
   const results = [];
 
   for (const target of opts.targets) {

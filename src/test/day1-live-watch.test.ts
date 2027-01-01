@@ -23,6 +23,20 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const TINY_PNG_B64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAD0lEQVR42mNk+M9QzwAEAAgAAf8m+qIAAAAASUVORK5CYII=';
 
+async function waitForEvent<T>(promise: Promise<T>, timeoutMs: number, timeoutMessage: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 function makeWatchMockDriver(opts: {
   userSessions?: SessionInfo[];
   r1ValueRef?: { current: string };
@@ -120,12 +134,12 @@ test('Day 1 pure live-watch logic: file classification, incremental planning, se
   // 3. Session summary strictly separates visible GUI windows (both origin=user and CLI-opened visible windows)
   //    from headless CLI sandboxes & closed sessions
   const summary = summarizeJlcSessions([
-    { sessionId: 'gui-1', origin: 'user', headless: false, status: 'open', path: '/Users/dev/Demo.eprj3', title: 'Demo' },
-    { sessionId: 'gui-dup', origin: 'user', headless: false, status: 'open', path: '/Users/dev/Demo.eprj3', title: 'Demo' },
-    { sessionId: 'gui-cli-visible', origin: 'cli', headless: false, status: 'alive', path: '/Users/dev/OpenedViaCli.eprj3', title: 'JLCEDA Pro' },
+    { sessionId: 'gui-1', origin: 'user', headless: false, status: 'open', path: '/workspace/demo-user/Demo.eprj3', title: 'Demo' },
+    { sessionId: 'gui-dup', origin: 'user', headless: false, status: 'open', path: '/workspace/demo-user/Demo.eprj3', title: 'Demo' },
+    { sessionId: 'gui-cli-visible', origin: 'cli', headless: false, status: 'alive', path: '/workspace/demo-user/OpenedViaCli.eprj3', title: 'JLCEDA Pro' },
     { sessionId: 'gui-home', origin: 'user', headless: false, status: 'open', path: '', title: 'Home' },
     { sessionId: 'cli-1', origin: 'cli', headless: true, status: 'open', path: '/tmp/_eda_bench_sandbox/Demo.eprj3' },
-    { sessionId: 'old-1', origin: 'user', headless: false, status: 'closed', path: '/Users/dev/Old.eprj3' },
+    { sessionId: 'old-1', origin: 'user', headless: false, status: 'closed', path: '/workspace/demo-user/Old.eprj3' },
   ]);
   assert.equal(summary.activeUserGuiSessions.length, 4);
   assert.equal(summary.activeCliSessions.length, 1);
@@ -234,10 +248,7 @@ test('Day 1 real filesystem watcher triggers fast L1, sandbox audit, decision gu
       const origText = await readFile(esch2Path, 'utf8');
       await writeFile(esch2Path, `${origText}\n`, 'utf8');
 
-      await Promise.race([
-        cycle2Done,
-        new Promise<void>((_r, reject) => setTimeout(() => reject(new Error('Timed out waiting for cycle 2')), 8000)),
-      ]);
+      await waitForEvent(cycle2Done, 8000, 'Timed out waiting for cycle 2');
 
       const fastL1Event = events.find((e) => e.type === 'fast_l1');
       assert.ok(fastL1Event && fastL1Event.type === 'fast_l1');

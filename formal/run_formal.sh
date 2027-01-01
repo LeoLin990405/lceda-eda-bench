@@ -64,6 +64,9 @@ tlc_m = re.search(r"(\d+) states generated, (\d+) distinct states found, (\d+) s
 tlc_depth_m = re.search(r"The depth of the complete state graph search is (\d+)", tlc_out)
 tlc_ver_m = re.search(r"TLC2 Version ([^\n]+)", tlc_out)
 hyp_m = re.search(r"(\d+) passed", hyp_out)
+hyp_collected_m = re.search(r"collected (\d+) items?", hyp_out)
+hyp_passed = int(hyp_m.group(1)) if hyp_m else 0
+hyp_total = int(hyp_collected_m.group(1)) if hyp_collected_m else hyp_passed
 quint_ok = "[ok] No violation found" in quint_out
 tlc_ok = "Model checking completed. No error has been found." in tlc_out
 
@@ -103,9 +106,11 @@ cert = {
                 "verdict_fail_dominates_pass & verdict_all_pass_iff",
                 "confusion_error_invariant (INV-EDD-1)",
                 "confusion_inconclusive_invariant (INV-NDD-2)",
+                "confusion_positive_class_exact (BUG-AUD-29: FF/PF/PP/FP defect-detection cells)",
                 "dual_denominator_le (INV-EDD-3)",
                 "calibration_gate_sound (INV-EDD-4)",
                 "dedup_score_bounded (BUG-FV-01: 0 <= score <= 100)",
+                "layer_points_exact_vectors (BUG-AUD-30: [20,15,25,30,10] & half-up [10,8,13,15,5])",
             ],
         },
         {
@@ -131,6 +136,7 @@ cert = {
                 "boundedCliPool (<= 1)",
                 "noErrorResumePoison",
                 "boundedAttempts (<= 3)",
+                "NoRegressionPromotion (BUG-AUD-31: diffGateVerdict rollback guard)",
             ],
         },
         {
@@ -147,6 +153,7 @@ cert = {
                 "ZeroLeakedSessionsAtTerminal",
                 "NoErrorResumePoison",
                 "BoundedTermination",
+                "NoRegressionPromotion",
             ],
         },
         {
@@ -155,13 +162,13 @@ cert = {
             "version": "Hypothesis + pytest on compiled Node.js dist/",
             "target": "formal/hypothesis/test_dist_refinement.py",
             "status": "PASSED" if hyp_m else "FAILED",
-            "metric": f"{hyp_m.group(1) if hyp_m else 0}/6 property suites (~640 generated cases)",
+            "metric": f"{hyp_passed}/{hyp_total} property & parity suites (~940+ generated cases)",
             "invariants": [
-                "aggregateVerdict & computeDeterministicScore [0, 100]",
-                "computeEddConfusionMetrics 4-state isolation",
+                "aggregateVerdict & computeDeterministicScore [0, 100] + Lean weight/half-up parity",
+                "computeEddConfusionMetrics 4-state isolation + Lean FF/PF/PP/FP cell parity",
                 "buildVendorLeaderboard dual-denominator monotonicity",
                 "evaluatePreWriteGate case/whitespace/JSON bypass resistance",
-                "decideRepairLoopStep safety & non-promotion of INCONCLUSIVE",
+                "decideRepairLoopStep & computeHardwareDiff NoRegressionPromotion parity",
             ],
         },
     ],

@@ -55,9 +55,25 @@ export interface McpStdioServerOptions {
 type FramingMode = 'ndjson' | 'content-length';
 
 /**
+ * Dynamically builds the MCP `initialize` instructions string directly from the live
+ * `MCP_TOOLS`, `MCP_RESOURCES`, and `MCP_PROMPTS` registries so capability counts,
+ * resource URIs, and prompt names never drift (BUG-AUD-45).
+ */
+export function buildMcpServerInstructions(): string {
+  const resourceUris = MCP_RESOURCES.map((r) => r.uri).join(', ');
+  const promptNames = MCP_PROMPTS.map((p) => p.name).join(', ');
+  return (
+    'EDA-Bench MCP Server for JLCEDA Pro (.eprj3) deterministic 5-layer hardware auditing, live LCSC BOM truth, ' +
+    'memfw decision locks, Sim-to-Real DSLR optical reconciliation, benchmark judging, and SHA-256 ledger verification. ' +
+    `Exposes ${MCP_TOOLS.length} Tools (discover via tools/list), ` +
+    `${MCP_RESOURCES.length} Resources (${resourceUris}), ` +
+    `and ${MCP_PROMPTS.length} Prompts (${promptNames}).`
+  );
+}
+
+/**
  * Instantiates the official `@modelcontextprotocol/sdk` Server wired to EDA-Bench's
- * full capability triad: 11 deterministic hardware auditing/verification tools,
- * 3 live JSON resources, and 3 guided engineering prompts.
+ * full capability triad (`MCP_TOOLS`, `MCP_RESOURCES`, and `MCP_PROMPTS`).
  */
 export function createSdkMcpServer(deps: McpServerDeps = {}): Server {
   const server = new Server(
@@ -68,8 +84,7 @@ export function createSdkMcpServer(deps: McpServerDeps = {}): Server {
         resources: {},
         prompts: {},
       },
-      instructions:
-        'EDA-Bench MCP Server for JLCEDA Pro (.eprj3) deterministic 5-layer hardware auditing, live LCSC BOM truth, memfw decision locks, Sim-to-Real DSLR optical reconciliation, benchmark judging, and SHA-256 ledger verification. Exposes Tools, Resources (eda-bench://tasks, eda-bench://contracts, eda-bench://ecosystem), and Prompts (audit-and-fix, pr-hardware-review, real-board-aoi).',
+      instructions: buildMcpServerInstructions(),
     },
   );
 

@@ -49,6 +49,7 @@ export interface ExtensionInstallResult {
   eextPath?: string;
   build?: ExtensionBuildResult;
   sessionClosed: boolean;
+  sessionCloseWarning?: string;
   statusFlagsApplied: Record<string, boolean>;
   registeredInSession: boolean;
   liveInvokeResult?: unknown;
@@ -185,6 +186,40 @@ function isUuidRegisteredInFunctions(value: unknown, uuid: string): boolean {
 }
 
 /**
+ * Closes ONLY the bare headless session owned by this invocation, falling back from
+ * `session close --destroy` to `session abort` if close fails (matches `LcedaCliDriver.closeSession`).
+ * Never enumerates or touches user GUI sessions.
+ */
+async function closeOwnedHeadlessSession(
+  execCli: ExtensionCliExecFn,
+  executable: string,
+  sessionId: string,
+): Promise<{ closed: boolean; warning?: string }> {
+  let closeRes: CliJsonEnvelope;
+  try {
+    closeRes = await execCli(executable, ['session', 'close', '--session', sessionId, '--destroy'], 15_000);
+  } catch (err) {
+    closeRes = { ok: false, error: { code: 'CLOSE_THREW', message: String(err) } };
+  }
+  if (closeRes.ok) return { closed: true };
+
+  let abortRes: CliJsonEnvelope;
+  try {
+    abortRes = await execCli(executable, ['session', 'abort', '--session', sessionId], 15_000);
+  } catch (err) {
+    abortRes = { ok: false, error: { code: 'ABORT_THREW', message: String(err) } };
+  }
+  if (abortRes.ok) return { closed: true };
+
+  const closeMsg = closeRes.error?.message ?? closeRes.error?.code ?? 'session close failed';
+  const abortMsg = abortRes.error?.message ?? abortRes.error?.code ?? 'session abort failed';
+  return {
+    closed: false,
+    warning: `Owned headless session ${sessionId} failed to close (close: ${closeMsg}; abort: ${abortMsg})`,
+  };
+}
+
+/**
  * Installs the `.eext` Companion Extension directly into the local JLCEDA Pro desktop client
  * using an isolated bare headless session (`lceda-pro extension install --path`), enables
  * external interactions + header menu visibility, verifies registration via `functions`, and
@@ -256,6 +291,7 @@ export async function installCompanionEextIntoJlc(opts: CompanionExtensionOption
   let registeredInSession = false;
   let liveInvokeResult: unknown;
   let sessionClosed = false;
+  let sessionCloseWarning: string | undefined;
   let installError: string | undefined;
   let manualImportHint: string | undefined;
 
@@ -307,12 +343,18 @@ export async function installCompanionEextIntoJlc(opts: CompanionExtensionOption
       }
     }
   } finally {
-    const closeRes = await execCli(executable, ['session', 'close', '--session', sid, '--destroy'], 15_000);
-    sessionClosed = Boolean(closeRes.ok);
+    const closeOutcome = await closeOwnedHeadlessSession(execCli, executable, sid);
+    sessionClosed = closeOutcome.closed;
+    sessionCloseWarning = closeOutcome.warning;
   }
 
+  const finalError =
+    installError && sessionCloseWarning
+      ? `${installError}; ${sessionCloseWarning}`
+      : (installError ?? sessionCloseWarning);
+
   return {
-    ok: !installError && registeredInSession,
+    ok: !installError && registeredInSession && sessionClosed,
     action: 'install',
     cliOk: true,
     cliVersion,
@@ -321,11 +363,12 @@ export async function installCompanionEextIntoJlc(opts: CompanionExtensionOption
     eextPath: build.eextPath,
     build,
     sessionClosed,
+    ...(sessionCloseWarning ? { sessionCloseWarning } : {}),
     statusFlagsApplied,
     registeredInSession,
     liveInvokeResult,
     manualImportHint,
-    error: installError,
+    error: finalError,
   };
 }
 
@@ -384,6 +427,7 @@ export async function uninstallCompanionEextFromJlc(opts: {
   let uninstallOk = false;
   let uninstallError: string | undefined;
   let sessionClosed = false;
+  let sessionCloseWarning: string | undefined;
   try {
     const res = await execCli(
       executable,
@@ -393,19 +437,26 @@ export async function uninstallCompanionEextFromJlc(opts: {
     uninstallOk = Boolean(res.ok);
     if (!uninstallOk) uninstallError = res.error?.message ?? 'extension uninstall failed';
   } finally {
-    const closeRes = await execCli(executable, ['session', 'close', '--session', sid, '--destroy'], 15_000);
-    sessionClosed = Boolean(closeRes.ok);
+    const closeOutcome = await closeOwnedHeadlessSession(execCli, executable, sid);
+    sessionClosed = closeOutcome.closed;
+    sessionCloseWarning = closeOutcome.warning;
   }
 
+  const finalError =
+    uninstallError && sessionCloseWarning
+      ? `${uninstallError}; ${sessionCloseWarning}`
+      : (uninstallError ?? sessionCloseWarning);
+
   return {
-    ok: uninstallOk,
+    ok: uninstallOk && sessionClosed,
     action: 'uninstall',
     cliOk: true,
     cliVersion,
     uuid,
     sessionClosed,
+    ...(sessionCloseWarning ? { sessionCloseWarning } : {}),
     statusFlagsApplied: {},
     registeredInSession: false,
-    error: uninstallError,
+    error: finalError,
   };
 }

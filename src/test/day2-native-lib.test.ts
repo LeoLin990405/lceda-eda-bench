@@ -87,7 +87,10 @@ test('Day 2 pure eda.lib_Device parser, dual-source fusion & native-only stockUn
   assert.equal(r1.mfr, 'UNI-ROYAL(厚声)');
   assert.equal(r1.packageName, '0603');
   assert.equal(r1.isBasic, true);
+  assert.equal(r1.stock, -1);
   assert.equal(r1.stockUnknown, true);
+  assert.equal(r1.inStock, false);
+  assert.equal(r1.stockStatus, 'unknown');
   assert.equal(r1.ratedPowerMw, 100);
   assert.equal(r1.ratedVoltageV, 75);
   assert.equal(r1.model3DName, 'R0603');
@@ -97,6 +100,10 @@ test('Day 2 pure eda.lib_Device parser, dual-source fusion & native-only stockUn
   const c1 = parsed[1]!;
   assert.equal(c1.lcscCode, 'C15850');
   assert.equal(c1.ratedVoltageV, 25);
+  assert.equal(c1.stock, -1);
+  assert.equal(c1.stockUnknown, true);
+  assert.equal(c1.inStock, false);
+  assert.equal(c1.stockStatus, 'unknown');
 
   // Dual-source fusion enriches official native metadata with live mirror stock & pricing
   const mirrorC23162: LcscCatalogPart = {
@@ -120,12 +127,14 @@ test('Day 2 pure eda.lib_Device parser, dual-source fusion & native-only stockUn
   assert.equal(fused.source, 'jlc-native+mirror');
   assert.equal(fused.stock, 950000);
   assert.equal(fused.stockUnknown, false);
+  assert.equal(fused.inStock, true);
+  assert.equal(fused.stockStatus, 'in_stock');
   assert.equal(fused.unitPriceUsd, 0.0012);
   assert.equal(fused.model3DName, 'R0603');
   assert.equal(fused.datasheetUrl, r1.datasheetUrl);
   assert.equal(fused.ratedPowerMw, 100);
 
-  // Native-only part with stockUnknown=true MUST NOT false-fail OUT_OF_STOCK
+  // Native-only part with stockUnknown=true & inStock=false MUST NOT false-fail OUT_OF_STOCK
   const truth = evaluateLcscPartTruth(SAMPLE_NETLIST, {
     C23162: fused,
     C15850: c1,
@@ -133,6 +142,9 @@ test('Day 2 pure eda.lib_Device parser, dual-source fusion & native-only stockUn
   assert.equal(truth.passed, true);
   assert.equal(truth.verifiedCount, 2);
   assert.equal(truth.outOfStockCount, 0);
+  assert.equal(truth.rows.find((r) => r.designator === 'R1')?.stockStatus, 'in_stock');
+  assert.equal(truth.rows.find((r) => r.designator === 'C1')?.stockStatus, 'unknown');
+  assert.equal(truth.rows.find((r) => r.designator === 'C1')?.stockUnknown, true);
   assert.equal(truth.metrics.lcscNativeVerifiedCount, 2);
   assert.equal(truth.metrics.lcscWith3dModelCount, 2);
 
@@ -279,13 +291,25 @@ test('Day 2 DualSourceLcscCatalogClient, single-session verifyProjectBomWithLcsc
       query: string;
       count: number;
       nativeCount: number;
-      items: Array<{ lcscCode: string; model3DName?: string; datasheetUrl?: string }>;
+      items: Array<{
+        lcscCode: string;
+        stock: number;
+        stockUnknown?: boolean;
+        inStock: boolean;
+        stockStatus: string;
+        model3DName?: string;
+        datasheetUrl?: string;
+      }>;
     };
     assert.equal(mcpJson.query, '4.7k 0603');
     assert.equal(mcpJson.count, 2);
     assert.equal(mcpJson.nativeCount, 2);
     assert.equal(mcpJson.items[0]?.lcscCode, 'C23162');
     assert.equal(mcpJson.items[0]?.model3DName, 'R0603');
+    assert.equal(mcpJson.items[0]?.stock, -1);
+    assert.equal(mcpJson.items[0]?.stockUnknown, true);
+    assert.equal(mcpJson.items[0]?.inStock, false);
+    assert.equal(mcpJson.items[0]?.stockStatus, 'unknown');
   } finally {
     if (prevSandbox === undefined) delete process.env.EDA_BENCH_SANDBOX_ROOT;
     else process.env.EDA_BENCH_SANDBOX_ROOT = prevSandbox;

@@ -33,6 +33,7 @@ import {
   loadWorkspace,
   saveWorkspace,
   syncVerifyBoardToStudioWorkspace,
+  updateWorkspaceAtomic,
   type BoardWorkspaceRecord,
 } from './workspace-store.js';
 
@@ -247,40 +248,41 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
             : undefined,
         });
 
-        const updated = (await loadWorkspace(deps.runsDir, ws.id)) ?? ws;
         let fixedBundleUrl: string | undefined;
         if (runRes.verifiedBundleZipPath) {
-          const artRoot = path.join(deps.runsDir, 'studio-workspaces', 'artifacts', updated.id);
+          const artRoot = path.join(deps.runsDir, 'studio-workspaces', 'artifacts', ws.id);
           await mkdir(artRoot, { recursive: true });
           const zipName = `verified-project-${job.id}.zip`;
           const destZip = path.join(artRoot, zipName);
           await copyFile(runRes.verifiedBundleZipPath, destZip);
-          fixedBundleUrl = `/runs/studio-workspaces/artifacts/${updated.id}/${zipName}`;
+          fixedBundleUrl = `/runs/studio-workspaces/artifacts/${ws.id}/${zipName}`;
         }
-        const runRecord = {
-          runId: job.id,
-          agentId: runRes.agentId,
-          agentName: runRes.agentName,
-          skillPath,
-          skillLabel,
-          exitCode: runRes.exitCode,
-          timedOut: runRes.timedOut,
-          durationMs: runRes.durationMs,
-          inputTokens: runRes.inputTokens,
-          outputTokens: runRes.outputTokens,
-          estimatedUsd: runRes.estimatedUsd,
-          modifiedFiles: runRes.modifiedFiles,
-          fixedBundleUrl,
-          beforeScore,
-          afterScore: updated.latestAudit?.score,
-          verdict: updated.latestAudit?.verdict,
-          stdoutTail: runRes.stdoutTail,
-          stderrTail: runRes.stderrTail || undefined,
-          ranAt: new Date().toISOString(),
-        };
-        updated.latestNativeAgentRun = runRecord;
-        updated.nativeAgentHistory = [runRecord, ...(updated.nativeAgentHistory ?? [])].slice(0, 12);
-        await saveWorkspace(deps.runsDir, updated);
+        const updated =
+          (await updateWorkspaceAtomic(deps.runsDir, ws.id, (fresh) => {
+            const runRecord = {
+              runId: job.id,
+              agentId: runRes.agentId,
+              agentName: runRes.agentName,
+              skillPath,
+              skillLabel,
+              exitCode: runRes.exitCode,
+              timedOut: runRes.timedOut,
+              durationMs: runRes.durationMs,
+              inputTokens: runRes.inputTokens,
+              outputTokens: runRes.outputTokens,
+              estimatedUsd: runRes.estimatedUsd,
+              modifiedFiles: runRes.modifiedFiles,
+              fixedBundleUrl,
+              beforeScore,
+              afterScore: fresh.latestAudit?.score,
+              verdict: fresh.latestAudit?.verdict,
+              stdoutTail: runRes.stdoutTail,
+              stderrTail: runRes.stderrTail || undefined,
+              ranAt: new Date().toISOString(),
+            };
+            fresh.latestNativeAgentRun = runRecord;
+            fresh.nativeAgentHistory = [runRecord, ...(fresh.nativeAgentHistory ?? [])].slice(0, 12);
+          })) ?? ws;
 
         deps.jobBus.emit(job, 'done', {
           workspace: updated,
@@ -335,7 +337,8 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
   // Attach a DSLR real-board photo directly to THIS Board Workspace
   app.post('/api/workspaces/:id/photos', async (c) => {
     await deps.listWorkspacesFn();
-    const ws = await loadWorkspace(deps.runsDir, c.req.param('id'));
+    const wsId = c.req.param('id');
+    const ws = await loadWorkspace(deps.runsDir, wsId);
     if (!ws) return c.json({ ok: false, error: 'Workspace not found.' }, 404);
     try {
       const form = await c.req.formData();
@@ -345,16 +348,18 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
       const side = rawSide === 'bottom' || rawSide === 'detail' ? rawSide : 'top';
       const bytes = new Uint8Array(await file.arrayBuffer());
       const photo = await saveUploadedBoardPhoto(deps.runsDir, bytes, file.name, { boardLabel: ws.name, side });
-      ws.photos.unshift({
-        photoId: photo.id,
-        filename: photo.filename,
-        side: photo.side,
-        url: photo.url,
-        bytes: photo.bytes,
-        uploadedAt: photo.uploadedAt,
+      const updated = await updateWorkspaceAtomic(deps.runsDir, wsId, (fresh) => {
+        fresh.photos.unshift({
+          photoId: photo.id,
+          filename: photo.filename,
+          side: photo.side,
+          url: photo.url,
+          bytes: photo.bytes,
+          uploadedAt: photo.uploadedAt,
+        });
       });
-      await saveWorkspace(deps.runsDir, ws);
-      return c.json({ ok: true, photo, workspace: ws, scorecard: computeWorkspaceScorecard(ws) }, 201);
+      if (!updated) return c.json({ ok: false, error: 'Workspace not found.' }, 404);
+      return c.json({ ok: true, photo, workspace: updated, scorecard: computeWorkspaceScorecard(updated) }, 201);
     } catch (err) {
       return c.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 400);
     }
@@ -409,19 +414,11 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           : null;
 
         const now = new Date().toISOString();
-        ws.truth = {
-          bom: extractedBom.length > 0 ? extractedBom : ws.truth.bom,
-          topSvgUrl: topSvg,
-          bottomSvgUrl: botSvg,
-          waveformSvgUrl: waveSvg,
-          certificateUrl: certUrl,
-          extractedAt: now,
-        };
         const auditExtras = {
           ...extractOptionalAuditExtras(resAudit),
           ...extractOptionalAuditExtras(resAudit.summary),
         };
-        ws.latestAudit = {
+        const latestAuditPayload: NonNullable<BoardWorkspaceRecord['latestAudit']> = {
           verdict: resAudit.summary.verdict,
           score: resAudit.summary.score,
           componentCount: resAudit.summary.componentCount,
@@ -445,6 +442,7 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           certificateUrl: certUrl,
           ranAt: now,
         };
+        let latestLcscPayload: BoardWorkspaceRecord['latestLcsc'];
         if (lcscRaw) {
           const rowsArr = Array.isArray(lcscRaw.rows) ? lcscRaw.rows : [];
           const verifiedCount = Number(lcscRaw.verifiedCount ?? 0);
@@ -452,7 +450,7 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           const notFoundCount = Number(lcscRaw.notFoundCount ?? 0);
           const packageMismatchCount = Number(lcscRaw.packageMismatchCount ?? 0);
           const uncheckedCount = Number(lcscRaw.uncheckedCount ?? 0);
-          ws.latestLcsc = {
+          latestLcscPayload = {
             verifiedCount,
             totalWithLcsc:
               Number(lcscRaw.totalWithLcsc ?? 0) ||
@@ -467,20 +465,21 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           };
         }
 
+        let latestDecisionCheckPayload: BoardWorkspaceRecord['latestDecisionCheck'];
         if (runDecisionCheck) {
           deps.jobBus.emit(job, 'stage', { step: 'DECISION_GUARD', message: '正在用同一份板级真值网表校验 memfw 决策防误改账本...' });
           const decSnap = await loadDecisionLedger(deps.decisionsStorePath);
           const netText = await readFile(path.join(artDir, 'netlist.enet'), 'utf8').catch(() => '');
           if (netText) {
             const gate = evaluateDecisionsAgainstNetlist(decSnap.activeDecisions, parseJlcNetlist(netText));
-            ws.latestDecisionCheck = {
+            latestDecisionCheckPayload = {
               blocked: !gate.allowed,
               activeRules: decSnap.activeDecisions.length,
               violationMessages: gate.violations.map((v) => `${v.decisionId} (${v.targetId}): ${v.message}`),
               ranAt: now,
             };
           } else {
-            ws.latestDecisionCheck = {
+            latestDecisionCheckPayload = {
               blocked: false,
               activeRules: decSnap.activeDecisions.length,
               violationMessages: [],
@@ -489,10 +488,23 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           }
         }
 
-        await saveWorkspace(deps.runsDir, ws);
+        const savedWs =
+          (await updateWorkspaceAtomic(deps.runsDir, ws.id, (fresh) => {
+            fresh.truth = {
+              bom: extractedBom.length > 0 ? extractedBom : fresh.truth.bom,
+              topSvgUrl: topSvg ?? fresh.truth.topSvgUrl,
+              bottomSvgUrl: botSvg ?? fresh.truth.bottomSvgUrl,
+              waveformSvgUrl: waveSvg,
+              certificateUrl: certUrl,
+              extractedAt: now,
+            };
+            fresh.latestAudit = latestAuditPayload;
+            if (latestLcscPayload) fresh.latestLcsc = latestLcscPayload;
+            if (latestDecisionCheckPayload) fresh.latestDecisionCheck = latestDecisionCheckPayload;
+          })) ?? ws;
         deps.jobBus.emit(job, 'done', {
-          workspace: ws,
-          scorecard: computeWorkspaceScorecard(ws),
+          workspace: savedWs,
+          scorecard: computeWorkspaceScorecard(savedWs),
         });
       } catch (err) {
         deps.jobBus.emit(job, 'error', { message: err instanceof Error ? err.message : String(err) });
@@ -560,26 +572,43 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
         });
 
         const reconciliation = reconcileBomWithVision(expectedBom, vlmRes.analysis, vlmRes.lcscMatches);
-        ws.latestVisionReconcile = {
-          photoId: photo.id,
-          vendorId: vlmRes.vendorId,
-          model: vlmRes.model,
-          durationMs: vlmRes.durationMs,
-          regionLabel: req.regionLabel || (req.roiDataUrl ? 'ROI 切片' : '整板'),
-          analysis: vlmRes.analysis,
-          lcscMatches: vlmRes.lcscMatches,
-          reconciliation,
-          ranAt: new Date().toISOString(),
-        };
-        await saveWorkspace(deps.runsDir, ws);
+        const savedWs =
+          (await updateWorkspaceAtomic(deps.runsDir, ws.id, (fresh) => {
+            fresh.latestVisionReconcile = {
+              photoId: photo.id,
+              vendorId: vlmRes.vendorId,
+              model: vlmRes.model,
+              durationMs: vlmRes.durationMs,
+              regionLabel: req.regionLabel || (req.roiDataUrl ? 'ROI 切片' : '整板'),
+              ok: vlmRes.ok,
+              parseWarning: vlmRes.parseWarning,
+              analysis: vlmRes.analysis,
+              lcscMatches: vlmRes.lcscMatches,
+              reconciliation,
+              ranAt: new Date().toISOString(),
+            };
+          })) ?? ws;
 
+        const scorecard = computeWorkspaceScorecard(savedWs);
+        if (!vlmRes.ok) {
+          const warnMsg = vlmRes.parseWarning || 'Vision model response failed to parse';
+          deps.jobBus.emit(job, 'stage', { step: 'VISION_INCOMPLETE', message: warnMsg });
+          deps.jobBus.emit(job, 'error', {
+            message: warnMsg,
+            workspace: savedWs,
+            scorecard,
+            visionResult: vlmRes,
+            reconciliation,
+          });
+          return;
+        }
         deps.jobBus.emit(job, 'stage', {
           step: 'RECONCILED',
           message: reconciliation.summary,
         });
         deps.jobBus.emit(job, 'done', {
-          workspace: ws,
-          scorecard: computeWorkspaceScorecard(ws),
+          workspace: savedWs,
+          scorecard,
           visionResult: vlmRes,
           reconciliation,
         });
@@ -630,22 +659,39 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           vlmInspector: deps.vlmInspector,
           lcscSearchFn: deps.lcscSearchFn,
         });
-        ws.latestVisionReconcile = {
-          photoId: req.photoId,
-          vendorId: visionResult.vendorId,
-          model: visionResult.model,
-          durationMs: visionResult.durationMs,
-          regionLabel: `全板自动分块 (${tileInputs.length} 块 1:1 合并)`,
-          analysis: visionResult.analysis,
-          lcscMatches: visionResult.lcscMatches,
-          reconciliation,
-          ranAt: new Date().toISOString(),
-        };
-        await saveWorkspace(deps.runsDir, ws);
+        const savedWs =
+          (await updateWorkspaceAtomic(deps.runsDir, ws.id, (fresh) => {
+            fresh.latestVisionReconcile = {
+              photoId: req.photoId,
+              vendorId: visionResult.vendorId,
+              model: visionResult.model,
+              durationMs: visionResult.durationMs,
+              regionLabel: `全板自动分块 (${tileInputs.length} 块 1:1 合并)`,
+              ok: visionResult.ok,
+              parseWarning: visionResult.parseWarning,
+              analysis: visionResult.analysis,
+              lcscMatches: visionResult.lcscMatches,
+              reconciliation,
+              ranAt: new Date().toISOString(),
+            };
+          })) ?? ws;
+        const scorecard = computeWorkspaceScorecard(savedWs);
+        if (!visionResult.ok) {
+          const warnMsg = visionResult.parseWarning || 'Multi-tile vision inspection incomplete';
+          deps.jobBus.emit(job, 'stage', { step: 'TILES_INCOMPLETE', message: warnMsg });
+          deps.jobBus.emit(job, 'error', {
+            message: warnMsg,
+            workspace: savedWs,
+            scorecard,
+            visionResult,
+            reconciliation,
+          });
+          return;
+        }
         deps.jobBus.emit(job, 'stage', { step: 'MERGED', message: reconciliation.summary });
         deps.jobBus.emit(job, 'done', {
-          workspace: ws,
-          scorecard: computeWorkspaceScorecard(ws),
+          workspace: savedWs,
+          scorecard,
           visionResult,
           reconciliation,
         });
@@ -705,19 +751,22 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           driver: deps.driver,
           cliVersionOverride: deps.cliVersionOverride,
         });
-        ws.latestDiff = {
+        const latestDiffPayload = {
           gateVerdict: diffRes.diff.gateVerdict,
           scoreDelta: diffRes.diff.scoreDelta,
           summary: `基线 ${diffRes.diff.baseScore} -> 当前 ${diffRes.diff.headScore}`,
           diffHtmlUrl: toRunUrl(diffRes.diffHtmlPath),
           ranAt: new Date().toISOString(),
         };
-        await saveWorkspace(deps.runsDir, ws);
+        const savedWs =
+          (await updateWorkspaceAtomic(deps.runsDir, ws.id, (fresh) => {
+            fresh.latestDiff = latestDiffPayload;
+          })) ?? ws;
         deps.jobBus.emit(job, 'done', {
-          workspace: ws,
-          scorecard: computeWorkspaceScorecard(ws),
+          workspace: savedWs,
+          scorecard: computeWorkspaceScorecard(savedWs),
           diff: diffRes.diff,
-          diffHtmlUrl: ws.latestDiff.diffHtmlUrl,
+          diffHtmlUrl: latestDiffPayload.diffHtmlUrl,
         });
       } catch (err) {
         deps.jobBus.emit(job, 'error', { message: err instanceof Error ? err.message : String(err) });

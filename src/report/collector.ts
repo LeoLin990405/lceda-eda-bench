@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { access, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { JudgeReport, TrialSummaryRecord } from '../core/types.js';
+import type { JudgeReport, TrialSummaryRecord, Verdict } from '../core/types.js';
 import type { EddLabeledTrial } from '../eval/edd-metrics.js';
 
 export interface TrialEvidenceLayer {
@@ -229,41 +229,99 @@ export async function collectTrialEvidenceBundle(
   return { byRunId, pngPool };
 }
 
+const VALID_ORACLE_VERDICTS = new Set<Verdict>(['PASS', 'FAIL', 'INCONCLUSIVE', 'ERROR']);
+
 /**
  * Collects labeled golden/faulted oracle reports under an oracle runs directory for EDD calibration.
+ * BUG-AUD-11: unreadable, malformed, or verdict-invalid oracle report.json files are never silently
+ * dropped; they are recorded as ERROR trials with their path so errorCount increments and
+ * calibrationReady becomes false.
  */
 export async function collectOracleLabeledTrials(runsDir: string): Promise<EddLabeledTrial[]> {
   const trials: EddLabeledTrial[] = [];
+  const rootDir = path.resolve(runsDir);
+
   async function walk(dir: string): Promise<void> {
     let entries;
     try {
-      entries = await readdir(dir, { withFileTypes: true });
+      entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) =>
+        a.name.localeCompare(b.name),
+      );
     } catch {
       return;
     }
+    const parentName = path.basename(dir);
+    const isOracleDir = parentName === 'golden' || parentName === 'fault';
+
     for (const ent of entries) {
       const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) {
-        await walk(full);
-      } else if (ent.isFile() && ent.name === 'report.json') {
-        const parentName = path.basename(path.dirname(full));
-        if (parentName !== 'golden' && parentName !== 'fault') continue;
+      if (isOracleDir && ent.name === 'report.json') {
+        const expectedVerdict: 'PASS' | 'FAIL' = parentName === 'golden' ? 'PASS' : 'FAIL';
+        const fallbackTaskId = path.basename(path.dirname(dir));
+        const relPath = path.relative(rootDir, full).replace(/\\/g, '/');
         try {
-          const r = JSON.parse(await readFile(full, 'utf8')) as JudgeReport;
-          if (r && r.verdict) {
+          const raw = await readFile(full, 'utf8');
+          const parsed = JSON.parse(raw) as Partial<JudgeReport> | null;
+          if (
+            parsed &&
+            typeof parsed === 'object' &&
+            !Array.isArray(parsed) &&
+            typeof parsed.verdict === 'string' &&
+            VALID_ORACLE_VERDICTS.has(parsed.verdict as Verdict)
+          ) {
+            const taskId =
+              typeof parsed.taskId === 'string' && parsed.taskId.trim().length > 0
+                ? parsed.taskId
+                : fallbackTaskId;
+            const durationMs =
+              typeof parsed.totalDurationMs === 'number' && Number.isFinite(parsed.totalDurationMs)
+                ? parsed.totalDurationMs
+                : 0;
             trials.push({
-              taskId: r.taskId ?? path.basename(path.dirname(path.dirname(full))),
-              expectedVerdict: parentName === 'golden' ? 'PASS' : 'FAIL',
-              actualVerdict: r.verdict,
-              durationMs: r.totalDurationMs ?? 0,
+              taskId,
+              expectedVerdict,
+              actualVerdict: parsed.verdict as Verdict,
+              durationMs,
+              sourcePath: relPath,
+            });
+          } else {
+            const isObj = Boolean(parsed && typeof parsed === 'object' && !Array.isArray(parsed));
+            const rawVerdict = isObj
+              ? String((parsed as Record<string, unknown>).verdict ?? 'missing')
+              : 'non-object';
+            const taskId =
+              isObj &&
+              typeof (parsed as Partial<JudgeReport>).taskId === 'string' &&
+              (parsed as Partial<JudgeReport>).taskId!.trim().length > 0
+                ? (parsed as Partial<JudgeReport>).taskId!
+                : fallbackTaskId;
+            trials.push({
+              taskId,
+              expectedVerdict,
+              actualVerdict: 'ERROR',
+              durationMs: 0,
+              sourcePath: relPath,
+              readError: `Invalid or missing 4-state verdict (${rawVerdict}) in ${relPath}`,
             });
           }
-        } catch {
-          // skip unreadable report
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          trials.push({
+            taskId: fallbackTaskId,
+            expectedVerdict,
+            actualVerdict: 'ERROR',
+            durationMs: 0,
+            sourcePath: relPath,
+            readError: `Failed to read/parse ${relPath}: ${msg}`,
+          });
         }
+        continue;
+      }
+      if (ent.isDirectory()) {
+        await walk(full);
       }
     }
   }
-  await walk(path.resolve(runsDir));
+  await walk(rootDir);
   return trials;
 }

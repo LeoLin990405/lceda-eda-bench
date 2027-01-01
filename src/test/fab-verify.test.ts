@@ -112,6 +112,7 @@ test('Track C: DNP leakage into Pick&Place fails gate with FAB_DNP_IN_PNP', () =
 
   const res = evaluateFabSignOffGate({ netlist, bom, pickAndPlace: pnp, gerber: makeGerber(OUTLINE_50X33_GKO, CLEAN_DRL) });
   assert.equal(res.passed, false);
+  assert.equal(res.gateStatus, 'FAIL');
   assert.deepEqual(res.dnpDesignators, ['R2', 'R3', 'R4']);
   assert.deepEqual(res.dnpLeakedInPnp, ['R2', 'R4']);
   const dnpFinding = res.findings.find((f) => f.code === 'FAB_DNP_IN_PNP');
@@ -141,7 +142,8 @@ test('Track C: SMT non-orthogonal rotation, polarized rotation drift, G85 slots 
 
   const gerber2L = makeGerber(OUTLINE_50X33_GKO, SLOT_DRL);
   const res2L = evaluateFabSignOffGate({ pickAndPlace: pnp, gerber: gerber2L, rawExcellonText: SLOT_DRL });
-  assert.equal(res2L.passed, true);
+  assert.equal(res2L.gateStatus, 'NEEDS_SIGN_OFF');
+  assert.equal(res2L.passed, false);
   assert.equal(res2L.nonOrthogonalRotations.length, 2);
   assert.ok(res2L.findings.some((f) => f.code === 'FAB_PNP_NON_ORTHOGONAL_ROT' && f.location === 'R1'));
   assert.ok(res2L.findings.some((f) => f.code === 'FAB_PNP_NON_ORTHOGONAL_ROT' && f.location === 'U1'));
@@ -160,6 +162,8 @@ test('Track C: SMT non-orthogonal rotation, polarized rotation drift, G85 slots 
     'Gerber_InnerLayer2.G2': 'G04 in2*M02*',
   });
   const res4L = evaluateFabSignOffGate({ gerber: gerber4L });
+  assert.equal(res4L.gateStatus, 'PASS');
+  assert.equal(res4L.passed, true);
   assert.equal(res4L.inferredCopperLayers, 4);
   assert.equal(res4L.jlcFreeProtoEligible, true);
   assert.ok(res4L.checklist.some((c) => c.item.includes('Free-Proto') && c.detail.includes('4-layer')));
@@ -205,8 +209,11 @@ test('Track C: Derating profiles (desktop / strict / automotive) and explicit Hu
   const strictRes = evaluateFabSignOffGate({ netlist, profile: 'strict' });
   const autoRes = evaluateFabSignOffGate({ netlist, profile: 'automotive' });
 
+  assert.equal(desktopRes.gateStatus, 'PASS');
   assert.equal(desktopRes.passed, true);
+  assert.equal(strictRes.gateStatus, 'PASS');
   assert.equal(strictRes.passed, true);
+  assert.equal(autoRes.gateStatus, 'FAIL');
   assert.equal(autoRes.passed, false);
   assert.ok(autoRes.findings.some((f) => f.code === 'BOM_CAP_VOLTAGE_DERATING'));
 
@@ -256,7 +263,7 @@ test('Track C: compareModelPredictionsToPhysics catches numerical hallucinations
   assert.ok(voutRow.relativeErrorPct < 1);
 });
 
-test('Track C: docs/JUDGES_GUIDE.md exists, includes contest tag, and has zero private paths or homelab hostnames', async () => {
+test('Track C: docs/JUDGES_GUIDE.md exists, includes contest tag, and has zero personal home paths or private endpoints', async () => {
   const guidePath = path.join(REPO_ROOT, 'docs', 'JUDGES_GUIDE.md');
   const text = await readFile(guidePath, 'utf8');
   assert.ok(text.includes('#嘉立创EDA AI生态热身赛'), 'JUDGES_GUIDE.md must include contest hashtag');
@@ -264,12 +271,13 @@ test('Track C: docs/JUDGES_GUIDE.md exists, includes contest tag, and has zero p
   assert.ok(text.includes('node dist/cli.js studio --port 4546'), 'must document Studio command');
   assert.ok(text.includes('FORMAL_VERIFICATION.md'), 'must link formal verification report');
   assert.ok(text.includes('REAL_WORLD_ENGINEERING_BENCHMARK.md'), 'must link real-world report');
-  assert.doesNotMatch(text, /\/Users\/leo/i, 'must not leak /Users/leo');
-  assert.doesNotMatch(text, /\/Users\/[A-Za-z0-9._-]+/, 'must not leak any /Users/ path');
+  assert.doesNotMatch(text, /\/Users\/[A-Za-z0-9._-]+\//, 'must not leak macOS personal home paths');
+  assert.doesNotMatch(text, /\/home\/[A-Za-z0-9._-]+\//, 'must not leak Linux personal home paths');
+  assert.doesNotMatch(text, /C:\\Users\\[A-Za-z0-9._-]+\\/i, 'must not leak Windows personal home paths');
   assert.doesNotMatch(
     text,
-    /\b(?:m4a|m5|nucbox|n305|leo-0[123]|ha500|gen8|r4s-direct|datang-direct|homelab)\b/i,
-    'must not leak private homelab hostnames',
+    /\b[a-z0-9-]+\.tail[0-9a-f]+\.ts\.net\b/i,
+    'must not leak private Tailscale hostnames',
   );
 });
 
@@ -280,7 +288,7 @@ test('Track C: scripts/sync-doc-metrics.mjs --json & --check return canonical me
   assert.equal(metrics.tasksCount, 60);
   assert.equal(metrics.boardsCount, 7);
   assert.equal(metrics.mcpToolsCount, 18);
-  assert.equal(metrics.formalTheoremsCount, 9);
+  assert.equal(metrics.formalTheoremsCount, 11);
   assert.equal(metrics.crossOsTrialsCount, 360);
   assert.equal(metrics.realWorldBoardsCount, 5);
 
@@ -292,7 +300,8 @@ test('Track C: scripts/sync-doc-metrics.mjs --json & --check return canonical me
   const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'eda-bench-metrics-'));
   try {
     const badDoc = path.join(tmpDir, 'bad.md');
-    await writeFile(badDoc, 'Stale doc with 40 道基准任务 and /Users/alice/secret\n', 'utf8');
+    const syntheticHomePath = ['', 'Users', 'sample-user', 'secret'].join('/');
+    await writeFile(badDoc, `Stale doc with 40 道基准任务 and ${syntheticHomePath}\n`, 'utf8');
     let failed = false;
     try {
       await execFileAsync(process.execPath, [scriptPath, '--check', '--files', badDoc], { cwd: REPO_ROOT });

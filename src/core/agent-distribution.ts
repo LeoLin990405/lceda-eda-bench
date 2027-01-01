@@ -4,10 +4,11 @@
  */
 
 export type AgentTargetId = 'claude-code' | 'codex' | 'cursor' | 'opencode' | 'antigravity';
+export type AgentCliTarget = 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity';
 
 export interface AgentTargetDescriptor {
   id: AgentTargetId;
-  cliTarget: 'claude' | 'codex' | 'cursor' | 'opencode' | 'antigravity';
+  cliTarget: AgentCliTarget;
   displayName: string;
   configPaths: { project: string; user: string };
   manifestPaths: readonly string[];
@@ -140,6 +141,47 @@ export const SUPPORTED_AGENT_TARGETS: readonly AgentTargetDescriptor[] = [
     SKILL_REL,
   ]),
 ];
+
+export const ALL_AGENT_CLI_TARGETS: readonly AgentCliTarget[] = SUPPORTED_AGENT_TARGETS.map((t) => t.cliTarget);
+
+/**
+ * Resolves `--target` specifications (`all`, single target, `claude-code` alias, or
+ * comma-separated lists) against `SUPPORTED_AGENT_TARGETS` with deterministic deduplication.
+ */
+export function resolveAgentInstallTargets(rawTarget: string): AgentCliTarget[] {
+  const aliasMap = new Map<string, AgentCliTarget>();
+  for (const desc of SUPPORTED_AGENT_TARGETS) {
+    aliasMap.set(desc.cliTarget, desc.cliTarget);
+    aliasMap.set(desc.id, desc.cliTarget);
+  }
+  const tokens = rawTarget
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (tokens.length === 0) {
+    throw new Error(`Invalid --target "${rawTarget}". Expected one of: ${ALL_AGENT_CLI_TARGETS.join('|')}|all`);
+  }
+  const out: AgentCliTarget[] = [];
+  const seen = new Set<AgentCliTarget>();
+  const add = (cliTarget: AgentCliTarget): void => {
+    if (!seen.has(cliTarget)) {
+      seen.add(cliTarget);
+      out.push(cliTarget);
+    }
+  };
+  for (const token of tokens) {
+    if (token === 'all') {
+      for (const t of ALL_AGENT_CLI_TARGETS) add(t);
+      continue;
+    }
+    const resolved = aliasMap.get(token);
+    if (!resolved) {
+      throw new Error(`Invalid --target "${rawTarget}". Expected one of: ${ALL_AGENT_CLI_TARGETS.join('|')}|all`);
+    }
+    add(resolved);
+  }
+  return out;
+}
 
 function joinPortablePath(root: string, segments: readonly string[]): string {
   const cleanRoot = root.trim().replace(/[\\/]+$/, '') || '.';

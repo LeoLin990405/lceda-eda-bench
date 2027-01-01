@@ -30,6 +30,7 @@ import {
 } from '../providers/vision-inspector.js';
 import {
   auditProject,
+  type AuditFabGateStatus,
   type AuditFabSignOffSummary,
   type AuditPowerTreeSummary,
 } from './project-auditor.js';
@@ -91,19 +92,59 @@ export async function runBoardPhotoInspection(opts: RunBoardPhotoOptions): Promi
   });
 
   const inspector = opts.vlmInspector ?? inspectBoardImagesWithVlm;
-  const vlmRes = await inspector({
-    vendorId: opts.vendorId,
-    modelOverride: opts.modelOverride,
-    mode: opts.mode,
-    images: opts.images,
-    boardLabel: opts.boardLabel,
-    regionLabel: opts.regionLabel,
-    expectedBomSummary: opts.expectedBomSummary,
-  });
+  const reportJsonPath = path.join(opts.outDir, 'vision-report.json');
+  let vlmRes: VisionInspectResponse;
+  try {
+    vlmRes = await inspector({
+      vendorId: opts.vendorId,
+      modelOverride: opts.modelOverride,
+      mode: opts.mode,
+      images: opts.images,
+      boardLabel: opts.boardLabel,
+      regionLabel: opts.regionLabel,
+      expectedBomSummary: opts.expectedBomSummary,
+    });
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    const errPayload: BoardPhotoInspectionResult = {
+      runId: opts.runId,
+      mode: opts.mode,
+      vendorId: opts.vendorId,
+      model: opts.modelOverride ?? '',
+      durationMs: 0,
+      ok: false,
+      parseWarning: errMsg,
+      analysis: {
+        boardIdentityGuess: '',
+        estimatedComplexity: '',
+        detectedComponents: [],
+        suspectedDefects: [],
+        powerAndInterfaces: [],
+        overallNotes: `VLM provider error: ${errMsg}`,
+      },
+      lcscMatches: [],
+      inputTokens: 0,
+      outputTokens: 0,
+      reportJsonPath,
+      ledgerPath,
+    };
+    await writeFile(reportJsonPath, `${JSON.stringify(errPayload, null, 2)}\n`, 'utf8').catch(() => {});
+    await ledger
+      .record('RUN_ERROR', {
+        stage: 'VISION_VLM_ERROR',
+        vendorId: opts.vendorId,
+        model: opts.modelOverride ?? '',
+        error: errMsg,
+        reportJsonPath,
+      })
+      .catch(() => {});
+    throw err;
+  }
 
   await ledger.record('LAYER_COMPLETE', {
     stage: 'VISION_VLM_DONE',
     ok: vlmRes.ok,
+    parseWarning: vlmRes.parseWarning ?? null,
     vendorId: vlmRes.vendorId,
     model: vlmRes.model,
     durationMs: vlmRes.durationMs,
@@ -134,7 +175,6 @@ export async function runBoardPhotoInspection(opts: RunBoardPhotoOptions): Promi
     });
   }
 
-  const reportJsonPath = path.join(opts.outDir, 'vision-report.json');
   const payload: BoardPhotoInspectionResult = {
     runId: opts.runId,
     mode: opts.mode,
@@ -151,7 +191,11 @@ export async function runBoardPhotoInspection(opts: RunBoardPhotoOptions): Promi
     ledgerPath,
   };
   await writeFile(reportJsonPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
-  await ledger.record('RUN_COMPLETE', { reportJsonPath });
+  await ledger.record('RUN_COMPLETE', {
+    reportJsonPath,
+    ok: vlmRes.ok,
+    parseWarning: vlmRes.parseWarning ?? null,
+  });
   return payload;
 }
 
@@ -199,33 +243,73 @@ export async function runMultiTileBoardInspection(opts: MultiTileInspectionOptio
   const inspector = opts.vlmInspector ?? inspectBoardImagesWithVlm;
   const expectedBomSummary = formatExpectedBomForVisionPrompt(opts.expectedBom);
   const tileAnalyses: Array<{ tileId: string; tileNormBox: [number, number, number, number]; analysis: BoardVisionAnalysis }> = [];
+  const reportJsonPath = path.join(opts.outDir, 'vision-multi-tile-report.json');
   let totalDurationMs = 0;
   let totalIn = 0;
   let totalOut = 0;
   let resolvedModel = opts.modelOverride ?? '';
   let resolvedVendor = opts.vendorId;
+  let allTilesOk = true;
+  const tileWarnings: string[] = [];
 
   for (let i = 0; i < opts.tiles.length; i++) {
     const t = opts.tiles[i]!;
     opts.onTileProgress?.(i + 1, opts.tiles.length, t.tileId);
-    const res = await inspector({
-      vendorId: opts.vendorId,
-      modelOverride: opts.modelOverride,
-      mode: 'inventory_silkscreen',
-      images: [{ bytes: t.bytes, mediaType: t.mediaType, label: `${opts.boardLabel} 高清分块 ${t.tileId}` }],
-      boardLabel: opts.boardLabel,
-      regionLabel: `Tile ${t.tileId} (${i + 1}/${opts.tiles.length})`,
-      expectedBomSummary: expectedBomSummary || undefined,
-    });
+    let res: VisionInspectResponse;
+    try {
+      res = await inspector({
+        vendorId: opts.vendorId,
+        modelOverride: opts.modelOverride,
+        mode: 'inventory_silkscreen',
+        images: [{ bytes: t.bytes, mediaType: t.mediaType, label: `${opts.boardLabel} 高清分块 ${t.tileId}` }],
+        boardLabel: opts.boardLabel,
+        regionLabel: `Tile ${t.tileId} (${i + 1}/${opts.tiles.length})`,
+        expectedBomSummary: expectedBomSummary || undefined,
+      });
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      const errMerged = mergeMultiTileVisionAnalyses(tileAnalyses);
+      const errReconcile = reconcileBomWithVision(opts.expectedBom, errMerged, []);
+      const errVision: BoardPhotoInspectionResult = {
+        runId: opts.runId,
+        mode: 'inventory_silkscreen',
+        vendorId: resolvedVendor,
+        model: resolvedModel,
+        durationMs: totalDurationMs,
+        ok: false,
+        parseWarning: `[${t.tileId}] ${errMsg}`,
+        analysis: errMerged,
+        lcscMatches: [],
+        inputTokens: totalIn,
+        outputTokens: totalOut,
+        reportJsonPath,
+        ledgerPath,
+      };
+      await writeFile(reportJsonPath, `${JSON.stringify({ visionResult: errVision, reconciliation: errReconcile }, null, 2)}\n`, 'utf8').catch(() => {});
+      await ledger
+        .record('RUN_ERROR', {
+          stage: `TILE_${t.tileId}`,
+          error: errMsg,
+          reportJsonPath,
+        })
+        .catch(() => {});
+      throw err;
+    }
     totalDurationMs += res.durationMs;
     totalIn += res.inputTokens;
     totalOut += res.outputTokens;
     resolvedModel = res.model;
     resolvedVendor = res.vendorId;
+    const tileWarn = res.parseWarning?.trim() || (!res.ok ? 'Tile vision parse failed' : undefined);
+    if (!res.ok || tileWarn) {
+      allTilesOk = false;
+      tileWarnings.push(`[${t.tileId}] ${tileWarn ?? 'Tile vision parse failed'}`);
+    }
     tileAnalyses.push({ tileId: t.tileId, tileNormBox: t.normBox, analysis: res.analysis });
     await ledger.record('LAYER_COMPLETE', {
       stage: `TILE_${t.tileId}`,
-      ok: res.ok,
+      ok: res.ok && !tileWarn,
+      parseWarning: tileWarn ?? null,
       detected: res.analysis.detectedComponents.length,
       defects: res.analysis.suspectedDefects.length,
     });
@@ -247,14 +331,15 @@ export async function runMultiTileBoardInspection(opts: MultiTileInspectionOptio
   }
 
   const reconciliation = reconcileBomWithVision(opts.expectedBom, mergedAnalysis, lcscMatches);
-  const reportJsonPath = path.join(opts.outDir, 'vision-multi-tile-report.json');
+  const aggregatedWarning = tileWarnings.length > 0 ? tileWarnings.join('; ') : undefined;
   const visionResult: BoardPhotoInspectionResult = {
     runId: opts.runId,
     mode: 'inventory_silkscreen',
     vendorId: resolvedVendor,
     model: resolvedModel,
     durationMs: totalDurationMs,
-    ok: true,
+    ok: allTilesOk,
+    ...(aggregatedWarning ? { parseWarning: aggregatedWarning } : {}),
     analysis: mergedAnalysis,
     lcscMatches,
     inputTokens: totalIn,
@@ -263,7 +348,13 @@ export async function runMultiTileBoardInspection(opts: MultiTileInspectionOptio
     ledgerPath,
   };
   await writeFile(reportJsonPath, `${JSON.stringify({ visionResult, reconciliation }, null, 2)}\n`, 'utf8');
-  await ledger.record('RUN_COMPLETE', { reportJsonPath, matched: reconciliation.matchedCount, totalExpected: reconciliation.totalExpected });
+  await ledger.record('RUN_COMPLETE', {
+    reportJsonPath,
+    ok: allTilesOk,
+    parseWarning: aggregatedWarning ?? null,
+    matched: reconciliation.matchedCount,
+    totalExpected: reconciliation.totalExpected,
+  });
   return { visionResult, reconciliation };
 }
 
@@ -309,6 +400,8 @@ export async function verifyBoardUnified(opts: {
   designAuditDetail?: {
     resolvedProjectPath: string;
     verdict: string;
+    fiveLayerVerdict?: string;
+    fabGateStatus?: AuditFabGateStatus;
     score: number;
     componentCount: number;
     netCount: number;
@@ -347,9 +440,12 @@ export async function verifyBoardUnified(opts: {
   let decisionSummary: Parameters<typeof computeUnifiedBoardScorecard>[0]['decisionCheck'];
   let powerTree: AuditPowerTreeSummary | undefined;
   let fabSignOff: AuditFabSignOffSummary | undefined;
+  let fabGateStatus: AuditFabGateStatus | undefined;
   let designAuditDetail: {
     resolvedProjectPath: string;
     verdict: string;
+    fiveLayerVerdict?: string;
+    fabGateStatus?: AuditFabGateStatus;
     score: number;
     componentCount: number;
     netCount: number;
@@ -385,6 +481,7 @@ export async function verifyBoardUnified(opts: {
     });
     powerTree = auditRes.powerTree ?? undefined;
     fabSignOff = auditRes.fabSignOff ?? undefined;
+    fabGateStatus = auditRes.summary.fabGateStatus;
     designAuditSummary = {
       verdict: auditRes.summary.verdict,
       score: auditRes.summary.score,
@@ -432,6 +529,8 @@ export async function verifyBoardUnified(opts: {
     designAuditDetail = {
       resolvedProjectPath: path.resolve(opts.projectPath),
       verdict: auditRes.summary.verdict,
+      fiveLayerVerdict: auditRes.summary.fiveLayerVerdict,
+      fabGateStatus: auditRes.summary.fabGateStatus,
       score: auditRes.summary.score,
       componentCount: auditRes.summary.componentCount,
       netCount: auditRes.summary.netCount,
@@ -467,6 +566,7 @@ export async function verifyBoardUnified(opts: {
   }
 
   let reconciliation: BomReconciliationReport | undefined;
+  let visionError: string | undefined;
   if (opts.photoPath) {
     const photoBytes = await readFile(opts.photoPath);
     const ext = path.extname(opts.photoPath).toLowerCase();
@@ -484,6 +584,9 @@ export async function verifyBoardUnified(opts: {
       vlmInspector: opts.vlmInspector,
       lcscSearchFn: opts.lcscSearchFn,
     });
+    if (!vis.ok) {
+      visionError = vis.parseWarning || 'Vision model response failed to parse';
+    }
     reconciliation = reconcileBomWithVision(expectedBom, vis.analysis, vis.lcscMatches);
   }
 
@@ -494,6 +597,16 @@ export async function verifyBoardUnified(opts: {
     designAudit: designAuditSummary,
     lcscTruth: lcscSummary,
     decisionCheck: decisionSummary,
+    fabSignOff: fabSignOff
+      ? {
+          passed: fabSignOff.passed,
+          profile: fabSignOff.profile,
+          dnpLeakedInPnp: fabSignOff.dnpLeakedInPnp,
+          summary: fabSignOff.summary,
+          gateStatus: fabSignOff.gateStatus ?? fabGateStatus,
+        }
+      : undefined,
+    visionError,
     realBoardReconcile: reconciliation,
   });
 

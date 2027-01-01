@@ -249,11 +249,20 @@ export function evaluateDfmManufacturability(
         location: 'Drill_PTH_Through.DRL',
       });
     }
+    if (gerber.ambiguousDrillFiles.length > 0) {
+      findings.push({
+        severity: 'error',
+        code: 'DFM_DRILL_FORMAT_AMBIGUOUS',
+        message: `Excellon drill file(s) lack explicit unit or zero-suppression/format header for fixed-point coordinates: ${gerber.ambiguousDrillFiles.join(', ')}.`,
+        location: gerber.ambiguousDrillFiles[0] ?? 'Drill_PTH_Through.DRL',
+      });
+    }
     if (gerber.outOfBoundsHoles > 0) {
+      const slotNote = gerber.outOfBoundsSlots > 0 ? ` (including ${gerber.outOfBoundsSlots} routed G85 slot(s))` : '';
       findings.push({
         severity: 'error',
         code: 'DFM_DRILL_OUT_OF_BOUNDS',
-        message: `Detected ${gerber.outOfBoundsHoles} drill hole(s) outside the Gerber board outline.`,
+        message: `Detected ${gerber.outOfBoundsHoles} drill hole(s)${slotNote} outside the Gerber board outline.`,
         location: 'Drill_PTH_Through.DRL',
       });
     }

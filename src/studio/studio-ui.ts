@@ -30,12 +30,12 @@ export function renderStudioHtml(): string {
         <img class="jlc-logo jlc-en-dark" src="${JLCEDA_LOGO_EN_DARK_URI}" alt="EasyEDA / JLCEDA Pro" height="20" />
         <span class="eco-sep" aria-hidden="true">×</span>
         <h1>EDA-Bench Studio</h1>
-        <span class="kb-engine-pill" id="kbEnginePill" title="本地 JLCEDA Pro CLI 与 Dual-MCP 状态"><span class="kb-dot ok" id="kbEngineDot"></span><span id="kbEngineText">MCP</span></span>
+        <span class="kb-engine-pill" id="kbEnginePill" title="本地 JLCEDA Pro CLI 与 Dual-MCP 状态" data-i18n-title="titleEnginePill"><span class="kb-dot ok" id="kbEngineDot"></span><span id="kbEngineText">MCP</span></span>
         <span class="tag">#嘉立创EDA AI生态热身赛</span>
       </div>
     </div>
     <div class="status-strip">
-      <select id="kbBoardSelect" class="kb-board-select" aria-label="切换板卡"></select>
+      <select id="kbBoardSelect" class="kb-board-select" aria-label="切换板卡" data-i18n-aria="ariaBoardSelect"></select>
       <div class="studio-lang-switch" role="group" aria-label="Language">
         <button type="button" class="lang-btn active" data-set-lang="zh">中文</button>
         <button type="button" class="lang-btn" data-set-lang="en">EN</button>
@@ -60,7 +60,7 @@ export function renderStudioHtml(): string {
   </div>
 
   <!-- ==================== MODE 0 (DEFAULT): ULTRA-MINIMAL DROP-TO-AI BOARD ==================== -->
-  <section id="mode-kanban" class="kb-minimal" role="tabpanel" aria-label="AI 硬件极简看板">
+  <section id="mode-kanban" class="kb-minimal" role="tabpanel" aria-label="AI 硬件极简看板" data-i18n-aria="ariaKanbanPanel">
     <!-- Single-line Zero-Config Drop-to-AI Strip -->
     <div class="kb-drop-bar" id="kbDropBar">
       <div class="kb-drop-left">
@@ -70,8 +70,8 @@ export function renderStudioHtml(): string {
         <span class="kb-drop-status hidden" id="kbDropStatus"></span>
       </div>
       <div class="kb-drop-right">
-        <select id="kbAgentSelect" class="kb-agent-select" aria-label="选择本机原生 Agent"></select>
-        <select id="kbSkillSelect" class="kb-agent-select" aria-label="选择伴生 Skill">
+        <select id="kbAgentSelect" class="kb-agent-select" aria-label="选择本机原生 Agent" data-i18n-aria="ariaAgentSelect"></select>
+        <select id="kbSkillSelect" class="kb-agent-select" aria-label="选择伴生 Skill" data-i18n-aria="ariaSkillSelect">
           <option value="">无 Skill</option>
           <option value="skills/eda-bench-verify/SKILL.md">Skill: eda-bench-verify</option>
         </select>

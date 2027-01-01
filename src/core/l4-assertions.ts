@@ -8,8 +8,8 @@ export function evaluateL4TopologyBom(
   netlist: ParsedNetlist,
   assertions: TaskAssertions | undefined,
   bomText?: string,
+  durationMs = 0,
 ): LayerResult {
-  const t0 = Date.now();
   const findings: LayerResult['findings'] = [];
   const bomRows = bomText ? parseBomCsv(bomText) : [];
 
@@ -18,7 +18,7 @@ export function evaluateL4TopologyBom(
       layer: 'L4_TOPOLOGY_BOM',
       verdict: 'PASS',
       summary: `Parsed ${netlist.componentsByDesignator.size} components and ${netlist.nets.size} nets (no task assertions provided).`,
-      durationMs: Date.now() - t0,
+      durationMs,
       metrics: {
         componentCount: netlist.componentsByDesignator.size,
         netCount: netlist.nets.size,
@@ -112,11 +112,42 @@ export function evaluateL4TopologyBom(
     }
   }
 
-  // 3. No-short invariants
+  // 3. No-short invariants (verify both components and pins exist before checking net overlap)
   for (const ns of assertions.noShorts) {
     checked++;
-    const aMatches = resolvePinMatches(netlist, ns.pinA.designator, ns.pinA.pin);
-    const bMatches = resolvePinMatches(netlist, ns.pinB.designator, ns.pinB.pin);
+    const compA = netlist.componentsByDesignator.get(ns.pinA.designator);
+    const compB = netlist.componentsByDesignator.get(ns.pinB.designator);
+    const aMatches = compA ? resolvePinMatches(netlist, ns.pinA.designator, ns.pinA.pin) : [];
+    const bMatches = compB ? resolvePinMatches(netlist, ns.pinB.designator, ns.pinB.pin) : [];
+
+    let invalidRef = false;
+    if (!compA || aMatches.length === 0) {
+      invalidRef = true;
+      findings.push({
+        severity: 'error',
+        code: 'NO_SHORT_INVALID_PIN',
+        message: !compA
+          ? `[${ns.id}] ${ns.description}: component "${ns.pinA.designator}" not found in netlist for no-short check.`
+          : `[${ns.id}] ${ns.description}: pin "${ns.pinA.designator}.${ns.pinA.pin}" not found in netlist for no-short check.`,
+        location: `${ns.pinA.designator}.${ns.pinA.pin}`,
+      });
+    }
+    if (!compB || bMatches.length === 0) {
+      invalidRef = true;
+      findings.push({
+        severity: 'error',
+        code: 'NO_SHORT_INVALID_PIN',
+        message: !compB
+          ? `[${ns.id}] ${ns.description}: component "${ns.pinB.designator}" not found in netlist for no-short check.`
+          : `[${ns.id}] ${ns.description}: pin "${ns.pinB.designator}.${ns.pinB.pin}" not found in netlist for no-short check.`,
+        location: `${ns.pinB.designator}.${ns.pinB.pin}`,
+      });
+    }
+    if (invalidRef) {
+      failed++;
+      continue;
+    }
+
     const aNets = new Set(aMatches.map((p) => p.net).filter(Boolean));
     const bNets = new Set(bMatches.map((p) => p.net).filter(Boolean));
     const overlap = [...aNets].filter((n) => bNets.has(n));
@@ -131,7 +162,7 @@ export function evaluateL4TopologyBom(
     }
   }
 
-  // 4. BOM / parameter & LCSC supplier constraints
+  // 4. BOM / parameter & LCSC supplier constraints (at most 1 failure per constraint; emit all diagnostics)
   for (const bc of assertions.bomConstraints) {
     checked++;
     const comp = netlist.componentsByDesignator.get(bc.designator);
@@ -148,8 +179,9 @@ export function evaluateL4TopologyBom(
     const primary = [comp.value, comp.manufacturerPart, comp.comment].filter(Boolean).join(' | ');
     const haystack = primary || [comp.deviceName, comp.supplierPart].filter(Boolean).join(' | ');
 
+    let constraintFailed = false;
     if (!new RegExp(bc.expectedPattern, 'i').test(haystack)) {
-      failed++;
+      constraintFailed = true;
       findings.push({
         severity: 'error',
         code: 'BOM_VALUE_MISMATCH',
@@ -158,7 +190,7 @@ export function evaluateL4TopologyBom(
       });
     }
     if (bc.supplierPartPattern && !new RegExp(bc.supplierPartPattern, 'i').test(comp.supplierPart)) {
-      failed++;
+      constraintFailed = true;
       findings.push({
         severity: 'error',
         code: 'BOM_SUPPLIER_MISMATCH',
@@ -166,6 +198,7 @@ export function evaluateL4TopologyBom(
         location: bc.designator,
       });
     }
+    if (constraintFailed) failed++;
   }
 
   return {
@@ -175,7 +208,7 @@ export function evaluateL4TopologyBom(
       failed === 0
         ? `All ${checked} topology/no-short/BOM assertions passed (${netlist.componentsByDesignator.size} components, ${netlist.nets.size} nets).`
         : `${failed}/${checked} topology/BOM assertions failed.`,
-    durationMs: Date.now() - t0,
+    durationMs,
     metrics: {
       componentCount: netlist.componentsByDesignator.size,
       netCount: netlist.nets.size,

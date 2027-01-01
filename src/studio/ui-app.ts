@@ -75,6 +75,11 @@ ${buildClientErrorExplainerJs()}
       openCert: '新窗口打开单文件证书',
       designLogInit: '已选中工作区。点击右上角「运行设计验证与真值抽取」提取全板 BOM、网表、实景图与立创真值。',
       bomHeading: '板级真值 BOM（与实板核销及决策锁共享）',
+      ariaBoardSelect: '切换板卡',
+      ariaKanbanPanel: 'AI 硬件极简看板',
+      ariaAgentSelect: '选择本机原生 Agent',
+      ariaSkillSelect: '选择伴生 Skill',
+      titleEnginePill: '本地 JLCEDA Pro CLI 与 Dual-MCP 状态',
     },
     en: {
       cloudPortal: 'Cloud Portal',
@@ -119,6 +124,11 @@ ${buildClientErrorExplainerJs()}
       openCert: 'Open Portable HTML Certificate',
       designLogInit: 'Workspace selected. Click "Run Design Audit & Truth Extraction" to extract BOM, netlist, stackup render, and LCSC truth.',
       bomHeading: 'Board Truth BOM (Shared across AOI & Decision Locks)',
+      ariaBoardSelect: 'Switch board',
+      ariaKanbanPanel: 'Minimal AI Hardware Board',
+      ariaAgentSelect: 'Select local native Agent',
+      ariaSkillSelect: 'Select companion Skill',
+      titleEnginePill: 'Local JLCEDA Pro CLI & Dual-MCP status',
     },
   };
 
@@ -131,6 +141,14 @@ ${buildClientErrorExplainerJs()}
     document.querySelectorAll('[data-i18n]').forEach(function(el) {
       var k = el.getAttribute('data-i18n');
       if (k && dict[k]) el.textContent = dict[k];
+    });
+    document.querySelectorAll('[data-i18n-aria]').forEach(function(el) {
+      var k = el.getAttribute('data-i18n-aria');
+      if (k && dict[k]) el.setAttribute('aria-label', dict[k]);
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach(function(el) {
+      var k = el.getAttribute('data-i18n-title');
+      if (k && dict[k]) el.setAttribute('title', dict[k]);
     });
     document.querySelectorAll('.studio-lang-switch .lang-btn').forEach(function(btn) {
       btn.classList.toggle('active', btn.getAttribute('data-set-lang') === state.lang);
@@ -730,7 +748,7 @@ ${buildClientErrorExplainerJs()}
                 severity: f.severity || l.verdict,
                 message: f.message || l.summary,
                 location: f.location,
-                rawLog: '[' + l.layer + '] [' + (f.severity || l.verdict) + '] [' + (f.code || 'ERR') + ']' + (f.location ? (' @ ' + f.location) : '') + '\\n' + (f.message || l.summary),
+                rawLog: typeof f.rawLog === 'string' ? f.rawLog : undefined,
               });
             });
           } else {
@@ -739,7 +757,6 @@ ${buildClientErrorExplainerJs()}
               layer: l.layer,
               severity: l.verdict,
               message: l.summary,
-              rawLog: '[' + l.layer + ' · ' + l.verdict + ']\\n' + l.summary,
             });
           }
         }
@@ -764,9 +781,9 @@ ${buildClientErrorExplainerJs()}
         var sevCls = (svLow === 'warn' || svLow === 'warning') ? 'warn' : 'risk';
         return '<div class="kb-item-card ' + sevCls + '">'
           + '<div class="kb-item-title"><span>' + esc(ex.title) + (ex.loc ? (' · ' + esc(ex.loc)) : '') + '</span>' + badge(b.severity || 'FAIL') + '</div>'
+          + (ex.action ? ('<div class="diag-action">' + (isEn ? 'Next: ' : '处理建议：') + esc(ex.action) + '</div>') : '')
           + '<div class="kb-item-desc">' + esc(ex.desc) + '</div>'
-          + (ex.action ? ('<div class="diag-action">' + (isEn ? 'Next: ' : '建议：') + esc(ex.action) + '</div>') : '')
-          + __edaRenderLogFold(ex.raw, isEn, '查看具体报错日志', 'View raw error log')
+          + __edaRenderDiagFold(ex, isEn)
           + '</div>';
       }).join('');
     } else {
@@ -855,8 +872,9 @@ ${buildClientErrorExplainerJs()}
             var ex = __edaExplainDiag(f, isEn);
             return '<div class="kb-signoff-item">'
               + '<div class="kb-signoff-head"><span class="kb-signoff-title">' + esc(ex.title) + '</span>' + badge(f.severity || 'WARN') + '</div>'
+              + (ex.action ? ('<div class="diag-action">' + (isEn ? 'Next: ' : '处理建议：') + esc(ex.action) + '</div>') : '')
               + '<div class="kb-signoff-desc">' + esc(ex.desc) + '</div>'
-              + __edaRenderLogFold(ex.raw, isEn, '查看原始告警日志', 'View raw finding')
+              + __edaRenderDiagFold(ex, isEn)
               + '</div>';
           }).join('') + '</div>');
         }
@@ -864,11 +882,11 @@ ${buildClientErrorExplainerJs()}
           var hsRows = fab.humanSignOffItems.map(function(h) {
             var partsTxt = (h.designators || []).join(', ');
             var ex = __edaExplainDiag({ code: h.id, message: h.requiredAction || h.reason, rawLog: h.reason && h.requiredAction && h.reason !== h.requiredAction ? (h.reason + '\\nAction: ' + h.requiredAction) : '' }, isEn);
-            var zhBody = ex.action ? (ex.desc + ' ' + ex.action) : ex.desc;
             return '<div class="kb-signoff-item">'
               + '<div class="kb-signoff-head"><span class="kb-signoff-title">' + esc(ex.title) + '</span>' + (partsTxt ? ('<span class="kb-signoff-refs">' + esc(partsTxt) + '</span>') : '') + '</div>'
-              + '<div class="kb-signoff-desc">' + esc(isEn ? (h.requiredAction || h.reason) : zhBody) + '</div>'
-              + (!isEn ? __edaRenderLogFold(ex.raw, false, '查看英文原项', 'View raw item') : '')
+              + (!isEn && ex.action ? ('<div class="diag-action">处理建议：' + esc(ex.action) + '</div>') : '')
+              + '<div class="kb-signoff-desc">' + esc(isEn ? (h.requiredAction || h.reason) : ex.desc) + '</div>'
+              + (!isEn ? __edaRenderDiagFold(ex, false) : '')
               + '</div>';
           }).join('');
           fabParts.push('<div class="kb-signoff-list">' + hsRows + '</div>');

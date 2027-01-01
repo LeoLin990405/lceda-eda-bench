@@ -198,15 +198,25 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
   };
 
   let cycleNumber = 0;
+  let latestCycleNumber = 0;
   let stopped = false;
-  let inFlight = false;
+  let running = false;
   let latest: WatchCycleResult | null = null;
+  let previousSnapshot: WatchCycleSnapshot | null = null;
   let debounceTimer: NodeJS.Timeout | null = null;
   const pendingFiles = new Set<string>();
   const watchers: FSWatcher[] = [];
   let pollTimer: NodeJS.Timeout | null = null;
   const knownStats = new Map<string, string>();
   let baselineCaptured = false;
+
+  interface QueuedCheck {
+    changedRelPaths: string[];
+    includePcbOverride?: boolean;
+    resolve: (result: WatchCycleResult) => void;
+    reject: (err: unknown) => void;
+  }
+  const checkQueue: QueuedCheck[] = [];
 
   const fileSig = (st: { mtimeMs: number; size: number }): string => `${st.mtimeMs}:${st.size}`;
 
@@ -234,6 +244,7 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
   };
 
   const runCycle = async (changedRelPaths: string[], includePcbOverride?: boolean): Promise<WatchCycleResult> => {
+    const thisCycle = ++cycleNumber;
     const plan =
       changedRelPaths.length > 0
         ? planIncrementalWatchActions(changedRelPaths, {
@@ -252,11 +263,13 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
     const fastL1: WatchFastL1Result[] = [];
     if (activeDriver && plan.fastValidateRelPaths.length > 0) {
       for (const rel of plan.fastValidateRelPaths.slice(0, 6)) {
+        if (stopped) break;
         const absFile = path.join(projectDir, rel);
         const exists = await access(absFile).then(() => true).catch(() => false);
         if (!exists) continue;
         const t0 = Date.now();
         const res = await activeDriver.formatValidate(absFile, 15_000);
+        if (stopped) break;
         const isEpcb2 = rel.toLowerCase().endsWith('.epcb2');
         const realProblems =
           res.ok && res.value
@@ -274,14 +287,15 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
           durationMs: Date.now() - t0,
         });
       }
-      emit({
-        type: 'fast_l1',
-        results: fastL1,
-        totalErrors: fastL1.reduce((acc, r) => acc + r.errorCount, 0),
-      });
+      if (!stopped) {
+        emit({
+          type: 'fast_l1',
+          results: fastL1,
+          totalErrors: fastL1.reduce((acc, r) => acc + r.errorCount, 0),
+        });
+      }
     }
 
-    const thisCycle = ++cycleNumber;
     const cycleOutDir = path.join(opts.outDir, `cycle-${String(thisCycle).padStart(3, '0')}`);
     const audit = await auditProject({
       projectPath: eprj3Path,
@@ -320,39 +334,90 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
       fastL1Errors: fastL1.reduce((acc, r) => acc + r.errorCount, 0),
       changedFiles: changedRelPaths,
     };
-    const delta = computeWatchDelta(latest?.snapshot ?? null, snapshot);
+    const delta = computeWatchDelta(previousSnapshot, snapshot);
     const result: WatchCycleResult = { snapshot, delta, fastL1, audit };
-    latest = result;
-    emit({ type: 'cycle_done', result });
+    if (!stopped && snapshot.cycleNumber > latestCycleNumber) {
+      latestCycleNumber = snapshot.cycleNumber;
+      previousSnapshot = snapshot;
+      latest = result;
+      emit({ type: 'cycle_done', result });
+    }
     return result;
   };
 
-  const drainPending = async (): Promise<void> => {
-    if (stopped || inFlight || pendingFiles.size === 0) return;
-    const batch = [...pendingFiles];
-    pendingFiles.clear();
-    const plan = planIncrementalWatchActions(batch, {
-      alwaysIncludePcb: opts.includePcb,
-      projectHasPcb: hasPcb,
-    });
-    if (!plan.shouldRun) return;
-
-    inFlight = true;
-    emit({
-      type: 'change_detected',
-      changedFiles: plan.relevantFiles.map((f) => f.relPath),
-      reasonSummary: plan.reasonSummary,
-    });
+  const pumpQueue = async (): Promise<void> => {
+    if (running) return;
+    running = true;
     try {
-      await runCycle(plan.relevantFiles.map((f) => f.relPath), plan.includePcb);
-    } catch (err) {
-      emit({ type: 'error', message: err instanceof Error ? err.message : String(err) });
+      while (!stopped) {
+        const next = checkQueue.shift();
+        if (next) {
+          try {
+            const result = await runCycle(next.changedRelPaths, next.includePcbOverride);
+            next.resolve(result);
+          } catch (err) {
+            next.reject(err);
+          }
+          continue;
+        }
+
+        if (pendingFiles.size > 0 && !debounceTimer) {
+          const batch = [...pendingFiles];
+          pendingFiles.clear();
+          const plan = planIncrementalWatchActions(batch, {
+            alwaysIncludePcb: opts.includePcb,
+            projectHasPcb: hasPcb,
+          });
+          if (!plan.shouldRun) continue;
+          if (stopped) break;
+          emit({
+            type: 'change_detected',
+            changedFiles: plan.relevantFiles.map((f) => f.relPath),
+            reasonSummary: plan.reasonSummary,
+          });
+          if (stopped) break;
+          try {
+            await runCycle(
+              plan.relevantFiles.map((f) => f.relPath),
+              plan.includePcb,
+            );
+          } catch (err) {
+            if (!stopped) {
+              emit({ type: 'error', message: err instanceof Error ? err.message : String(err) });
+            }
+          }
+          continue;
+        }
+
+        break;
+      }
     } finally {
-      inFlight = false;
-      if (!stopped && pendingFiles.size > 0) {
+      running = false;
+      if (stopped) {
+        while (checkQueue.length > 0) {
+          checkQueue.shift()!.reject(new Error('Watch stopped before queued check started'));
+        }
+      } else if (checkQueue.length > 0) {
+        void pumpQueue();
+      } else if (pendingFiles.size > 0 && !debounceTimer) {
         scheduleDrain();
       }
     }
+  };
+
+  const enqueueCheck = (changedRelPaths: string[], includePcbOverride?: boolean): Promise<WatchCycleResult> => {
+    if (stopped) {
+      return Promise.reject(new Error('Watch has been stopped'));
+    }
+    return new Promise<WatchCycleResult>((resolve, reject) => {
+      checkQueue.push({
+        changedRelPaths,
+        includePcbOverride,
+        resolve,
+        reject,
+      });
+      void pumpQueue();
+    });
   };
 
   const scheduleDrain = (): void => {
@@ -360,8 +425,34 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
-      void drainPending();
+      void pumpQueue();
     }, debounceMs);
+  };
+
+  const stop = async (): Promise<void> => {
+    if (stopped) return;
+    stopped = true;
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+    pendingFiles.clear();
+    for (const w of watchers) {
+      try {
+        w.close();
+      } catch {
+        // ignore close errors
+      }
+    }
+    watchers.length = 0;
+    while (checkQueue.length > 0) {
+      checkQueue.shift()!.reject(new Error('Watch stopped before queued check started'));
+    }
+    emit({ type: 'stopped', cyclesCompleted: latestCycleNumber });
   };
 
   await snapshotKnownFiles();
@@ -397,7 +488,9 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
             });
         },
       );
-      w.on('error', (err) => emit({ type: 'error', message: String(err) }));
+      w.on('error', (err) => {
+        if (!stopped) emit({ type: 'error', message: String(err) });
+      });
       watchers.push(w);
     } catch (err) {
       emit({ type: 'error', message: `Failed to watch ${dir}: ${String(err)}` });
@@ -418,14 +511,11 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
   emit({ type: 'ready', projectDir, eprj3Path, hasPcb, watchedDirs });
 
   if (opts.runInitialCheck !== false) {
-    inFlight = true;
     try {
-      await runCycle([], opts.includePcb);
-    } finally {
-      inFlight = false;
-      if (!stopped && pendingFiles.size > 0) {
-        scheduleDrain();
-      }
+      await enqueueCheck([], opts.includePcb);
+    } catch (err) {
+      await stop();
+      throw err;
     }
   }
 
@@ -434,34 +524,7 @@ export async function startEprj3Watch(opts: StartProjectWatchOptions): Promise<P
     eprj3Path,
     watchedDirs,
     getLatest: () => latest,
-    triggerCheck: async (changedRelPaths = []) => {
-      inFlight = true;
-      try {
-        return await runCycle(changedRelPaths, opts.includePcb);
-      } finally {
-        inFlight = false;
-      }
-    },
-    stop: async () => {
-      if (stopped) return;
-      stopped = true;
-      if (debounceTimer) {
-        clearTimeout(debounceTimer);
-        debounceTimer = null;
-      }
-      if (pollTimer) {
-        clearInterval(pollTimer);
-        pollTimer = null;
-      }
-      for (const w of watchers) {
-        try {
-          w.close();
-        } catch {
-          // ignore close errors
-        }
-      }
-      watchers.length = 0;
-      emit({ type: 'stopped', cyclesCompleted: cycleNumber });
-    },
+    triggerCheck: (changedRelPaths = []) => enqueueCheck(changedRelPaths, opts.includePcb),
+    stop,
   };
 }
