@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import type { EdaDriverPort } from '../core/types.js';
 import { startStudioServer } from '../studio/server.js';
 import { renderStudioHtml } from '../studio/studio-ui.js';
+import { getWorkspacesRevision, syncVerifyBoardToStudioWorkspace } from '../studio/workspace-store.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -237,6 +238,82 @@ test('v0.7.0 Studio HTTP + SSE server handles overview, SHA-256 decisions, live 
       body: JSON.stringify({ basePath: '/etc/passwd', headPath: boardPath }),
     });
     assert.equal(badDiff.status, 403);
+  } finally {
+    await handle.close();
+    await rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Studio v4.0 MCP live sync mirrors PCB SVGs into runs/, bumps /api/workspaces/revision, and updates scorecard', async () => {
+  const tmpDir = await mkdtemp(path.join(os.tmpdir(), 'eda-studio-v4-sync-'));
+  const runsDir = path.join(tmpDir, 'runs');
+  const extOutDir = path.join(tmpDir, 'external-mcp-out');
+  const decisionsStorePath = path.join(tmpDir, 'decisions.jsonl');
+  const handle = await startStudioServer({
+    repoRoot: REPO_ROOT,
+    workspaceDir: REPO_ROOT,
+    runsDir,
+    decisionsStorePath,
+    port: 0,
+    driver: makeMockStudioDriver(),
+    cliVersionOverride: 'mock-4.1.148',
+  });
+
+  try {
+    // 1. Trigger initial workspace seed & read initial revision
+    const wsInitRes = await fetch(`${handle.url}/api/workspaces`);
+    assert.equal(wsInitRes.status, 200);
+    const rev1 = (await (await fetch(`${handle.url}/api/workspaces/revision`)).json()) as {
+      revision: string;
+      count: number;
+    };
+    assert.ok(rev1.count >= 7);
+
+    // 2. Simulate an external AI Agent writing artifacts outside runsDir and syncing via MCP
+    await mkdtemp(path.join(os.tmpdir(), 'eda-noop-')).then((p) => rm(p, { recursive: true, force: true }));
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(extOutDir, { recursive: true });
+    const fakeTopSvg = path.join(extOutDir, 'pcb-top.svg');
+    const fakeCertHtml = path.join(extOutDir, 'audit-certificate.html');
+    await writeFile(fakeTopSvg, '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>', 'utf8');
+    await writeFile(fakeCertHtml, '<!doctype html><title>Audit Cert</title>', 'utf8');
+
+    // Wait 15ms so mtimeMs visibly advances on all filesystems
+    await new Promise((r) => setTimeout(r, 20));
+    const board4L = path.join(REPO_ROOT, 'fixtures', 'board-4layer-usb-sensor-hub', 'USB_4Layer_Sensor_Hub.eprj3');
+    const synced = await syncVerifyBoardToStudioWorkspace(runsDir, {
+      boardName: 'USB_4Layer_Sensor_Hub',
+      projectPath: board4L,
+      expectedBom: [{ designator: 'U1', value: 'CH340C', footprint: 'SOP-16', lcscCode: 'C84681', required: true }],
+      designAuditDetail: {
+        resolvedProjectPath: board4L,
+        verdict: 'PASS',
+        score: 98,
+        componentCount: 12,
+        netCount: 18,
+        ledgerVerified: true,
+        failingLayers: [],
+        layers: [{ layer: 'L1', verdict: 'PASS', summary: 'Format OK' }],
+        certificateHtmlPath: fakeCertHtml,
+        topSvgPath: fakeTopSvg,
+      },
+    });
+    assert.equal(synced.synced, true);
+
+    const rev2 = await getWorkspacesRevision(runsDir);
+    assert.notEqual(rev2.revision, rev1.revision);
+
+    // 3. Verify Studio serves the mirrored SVG and reports score 98
+    const wsAfter = (await (await fetch(`${handle.url}/api/workspaces`)).json()) as {
+      workspaces: Array<{ workspace: { id: string; truth: { topSvgUrl?: string }; latestAudit?: { score: number } } }>;
+    };
+    const target = wsAfter.workspaces.find((w) => w.workspace.id === synced.workspaceId);
+    assert.ok(target);
+    assert.equal(target.workspace.latestAudit?.score, 98);
+    assert.ok(target.workspace.truth.topSvgUrl?.includes('/runs/studio-workspaces/artifacts/'));
+    const svgRes = await fetch(`${handle.url}${target.workspace.truth.topSvgUrl}`);
+    assert.equal(svgRes.status, 200);
+    assert.ok((await svgRes.text()).includes('<svg'));
   } finally {
     await handle.close();
     await rm(tmpDir, { recursive: true, force: true });

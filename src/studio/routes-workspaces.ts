@@ -21,6 +21,7 @@ import { findUploadedBoardPhoto, saveUploadedBoardPhoto } from './upload-store.j
 import {
   computeWorkspaceScorecard,
   extractBoardTruthBomFromArtifacts,
+  getWorkspacesRevision,
   loadWorkspace,
   saveWorkspace,
   type BoardWorkspaceRecord,
@@ -127,6 +128,11 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
   app.get('/api/workspaces', async (c) => {
     const items = await deps.listWorkspacesFn();
     return c.json({ workspaces: items }, 200, { 'cache-control': 'no-store' });
+  });
+
+  app.get('/api/workspaces/revision', async (c) => {
+    const rev = await getWorkspacesRevision(deps.runsDir);
+    return c.json(rev, 200, { 'cache-control': 'no-store' });
   });
 
   app.post('/api/workspaces', async (c) => {

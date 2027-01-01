@@ -45,6 +45,7 @@ export const STUDIO_APP_JS = `
       kbDropPick: '选择文件',
       kbCopyBrief: '复制 AI 提示词',
       kbVerdictLbl: '验收结论',
+      kbCertLink: '证书 ↗',
       kbFoldSummary: '展开详情（5 阶段 · 决策锁 · AI 提示词）',
       kbFoldStages: '5 阶段验证状态',
       kbFoldPrompt: '封装给 AI 的运行提示词（drop-and-run）',
@@ -82,6 +83,7 @@ export const STUDIO_APP_JS = `
       kbDropPick: 'Choose File',
       kbCopyBrief: 'Copy AI Prompt',
       kbVerdictLbl: 'Verdict',
+      kbCertLink: 'Certificate ↗',
       kbFoldSummary: 'Details (5 Stages · Locks · AI Prompt)',
       kbFoldStages: '5-Stage Verification',
       kbFoldPrompt: 'Encapsulated AI Run Prompt (drop-and-run)',
@@ -655,15 +657,15 @@ export const STUDIO_APP_JS = `
     var visParts = [];
     if (ws.truth && (ws.truth.topSvgUrl || ws.truth.bottomSvgUrl)) {
       var frames = '';
-      if (ws.truth.topSvgUrl) frames += '<div class="kb-visual-frame"><img src="' + esc(ws.truth.topSvgUrl) + '" alt="PCB Top" /><div class="kb-visual-cap">Top</div></div>';
-      if (ws.truth.bottomSvgUrl) frames += '<div class="kb-visual-frame"><img src="' + esc(ws.truth.bottomSvgUrl) + '" alt="PCB Bottom" /><div class="kb-visual-cap">Bottom</div></div>';
+      if (ws.truth.topSvgUrl) frames += '<a class="kb-visual-frame" href="' + esc(ws.truth.topSvgUrl) + '" target="_blank" rel="noopener" style="text-decoration:none;"><img src="' + esc(ws.truth.topSvgUrl) + '" alt="PCB Top" /><div class="kb-visual-cap">Top</div></a>';
+      if (ws.truth.bottomSvgUrl) frames += '<a class="kb-visual-frame" href="' + esc(ws.truth.bottomSvgUrl) + '" target="_blank" rel="noopener" style="text-decoration:none;"><img src="' + esc(ws.truth.bottomSvgUrl) + '" alt="PCB Bottom" /><div class="kb-visual-cap">Bottom</div></a>';
       visParts.push('<div class="kb-visual-grid">' + frames + '</div>');
     }
     if (ws.photos && ws.photos.length > 0) {
-      visParts.push('<div class="kb-visual-frame"><img src="' + esc(ws.photos[0].url) + '" alt="Board Photo" /><div class="kb-visual-cap">' + esc(ws.photos[0].filename) + '</div></div>');
+      visParts.push('<a class="kb-visual-frame" href="' + esc(ws.photos[0].url) + '" target="_blank" rel="noopener" style="text-decoration:none;"><img src="' + esc(ws.photos[0].url) + '" alt="Board Photo" /><div class="kb-visual-cap">' + esc(ws.photos[0].filename) + '</div></a>');
     }
     if (ws.truth && ws.truth.waveformSvgUrl) {
-      visParts.push('<div class="kb-visual-frame"><img src="' + esc(ws.truth.waveformSvgUrl) + '" alt="SPICE Waveform" /><div class="kb-visual-cap">SPICE</div></div>');
+      visParts.push('<a class="kb-visual-frame kb-wave-frame" href="' + esc(ws.truth.waveformSvgUrl) + '" target="_blank" rel="noopener" style="text-decoration:none;"><img src="' + esc(ws.truth.waveformSvgUrl) + '" alt="SPICE Waveform" /><div class="kb-visual-cap">SPICE (NGspice)</div></a>');
     }
     var bomLen = ws.truth && ws.truth.bom ? ws.truth.bom.length : 0;
     if (visParts.length === 0) {
@@ -679,11 +681,21 @@ export const STUDIO_APP_JS = `
 
     // 4. Right Card: Minimal Verdict & Blockers Only
     $('kbVerdictPill').innerHTML = badge(sc.overallGate);
-    var scoreNum = ws.latestDesign && ws.latestDesign.score != null ? (ws.latestDesign.score + '/100') : '—';
+    var auditSnap = ws.latestAudit || ws.latestDesign || null;
+    var scoreNum = auditSnap && auditSnap.score != null ? (auditSnap.score + '/100') : '—';
     $('kbScoreNum').textContent = scoreNum;
-    $('kbScoreNum').style.color = ws.latestDesign && ws.latestDesign.verdict === 'PASS'
+    $('kbScoreNum').style.color = auditSnap && auditSnap.verdict === 'PASS'
       ? 'var(--pass-fg)'
-      : (ws.latestDesign && ws.latestDesign.verdict === 'FAIL' ? 'var(--fail-fg)' : 'var(--emerald)');
+      : (auditSnap && auditSnap.verdict === 'FAIL' ? 'var(--fail-fg)' : 'var(--emerald)');
+    var certHref = (auditSnap && auditSnap.certificateUrl) || (ws.truth && ws.truth.certificateUrl) || '';
+    if ($('kbCertLink')) {
+      if (certHref) {
+        $('kbCertLink').href = certHref;
+        $('kbCertLink').classList.remove('hidden');
+      } else {
+        $('kbCertLink').classList.add('hidden');
+      }
+    }
 
     var blockers = sc.blockingIssues || [];
     if (blockers.length > 0) {
@@ -1211,7 +1223,15 @@ export const STUDIO_APP_JS = `
         : ('已挂载单反原图到「' + active.workspace.name + '」'));
       state.loadedPhotoUrl = null;
       await refreshAll(active.workspace.id);
-      if (!stayMinimal) switchStage('reconcile');
+      if (stayMinimal) {
+        if (state.currentAiPrompt && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(state.currentAiPrompt).then(function() {
+            showToast(state.lang === 'en' ? 'Photo saved & AI Prompt auto-copied — paste to AI!' : '已登记照片并自动复制 AI 提示词，去粘贴给 AI 即可');
+          }).catch(function() {});
+        }
+      } else {
+        switchStage('reconcile');
+      }
       return;
     }
 
@@ -1228,13 +1248,21 @@ export const STUDIO_APP_JS = `
       }
       var newWsId = 'ws-up-' + zj.upload.id;
       st.textContent = stayMinimal
-        ? (state.lang === 'en' ? ('Ready: ' + zj.upload.name + ' — copy AI prompt') : ('已登记：' + zj.upload.name + '，点击复制 AI 提示词'))
+        ? (state.lang === 'en' ? ('Ready: ' + zj.upload.name + ' — prompt ready') : ('已登记：' + zj.upload.name + '，AI 提示词已就绪'))
         : ('已创建工作区：' + zj.upload.name);
       showToast(stayMinimal
-        ? (state.lang === 'en' ? ('Board ready: ' + zj.upload.name) : ('已登记板卡并生成 AI 提示词：' + zj.upload.name))
+        ? (state.lang === 'en' ? ('Board ready: ' + zj.upload.name) : ('已登记板卡：' + zj.upload.name))
         : ('已创建板卡工作区：' + zj.upload.name));
       await refreshAll(newWsId);
-      if (!stayMinimal) switchStage('design');
+      if (stayMinimal) {
+        if (state.currentAiPrompt && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(state.currentAiPrompt).then(function() {
+            showToast(state.lang === 'en' ? 'Board saved & AI Prompt auto-copied — paste to AI!' : '已登记板卡并自动复制 AI 提示词，去粘贴给 AI 即可');
+          }).catch(function() {});
+        }
+      } else {
+        switchStage('design');
+      }
       return;
     }
     st.textContent = state.lang === 'en' ? 'Drop a .zip (.eprj3/Gerber) or photo (.jpg/.png/.webp).' : '请拖入 .zip（.eprj3/Gerber）或实板照片（.jpg/.png/.webp）。';
@@ -1674,8 +1702,40 @@ export const STUDIO_APP_JS = `
     });
   }
 
+  // Silent live auto-refresh: whenever an external AI Agent runs MCP/CLI verify-board,
+  // Studio v4.0 detects the workspace revision bump and streams new PCB renders & verdict live.
+  var lastWorkspaceRev = null;
+  async function pollWorkspaceRevision() {
+    if (document.hidden) return;
+    try {
+      var r = await fetch('/api/workspaces/revision', { cache: 'no-store' });
+      if (!r.ok) return;
+      var j = await r.json();
+      if (!j || !j.revision) return;
+      if (lastWorkspaceRev === null) {
+        lastWorkspaceRev = j.revision;
+        return;
+      }
+      if (j.revision !== lastWorkspaceRev) {
+        lastWorkspaceRev = j.revision;
+        var wsRes = await fetch('/api/workspaces', { cache: 'no-store' });
+        if (!wsRes.ok) return;
+        var wsJson = await wsRes.json();
+        state.workspaces = wsJson.workspaces || state.workspaces;
+        renderActiveWorkspace();
+        var act = getActiveEntry();
+        showToast(state.lang === 'en'
+          ? ('AI updated board: ' + (act ? act.workspace.name : 'Workspace'))
+          : ('AI 已同步最新结果：' + (act ? act.workspace.name : '板卡看板')));
+      }
+    } catch (e) {}
+  }
+
   refreshJlcGuiSessions();
-  refreshAll().catch(function(err) {
+  refreshAll().then(function() {
+    pollWorkspaceRevision();
+    setInterval(pollWorkspaceRevision, 2500);
+  }).catch(function(err) {
     $('wsDesignLog').textContent = '初始化加载失败：' + String(err);
   });
 })();

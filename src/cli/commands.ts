@@ -51,6 +51,7 @@ import { locateInLiveEditor } from '../runners/editor-locator.js';
 import type { CrossProbeDocKind, CrossProbeSeverity } from '../core/editor-crossprobe.js';
 import { listSuiteProfiles } from '../eval/suite-profiles.js';
 import { startStudioServer } from '../studio/server.js';
+import { syncVerifyBoardToStudioWorkspace } from '../studio/workspace-store.js';
 import { buildFuzzedTaskForBoard, resolveTaskRegistry } from '../tasks/external-loader.js';
 import { TASK_REGISTRY } from '../tasks/registry.js';
 import type { ParsedCliArgs } from './args.js';
@@ -773,6 +774,17 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         decisionsStorePath: typeof flags.store === 'string' ? path.resolve(flags.store) : undefined,
         outDir,
       });
+      try {
+        await syncVerifyBoardToStudioWorkspace(path.join(repoRoot, 'runs'), {
+          boardName: res.boardName,
+          projectPath: project ? path.resolve(project) : undefined,
+          contractId,
+          expectedBom: res.expectedBom,
+          designAuditDetail: res.designAuditDetail,
+        });
+      } catch {
+        // Best-effort Studio live sync
+      }
       console.log(JSON.stringify(res, null, 2));
       return res.scorecard.overallGate === 'ACTION_REQUIRED' ? 1 : 0;
     }
@@ -795,6 +807,17 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         verifyLcsc: flags.offline !== true,
         outDir,
       });
+      try {
+        await syncVerifyBoardToStudioWorkspace(path.join(repoRoot, 'runs'), {
+          boardName: res.boardName,
+          projectPath: typeof flags.project === 'string' ? path.resolve(flags.project) : undefined,
+          contractId: typeof flags.contract === 'string' ? flags.contract : undefined,
+          expectedBom: res.expectedBom,
+          designAuditDetail: res.designAuditDetail,
+        });
+      } catch {
+        // Best-effort Studio live sync
+      }
       console.log(JSON.stringify(res, null, 2));
       return res.scorecard.overallGate === 'ACTION_REQUIRED' ? 1 : 0;
     }

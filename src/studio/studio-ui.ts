@@ -89,12 +89,15 @@ export function renderStudioHtml(): string {
 
       <article class="kb-card kb-verdict-card">
         <div class="kb-verdict-head">
-          <div>
-            <div class="kb-verdict-lbl" data-i18n="kbVerdictLbl">验收结论</div>
-            <div class="row" style="gap:10px;align-items:center;margin-top:6px;">
-              <span id="kbVerdictPill"></span>
-              <span class="kb-score-num" id="kbScoreNum">—</span>
+          <div class="row between" style="align-items:flex-end;">
+            <div>
+              <div class="kb-verdict-lbl" data-i18n="kbVerdictLbl">验收结论</div>
+              <div class="row" style="gap:10px;align-items:center;margin-top:6px;">
+                <span id="kbVerdictPill"></span>
+                <span class="kb-score-num" id="kbScoreNum">—</span>
+              </div>
             </div>
+            <a class="btn sm hidden" id="kbCertLink" href="#" target="_blank" rel="noopener" data-i18n="kbCertLink">证书 ↗</a>
           </div>
         </div>
 

@@ -31,6 +31,7 @@ import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { discoverActiveJlcGuiProjects } from '../runners/watch-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
 import { auditProject } from '../runners/project-auditor.js';
+import { syncVerifyBoardToStudioWorkspace } from '../studio/workspace-store.js';
 import { findTask, TASK_REGISTRY } from '../tasks/registry.js';
 
 export interface McpToolDefinition {
@@ -821,9 +822,23 @@ export async function executeMcpTool(
         vlmInspector: deps.vlmInspector,
         lcscSearchFn: deps.lcscSearchFn,
       });
+      let studioSync: { synced: boolean; workspaceId?: string } = { synced: false };
+      try {
+        const runsDir = path.join(deps.repoRoot ?? process.cwd(), 'runs');
+        studioSync = await syncVerifyBoardToStudioWorkspace(runsDir, {
+          boardName: res.boardName,
+          projectPath: projectPath || undefined,
+          contractId: contractId || undefined,
+          expectedBom: res.expectedBom,
+          designAuditDetail: res.designAuditDetail,
+        });
+      } catch {
+        // Best-effort Studio live sync; never fails deterministic MCP output
+      }
       return okJson(
         {
           ...res,
+          studioSync,
           agentFixPrompt: res.scorecard.agentFixPrompt,
         },
         res.scorecard.overallGate === 'ACTION_REQUIRED',

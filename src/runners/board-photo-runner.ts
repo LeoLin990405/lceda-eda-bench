@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   mergeMultiTileVisionAnalyses,
@@ -298,7 +298,31 @@ export async function verifyBoardUnified(opts: {
   scorecard: UnifiedBoardScorecard;
   scorecardPath: string;
   fixPromptPath: string;
+  designAuditDetail?: {
+    resolvedProjectPath: string;
+    verdict: string;
+    score: number;
+    componentCount: number;
+    netCount: number;
+    ledgerVerified: boolean;
+    failingLayers: string[];
+    layers: Array<{ layer: string; verdict: string; summary: string }>;
+    certificateHtmlPath?: string;
+    topSvgPath?: string;
+    bottomSvgPath?: string;
+    waveformSvgPath?: string;
+    lcscRaw?: Record<string, unknown> | null;
+    decisionCheck?: { blocked: boolean; activeRules: number; violationMessages: string[] };
+  };
 }> {
+  const fileExists = async (p: string): Promise<boolean> => {
+    try {
+      await access(p);
+      return true;
+    } catch {
+      return false;
+    }
+  };
   await mkdir(opts.outDir, { recursive: true });
   let boardName = 'Custom Board';
   let kind: 'eprj3' | 'real_board_contract' = 'real_board_contract';
@@ -306,6 +330,22 @@ export async function verifyBoardUnified(opts: {
   let designAuditSummary: Parameters<typeof computeUnifiedBoardScorecard>[0]['designAudit'];
   let lcscSummary: Parameters<typeof computeUnifiedBoardScorecard>[0]['lcscTruth'];
   let decisionSummary: Parameters<typeof computeUnifiedBoardScorecard>[0]['decisionCheck'];
+  let designAuditDetail: {
+    resolvedProjectPath: string;
+    verdict: string;
+    score: number;
+    componentCount: number;
+    netCount: number;
+    ledgerVerified: boolean;
+    failingLayers: string[];
+    layers: Array<{ layer: string; verdict: string; summary: string }>;
+    certificateHtmlPath?: string;
+    topSvgPath?: string;
+    bottomSvgPath?: string;
+    waveformSvgPath?: string;
+    lcscRaw?: Record<string, unknown> | null;
+    decisionCheck?: { blocked: boolean; activeRules: number; violationMessages: string[] };
+  } | undefined;
 
   if (opts.projectPath) {
     kind = 'eprj3';
@@ -359,6 +399,27 @@ export async function verifyBoardUnified(opts: {
         estimatedBoardBomUsd: Number(lcscRaw.estimatedUnitBomUsd ?? 0),
       };
     }
+    const topCandidate = path.join(artDir, 'pcb-top.svg');
+    const botCandidate = path.join(artDir, 'pcb-bottom.svg');
+    const waveCandidate = path.join(artDir, 'waveform.svg');
+    designAuditDetail = {
+      resolvedProjectPath: path.resolve(opts.projectPath),
+      verdict: auditRes.summary.verdict,
+      score: auditRes.summary.score,
+      componentCount: auditRes.summary.componentCount,
+      netCount: auditRes.summary.netCount,
+      ledgerVerified: auditRes.summary.ledgerVerified,
+      failingLayers: designAuditSummary.failingLayers,
+      layers: auditRes.report.layers.map((l) => ({ layer: l.layer, verdict: l.verdict, summary: l.summary })),
+      certificateHtmlPath: (await fileExists(auditRes.summary.certificateHtmlPath))
+        ? auditRes.summary.certificateHtmlPath
+        : undefined,
+      topSvgPath: (await fileExists(topCandidate)) ? topCandidate : undefined,
+      bottomSvgPath: (await fileExists(botCandidate)) ? botCandidate : undefined,
+      waveformSvgPath: (await fileExists(waveCandidate)) ? waveCandidate : undefined,
+      lcscRaw,
+      decisionCheck: decisionSummary,
+    };
   } else if (opts.contractId) {
     const contract = resolveReferenceContractById(opts.contractId);
     if (!contract) throw new Error(`Unknown reference board contract: ${opts.contractId}`);
@@ -402,5 +463,5 @@ export async function verifyBoardUnified(opts: {
   await writeFile(scorecardPath, `${JSON.stringify({ boardName, expectedBom, reconciliation, scorecard }, null, 2)}\n`, 'utf8');
   await writeFile(fixPromptPath, `${scorecard.agentFixPrompt}\n`, 'utf8');
 
-  return { boardName, expectedBom, reconciliation, scorecard, scorecardPath, fixPromptPath };
+  return { boardName, expectedBom, reconciliation, scorecard, scorecardPath, fixPromptPath, designAuditDetail };
 }

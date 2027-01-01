@@ -336,6 +336,7 @@ body::before {
   text-align: center;
 }
 .kb-visual-frame img { width: 100%; max-height: 260px; object-fit: contain; border-radius: 4px; background: #0D1117; }
+.kb-visual-frame.kb-wave-frame img { background: #FFFFFF; max-height: 300px; padding: 4px; }
 .kb-visual-cap { font-size: 11px; color: var(--ink-3); margin-top: 6px; font-family: var(--font-mono); }
 .kb-empty-visual {
   padding: 56px 24px;
