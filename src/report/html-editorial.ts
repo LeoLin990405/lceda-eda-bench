@@ -490,6 +490,12 @@ export function renderHtmlLeaderboard(
   .hm-clickable { cursor: pointer; transition: outline-color 120ms var(--ease-out); }
   .hm-clickable:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
   .hm-clickable.hm-selected { outline: 2px solid var(--signal); outline-offset: -2px; }
+  .shell-arch-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+  @media (max-width: 820px) { .shell-arch-grid { grid-template-columns: 1fr; } }
+  .shell-arch-step { background: var(--bg-canvas); border: 1px solid var(--line-1); border-left: 3px solid var(--accent); border-radius: 7px; padding: 12px 14px; }
+  .shell-arch-idx { font-family: var(--font-mono); font-size: 11px; font-weight: 700; color: var(--accent); letter-spacing: 0.04em; }
+  .shell-arch-title { font-size: 13.5px; font-weight: 700; color: var(--ink-1); margin-top: 4px; }
+  .shell-arch-desc { font-size: 12px; color: var(--ink-2); margin-top: 5px; line-height: 1.5; }
   ${WORKBENCH_DRAWER_CSS}
   .nav-pill { border-radius: 6px; padding: 5px 11px; border-color: transparent; }
   .nav-pill-active { border-color: var(--accent); color: var(--on-accent); background: var(--accent); font-weight: 600; }
@@ -560,6 +566,36 @@ export function renderHtmlLeaderboard(
         <div class="gauge-label">${isEn ? 'SHA-256 Ledger Attestation' : 'SHA-256 账本防篡改验签'}</div>
         <div class="gauge-val" style="color:var(--ok);">${totalVerifiedLedger}/${records.length}</div>
         <div class="gauge-sub">${isEn ? '100% tamper-evident chain' : '100% 哈希链完整可审计'}</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-label="${isEn ? 'Native Agent Visual Shell Architecture' : '原生 Agent 可视化外壳架构'}">
+    <div class="sec-head">
+      <div>
+        <h2>${isEn ? 'Native Agent Visual Shell (Studio v4.3 · Zero Proprietary Toy Agent)' : '原生 Agent 极简可视化外壳（Studio v4.3 · 不造玩具 Agent）'}</h2>
+        <p class="sub">${isEn ? 'Wrap your local native AI Agents inside an isolated JLCEDA Pro sandbox, judge deterministically across 5 layers, and review results in a calm minimal UI.' : '直接把本机原生最强 AI Agent 放进隔离沙箱跑，由 EDA-Bench 确定性 5 层引擎客观裁决，外面只套一层极简可视化壳子。'}</p>
+      </div>
+      <div class="controls">
+        <span class="chip">Dual-MCP · 20 Tools · 6 Prompts</span>
+        <span class="chip"><code>eda-bench studio</code></span>
+      </div>
+    </div>
+    <div class="shell-arch-grid">
+      <div class="shell-arch-step">
+        <div class="shell-arch-idx">01 · ${isEn ? 'DROP INPUT' : '零配置投喂'}</div>
+        <div class="shell-arch-title">${isEn ? 'Board .zip / .eprj3 / DSLR Photo' : '拖入工程包或实板单反照片'}</div>
+        <div class="shell-arch-desc">${isEn ? 'Drop any hardware project or board photo into Studio v4.3 — zero forms, zero checkboxes. Encapsulates the full workflow into the <code>drop-and-run</code> MCP prompt.' : '把 .zip 工程包或实板高清照片扔进极简投喂条，零表单零勾选，自动生成封装好的 <code>drop-and-run</code> 工具提示词。'}</div>
+      </div>
+      <div class="shell-arch-step">
+        <div class="shell-arch-idx">02 · ${isEn ? 'NATIVE AGENT SANDBOX' : '原生 Agent 沙箱运行'}</div>
+        <div class="shell-arch-title">${isEn ? 'Claude Code · Codex · Cursor · OpenCode · Gemini' : '自动接管本机原生 AI Agent CLI'}</div>
+        <div class="shell-arch-desc">${isEn ? 'Auto-detects installed native CLIs, runs them inside an isolated temp sandbox with safe argv &amp; MCP injection, and tracks exact SHA-256 modified files without touching originals.' : '自动探测本机 Claude Code / Codex CLI / Cursor Agent / OpenCode / Gemini CLI，在隔离临时沙箱受控改板，原工程 100% 不受影响。'}</div>
+      </div>
+      <div class="shell-arch-step">
+        <div class="shell-arch-idx">03 · ${isEn ? 'DETERMINISTIC VERDICT' : '客观裁决与产物交付'}</div>
+        <div class="shell-arch-title">${isEn ? '5-Layer Judge + Verified .zip + Agent Compare' : '确定性 5 层裁判 + 已验证 .zip + 同板对比'}</div>
+        <div class="shell-arch-desc">${isEn ? 'Independently verifies via JLCEDA Pro v4.1.148, @tracespace PCB renders, NGspice-47 waveforms, and live LCSC truth — exporting <code>verified-project.zip</code> &amp; multi-agent comparison.' : '由 JLCEDA Pro v4.1.148 + @tracespace 实景图 + NGspice-47 波形 + 立创真值独立打分，自动打包已验证 <code>.zip</code> 并生成多 Agent 同板横向对比表。'}</div>
       </div>
     </div>
   </section>

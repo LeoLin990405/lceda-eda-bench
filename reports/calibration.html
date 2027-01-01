@@ -1248,7 +1248,7 @@ function updateCmd() {
       cmd: ['npm ci && npm run build', 'node dist/cli.js quickstart'].join('\n')
     },
     studio: {
-      hint: '启动本地硬件工程验证脚手架（零 CDN 离线可用）：支持实时挂载嘉立创桌面窗口、拖入 .zip 工程或单反实板照片，一站完成设计验真、立创双源查料与实板逐件核销。',
+      hint: '启动本地 Studio v4.3 原生 Agent 极简可视化外壳（零 CDN 离线可用）：自动探测本机 Claude Code / Codex / Cursor / OpenCode / Gemini CLI，拖入工程包或实板照片即可隔离沙箱跑板、客观裁决、导出已验证 .zip 并横向对比多 Agent。',
       cmd: 'node dist/cli.js studio --port 4546'
     },
     watch: {
@@ -1308,7 +1308,7 @@ function updateCmd() {
       cmd: 'node dist/cli.js repair-loop --vendor ' + vendor + ' --task ' + task + ' --max-attempts 3 --out runs/repair-loop'
     },
     mcp: {
-      hint: '双 MCP 联合协同（官方 lceda-pro --mcp stdio 3 工具画图 + eda-bench mcp 17 工具 · 4 资源 · 4 Prompts 裁判，共 20 工具 0 冲突），可直接运行 dual-mcp --verify 实机验活。',
+      hint: '双 MCP 联合协同（官方 lceda-pro --mcp stdio 3 工具画图 + eda-bench mcp 17 工具 · 4 资源 · 6 Prompts 含万能 drop-and-run 与画布定位 locate-and-fix-in-editor，共 20 工具 0 冲突），可直接运行 dual-mcp --verify 实机验活。',
       cmd: JSON.stringify({
         mcpServers: {
           'lceda-pro': { command: 'lceda-pro', args: ['--mcp', 'stdio'] },
