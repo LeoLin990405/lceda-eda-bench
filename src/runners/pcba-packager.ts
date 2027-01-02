@@ -100,7 +100,7 @@ async function loadArtifacts(gerberPath?: string, bomPath?: string, pnpPath?: st
     } catch { gerberBuf = null; }
   }
   let parsedBom: BomRow[] | null = null;
-  if (bomPath) { try { const rows = parseFlexibleBomBuffer(await readFile(path.resolve(bomPath))); if (rows.length > 0) parsedBom = rows; } catch { parsedBom = null; } }
+  if (bomPath) { try { const rows = parseFlexibleBomBuffer(await readFile(path.resolve(bomPath))).filter((r) => r.designators.length > 0 || Boolean(r.comment || r.value || r.footprint || r.manufacturerPart || r.supplierPart)); if (rows.length > 0) parsedBom = rows; } catch { parsedBom = null; } }
   let parsedPnp: PickAndPlaceAnalysis | null = null;
   if (pnpPath) {
     try {
@@ -152,7 +152,7 @@ export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOpti
     const auditBoardStale = Boolean(auditSummary.boardFingerprint?.trim() && auditSummary.boardFingerprint.trim() !== boardFp.fingerprint);
     const fabGate: FabSignOffGateResult = auditSummary.fabSignOff
       ? summaryToFabGate(auditSummary.fabSignOff, profile, auditSummary.signOffEvaluation?.rawGateStatus)
-      : evaluateFabSignOffGate({ bom: parsedBom, pickAndPlace: parsedPnp, gerber: parsedGerber, rawExcellonText, profile });
+      : evaluateFabSignOffGate({ bom: parsedBom, pickAndPlace: parsedPnp, gerber: parsedGerber, rawExcellonText, profile, requireBom: true });
     const signOff = evaluateSignOffAgainstFabGate(fabGate, ledger.acks, {
       boardFingerprint: boardFp.fingerprint, ledgerValid: ledger.valid, ledgerError: ledger.error,
     });

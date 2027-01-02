@@ -5,6 +5,7 @@ import type { PcbStackupSummary } from './pcb-stackup.js';
 export const [COPPER_RHO_20C, COPPER_TEMPCO, OZ_TO_MM, VIA_R_OHM, DEFAULT_CONTACT_EPS_MM] = [1.68e-8, 0.00393, 0.035, 0.0005, 0.01];
 const [MIN_R_OHM, DEFAULT_VIA_OUTER_MM] = [1e-6, 0.6];
 
+export interface CopperTerminalHint { xMm: number; yMm: number; layerId?: number; }
 export interface ViaLocationHint { netName: string; xMm: number; yMm: number; layers?: number[]; outerMm?: number; holeMm?: number; }
 export interface PcbCopperNode { id: number; layerId: number; xMm: number; yMm: number; kind: 'endpoint' | 'split' | 'pad' | 'via' | 'pour'; widthMm: number; }
 export interface PcbCopperEdge { from: number; to: number; lengthMm: number; layerTransition: number; resistanceOhm: number; kind: 'segment' | 'contact' | 'via' | 'tht_pad' | 'pour' | 'inferred_via'; }
@@ -12,7 +13,9 @@ export interface CopperConductanceSolution {
   solved: boolean; resistanceOhm: number | null; seriesSumResistanceOhm: number;
   estimationMethod: 'nodal_solved' | 'series_upper_bound'; evidenceLevel: 'solved_network' | 'heuristic_estimate';
   componentCount: number; nodeCount: number; hasPour: boolean;
-  fragmented?: boolean; disconnectedExplicitTerminals?: boolean; hasUnpouredOutline?: boolean; boundsMm?: Box2DMm | null;
+  fragmented?: boolean; disconnectedExplicitTerminals?: boolean;
+  confirmedOpenCircuit?: boolean; terminalSnapMissing?: boolean;
+  hasUnpouredOutline?: boolean; boundsMm?: Box2DMm | null;
 }
 export interface NetCopperGraph {
   netName: string; nodes: PcbCopperNode[]; edges: PcbCopperEdge[]; adj: Array<Array<{ to: number; edgeIdx: number }>>;
@@ -337,7 +340,7 @@ export function solveNetEffectiveDcResistanceOhm(
   opts?: {
     stackup?: PcbStackupSummary | null; copperOzOuter?: number; copperOzInner?: number; tempC?: number;
     viaLocations?: ViaLocationHint[]; contactEpsMm?: number;
-    sourceNode?: { xMm: number; yMm: number; layerId?: number }; loadNode?: { xMm: number; yMm: number; layerId?: number };
+    sourceNode?: CopperTerminalHint; loadNode?: CopperTerminalHint;
   },
 ): CopperConductanceSolution {
   const g = buildNetCopperGraph(pcb, netName, { ...opts, includePourVerticesAlways: true, detectTouchingPads: true });
@@ -359,12 +362,12 @@ export function solveNetEffectiveDcResistanceOhm(
     boundsMm = { minX, minY, maxX, maxY };
   }
   const fragmented = comps.length > 1;
-  const fail = (r: number | null, disconnectedExplicitTerminals?: boolean): CopperConductanceSolution => ({
+  const fail = (r: number | null): CopperConductanceSolution => ({
     solved: false, resistanceOhm: r, seriesSumResistanceOhm, estimationMethod: 'series_upper_bound',
     evidenceLevel: 'heuristic_estimate', componentCount: comps.length, nodeCount: g.nodes.length, hasPour: g.hasPour,
-    fragmented, ...(disconnectedExplicitTerminals ? { disconnectedExplicitTerminals: true } : {}), hasUnpouredOutline: g.hasUnpouredOutline, boundsMm,
+    fragmented, hasUnpouredOutline: g.hasUnpouredOutline, boundsMm,
   });
-  const snap = (q: { xMm: number; yMm: number; layerId?: number }): number | null => {
+  const snap = (q: CopperTerminalHint): number | null => {
     let [bestId, bestD] = [-1, Infinity];
     for (const n of g.nodes) if (q.layerId === undefined || n.layerId === q.layerId) {
       const d = Math.hypot(n.xMm - q.xMm, n.yMm - q.yMm);
@@ -375,9 +378,9 @@ export function solveNetEffectiveDcResistanceOhm(
   let [targetComp, pair]: [number[] | null, [number, number] | null] = [null, null];
   if (opts?.sourceNode && opts?.loadNode) {
     const [sId, lId] = [snap(opts.sourceNode), snap(opts.loadNode)];
-    if (sId === null || lId === null) return fail(null, true);
+    if (sId === null || lId === null) return { ...fail(null), disconnectedExplicitTerminals: true, confirmedOpenCircuit: false, terminalSnapMissing: true };
     targetComp = comps.find((c) => c.includes(sId) && c.includes(lId)) ?? null;
-    if (!targetComp) return fail(null, true);
+    if (!targetComp) return { ...fail(null), disconnectedExplicitTerminals: true, confirmedOpenCircuit: true, terminalSnapMissing: false };
     pair = [sId, lId];
   } else {
     if (g.nodes.length < 2 || fragmented) return fail(seriesSumResistanceOhm > 0 ? seriesSumResistanceOhm : null);

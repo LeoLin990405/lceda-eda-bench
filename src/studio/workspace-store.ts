@@ -450,7 +450,10 @@ export function computeWorkspaceScorecard(ws: BoardWorkspaceRecord): UnifiedBoar
   const fab = ws.latestAudit?.fabSignOff;
   const so = ws.latestAudit?.signOffEvaluation;
   const effSignOff = so?.effectiveGateStatus;
-  const rawFabHardFail = Boolean(fab?.dnpLeakedInPnp?.length) || fab?.gateStatus === 'FAIL';
+  const rawFabHardFail =
+    Boolean(fab?.dnpLeakedInPnp?.length) ||
+    fab?.gateStatus === 'FAIL' ||
+    Boolean(fab?.findings?.some((f) => f.severity === 'error'));
   const signOffCleared = effSignOff === 'PASS' && !rawFabHardFail;
   const signOffError = effSignOff === 'ERROR' || (so !== undefined && !so.ledgerValid);
   const visionFailed = ws.latestVisionReconcile?.ok === false;

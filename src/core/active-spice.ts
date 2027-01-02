@@ -46,6 +46,8 @@ export function buildActivePowerChainDeck(opts: {
   loadStepMa: number;
   quiescentMa?: number;
   simStopMs?: number;
+  postDiodeResistanceOhm?: number;
+  postDiodeInductanceNh?: number;
 }): string {
   const vinAmp = Math.max(0, opts.vinRippleVpp / 2);
   const cOut = Math.max(1e-12, opts.outputCapF);
@@ -55,6 +57,14 @@ export function buildActivePowerChainDeck(opts: {
   const iqA = (opts.quiescentMa ?? 5) / 1000;
   const tStopS = (opts.simStopMs ?? 0.8) * 1e-3;
   const tStepS = tStopS / 200;
+  const rPost =
+    opts.postDiodeResistanceOhm !== undefined && Number.isFinite(opts.postDiodeResistanceOhm) && opts.postDiodeResistanceOhm > 0
+      ? Number(opts.postDiodeResistanceOhm.toFixed(6))
+      : 0;
+  const lPost =
+    opts.postDiodeInductanceNh !== undefined && Number.isFinite(opts.postDiodeInductanceNh) && opts.postDiodeInductanceNh > 0
+      ? Number(opts.postDiodeInductanceNh.toFixed(3))
+      : 0;
 
   const lines: string[] = [
     `* ${opts.title}`,
@@ -75,7 +85,17 @@ export function buildActivePowerChainDeck(opts: {
   ];
 
   if (opts.hasSchottky) {
-    lines.push('D_prot vin v_post_d D_SS34');
+    if (rPost > 0) {
+      lines.push('D_prot vin d_prot_k D_SS34');
+      if (lPost > 0) {
+        lines.push(`R_pcb_post_diode d_prot_k d_prot_k_mid ${rPost}`);
+        lines.push(`L_pcb_post_diode d_prot_k_mid v_post_d ${lPost}n`);
+      } else {
+        lines.push(`R_pcb_post_diode d_prot_k v_post_d ${rPost}`);
+      }
+    } else {
+      lines.push('D_prot vin v_post_d D_SS34');
+    }
   } else {
     lines.push('R_bypass vin v_post_d 0.001');
   }

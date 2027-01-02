@@ -1,9 +1,10 @@
-import { access, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { evaluateTaskAgnosticHealth, type AuditHealthSummary } from '../core/audit-health.js';
 import { evaluateAutoBoardRules, type AutoBoardAuditResult } from '../core/auto-board-rules.js';
+import { evaluateBomDeratingAndCost } from '../core/bom-derating.js';
 import { optimizeBomForJlcpcb, type BomOptimizationReport } from '../core/bom-optimizer.js';
-import { parsePickAndPlaceBuffer, type PickAndPlaceAnalysis } from '../core/dfm-parser.js';
+import { decodePickAndPlaceText, parsePickAndPlaceBuffer, type PickAndPlaceAnalysis } from '../core/dfm-parser.js';
 import {
   evaluateFabSignOffGate,
   type DeratingProfile,
@@ -272,17 +273,25 @@ export function derivePhysicalGate(input: {
   const pi = input.postLayoutParasitics;
   if (pi && pi.status !== 'SKIPPED') {
     anyEvaluated = true;
+    const piConfirmedOpen =
+      pi.findings.some((f) => f.severity === 'error' && f.code === 'POST_LAYOUT_OPEN_CIRCUIT') ||
+      pi.powerDropChecks.some((c) => c.openCircuitConfirmed === true);
     const piConfirmedFail =
-      pi.status === 'FAIL' &&
-      (pi.evidenceLevel === 'solved_network' ||
-        pi.powerDropChecks.some((c) => c.status === 'FAIL' && c.evidenceLevel === 'solved_network'));
+      piConfirmedOpen ||
+      (pi.status === 'FAIL' &&
+        (pi.evidenceLevel === 'solved_network' ||
+          pi.powerDropChecks.some((c) => c.status === 'FAIL' && c.evidenceLevel === 'solved_network')));
     if (piConfirmedFail) {
       hasFail = true;
       dims.add('works');
       const detail =
         pi.findings.filter((f) => f.severity === 'error').slice(0, 3).map((f) => `${f.code}: ${f.message}`).join('; ') ||
         pi.summary;
-      pushReason(`Post-layout PI FAIL (solved_network): ${detail}`);
+      pushReason(
+        piConfirmedOpen
+          ? `Post-layout PI FAIL (confirmed open circuit): ${detail}`
+          : `Post-layout PI FAIL (solved_network): ${detail}`,
+      );
     } else if (pi.status === 'WARN' || pi.status === 'FAIL') {
       hasWarn = true;
     }
@@ -378,6 +387,51 @@ function toPublicOutDir(absOutDir: string, runId: string, cwd = process.cwd()): 
   return cleanRunId.startsWith('audit-') ? `runs/${cleanRunId}` : `runs/audit-${cleanRunId}`;
 }
 
+function parseFlexibleBomBuffer(buf: Buffer): BomRow[] {
+  const { text } = decodePickAndPlaceText(buf);
+  const nl = text.indexOf('\n');
+  const head = nl >= 0 ? text.slice(0, nl) : text;
+  const norm =
+    !/supplier part/i.test(head) && /lcsc part\s*#/i.test(head)
+      ? `${head.replace(/lcsc part\s*#/i, 'Supplier Part')}${nl >= 0 ? text.slice(nl) : ''}`
+      : text;
+  return parseBomCsv(norm).filter(
+    (r) => r.designators.length > 0 || Boolean(r.comment || r.value || r.footprint || r.manufacturerPart || r.supplierPart),
+  );
+}
+
+function sanitizeErrorMessage(msg: string, knownRoots: string[] = []): string {
+  let clean = String(msg ?? '');
+  const roots = [
+    ...new Set(
+      knownRoots.filter(Boolean).flatMap((r) => {
+        const resolved = path.resolve(r);
+        const posix = resolved.replaceAll('\\', '/');
+        return [r, resolved, posix];
+      }),
+    ),
+  ].sort((a, b) => b.length - a.length);
+  for (const root of roots) {
+    if (root.length >= 2) clean = clean.split(root).join('<redacted-path>');
+  }
+  clean = clean.replace(/[A-Za-z]:[\\/][^\s'",;()[\]{}]+/g, '<redacted-path>');
+  clean = clean.replace(/\\\\[^\s'",;()[\]{}]+/g, '<redacted-path>');
+  clean = clean.replace(/(?<![A-Za-z0-9._+-])(?:\/[A-Za-z0-9._+@~-]+){2,}/g, '<redacted-path>');
+  return clean.trim();
+}
+
+function formatSanitizedWriteError(relName: string, err: unknown, knownRoots: string[] = []): string {
+  const code =
+    err && typeof err === 'object' && 'code' in err && typeof (err as NodeJS.ErrnoException).code === 'string'
+      ? (err as NodeJS.ErrnoException).code!.trim()
+      : '';
+  let reason = err instanceof Error ? err.message : String(err);
+  if (code && reason.startsWith(`${code}:`)) reason = reason.slice(code.length + 1).trim();
+  reason = reason.replace(/,\s*[a-z_]+\s+['"][^'"]+['"]\s*$/i, '').trim();
+  const cleanReason = sanitizeErrorMessage(reason, knownRoots) || 'write failed';
+  return code ? `${relName}: ${code} (${cleanReason})` : `${relName}: ${cleanReason}`;
+}
+
 /**
  * One-command task-agnostic hardware project auditor (`eda-bench audit`).
  * Safely copies any .eprj3 project into an isolated JLCEDA Pro sandbox (never mutating the source),
@@ -461,51 +515,107 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
   let lcscTruth: LcscTruthResult | null = null;
   let lcscCatalogParts: Record<string, LcscCatalogPart | null> | undefined;
   let powerTree: AuditPowerTreeSummary | null = null;
+  const waveformSvgPath = path.join(outDir, 'artifacts', 'waveform.svg');
+
   if (report.artifacts.netlistPath) {
     try {
       const nlText = await readFile(report.artifacts.netlistPath, 'utf8');
-      const bomText = report.artifacts.bomPath
-        ? await readFile(report.artifacts.bomPath, 'utf8').catch(() => undefined)
-        : undefined;
       parsedNetlist = parseJlcNetlist(nlText);
-      parsedBom = bomText ? parseBomCsv(bomText) : null;
+    } catch {
+      parsedNetlist = null;
+    }
+  }
+  if (report.artifacts.bomPath) {
+    try {
+      const bomBuf = await readFile(report.artifacts.bomPath);
+      const rows = parseFlexibleBomBuffer(bomBuf);
+      parsedBom = rows.length > 0 ? rows : null;
+    } catch {
+      parsedBom = null;
+    }
+  }
+
+  if (parsedNetlist) {
+    try {
       health = evaluateTaskAgnosticHealth(parsedNetlist, parsedBom ?? undefined);
+    } catch {
+      health = null;
+    }
+
+    try {
       autoEnhancements = await buildAutoAuditEnhancements(parsedNetlist, undefined, pcbGeometry, simStackup);
-      if (autoEnhancements.waveformSvg) {
-        await writeFile(path.join(outDir, 'artifacts', 'waveform.svg'), autoEnhancements.waveformSvg, 'utf8');
-      }
-      await writeFile(
-        path.join(outDir, 'artifacts', 'derating.json'),
-        `${JSON.stringify(autoEnhancements.derating, null, 2)}\n`,
-        'utf8',
-      );
+    } catch {
+      autoEnhancements = {
+        derating: evaluateBomDeratingAndCost(parsedNetlist),
+        waveformSvg: '',
+        simEngine: 'ngspice-error',
+        infraError: true,
+        parasiticInjected: false,
+        injectedLoopResistanceOhm: null,
+        injectedLoopInductanceNh: null,
+      };
+    }
+
+    if (autoEnhancements?.waveformSvg) {
       try {
-        const ptRes = await runAutoPowerTreeAndAnalogAudit(parsedNetlist);
-        powerTree = {
-          nodes: ptRes.powerTree.nodes,
-          asciiTree: ptRes.powerTreeAscii,
-          rcSimResults: ptRes.rcSimulations.map((r) => ({
-            ...r,
-            id: r.stage.id,
-            kind: r.stage.kind,
-            resistorDesignator: r.stage.resistorDesignator,
-            capacitorDesignator: r.stage.capacitorDesignator,
-          })),
-          discoveredStagesCount: ptRes.discoveredStagesCount,
-          engine: ptRes.engine,
-          ngspiceVersion: ptRes.ngspiceVersion,
-          passed: ptRes.passed,
-          warnings: ptRes.warnings,
-        };
+        await mkdir(path.join(outDir, 'artifacts'), { recursive: true });
+        await writeFile(waveformSvgPath, autoEnhancements.waveformSvg, 'utf8');
+      } catch {
+        // non-fatal advisory artifact write; preserve autoEnhancements
+      }
+    } else {
+      await rm(waveformSvgPath, { force: true }).catch(() => {});
+    }
+
+    if (autoEnhancements?.derating) {
+      try {
+        await mkdir(path.join(outDir, 'artifacts'), { recursive: true });
+        await writeFile(
+          path.join(outDir, 'artifacts', 'derating.json'),
+          `${JSON.stringify(autoEnhancements.derating, null, 2)}\n`,
+          'utf8',
+        );
+      } catch {
+        // non-fatal advisory artifact write; preserve autoEnhancements & health
+      }
+    }
+
+    try {
+      const ptRes = await runAutoPowerTreeAndAnalogAudit(parsedNetlist);
+      powerTree = {
+        nodes: ptRes.powerTree.nodes,
+        asciiTree: ptRes.powerTreeAscii,
+        rcSimResults: ptRes.rcSimulations.map((r) => ({
+          ...r,
+          id: r.stage.id,
+          kind: r.stage.kind,
+          resistorDesignator: r.stage.resistorDesignator,
+          capacitorDesignator: r.stage.capacitorDesignator,
+        })),
+        discoveredStagesCount: ptRes.discoveredStagesCount,
+        engine: ptRes.engine,
+        ngspiceVersion: ptRes.ngspiceVersion,
+        passed: ptRes.passed,
+        warnings: ptRes.warnings,
+      };
+    } catch {
+      powerTree = null;
+    }
+    if (powerTree) {
+      try {
+        await mkdir(path.join(outDir, 'artifacts'), { recursive: true });
         await writeFile(
           path.join(outDir, 'artifacts', 'power-tree.json'),
           `${JSON.stringify(powerTree, null, 2)}\n`,
           'utf8',
         );
       } catch {
-        powerTree = null;
+        // non-fatal advisory artifact write; preserve powerTree
       }
-      if (opts.verifyLcsc || opts.catalogClient) {
+    }
+
+    if (opts.verifyLcsc || opts.catalogClient) {
+      try {
         const codes = [...parsedNetlist.componentsByDesignator.values()]
           .map((c) => normalizeLcscCode(c.supplierPart))
           .filter((c): c is string => Boolean(c));
@@ -517,16 +627,24 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
         const lookup = await client.lookupParts(codes);
         lcscCatalogParts = lookup.parts;
         lcscTruth = evaluateLcscPartTruth(parsedNetlist, lookup.parts);
-        await writeFile(
-          path.join(outDir, 'artifacts', 'lcsc-truth.json'),
-          `${JSON.stringify(lcscTruth, null, 2)}\n`,
-          'utf8',
-        );
+      } catch {
+        lcscTruth = null;
       }
-    } catch {
-      health = null;
-      autoEnhancements = null;
+      if (lcscTruth) {
+        try {
+          await mkdir(path.join(outDir, 'artifacts'), { recursive: true });
+          await writeFile(
+            path.join(outDir, 'artifacts', 'lcsc-truth.json'),
+            `${JSON.stringify(lcscTruth, null, 2)}\n`,
+            'utf8',
+          );
+        } catch {
+          // non-fatal advisory artifact write; preserve lcscTruth
+        }
+      }
     }
+  } else {
+    await rm(waveformSvgPath, { force: true }).catch(() => {});
   }
 
   let schematicPngBase64: string | undefined;
@@ -616,6 +734,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
         gerber: parsedGerber,
         rawExcellonText,
         profile: activeProfile,
+        requireBom: Boolean(opts.includePcb),
       });
       fabResRaw = fabRes;
       const fabHasHardErr =
@@ -671,12 +790,16 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
         checklist: fabRes.checklist,
         summary: effectiveSummary,
       };
-      await mkdir(path.join(outDir, 'artifacts'), { recursive: true });
-      await writeFile(
-        path.join(outDir, 'artifacts', 'fab-signoff.json'),
-        `${JSON.stringify(fabSignOff, null, 2)}\n`,
-        'utf8',
-      );
+      try {
+        await mkdir(path.join(outDir, 'artifacts'), { recursive: true });
+        await writeFile(
+          path.join(outDir, 'artifacts', 'fab-signoff.json'),
+          `${JSON.stringify(fabSignOff, null, 2)}\n`,
+          'utf8',
+        );
+      } catch {
+        // non-fatal advisory artifact write; keep fabSignOff intact
+      }
     } catch {
       fabSignOff = null;
     }
@@ -685,6 +808,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     if (!ledgerVer.valid) signOffLedgerTampered = true;
   }
 
+  const knownErrorRoots = [outDir, target.projectDir, process.cwd()];
   const artifactWriteErrors: string[] = [];
   const physicalComputeErrors: string[] = [];
   const persistArtifactJson = async (relName: string, payload: unknown): Promise<void> => {
@@ -692,8 +816,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
       await mkdir(path.join(outDir, 'artifacts'), { recursive: true });
       await writeFile(path.join(outDir, relName), `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      artifactWriteErrors.push(`${relName}: ${errMsg}`);
+      artifactWriteErrors.push(formatSanitizedWriteError(relName, err, knownErrorRoots));
     }
   };
 
@@ -727,7 +850,9 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
       });
     } catch (err) {
       mechanicalFit = null;
-      physicalComputeErrors.push(`mechanicalFit: ${err instanceof Error ? err.message : String(err)}`);
+      physicalComputeErrors.push(
+        `mechanicalFit: ${sanitizeErrorMessage(err instanceof Error ? err.message : String(err), knownErrorRoots)}`,
+      );
     }
     if (mechanicalFit) {
       await persistArtifactJson('artifacts/mechanical-fit.json', mechanicalFit);
@@ -740,7 +865,9 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
       });
     } catch (err) {
       postLayoutParasitics = null;
-      physicalComputeErrors.push(`postLayoutParasitics: ${err instanceof Error ? err.message : String(err)}`);
+      physicalComputeErrors.push(
+        `postLayoutParasitics: ${sanitizeErrorMessage(err instanceof Error ? err.message : String(err), knownErrorRoots)}`,
+      );
     }
     if (postLayoutParasitics) {
       await persistArtifactJson('artifacts/post-layout-parasitics.json', postLayoutParasitics);
@@ -755,7 +882,9 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
       } catch (err) {
         returnPathAudit = null;
         returnPathStatus = 'ERROR';
-        physicalComputeErrors.push(`returnPathAudit: ${err instanceof Error ? err.message : String(err)}`);
+        physicalComputeErrors.push(
+          `returnPathAudit: ${sanitizeErrorMessage(err instanceof Error ? err.message : String(err), knownErrorRoots)}`,
+        );
       }
       if (returnPathAudit) {
         await persistArtifactJson('artifacts/return-path.json', returnPathAudit);

@@ -2,7 +2,7 @@
 
 [![EDA-Bench 3-OS CI](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/badge/Release-v1.0.0--rc1-141413)](https://github.com/LeoLin990405/lceda-eda-bench/releases)
-[![Unit Tests](https://img.shields.io/badge/Unit_Tests-305%2F305_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
+[![Unit Tests](https://img.shields.io/badge/Unit_Tests-311%2F311_PASS-2D6A4F)](https://github.com/LeoLin990405/lceda-eda-bench/actions/workflows/ci.yml)
 [![3-Min Judges Guide](https://img.shields.io/badge/3--Min_Judges_Guide-Quick_Verify-1871FF)](docs/JUDGES_GUIDE.md)
 [![Formal Verification](https://img.shields.io/badge/Formal_Verification-Lean4_Z3_Quint_TLA%2B_5%2F5-2D6A4F)](docs/FORMAL_VERIFICATION.md)
 [![Real-World OSHW](https://img.shields.io/badge/Real--World_OSHW-5_MIT_Boards_1104%E2%86%920-2D6A4F)](docs/REAL_WORLD_ENGINEERING_BENCHMARK.md)

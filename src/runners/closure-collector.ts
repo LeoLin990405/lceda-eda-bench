@@ -77,7 +77,22 @@ function normalizeClosureTrialObject(
   const mechFit = isPlainObj(obj.mechanicalFit) ? obj.mechanicalFit : null;
   const postPi = isPlainObj(obj.postLayoutParasitics) ? obj.postLayoutParasitics : null;
   const returnPathAudit = isPlainObj(obj.returnPathAudit) ? obj.returnPathAudit : null;
+  const fabSignOff = isPlainObj(obj.fabSignOff) ? obj.fabSignOff : null;
   const physGate = typeof obj.physicalGateStatus === 'string' ? obj.physicalGateStatus : undefined;
+  const fabGate =
+    typeof obj.fabGateStatus === 'string'
+      ? obj.fabGateStatus
+      : typeof fabSignOff?.gateStatus === 'string'
+        ? fabSignOff.gateStatus
+        : undefined;
+  const fabHasHardErr = Boolean(
+    fabSignOff &&
+      ((Array.isArray(fabSignOff.dnpLeakedInPnp) && fabSignOff.dnpLeakedInPnp.length > 0) ||
+        (Array.isArray(fabSignOff.findings) &&
+          fabSignOff.findings.some((f) => isPlainObj(f) && f.severity === 'error'))),
+  );
+  const fabHardFail = fabGate === 'FAIL' || (fabSignOff !== null && fabSignOff.passed === false && fabHasHardErr);
+  const fabErrored = fabGate === 'ERROR';
   const hasWriteErr = Array.isArray(obj.artifactWriteErrors) && obj.artifactWriteErrors.length > 0;
   const returnPathErrored = obj.returnPathStatus === 'ERROR' || returnPathAudit?.status === 'ERROR';
 
@@ -98,19 +113,26 @@ function normalizeClosureTrialObject(
         (typeof mechFit.unconfirmedFallbackCount === 'number' && mechFit.unconfirmedFallbackCount > 0)),
   );
   const postPiChecks = postPi && Array.isArray(postPi.powerDropChecks) ? postPi.powerDropChecks : [];
-  const postPiConfirmedFail = Boolean(
+  const postPiFindings = postPi && Array.isArray(postPi.findings) ? postPi.findings : [];
+  const postPiConfirmedOpen = Boolean(
     postPi &&
-      postPi.status === 'FAIL' &&
-      (postPi.evidenceLevel === undefined ||
-        postPi.evidenceLevel === 'solved_network' ||
-        postPiChecks.some((c) => isPlainObj(c) && c.status === 'FAIL' && c.evidenceLevel === 'solved_network')),
+      (postPiFindings.some((f) => isPlainObj(f) && f.severity === 'error' && f.code === 'POST_LAYOUT_OPEN_CIRCUIT') ||
+        postPiChecks.some((c) => isPlainObj(c) && c.openCircuitConfirmed === true)),
+  );
+  const postPiConfirmedFail = Boolean(
+    postPiConfirmedOpen ||
+      (postPi &&
+        postPi.status === 'FAIL' &&
+        (postPi.evidenceLevel === undefined ||
+          postPi.evidenceLevel === 'solved_network' ||
+          postPiChecks.some((c) => isPlainObj(c) && c.status === 'FAIL' && c.evidenceLevel === 'solved_network'))),
   );
   const returnPathFailed = returnPathAudit?.status === 'FAIL' || obj.returnPathStatus === 'FAIL';
 
   const finalVerdict: Verdict =
-    rawFinalVerdict === 'ERROR' || hasWriteErr || physGate === 'ERROR' || returnPathErrored
+    rawFinalVerdict === 'ERROR' || hasWriteErr || physGate === 'ERROR' || returnPathErrored || fabErrored
       ? 'ERROR'
-      : rawFinalVerdict === 'FAIL' || mechConfirmedFail || postPiConfirmedFail || returnPathFailed || physGate === 'FAIL'
+      : rawFinalVerdict === 'FAIL' || fabHardFail || mechConfirmedFail || postPiConfirmedFail || returnPathFailed || physGate === 'FAIL'
         ? 'FAIL'
         : rawFinalVerdict;
 
@@ -144,6 +166,7 @@ function normalizeClosureTrialObject(
     }
   }
   if (finalVerdict !== 'PASS') {
+    if (fabHardFail) dims.add('build');
     if (mechConfirmedFail || mechFallbackFail) dims.add('fits');
     if (postPiConfirmedFail || returnPathFailed) dims.add('works');
     if (!hasExplicitDims) {

@@ -41,6 +41,7 @@ export interface PolarizedRotationDriftGroup {
 export interface FabSignOffGateInput {
   netlist?: ParsedNetlist | null; bom?: BomRow[] | null; pickAndPlace?: PickAndPlaceAnalysis | null;
   gerber?: GerberArchiveAnalysis | null; rawExcellonText?: string | null; profile?: DeratingProfile;
+  requireBom?: boolean;
 }
 
 export interface FabSignOffGateResult {
@@ -128,6 +129,26 @@ export function evaluateFabSignOffGate(input: FabSignOffGateInput): FabSignOffGa
   const humanSignOffItems: HumanSignOffItem[] = [];
   const compMap = new Map<string, ParsedComponent>();
   for (const c of input.netlist?.componentsByDesignator.values() ?? []) compMap.set(normDes(c.designator), c);
+
+  // 0. Required PCBA BOM Artifact Presence (FAB_BOM_MISSING)
+  if (input.requireBom === true) {
+    const bomRowCount = input.bom?.length ?? 0;
+    if (bomRowCount === 0) {
+      findings.push({
+        severity: 'error', code: 'FAB_BOM_MISSING', location: 'bom.csv',
+        message: 'Required PCBA BOM CSV artifact is missing, empty, or unparsable (0 parsed BOM rows).',
+      });
+      checklist.push({
+        item: 'PCBA BOM Artifact Presence', status: 'FAIL',
+        detail: 'Missing or empty BOM CSV (required for PCB fabrication/PCBA release)',
+      });
+    } else {
+      checklist.push({
+        item: 'PCBA BOM Artifact Presence', status: 'PASS',
+        detail: `${bomRowCount} BOM row(s) parsed for PCBA release`,
+      });
+    }
+  }
 
   // 1. DNP Isolation Gate (FAB_DNP_IN_PNP)
   const dnpSet = collectDnpDesignators(input.netlist, input.bom);

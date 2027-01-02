@@ -679,11 +679,18 @@ test('BUG-R2-13: runL4SimAndDerating & buildAutoAuditEnhancements inject PCB par
     );
     const ldoDeck = autoDecks.find((d) => d.includes('.SUBCKT LDO_REG'));
     assert.ok(ldoDeck, 'Expected active LDO deck to be submitted by buildAutoAuditEnhancements');
-    assert.match(ldoDeck, /^R_pcb_trace vin vin_pcb_mid 0\.\d+$/m);
+    const preMatch = ldoDeck.match(/^R_pcb_trace vin vin_pcb(?:_mid)? (\d+(?:\.\d+)?)$/m);
+    const postMatch = ldoDeck.match(/^R_pcb_post_diode d_prot_k (?:d_prot_k_mid|v_post_d) (\d+(?:\.\d+)?)$/m);
+    assert.ok(preMatch, `Expected R_pcb_trace in submitted 4-layer Schottky deck:\n${ldoDeck}`);
+    assert.ok(postMatch, `Expected R_pcb_post_diode in submitted 4-layer Schottky deck:\n${ldoDeck}`);
     assert.match(ldoDeck, /^L_pcb_trace vin_pcb_mid vin_pcb \d+(?:\.\d+)?n$/m);
-    assert.ok(
-      ldoDeck.includes(`R_pcb_trace vin vin_pcb_mid ${autoEnh.injectedLoopResistanceOhm}`),
-      `Expected submitted deck to contain exact loop R ${autoEnh.injectedLoopResistanceOhm}`,
+    const rPre = Number(preMatch[1]);
+    const rPost = Number(postMatch[1]);
+    assert.ok(rPre > 0 && rPost > 0, `Expected positive pre/post resistances, got rPre=${rPre}, rPost=${rPost}`);
+    assert.equal(
+      Number((rPre + rPost).toFixed(6)),
+      autoEnh.injectedLoopResistanceOhm,
+      `Expected R_pcb_trace (${rPre}) + R_pcb_post_diode (${rPost}) to equal injectedLoopResistanceOhm (${autoEnh.injectedLoopResistanceOhm})`,
     );
   } finally {
     await rm(tmpDir, { recursive: true, force: true });

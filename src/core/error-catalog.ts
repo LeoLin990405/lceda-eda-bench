@@ -175,6 +175,12 @@ export const DIAGNOSTIC_CODE_CATALOG: Record<string, DiagnosticRuleTemplate> = {
     zhAction: '在板厂下单界面确认槽孔层和属性无误。',
     enTitle: 'Routed slot hole (G85) detected',
   },
+  FAB_BOM_MISSING: {
+    zhTitle: '缺少或无法解析必需的 PCBA BOM 物料清单',
+    zhExplain: 'PCB 制板与贴片放行要求有效的 bom.csv，当前 BOM 产物缺失、为空或解析出 0 行物料。',
+    zhAction: '在嘉立创 EDA 中重新导出完整 BOM CSV（含位号、封装与立创编号列）后重跑审计。',
+    enTitle: 'Required PCBA BOM CSV artifact missing or empty',
+  },
   DECISION_VIOLATION: {
     zhTitle: '触碰已锁定的硬件设计决策',
     zhExplain: '修改尝试违反了人工在 memfw 账本中锁定的器件参数或网络约束。',

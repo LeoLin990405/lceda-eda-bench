@@ -126,7 +126,7 @@ rl.on('line', (line) => {
     } else if (req.op === 'copper_seg') {
       out = computeCopperSegmentParasitics(req.seg);
     } else if (req.op === 'post_power_drop' || req.op === 'post_layout_drop') {
-      out = evaluatePostRoutePowerDrop(req.input);
+      out = evaluatePostRoutePowerDrop(req.opts ? { ...req.opts, ...req.input } : req.input);
     } else if (req.op === 'return_path_trace') {
       out = traceGroundReturnPath(req.pcb, req.spec, req.opts);
     } else if (req.op === 'return_path') {
@@ -2054,6 +2054,80 @@ def test_prop_r3_fragmented_copper_tht_and_unpoured_invariants(
     assert frag_chk["evidenceLevel"] == "heuristic_estimate"
     assert "POST_LAYOUT_NET_FRAGMENTED" in {f["code"] for f in frag_drop["findings"]}
 
+    # 1b. R4-03: Explicit terminalsByNet on broken 2-half power trace -> confirmed open circuit FAIL;
+    #     unmatched coordinates -> terminalSnapMissing WARN without POST_LAYOUT_OPEN_CIRCUIT.
+    open_terms = {
+        "sourceNode": {"xMm": 0.0, "yMm": 5.0, "layerId": 1},
+        "loadNode": {"xMm": x_second_end, "yMm": 5.0, "layerId": 1},
+    }
+    open_sol = bridge.call(
+        {
+            "op": "copper_graph_solve",
+            "pcb": frag_pcb,
+            "netName": "VDD_3V3",
+            "opts": {"copperOzOuter": 1.0, "tempC": 25.0, **open_terms},
+        }
+    )
+    assert open_sol["solved"] is False
+    assert open_sol["disconnectedExplicitTerminals"] is True
+    assert open_sol["confirmedOpenCircuit"] is True
+    assert open_sol["terminalSnapMissing"] is False
+    assert open_sol["resistanceOhm"] is None
+
+    open_drop = bridge.call(
+        {
+            "op": "post_layout_drop",
+            "input": {
+                "pcb": frag_pcb,
+                "defaultLoadCurrentA": load_a,
+                "tempC": 25.0,
+                "terminalsByNet": {"VDD_3V3": open_terms},
+            },
+        }
+    )
+    assert open_drop["status"] == "FAIL"
+    assert open_drop["passed"] is False
+    assert open_drop["evidenceLevel"] == "heuristic_estimate"
+    assert len(open_drop["powerDropChecks"]) == 1
+    assert open_drop["powerDropChecks"][0]["status"] == "FAIL"
+    assert open_drop["powerDropChecks"][0].get("openCircuitConfirmed") is True
+    assert "POST_LAYOUT_OPEN_CIRCUIT" in {f["code"] for f in open_drop["findings"]}
+
+    miss_terms = {
+        "sourceNode": {"xMm": 0.0, "yMm": 5.0, "layerId": 1},
+        "loadNode": {"xMm": x_second_end + 500.0, "yMm": 500.0, "layerId": 1},
+    }
+    miss_sol = bridge.call(
+        {
+            "op": "copper_graph_solve",
+            "pcb": frag_pcb,
+            "netName": "VDD_3V3",
+            "opts": {"copperOzOuter": 1.0, "tempC": 25.0, **miss_terms},
+        }
+    )
+    assert miss_sol["solved"] is False
+    assert miss_sol["disconnectedExplicitTerminals"] is True
+    assert miss_sol["confirmedOpenCircuit"] is False
+    assert miss_sol["terminalSnapMissing"] is True
+
+    miss_drop = bridge.call(
+        {
+            "op": "post_layout_drop",
+            "input": {
+                "pcb": frag_pcb,
+                "defaultLoadCurrentA": load_a,
+                "tempC": 25.0,
+                "terminalsByNet": {"VDD_3V3": miss_terms},
+            },
+        }
+    )
+    assert miss_drop["status"] == "WARN"
+    assert miss_drop["passed"] is True
+    assert miss_drop["evidenceLevel"] == "heuristic_estimate"
+    assert len(miss_drop["powerDropChecks"]) == 1
+    assert miss_drop["powerDropChecks"][0].get("openCircuitConfirmed") is None
+    assert "POST_LAYOUT_OPEN_CIRCUIT" not in {f["code"] for f in miss_drop["findings"]}
+
     # 2. Spatially remote GND return segment (> 30mm away from VDD_3V3 power trace):
     #    MUST set returnPathStatus='remote_unverified' and evidenceLevel='heuristic_estimate'.
     remote_pcb = _make_empty_pcb(120.0, remote_gnd_y_mm + 20.0)
@@ -2169,6 +2243,8 @@ def test_prop_r3_fragmented_copper_tht_and_unpoured_invariants(
     )
     assert unpoured_trace["connected"] is False
     assert unpoured_trace["passed"] is False
+    assert unpoured_trace["evidenceLevel"] == "unpoured_outline_unverified"
+    assert unpoured_trace["evidenceLevel"] != "verified_physical"
 
     unpoured_drop = bridge.call(
         {
