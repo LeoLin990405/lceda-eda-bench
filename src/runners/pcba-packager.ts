@@ -52,13 +52,21 @@ export interface VerifyPcbaPackResult {
 
 const sha256Buf = (buf: Uint8Array): string => createHash('sha256').update(buf).digest('hex');
 const cmpAscii = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const VALID_DES_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 
-function parseFlexibleBomBuffer(buf: Buffer): BomRow[] {
+function hasUnbalancedCsvQuotes(text: string): boolean {
+  const s = text.replace(/^\uFEFF/, ''), first = s.split(/\r?\n/, 1)[0] ?? '';
+  if (first.includes('\t')) return s.split(/\r?\n/).some((l) => l.split('\t').some((c) => { const t = c.trim(); return t.startsWith('"') && (t.length < 2 || !t.endsWith('"')); }));
+  let inQ = false;
+  for (let i = 0; i < s.length; i++) { if (s[i] !== '"') continue; if (inQ && s[i + 1] === '"') { i++; continue; } inQ = !inQ; }
+  return inQ;
+}
+
+function parseFlexibleBomBuffer(buf: Buffer): BomRow[] | null {
   const { text } = decodePickAndPlaceText(buf);
-  const nl = text.indexOf('\n');
-  const head = nl >= 0 ? text.slice(0, nl) : text;
-  const norm = !/supplier part/i.test(head) && /lcsc part\s*#/i.test(head)
-    ? `${head.replace(/lcsc part\s*#/i, 'Supplier Part')}${nl >= 0 ? text.slice(nl) : ''}` : text;
+  if (hasUnbalancedCsvQuotes(text)) return null;
+  const nl = text.indexOf('\n'), head = nl >= 0 ? text.slice(0, nl) : text;
+  const norm = !/supplier part/i.test(head) && /lcsc part\s*#/i.test(head) ? `${head.replace(/lcsc part\s*#/i, 'Supplier Part')}${nl >= 0 ? text.slice(nl) : ''}` : text;
   return parseBomCsv(norm);
 }
 
@@ -100,7 +108,7 @@ async function loadArtifacts(gerberPath?: string, bomPath?: string, pnpPath?: st
     } catch { gerberBuf = null; }
   }
   let parsedBom: BomRow[] | null = null;
-  if (bomPath) { try { const rows = parseFlexibleBomBuffer(await readFile(path.resolve(bomPath))).filter((r) => r.designators.length > 0 || Boolean(r.comment || r.value || r.footprint || r.manufacturerPart || r.supplierPart)); if (rows.length > 0) parsedBom = rows; } catch { parsedBom = null; } }
+  if (bomPath) { try { const raw = parseFlexibleBomBuffer(await readFile(path.resolve(bomPath))); const rows = raw?.filter((r) => r.designators.some((d) => d.trim().length > 0)) ?? []; if (rows.length > 0 && rows.every((r) => r.designators.every((d) => VALID_DES_RE.test(d.trim())))) parsedBom = rows; } catch { parsedBom = null; } }
   let parsedPnp: PickAndPlaceAnalysis | null = null;
   if (pnpPath) {
     try {
@@ -111,17 +119,11 @@ async function loadArtifacts(gerberPath?: string, bomPath?: string, pnpPath?: st
   return { gerberBuf, parsedGerber, rawExcellonText, parsedBom, parsedPnp };
 }
 
-/**
- * Gated, deterministic JLCPCB PCBA Release Pack exporter.
- * Enforces board fingerprint binding, SHA-256 sign-off ledger integrity, 5-layer judge PASS,
- * and zero-DNP JLCPCB BOM/PnP sanitization before writing a reproducible ZIP archive.
- */
+/** Gated, deterministic JLCPCB PCBA Release Pack exporter with fingerprint, ledger, and zero-DNP enforcement. */
 export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOptions): Promise<ExportVerifiedPcbaPackResult> {
   const boardFp = await computeBoardFingerprintFromDir(options.projectPath);
   const projectName = path.basename(boardFp.eprj3Path).replace(/\.eprj3$/i, '');
-  const signOffStorePath = options.signOffStorePath
-    ? path.resolve(options.signOffStorePath)
-    : path.join(boardFp.projectDir, '.eda-bench', 'signoffs.jsonl');
+  const signOffStorePath = options.signOffStorePath ? path.resolve(options.signOffStorePath) : path.join(boardFp.projectDir, '.eda-bench', 'signoffs.jsonl');
   const ledger = await loadSignOffLedger(signOffStorePath);
 
   let auditSummary = options.auditResult;
@@ -131,18 +133,13 @@ export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOpti
   try {
     if (!auditSummary) {
       tempAuditDir = await mkdtemp(path.join(os.tmpdir(), 'eda-pcba-audit-'));
-      const audited = await auditProject({
-        projectPath: boardFp.eprj3Path, outDir: tempAuditDir,
-        includePcb: options.includePcb !== false, profile: options.profile ?? 'desktop', driver: options.driver,
-      });
+      const audited = await auditProject({ projectPath: boardFp.eprj3Path, outDir: tempAuditDir, includePcb: options.includePcb !== false, profile: options.profile ?? 'desktop', driver: options.driver });
       auditSummary = audited.summary;
       gerberZipPath = gerberZipPath ?? audited.report.artifacts.gerberPath;
       bomCsvPath = bomCsvPath ?? audited.report.artifacts.bomPath;
       pnpCsvPath = pnpCsvPath ?? audited.report.artifacts.pickAndPlacePath;
       certificateHtmlPath = certificateHtmlPath ?? audited.summary.certificateHtmlPath;
-    } else if (!certificateHtmlPath && auditSummary.certificateHtmlPath) {
-      certificateHtmlPath = auditSummary.certificateHtmlPath;
-    }
+    } else if (!certificateHtmlPath && auditSummary.certificateHtmlPath) certificateHtmlPath = auditSummary.certificateHtmlPath;
 
     const profile: DeratingProfile = options.profile ?? auditSummary.fabSignOff?.profile ?? 'desktop';
     const judgeVerdict: Verdict = auditSummary.verdict === 'ERROR' ? 'ERROR' : (auditSummary.fiveLayerVerdict ?? auditSummary.verdict);
@@ -153,14 +150,10 @@ export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOpti
     const fabGate: FabSignOffGateResult = auditSummary.fabSignOff
       ? summaryToFabGate(auditSummary.fabSignOff, profile, auditSummary.signOffEvaluation?.rawGateStatus)
       : evaluateFabSignOffGate({ bom: parsedBom, pickAndPlace: parsedPnp, gerber: parsedGerber, rawExcellonText, profile, requireBom: true });
-    const signOff = evaluateSignOffAgainstFabGate(fabGate, ledger.acks, {
-      boardFingerprint: boardFp.fingerprint, ledgerValid: ledger.valid, ledgerError: ledger.error,
-    });
+    const signOff = evaluateSignOffAgainstFabGate(fabGate, ledger.acks, { boardFingerprint: boardFp.fingerprint, ledgerValid: ledger.valid, ledgerError: ledger.error });
     const phys = derivePhysicalGate({
-      mechanicalFit: auditSummary.mechanicalFit, postLayoutParasitics: auditSummary.postLayoutParasitics,
-      returnPathAudit: auditSummary.returnPathAudit, returnPathStatus: auditSummary.returnPathStatus,
-      physicalGateStatus: auditSummary.physicalGateStatus, physicalBlockingReasons: auditSummary.physicalBlockingReasons,
-      artifactWriteErrors: auditSummary.artifactWriteErrors,
+      mechanicalFit: auditSummary.mechanicalFit, postLayoutParasitics: auditSummary.postLayoutParasitics, returnPathAudit: auditSummary.returnPathAudit,
+      returnPathStatus: auditSummary.returnPathStatus, physicalGateStatus: auditSummary.physicalGateStatus, physicalBlockingReasons: auditSummary.physicalBlockingReasons, artifactWriteErrors: auditSummary.artifactWriteErrors,
     });
     const baseGate = evaluatePcbaReleaseGate({
       judgeVerdict, signOff, hasGerber: gerberBuf !== null, hasBom: parsedBom !== null, hasPnp: parsedPnp !== null,
@@ -177,20 +170,20 @@ export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOpti
       if (releaseStatus === 'READY') releaseStatus = 'BLOCKED_FAIL';
     }
     const releaseGate: PcbaReleaseEligibility = { allowed: releaseStatus === 'READY' && blockingReasons.length === 0, status: releaseStatus, blockingReasons };
-
-    if (!releaseGate.allowed) {
-      const exitCode: 0 | 1 | 2 = releaseGate.status === 'BLOCKED_ERROR' || releaseGate.status === 'BLOCKED_INCONCLUSIVE' ? 2 : 1;
-      return {
-        allowed: false, status: releaseGate.status, exitCode, outZipPath: null, zipSha256: null, zipBytes: 0,
-        boardFingerprint: boardFp.fingerprint, boardFileCount: boardFp.fileCount, profile, signOffStorePath,
-        ledgerHeadHash: ledger.headHash, signOff, releaseGate, manifest: null, blockingReasons,
-      };
-    }
+    const blocked = (gate: PcbaReleaseEligibility): ExportVerifiedPcbaPackResult => ({
+      allowed: false, status: gate.status, exitCode: gate.status === 'BLOCKED_ERROR' || gate.status === 'BLOCKED_INCONCLUSIVE' ? 2 : 1,
+      outZipPath: null, zipSha256: null, zipBytes: 0, boardFingerprint: boardFp.fingerprint, boardFileCount: boardFp.fileCount,
+      profile, signOffStorePath, ledgerHeadHash: ledger.headHash, signOff, releaseGate: gate, manifest: null, blockingReasons: gate.blockingReasons,
+    });
+    if (!releaseGate.allowed) return blocked(releaseGate);
 
     const bomDnp = parsedBom ? evaluateFabSignOffGate({ bom: parsedBom, profile }).dnpDesignators : [];
     const dnpDesignators = [...new Set([...fabGate.dnpDesignators, ...bomDnp].map((d) => d.trim().toUpperCase()).filter(Boolean))].sort(cmpAscii);
     const cleanPnp = buildCleanPnpCsv(parsedPnp!, dnpDesignators);
     const cleanBom = buildJlcBomCsv(parsedBom!, dnpDesignators);
+    if (cleanPnp.includedCount > 0 && cleanBom.lineCount === 0) {
+      return blocked({ allowed: false, status: 'BLOCKED_FAIL', blockingReasons: [...blockingReasons, `Post-DNP jlcpcb-bom.csv has 0 mountable rows while jlcpcb-pnp.csv has ${cleanPnp.includedCount} mountable row(s).`] });
+    }
     const mapItem = (i: { id: string; category: string; designators: string[] }) => ({ id: i.id, category: i.category, designators: [...i.designators] });
     const receipt: PcbaSignOffReceipt = {
       schemaVersion: 'eda-bench.signoff-receipt/v1', projectName,
@@ -306,19 +299,27 @@ export async function verifyPcbaPackZip(zipPath: string): Promise<VerifyPcbaPack
   }
 
   const dnpSet = new Set([...(receipt?.dnpDesignators ?? []), ...(manifest.dnpDesignators ?? [])].map((d) => d.trim().toUpperCase()).filter(Boolean));
+  let pnpRowCount = 0;
   const pnpEntry = entries.get('jlcpcb-pnp.csv');
   if (pnpEntry) {
     const parsedPnp = parsePickAndPlaceBuffer(pnpEntry.data);
-    if (parsedPnp.rows.length !== manifest.pnpIncludedCount) errors.push(`jlcpcb-pnp.csv row count mismatch: manifest=${manifest.pnpIncludedCount}, actual=${parsedPnp.rows.length}.`);
+    pnpRowCount = parsedPnp.rows.length;
+    if (pnpRowCount !== manifest.pnpIncludedCount) errors.push(`jlcpcb-pnp.csv row count mismatch: manifest=${manifest.pnpIncludedCount}, actual=${pnpRowCount}.`);
     for (const r of parsedPnp.rows) if (dnpSet.has(r.designator.trim().toUpperCase())) dnpLeakedInPnp.push(r.designator.trim());
     if (dnpLeakedInPnp.length > 0) errors.push(`DNP designator(s) leaked into jlcpcb-pnp.csv: ${dnpLeakedInPnp.join(', ')}`);
   }
   const bomEntry = entries.get('jlcpcb-bom.csv');
   if (bomEntry) {
     const parsedBom = parseFlexibleBomBuffer(bomEntry.data);
-    if (parsedBom.length !== manifest.bomLineCount) errors.push(`jlcpcb-bom.csv line count mismatch: manifest=${manifest.bomLineCount}, actual=${parsedBom.length}.`);
-    for (const r of parsedBom) for (const d of r.designators) if (dnpSet.has(d.trim().toUpperCase())) dnpLeakedInBom.push(d.trim());
-    if (dnpLeakedInBom.length > 0) errors.push(`DNP designator(s) leaked into jlcpcb-bom.csv: ${dnpLeakedInBom.join(', ')}`);
+    if (!parsedBom) {
+      errors.push('Malformed CSV quotes in jlcpcb-bom.csv.');
+    } else {
+      if (parsedBom.length !== manifest.bomLineCount) errors.push(`jlcpcb-bom.csv line count mismatch: manifest=${manifest.bomLineCount}, actual=${parsedBom.length}.`);
+      if (parsedBom.some((r) => r.designators.length === 0 || r.designators.some((d) => !VALID_DES_RE.test(d.trim())))) errors.push('Malformed or empty designator in jlcpcb-bom.csv.');
+      if (pnpEntry && pnpRowCount > 0 && parsedBom.length === 0) errors.push(`Inconsistent PCBA pack: jlcpcb-bom.csv has 0 mountable rows while jlcpcb-pnp.csv has ${pnpRowCount} row(s).`);
+      for (const r of parsedBom) for (const d of r.designators) if (dnpSet.has(d.trim().toUpperCase())) dnpLeakedInBom.push(d.trim());
+      if (dnpLeakedInBom.length > 0) errors.push(`DNP designator(s) leaked into jlcpcb-bom.csv: ${dnpLeakedInBom.join(', ')}`);
+    }
   }
   const gerberEntry = entries.get('gerber.zip');
   if (gerberEntry) {
@@ -328,10 +329,7 @@ export async function verifyPcbaPackZip(zipPath: string): Promise<VerifyPcbaPack
   }
 
   return {
-    valid: errors.length === 0, zipPath: abs, manifest, receipt,
-    verifiedFiles: verifiedFiles.sort(cmpAscii),
-    dnpLeakedInPnp: [...new Set(dnpLeakedInPnp)].sort(cmpAscii),
-    dnpLeakedInBom: [...new Set(dnpLeakedInBom)].sort(cmpAscii),
-    errors,
+    valid: errors.length === 0, zipPath: abs, manifest, receipt, verifiedFiles: verifiedFiles.sort(cmpAscii),
+    dnpLeakedInPnp: [...new Set(dnpLeakedInPnp)].sort(cmpAscii), dnpLeakedInBom: [...new Set(dnpLeakedInBom)].sort(cmpAscii), errors,
   };
 }

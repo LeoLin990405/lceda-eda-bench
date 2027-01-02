@@ -75,6 +75,7 @@ const MECH_DES_RE = /^(?:J|P|CN|CON|USB|SW|KEY|BTN|H|MH)\d+/i;
 const MECH_TEXT_RE = /(?:USB|TYPE-?C|HEADER|CONN|JACK|RJ45|HDMI|SWITCH|BUTTON|TACT|MOUNT|SCREW|SHIELD|JST|QWIIC|SH1\.0)/i;
 const MLCC_CHIP_RE = /(?:^|[^0-9])(0201|0402|0603|0805|1206|1210)(?:[^0-9]|$)|X5R|X7R|X6S|Y5V|Z5U|MLCC/i;
 const G85_SLOT_RE = /(?:^|[^A-Z])G85(?=$|[^0-9])/i;
+const VALID_DES_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const SI_SCALE: Record<string, number> = { p: 1e-12, n: 1e-9, u: 1e-6, µ: 1e-6, μ: 1e-6, m: 1e-3, '': 1, k: 1e3, K: 1e3, M: 1e6, G: 1e9 };
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
@@ -130,28 +131,34 @@ export function evaluateFabSignOffGate(input: FabSignOffGateInput): FabSignOffGa
   const compMap = new Map<string, ParsedComponent>();
   for (const c of input.netlist?.componentsByDesignator.values() ?? []) compMap.set(normDes(c.designator), c);
 
-  // 0. Required PCBA BOM Artifact Presence (FAB_BOM_MISSING)
+  const dnpSet = collectDnpDesignators(input.netlist, input.bom);
+
+  // 0. Required PCBA BOM Artifact Presence & Mountable Consistency (FAB_BOM_MISSING)
   if (input.requireBom === true) {
-    const bomRowCount = input.bom?.length ?? 0;
-    if (bomRowCount === 0) {
-      findings.push({
-        severity: 'error', code: 'FAB_BOM_MISSING', location: 'bom.csv',
-        message: 'Required PCBA BOM CSV artifact is missing, empty, or unparsable (0 parsed BOM rows).',
-      });
-      checklist.push({
-        item: 'PCBA BOM Artifact Presence', status: 'FAIL',
-        detail: 'Missing or empty BOM CSV (required for PCB fabrication/PCBA release)',
-      });
+    const bomRawDes = (input.bom ?? []).flatMap((r) => r.designators.map((d) => d.trim()).filter(Boolean));
+    const invalidBomDes = bomRawDes.filter((d) => !VALID_DES_RE.test(d));
+    const mountableBomDes = bomRawDes.filter((d) => VALID_DES_RE.test(d) && !dnpSet.has(normDes(d)));
+    const mountablePnpDes = (input.pickAndPlace?.rows ?? []).map((r) => r.designator.trim()).filter((d) => d && !dnpSet.has(normDes(d)));
+    let bomErr: string | null = null;
+    if (!input.bom || input.bom.length === 0 || bomRawDes.length === 0) {
+      bomErr = 'Required PCBA BOM CSV artifact is missing, empty, or has 0 valid component designators.';
+    } else if (invalidBomDes.length > 0) {
+      bomErr = `Required PCBA BOM CSV contains malformed designator(s): ${invalidBomDes.slice(0, 5).join(', ')}.`;
+    } else if (mountablePnpDes.length > 0 && mountableBomDes.length === 0) {
+      bomErr = `Post-DNP mountable BOM has 0 designators while Pick&Place contains ${mountablePnpDes.length} mountable part(s).`;
+    }
+    if (bomErr) {
+      findings.push({ severity: 'error', code: 'FAB_BOM_MISSING', location: 'bom.csv', message: bomErr });
+      checklist.push({ item: 'PCBA BOM Artifact Presence', status: 'FAIL', detail: bomErr });
     } else {
       checklist.push({
         item: 'PCBA BOM Artifact Presence', status: 'PASS',
-        detail: `${bomRowCount} BOM row(s) parsed for PCBA release`,
+        detail: `${input.bom!.length} BOM row(s) (${mountableBomDes.length} mountable designator(s)) parsed for PCBA release`,
       });
     }
   }
 
   // 1. DNP Isolation Gate (FAB_DNP_IN_PNP)
-  const dnpSet = collectDnpDesignators(input.netlist, input.bom);
   const dnpDesignators = [...dnpSet].sort();
   const leaked = new Set<string>();
   for (const row of input.pickAndPlace?.rows ?? []) if (dnpSet.has(normDes(row.designator))) leaked.add(row.designator.trim());

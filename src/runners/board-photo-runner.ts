@@ -414,6 +414,8 @@ export interface VerifyBoardUnifiedResult {
     returnPathStatus?: 'PASS' | 'FAIL' | 'ERROR' | 'SKIPPED' | 'skipped_no_return_spec';
     autoSimEngine?: string;
     autoSimInfraError?: boolean;
+    waveformAvailable?: boolean;
+    autoSimCleanupWarning?: string;
     score: number;
     componentCount: number;
     netCount: number;
@@ -569,7 +571,8 @@ export async function verifyBoardUnified(opts: {
     }
     const topCandidate = path.join(artDir, 'pcb-top.svg');
     const botCandidate = path.join(artDir, 'pcb-bottom.svg');
-    const waveCandidate = path.join(artDir, 'waveform.svg');
+    const waveCandidate = auditRes.report.artifacts.waveformSvgPath ?? path.join(artDir, 'waveform.svg');
+    const hasFreshWaveform = Boolean(auditRes.summary.waveformAvailable || auditRes.report.artifacts.waveformSvgPath);
     designAuditDetail = {
       resolvedProjectPath: path.resolve(opts.projectPath),
       verdict: auditRes.summary.verdict,
@@ -581,6 +584,8 @@ export async function verifyBoardUnified(opts: {
       ...(auditRes.summary.returnPathStatus ? { returnPathStatus: auditRes.summary.returnPathStatus } : {}),
       ...(auditRes.summary.autoSimEngine ? { autoSimEngine: auditRes.summary.autoSimEngine } : {}),
       ...(auditRes.summary.autoSimInfraError !== undefined ? { autoSimInfraError: auditRes.summary.autoSimInfraError } : {}),
+      ...(auditRes.summary.waveformAvailable !== undefined ? { waveformAvailable: auditRes.summary.waveformAvailable } : {}),
+      ...(auditRes.summary.autoSimCleanupWarning ? { autoSimCleanupWarning: auditRes.summary.autoSimCleanupWarning } : {}),
       score: auditRes.summary.score,
       componentCount: auditRes.summary.componentCount,
       netCount: auditRes.summary.netCount,
@@ -602,7 +607,7 @@ export async function verifyBoardUnified(opts: {
         : undefined,
       topSvgPath: (await fileExists(topCandidate)) ? topCandidate : undefined,
       bottomSvgPath: (await fileExists(botCandidate)) ? botCandidate : undefined,
-      waveformSvgPath: (await fileExists(waveCandidate)) ? waveCandidate : undefined,
+      waveformSvgPath: hasFreshWaveform && (await fileExists(waveCandidate)) ? waveCandidate : undefined,
       lcscRaw,
       decisionCheck: decisionSummary,
       powerTree,

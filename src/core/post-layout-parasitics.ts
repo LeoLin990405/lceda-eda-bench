@@ -150,10 +150,11 @@ export function evaluatePostRoutePowerDrop(input: {
   const findings: Finding[] = [];
   const powerDropChecks: PowerDropCheckEntry[] = [];
   const gndCache = new Map<string, ReturnType<typeof solveNetEffectiveDcResistanceOhm>>();
+  const getTerms = (net: string) => (input.terminalsByNet && Object.prototype.hasOwnProperty.call(input.terminalsByNet, net) ? input.terminalsByNet[net] : undefined);
   const solveCached = (net: string) => {
     let sol = gndCache.get(net);
     if (!sol) {
-      const terms = input.terminalsByNet?.[net];
+      const terms = getTerms(net);
       sol = solveNetEffectiveDcResistanceOhm(input.pcb!, net, {
         stackup: input.stackup, tempC, viaLocations: input.viaLocations,
         ...(terms ? { sourceNode: terms.sourceNode, loadNode: terms.loadNode } : {}),
@@ -163,14 +164,16 @@ export function evaluatePostRoutePowerDrop(input: {
     return sol;
   };
 
-  for (const netName of Object.keys(netParasitics).sort()) {
-    const pwr = netParasitics[netName]!;
-    if (pwr.segmentCount === 0 && pwr.viaCount === 0) continue;
+  const candidateNets = [...new Set([...Object.keys(netParasitics), ...Object.keys(input.terminalsByNet ?? {})])].sort();
+  for (const netName of candidateNets) {
+    const pwr = netParasitics[netName];
+    const netTerms = getTerms(netName);
+    const hasExplicitTerminals = Boolean(netTerms && !GND_RETURN_RE.test(netName));
+    if (!hasExplicitTerminals && (!pwr || (pwr.segmentCount === 0 && pwr.viaCount === 0))) continue;
     const railVoltageV = inferRailVoltageV(netName);
     const hasExplicitNetLoad = input.loadCurrentByNetA !== undefined && Object.prototype.hasOwnProperty.call(input.loadCurrentByNetA, netName) && Number.isFinite(input.loadCurrentByNetA[netName]) && !GND_RETURN_RE.test(netName);
-    if ((railVoltageV === null || railVoltageV <= 0) && !hasExplicitNetLoad) continue;
+    if ((railVoltageV === null || railVoltageV <= 0) && !hasExplicitNetLoad && !hasExplicitTerminals) continue;
 
-    const netTerms = input.terminalsByNet?.[netName];
     const pwrSol = solveNetEffectiveDcResistanceOhm(input.pcb, netName, {
       stackup: input.stackup, tempC, viaLocations: input.viaLocations,
       ...(netTerms ? { sourceNode: netTerms.sourceNode, loadNode: netTerms.loadNode } : {}),
@@ -179,7 +182,7 @@ export function evaluatePostRoutePowerDrop(input: {
     const pwrSnapMissing = pwrSol.terminalSnapMissing === true && !pwrOpenCircuit;
     const pwrFragmented = pwrSol.fragmented === true || pwrSol.componentCount > 1;
     const pwrSolved = !pwrOpenCircuit && !pwrSnapMissing && !pwrFragmented && pwrSol.solved && pwrSol.resistanceOhm !== null && pwrSol.estimationMethod === 'nodal_solved';
-    const powerR = pwrSolved ? pwrSol.resistanceOhm! : pwr.seriesResistanceOhm;
+    const powerR = pwrSolved ? pwrSol.resistanceOhm! : (pwr?.seriesResistanceOhm ?? 0);
 
     const returnNet = selectGroundReturnNet(netName, netParasitics, input.pcb);
     const gnd = netParasitics[returnNet];
@@ -204,7 +207,7 @@ export function evaluatePostRoutePowerDrop(input: {
     const estimationMethod: 'nodal_solved' | 'series_upper_bound' = pwrSolved && gndVerified ? 'nodal_solved' : 'series_upper_bound';
     const evidenceLevel: PowerDropEvidenceLevel = pwrSolved && gndVerified && (hasExplicitNetLoad || hasExplicitDefaultLoad) ? 'solved_network' : 'heuristic_estimate';
     const loadCurrentA = hasExplicitNetLoad ? input.loadCurrentByNetA![netName]! : defaultLoadA;
-    const [loopR, loopL] = [powerR + (returnR ?? 0), pwr.seriesInductanceNh + (gnd?.seriesInductanceNh ?? 0)];
+    const [loopR, loopL] = [powerR + (returnR ?? 0), (pwr?.seriesInductanceNh ?? 0) + (gnd?.seriesInductanceNh ?? 0)];
     const irDropMv = round3(loadCurrentA * loopR * 1000);
     const effV = railVoltageV !== null && railVoltageV > 0 ? railVoltageV : null;
     const irDropPct = effV !== null ? round3((irDropMv / (effV * 1000)) * 100) : null;

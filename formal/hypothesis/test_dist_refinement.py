@@ -2007,14 +2007,18 @@ def test_prop_copper_graph_parallel_reduces_r_and_fixed_k_closure(
     tht_l1_mm=st.floats(min_value=4.0, max_value=25.0, allow_nan=False, allow_infinity=False),
     tht_l2_mm=st.floats(min_value=4.0, max_value=25.0, allow_nan=False, allow_infinity=False),
     load_a=st.floats(min_value=0.1, max_value=2.0, allow_nan=False, allow_infinity=False),
+    rail_name=st.sampled_from(["VIN", "VCC"]),
+    split_frac=st.floats(min_value=0.15, max_value=0.85, allow_nan=False, allow_infinity=False),
+    off_y_mm=st.floats(min_value=0.15, max_value=1.5, allow_nan=False, allow_infinity=False),
 )
 def test_prop_r3_fragmented_copper_tht_and_unpoured_invariants(
-    bridge, half_len_mm, gap_mm, trace_w_mm, remote_gnd_y_mm, tht_l1_mm, tht_l2_mm, load_a
+    bridge, half_len_mm, gap_mm, trace_w_mm, remote_gnd_y_mm, tht_l1_mm, tht_l2_mm, load_a, rail_name, split_frac, off_y_mm
 ):
-    """Suite 21 (Codex Round-3 R3-02 & R3-04): Fuzzes live dist/core/pcb-copper-graph.js and
-    dist/core/post-layout-parasitics.js for fragmented power traces, spatially remote GND return
-    loops (> 30mm), intermediate plated THT pad (layerId=12) L1<->L2 continuity, and unpoured
-    copper outlines (hasPouredResult=False)."""
+    """Suite 21 (Codex Round-3/4/5 R3-02, R3-04, R4-03, R5-02, R5-03): Fuzzes live dist/core/pcb-copper-graph.js
+    and dist/core/post-layout-parasitics.js for fragmented power traces, non-voltage-suffixed rails
+    (VIN/VCC) with explicit terminalsByNet, collinear segmentation invariance, narrow off-copper snap
+    rejection, spatially remote GND return loops (> 30mm), intermediate plated THT pad (layerId=12)
+    L1<->L2 continuity, and unpoured copper outlines (hasPouredResult=False)."""
     # 1. Broken power trace (2 disconnected halves with physical edge-to-edge gap >= 0.5mm):
     #    solveNetEffectiveDcResistanceOhm MUST set fragmented=True, solved=False, evidenceLevel='heuristic_estimate';
     #    evaluatePostRoutePowerDrop MUST NEVER produce status='PASS' or evidenceLevel='solved_network'.
@@ -2127,6 +2131,134 @@ def test_prop_r3_fragmented_copper_tht_and_unpoured_invariants(
     assert len(miss_drop["powerDropChecks"]) == 1
     assert miss_drop["powerDropChecks"][0].get("openCircuitConfirmed") is None
     assert "POST_LAYOUT_OPEN_CIRCUIT" not in {f["code"] for f in miss_drop["findings"]}
+
+    # 1c. R5-02: Non-voltage-suffixed rail name (VIN / VCC) with explicit terminalsByNet on broken trace
+    #     MUST produce status == 'FAIL', openCircuitConfirmed == True, and POST_LAYOUT_OPEN_CIRCUIT.
+    rail_pcb = _make_empty_pcb(120.0, 60.0)
+    rail_pcb["deep"]["segments"] = [
+        {"netName": rail_name, "layerId": 1, "x1Mm": 0.0, "y1Mm": 5.0, "x2Mm": half_len_mm, "y2Mm": 5.0, "widthMm": trace_w_mm},
+        {"netName": rail_name, "layerId": 1, "x1Mm": x_second_start, "y1Mm": 5.0, "x2Mm": x_second_end, "y2Mm": 5.0, "widthMm": trace_w_mm},
+        {"netName": "GND", "layerId": 1, "x1Mm": 0.0, "y1Mm": 8.0, "x2Mm": x_second_end, "y2Mm": 8.0, "widthMm": 1.0},
+    ]
+    rail_drop = bridge.call(
+        {
+            "op": "post_layout_drop",
+            "input": {
+                "pcb": rail_pcb,
+                "defaultLoadCurrentA": load_a,
+                "tempC": 25.0,
+                "terminalsByNet": {rail_name: open_terms},
+            },
+        }
+    )
+    assert rail_drop["status"] == "FAIL"
+    assert rail_drop["passed"] is False
+    assert len(rail_drop["powerDropChecks"]) == 1
+    assert rail_drop["powerDropChecks"][0]["powerNet"] == rail_name
+    assert rail_drop["powerDropChecks"][0]["status"] == "FAIL"
+    assert rail_drop["powerDropChecks"][0].get("openCircuitConfirmed") is True
+    assert "POST_LAYOUT_OPEN_CIRCUIT" in {f["code"] for f in rail_drop["findings"]}
+
+    # 1d. R5-03: Collinear segmentation invariance (interior terminals x_mid on broken & intact traces)
+    x_mid_1 = half_len_mm * split_frac
+    x_mid_2 = x_second_start + half_len_mm * split_frac
+    mid_terms = {
+        "sourceNode": {"xMm": x_mid_1, "yMm": 5.0, "layerId": 1},
+        "loadNode": {"xMm": x_mid_2, "yMm": 5.0, "layerId": 1},
+    }
+    split_broken_pcb = _make_empty_pcb(120.0, 60.0)
+    split_broken_pcb["deep"]["segments"] = [
+        {"netName": rail_name, "layerId": 1, "x1Mm": 0.0, "y1Mm": 5.0, "x2Mm": x_mid_1, "y2Mm": 5.0, "widthMm": trace_w_mm},
+        {"netName": rail_name, "layerId": 1, "x1Mm": x_mid_1, "y1Mm": 5.0, "x2Mm": half_len_mm, "y2Mm": 5.0, "widthMm": trace_w_mm},
+        {"netName": rail_name, "layerId": 1, "x1Mm": x_second_start, "y1Mm": 5.0, "x2Mm": x_mid_2, "y2Mm": 5.0, "widthMm": trace_w_mm},
+        {"netName": rail_name, "layerId": 1, "x1Mm": x_mid_2, "y1Mm": 5.0, "x2Mm": x_second_end, "y2Mm": 5.0, "widthMm": trace_w_mm},
+        {"netName": "GND", "layerId": 1, "x1Mm": 0.0, "y1Mm": 8.0, "x2Mm": x_second_end, "y2Mm": 8.0, "widthMm": 1.0},
+    ]
+    for pcb_variant in (rail_pcb, split_broken_pcb):
+        var_sol = bridge.call(
+            {
+                "op": "copper_graph_solve",
+                "pcb": pcb_variant,
+                "netName": rail_name,
+                "opts": {"copperOzOuter": 1.0, "tempC": 25.0, **mid_terms},
+            }
+        )
+        assert var_sol["solved"] is False
+        assert var_sol["confirmedOpenCircuit"] is True
+        assert var_sol["terminalSnapMissing"] is False
+        var_drop = bridge.call(
+            {
+                "op": "post_layout_drop",
+                "input": {
+                    "pcb": pcb_variant,
+                    "defaultLoadCurrentA": load_a,
+                    "tempC": 25.0,
+                    "terminalsByNet": {rail_name: mid_terms},
+                },
+            }
+        )
+        assert var_drop["status"] == "FAIL"
+        assert var_drop["powerDropChecks"][0].get("openCircuitConfirmed") is True
+        assert "POST_LAYOUT_OPEN_CIRCUIT" in {f["code"] for f in var_drop["findings"]}
+
+    intact_1seg_pcb = _make_empty_pcb(120.0, 60.0)
+    intact_1seg_pcb["deep"]["segments"] = [
+        {"netName": rail_name, "layerId": 1, "x1Mm": 0.0, "y1Mm": 5.0, "x2Mm": x_second_end, "y2Mm": 5.0, "widthMm": trace_w_mm},
+    ]
+    intact_3seg_pcb = _make_empty_pcb(120.0, 60.0)
+    intact_3seg_pcb["deep"]["segments"] = [
+        {"netName": rail_name, "layerId": 1, "x1Mm": 0.0, "y1Mm": 5.0, "x2Mm": x_mid_1, "y2Mm": 5.0, "widthMm": trace_w_mm},
+        {"netName": rail_name, "layerId": 1, "x1Mm": x_mid_1, "y1Mm": 5.0, "x2Mm": x_mid_2, "y2Mm": 5.0, "widthMm": trace_w_mm},
+        {"netName": rail_name, "layerId": 1, "x1Mm": x_mid_2, "y1Mm": 5.0, "x2Mm": x_second_end, "y2Mm": 5.0, "widthMm": trace_w_mm},
+    ]
+    sol_intact_1 = bridge.call(
+        {
+            "op": "copper_graph_solve",
+            "pcb": intact_1seg_pcb,
+            "netName": rail_name,
+            "opts": {"copperOzOuter": 1.0, "tempC": 25.0, **mid_terms},
+        }
+    )
+    sol_intact_3 = bridge.call(
+        {
+            "op": "copper_graph_solve",
+            "pcb": intact_3seg_pcb,
+            "netName": rail_name,
+            "opts": {"copperOzOuter": 1.0, "tempC": 25.0, **mid_terms},
+        }
+    )
+    assert sol_intact_1["solved"] is True
+    assert sol_intact_3["solved"] is True
+    assert sol_intact_1["resistanceOhm"] is not None and sol_intact_1["resistanceOhm"] > 0
+    assert sol_intact_3["resistanceOhm"] is not None and sol_intact_3["resistanceOhm"] > 0
+    assert abs(sol_intact_1["resistanceOhm"] - sol_intact_3["resistanceOhm"]) < 1e-9, (
+        f"Collinear split changed intact resistanceOhm: {sol_intact_1['resistanceOhm']} vs {sol_intact_3['resistanceOhm']}"
+    )
+
+    # 1e. R5-03: Off-copper narrow trace (width=0.1mm -> width/2 + eps = 0.06mm; y >= 0.15mm > 0.06mm)
+    #     MUST return terminalSnapMissing == True, confirmedOpenCircuit == False.
+    narrow_pcb = _make_empty_pcb(120.0, 60.0)
+    narrow_pcb["deep"]["segments"] = [
+        {"netName": rail_name, "layerId": 1, "x1Mm": 0.0, "y1Mm": 0.0, "x2Mm": half_len_mm, "y2Mm": 0.0, "widthMm": 0.1},
+        {"netName": rail_name, "layerId": 1, "x1Mm": x_second_start, "y1Mm": 0.0, "x2Mm": x_second_end, "y2Mm": 0.0, "widthMm": 0.1},
+        {"netName": "GND", "layerId": 1, "x1Mm": 0.0, "y1Mm": 3.0, "x2Mm": x_second_end, "y2Mm": 3.0, "widthMm": 1.0},
+    ]
+    off_terms = {
+        "sourceNode": {"xMm": x_mid_1, "yMm": off_y_mm, "layerId": 1},
+        "loadNode": {"xMm": x_mid_2, "yMm": off_y_mm, "layerId": 1},
+    }
+    narrow_sol = bridge.call(
+        {
+            "op": "copper_graph_solve",
+            "pcb": narrow_pcb,
+            "netName": rail_name,
+            "opts": {"copperOzOuter": 1.0, "tempC": 25.0, **off_terms},
+        }
+    )
+    assert narrow_sol["solved"] is False
+    assert narrow_sol["terminalSnapMissing"] is True
+    assert narrow_sol["confirmedOpenCircuit"] is False
+    assert narrow_sol["disconnectedExplicitTerminals"] is True
 
     # 2. Spatially remote GND return segment (> 30mm away from VDD_3V3 power trace):
     #    MUST set returnPathStatus='remote_unverified' and evidenceLevel='heuristic_estimate'.

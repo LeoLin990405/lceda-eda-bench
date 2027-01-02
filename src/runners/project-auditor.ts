@@ -163,6 +163,8 @@ export interface AuditSummaryRecord {
   artifactWriteErrors?: string[];
   autoSimEngine?: string;
   autoSimInfraError?: boolean;
+  waveformAvailable?: boolean;
+  autoSimCleanupWarning?: string;
   fixPlan?: DeterministicFixPlan;
 }
 
@@ -184,6 +186,8 @@ export interface AuditProjectResult {
   physicalGateStatus?: PhysicalGateStatus;
   physicalBlockingReasons?: string[];
   artifactWriteErrors?: string[];
+  waveformAvailable?: boolean;
+  autoSimCleanupWarning?: string;
   pcbGeometry?: ParsedPcbGeometry | null;
   fixPlan?: DeterministicFixPlan | null;
 }
@@ -387,17 +391,41 @@ function toPublicOutDir(absOutDir: string, runId: string, cwd = process.cwd()): 
   return cleanRunId.startsWith('audit-') ? `runs/${cleanRunId}` : `runs/audit-${cleanRunId}`;
 }
 
-function parseFlexibleBomBuffer(buf: Buffer): BomRow[] {
+const VALID_BOM_DES_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+
+function hasUnbalancedCsvQuotes(text: string): boolean {
+  const s = text.replace(/^\uFEFF/, '');
+  const first = s.split(/\r?\n/, 1)[0] ?? '';
+  if (first.includes('\t')) {
+    return s.split(/\r?\n/).some((l) =>
+      l.split('\t').some((c) => {
+        const t = c.trim();
+        return t.startsWith('"') && (t.length < 2 || !t.endsWith('"'));
+      }),
+    );
+  }
+  let inQuotes = false;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] !== '"') continue;
+    if (inQuotes && s[i + 1] === '"') { i++; continue; }
+    inQuotes = !inQuotes;
+  }
+  return inQuotes;
+}
+
+function parseFlexibleBomBuffer(buf: Buffer): BomRow[] | null {
   const { text } = decodePickAndPlaceText(buf);
+  if (hasUnbalancedCsvQuotes(text)) return null;
   const nl = text.indexOf('\n');
   const head = nl >= 0 ? text.slice(0, nl) : text;
   const norm =
     !/supplier part/i.test(head) && /lcsc part\s*#/i.test(head)
       ? `${head.replace(/lcsc part\s*#/i, 'Supplier Part')}${nl >= 0 ? text.slice(nl) : ''}`
       : text;
-  return parseBomCsv(norm).filter(
-    (r) => r.designators.length > 0 || Boolean(r.comment || r.value || r.footprint || r.manufacturerPart || r.supplierPart),
-  );
+  const rows = parseBomCsv(norm).filter((r) => r.designators.some((d) => d.trim().length > 0));
+  if (rows.length === 0) return null;
+  if (rows.some((r) => r.designators.some((d) => !VALID_BOM_DES_RE.test(d.trim())))) return null;
+  return rows;
 }
 
 function sanitizeErrorMessage(msg: string, knownRoots: string[] = []): string {
@@ -515,7 +543,10 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
   let lcscTruth: LcscTruthResult | null = null;
   let lcscCatalogParts: Record<string, LcscCatalogPart | null> | undefined;
   let powerTree: AuditPowerTreeSummary | null = null;
+  const knownErrorRoots = [outDir, target.projectDir, process.cwd()];
   const waveformSvgPath = path.join(outDir, 'artifacts', 'waveform.svg');
+  let currentWaveformSvgWritten = Boolean(report.artifacts.waveformSvgPath);
+  let autoSimCleanupWarning: string | undefined;
 
   if (report.artifacts.netlistPath) {
     try {
@@ -528,8 +559,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
   if (report.artifacts.bomPath) {
     try {
       const bomBuf = await readFile(report.artifacts.bomPath);
-      const rows = parseFlexibleBomBuffer(bomBuf);
-      parsedBom = rows.length > 0 ? rows : null;
+      parsedBom = parseFlexibleBomBuffer(bomBuf);
     } catch {
       parsedBom = null;
     }
@@ -560,11 +590,19 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
       try {
         await mkdir(path.join(outDir, 'artifacts'), { recursive: true });
         await writeFile(waveformSvgPath, autoEnhancements.waveformSvg, 'utf8');
-      } catch {
-        // non-fatal advisory artifact write; preserve autoEnhancements
+        currentWaveformSvgWritten = true;
+      } catch (err) {
+        // non-fatal advisory artifact write; preserve autoEnhancements without exposing stale SVG
+        if (!report.artifacts.waveformSvgPath) {
+          autoSimCleanupWarning = formatSanitizedWriteError('artifacts/waveform.svg', err, knownErrorRoots);
+        }
       }
-    } else {
-      await rm(waveformSvgPath, { force: true }).catch(() => {});
+    } else if (!report.artifacts.waveformSvgPath) {
+      try {
+        await rm(waveformSvgPath, { force: true });
+      } catch (err) {
+        autoSimCleanupWarning = formatSanitizedWriteError('artifacts/waveform.svg', err, knownErrorRoots);
+      }
     }
 
     if (autoEnhancements?.derating) {
@@ -643,8 +681,12 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
         }
       }
     }
-  } else {
-    await rm(waveformSvgPath, { force: true }).catch(() => {});
+  } else if (!report.artifacts.waveformSvgPath) {
+    try {
+      await rm(waveformSvgPath, { force: true });
+    } catch (err) {
+      autoSimCleanupWarning = formatSanitizedWriteError('artifacts/waveform.svg', err, knownErrorRoots);
+    }
   }
 
   let schematicPngBase64: string | undefined;
@@ -808,7 +850,6 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     if (!ledgerVer.valid) signOffLedgerTampered = true;
   }
 
-  const knownErrorRoots = [outDir, target.projectDir, process.cwd()];
   const artifactWriteErrors: string[] = [];
   const physicalComputeErrors: string[] = [];
   const persistArtifactJson = async (relName: string, payload: unknown): Promise<void> => {
@@ -1156,6 +1197,8 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     ...(autoEnhancements
       ? { autoSimEngine: autoEnhancements.simEngine, autoSimInfraError: Boolean(autoEnhancements.infraError) }
       : {}),
+    waveformAvailable: currentWaveformSvgWritten,
+    ...(autoSimCleanupWarning ? { autoSimCleanupWarning } : {}),
     fixPlan,
   };
 
@@ -1184,6 +1227,8 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     physicalGateStatus,
     physicalBlockingReasons,
     ...(artifactWriteErrors.length > 0 ? { artifactWriteErrors } : {}),
+    waveformAvailable: currentWaveformSvgWritten,
+    ...(autoSimCleanupWarning ? { autoSimCleanupWarning } : {}),
     pcbGeometry,
     fixPlan,
   };

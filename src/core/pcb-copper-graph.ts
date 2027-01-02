@@ -120,7 +120,7 @@ export function buildNetCopperGraph(
   opts?: {
     stackup?: PcbStackupSummary | null; copperOzOuter?: number; copperOzInner?: number; tempC?: number;
     viaLocations?: ViaLocationHint[]; contactEpsMm?: number; allowInferredVias?: boolean;
-    explicitPads?: WorldPadMm[]; includePourVerticesAlways?: boolean; detectTouchingPads?: boolean;
+    explicitPads?: WorldPadMm[]; includePourVerticesAlways?: boolean; detectTouchingPads?: boolean; explicitTerminals?: CopperTerminalHint[];
   },
 ): NetCopperGraph {
   const [eps, tempC] = [opts?.contactEpsMm ?? DEFAULT_CONTACT_EPS_MM, opts?.tempC ?? 25];
@@ -183,7 +183,12 @@ export function buildNetCopperGraph(
       for (const ep of expPads) if (boxDist(ep.box, pad.box) <= eps) for (const aId of ids) for (const bId of padIdGroups.get(ep) ?? []) if (nodes[aId]!.layerId === nodes[bId]!.layerId) addEdge(aId, bId, Math.hypot(nodes[aId]!.xMm - nodes[bId]!.xMm, nodes[aId]!.yMm - nodes[bId]!.yMm), 0, MIN_R_OHM, 'contact');
     }
   }
+  const expTerms = (opts?.explicitTerminals ?? []).filter((q) => Number.isFinite(q.xMm) && Number.isFinite(q.yMm));
   const splits = netSegs.map((s) => [{ x: s.x1Mm, y: s.y1Mm, t: 0 }, { x: s.x2Mm, y: s.y2Mm, t: 1 }]);
+  for (const q of expTerms) for (let i = 0; i < netSegs.length; i++) {
+    const s = netSegs[i]!; if (q.layerId !== undefined && s.layerId !== q.layerId) continue;
+    const c = closestOnSeg(q.xMm, q.yMm, s.x1Mm, s.y1Mm, s.x2Mm, s.y2Mm); if (c.dist <= s.widthMm / 2 + eps) splits[i]!.push(c);
+  }
   const contacts: Array<{ layerId: number; ax: number; ay: number; bx: number; by: number; dist: number; widthMm: number }> = [];
   for (let i = 0; i < netSegs.length; i++) {
     const a = netSegs[i]!;
@@ -239,12 +244,14 @@ export function buildNetCopperGraph(
   for (const pour of netPours) {
     const poly = pour.polygonMm;
     const touching = nodes.filter((n) => n.layerId === pour.layerId && ((padByNodeId.has(n.id) && padNearPoly(padByNodeId.get(n.id)!, poly, eps)) || pointNearPoly(n.xMm, n.yMm, poly, (n.widthMm > 0 ? n.widthMm / 2 : 0) + eps)));
-    if (touching.length === 0 && !opts?.includePourVerticesAlways) continue;
+    const expPourPts = expTerms.filter((q) => (q.layerId === undefined || pour.layerId === q.layerId) && pointNearPoly(q.xMm, q.yMm, poly, eps)).map((q) => (pointNearPoly(q.xMm, q.yMm, poly, 1e-5) ? { x: q.xMm, y: q.yMm } : closestOnPolyBoundary(q.xMm, q.yMm, poly)));
+    if (touching.length === 0 && expPourPts.length === 0 && !opts?.includePourVerticesAlways) continue;
     const [oz, wEff, pourNodeIds] = [ozOf(pour.layerId), Math.max(1, Math.sqrt(Math.max(1, pour.areaMm2))), new Set<number>()];
     for (const n of touching) {
       if (pointNearPoly(n.xMm, n.yMm, poly, 1e-5)) pourNodeIds.add(n.id);
       else { const e = closestOnPolyBoundary(n.xMm, n.yMm, poly); const eid = addNode(pour.layerId, e.x, e.y, 'pour', 0); addEdge(n.id, eid, e.dist, 0, computeCopperResistanceOhm(e.dist, Math.max(0.2, n.widthMm), oz, tempC), 'contact'); pourNodeIds.add(eid); }
     }
+    for (const p of expPourPts) pourNodeIds.add(addNode(pour.layerId, p.x, p.y, 'pour', 0));
     const vertIds = poly.map(([vx, vy]) => addNode(pour.layerId, vx, vy, 'pour', 0));
     for (const vid of vertIds) pourNodeIds.add(vid);
     const plist = [...pourNodeIds].map((id) => nodes[id]!);
@@ -339,11 +346,10 @@ export function solveNetEffectiveDcResistanceOhm(
   netName: string,
   opts?: {
     stackup?: PcbStackupSummary | null; copperOzOuter?: number; copperOzInner?: number; tempC?: number;
-    viaLocations?: ViaLocationHint[]; contactEpsMm?: number;
-    sourceNode?: CopperTerminalHint; loadNode?: CopperTerminalHint;
+    viaLocations?: ViaLocationHint[]; contactEpsMm?: number; sourceNode?: CopperTerminalHint; loadNode?: CopperTerminalHint;
   },
 ): CopperConductanceSolution {
-  const g = buildNetCopperGraph(pcb, netName, { ...opts, includePourVerticesAlways: true, detectTouchingPads: true });
+  const g = buildNetCopperGraph(pcb, netName, { ...opts, includePourVerticesAlways: true, detectTouchingPads: true, ...(opts?.sourceNode && opts?.loadNode ? { explicitTerminals: [opts.sourceNode, opts.loadNode] } : {}) });
   const ozDef = resolveCopperOz(1, opts?.stackup, opts?.copperOzOuter, opts?.copperOzInner);
   const arcR = pcb.deep.arcs.filter((a) => a.netName === netName).reduce((s, a) => s + computeCopperResistanceOhm(a.lengthMm, a.widthMm, resolveCopperOz(a.layerId, opts?.stackup, opts?.copperOzOuter, opts?.copperOzInner), opts?.tempC), 0);
   const fb = pcb.tracksByNet[netName];
@@ -367,11 +373,19 @@ export function solveNetEffectiveDcResistanceOhm(
     evidenceLevel: 'heuristic_estimate', componentCount: comps.length, nodeCount: g.nodes.length, hasPour: g.hasPour,
     fragmented, hasUnpouredOutline: g.hasUnpouredOutline, boundsMm,
   });
+  const [eps, padByNode] = [opts?.contactEpsMm ?? DEFAULT_CONTACT_EPS_MM, new Map<number, WorldPadMm>()];
+  for (const [pad, ids] of g.padIdGroups) for (const id of ids) padByNode.set(id, pad);
   const snap = (q: CopperTerminalHint): number | null => {
+    if (!Number.isFinite(q.xMm) || !Number.isFinite(q.yMm)) return null;
     let [bestId, bestD] = [-1, Infinity];
     for (const n of g.nodes) if (q.layerId === undefined || n.layerId === q.layerId) {
-      const d = Math.hypot(n.xMm - q.xMm, n.yMm - q.yMm);
-      if (d < bestD && d <= Math.max(0.25, n.widthMm / 2 + (opts?.contactEpsMm ?? DEFAULT_CONTACT_EPS_MM))) { bestD = d; bestId = n.id; }
+      const pad = padByNode.get(n.id);
+      const d = pad ? distToBox(q.xMm, q.yMm, pad.box) : Math.hypot(n.xMm - q.xMm, n.yMm - q.yMm);
+      if (d <= (pad || n.kind === 'pour' ? eps : n.widthMm / 2 + eps) && d < bestD) { bestD = d; bestId = n.id; }
+    }
+    if (bestId < 0 && padByNode.size > 0) for (const s of pcb.deep.segments) if (s.netName === netName && (q.layerId === undefined || s.layerId === q.layerId)) {
+      const c = closestOnSeg(q.xMm, q.yMm, s.x1Mm, s.y1Mm, s.x2Mm, s.y2Mm);
+      if (c.dist <= s.widthMm / 2 + eps && c.dist < bestD) { const hit = g.nodes.find((n) => n.layerId === s.layerId && Math.hypot(n.xMm - c.x, n.yMm - c.y) <= 1e-3); if (hit) { bestD = c.dist; bestId = hit.id; } }
     }
     return bestId >= 0 ? bestId : null;
   };
