@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -9,6 +9,7 @@ import { classifyFailure } from '../core/taxonomy.js';
 import type { EdaDriverPort, LayerResult, PcbProbeSnapshot } from '../core/types.js';
 import { evaluateSessionListEnvelope, LcedaCliDriver } from '../drivers/lceda-cli.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
+import { verifyEventLedger } from '../ledger/hash-ledger.js';
 import { buildHeadlessProbeJs, type HeadlessProbeResult } from '../judge/headless-probe.js';
 import {
   evaluateL2Layout,
@@ -552,6 +553,211 @@ test('BUG-AUD-14: LcedaCliDriver.listSessions preserves error envelopes and eval
     assert.equal(okRes.ok, true);
     assert.equal(Array.isArray(okRes.value), true);
     assert.equal(evaluateSessionListEnvelope(okRes).activeSessionsRemaining, 0);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+interface CrashStubCliFixture {
+  cliPath: string;
+  logPath: string;
+  openFlagPath: string;
+  closeFailFlagPath: string;
+}
+
+async function writeCrashStubCli(
+  dir: string,
+  name: string,
+  opts: { sessionId: string; userGuiSessionId: string },
+): Promise<CrashStubCliFixture> {
+  const isWin = process.platform === 'win32';
+  const cliPath = path.join(dir, isWin ? `${name}.cmd` : `${name}.sh`);
+  const logPath = path.join(dir, `${name}.calls.log`);
+  const openFlagPath = path.join(dir, `${name}.open.flag`);
+  const closeFailFlagPath = path.join(dir, `${name}.close-fail.flag`);
+
+  const fmtOkJson = '{"ok":true,"value":{"ok":true,"summary":{"error":0,"warning":0,"info":0},"problems":[]}}';
+  const openOkJson = `{"ok":true,"value":{"sessionId":"${opts.sessionId}"}}`;
+  const invokeCrashJson = `{"ok":false,"error":{"code":"BRIDGE_DISCONNECTED","message":"Simulated bridge crash on ${opts.sessionId}"}}`;
+  const closeOkJson = '{"ok":true,"value":{"closed":true}}';
+  const closeFailJson = `{"ok":false,"error":{"code":"CLOSE_TIMEOUT","message":"Simulated close failure on ${opts.sessionId}"}}`;
+  const abortOkJson = '{"ok":true,"value":{"aborted":true}}';
+  const listCleanJson = `{"ok":true,"value":[{"sessionId":"${opts.userGuiSessionId}","origin":"user","headless":false,"status":"open"}]}`;
+  const listLeakedJson = `{"ok":true,"value":[{"sessionId":"${opts.userGuiSessionId}","origin":"user","headless":false,"status":"open"},{"sessionId":"${opts.sessionId}","origin":"cli","headless":true,"status":"open"}]}`;
+
+  if (isWin) {
+    const cmdBody = [
+      '@echo off',
+      `>> "${logPath}" echo %~1 %~2 %~3 %~4 %~5`,
+      'if "%~1"=="format" goto do_format',
+      'if "%~1"=="open" goto do_open',
+      'if "%~1"=="invoke" goto do_invoke',
+      'if "%~1"=="session" goto do_session',
+      'echo {"ok":true,"value":{}}',
+      'exit /b 0',
+      ':do_format',
+      `echo ${fmtOkJson}`,
+      'exit /b 0',
+      ':do_open',
+      `type nul > "${openFlagPath}"`,
+      `echo ${openOkJson}`,
+      'exit /b 0',
+      ':do_invoke',
+      `echo ${invokeCrashJson}`,
+      'exit /b 1',
+      ':do_session',
+      'if "%~2"=="list" goto do_list',
+      'if "%~2"=="close" goto do_close',
+      'if "%~2"=="abort" goto do_abort',
+      'echo {"ok":true,"value":{}}',
+      'exit /b 0',
+      ':do_close',
+      `if exist "${closeFailFlagPath}" goto do_close_fail`,
+      `if "%~4"=="${opts.sessionId}" if exist "${openFlagPath}" del /f /q "${openFlagPath}"`,
+      `echo ${closeOkJson}`,
+      'exit /b 0',
+      ':do_close_fail',
+      `echo ${closeFailJson}`,
+      'exit /b 1',
+      ':do_abort',
+      `if "%~4"=="${opts.sessionId}" if exist "${openFlagPath}" del /f /q "${openFlagPath}"`,
+      `echo ${abortOkJson}`,
+      'exit /b 0',
+      ':do_list',
+      `if exist "${openFlagPath}" goto do_list_leaked`,
+      `echo ${listCleanJson}`,
+      'exit /b 0',
+      ':do_list_leaked',
+      `echo ${listLeakedJson}`,
+      'exit /b 0',
+      '',
+    ].join('\r\n');
+    await writeFile(cliPath, cmdBody, 'utf8');
+  } else {
+    const shBody = [
+      '#!/bin/sh',
+      `LOG_FILE=${JSON.stringify(logPath)}`,
+      `OPEN_FLAG=${JSON.stringify(openFlagPath)}`,
+      `CLOSE_FAIL_FLAG=${JSON.stringify(closeFailFlagPath)}`,
+      `TARGET_SID=${JSON.stringify(opts.sessionId)}`,
+      'printf "%s %s %s %s %s\\n" "$1" "$2" "$3" "$4" "$5" >> "$LOG_FILE"',
+      'case "$1" in',
+      '  format)',
+      `    printf '%s\\n' '${fmtOkJson}'`,
+      '    exit 0',
+      '    ;;',
+      '  open)',
+      '    : > "$OPEN_FLAG"',
+      `    printf '%s\\n' '${openOkJson}'`,
+      '    exit 0',
+      '    ;;',
+      '  invoke)',
+      `    printf '%s\\n' '${invokeCrashJson}'`,
+      '    exit 1',
+      '    ;;',
+      '  session)',
+      '    case "$2" in',
+      '      close)',
+      '        if [ -f "$CLOSE_FAIL_FLAG" ]; then',
+      `          printf '%s\\n' '${closeFailJson}'`,
+      '          exit 1',
+      '        fi',
+      '        if [ "$4" = "$TARGET_SID" ]; then rm -f "$OPEN_FLAG"; fi',
+      `        printf '%s\\n' '${closeOkJson}'`,
+      '        exit 0',
+      '        ;;',
+      '      abort)',
+      '        if [ "$4" = "$TARGET_SID" ]; then rm -f "$OPEN_FLAG"; fi',
+      `        printf '%s\\n' '${abortOkJson}'`,
+      '        exit 0',
+      '        ;;',
+      '      list)',
+      '        if [ -f "$OPEN_FLAG" ]; then',
+      `          printf '%s\\n' '${listLeakedJson}'`,
+      '        else',
+      `          printf '%s\\n' '${listCleanJson}'`,
+      '        fi',
+      '        exit 0',
+      '        ;;',
+      '    esac',
+      '    ;;',
+      'esac',
+      'printf \'{"ok":true,"value":{}}\\n\'',
+      'exit 0',
+      '',
+    ].join('\n');
+    await writeFile(cliPath, shBody, 'utf8');
+    await chmod(cliPath, 0o700);
+  }
+
+  return { cliPath, logPath, openFlagPath, closeFailFlagPath };
+}
+
+test('BUG-AUD-41 (real execFile subprocess): LcedaCliDriver isolates bridge crash as ERROR and closes or aborts sess-crash-41 with zero leaked sessions', async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), 'eda-aud41-exec-'));
+  const fixtureEprj3 = path.join(REPO_ROOT, 'fixtures', 'board-555-typec', 'Warmup_555_Breathing_LED.eprj3');
+  const targetSid = 'sess-crash-41';
+  const userGuiSid = 'user-gui-keep-41';
+
+  try {
+    const stub = await writeCrashStubCli(tmp, 'fake-cli-41', {
+      sessionId: targetSid,
+      userGuiSessionId: userGuiSid,
+    });
+
+    await writeFile(stub.logPath, '', 'utf8');
+    const driverCloseOk = new LcedaCliDriver(stub.cliPath);
+    const outCloseOk = path.join(tmp, 'out-close-ok');
+    const reportCloseOk = await judgeProject({
+      eprj3Path: fixtureEprj3,
+      outDir: outCloseOk,
+      driver: driverCloseOk,
+    });
+    assert.equal(reportCloseOk.verdict, 'ERROR');
+    assert.equal(reportCloseOk.score, 0);
+    const callsCloseOk = (await readFile(stub.logPath, 'utf8')).trim().split(/\r?\n/).map((l) => l.trim());
+    assert.ok(callsCloseOk.some((l) => l === `session close --session ${targetSid} --destroy`));
+    assert.ok(!callsCloseOk.some((l) => l.startsWith('session abort')));
+    const evalCloseOk = evaluateSessionListEnvelope(await driverCloseOk.listSessions());
+    assert.equal(evalCloseOk.ok, true);
+    assert.equal(evalCloseOk.activeSessionsRemaining, 0);
+    assert.equal((await verifyEventLedger(path.join(outCloseOk, 'events.jsonl'))).ok, true);
+
+    await writeFile(stub.closeFailFlagPath, '1', 'utf8');
+    await writeFile(stub.logPath, '', 'utf8');
+    const driverAbortFallback = new LcedaCliDriver(stub.cliPath);
+    const outAbortFallback = path.join(tmp, 'out-abort-fallback');
+    const reportAbortFallback = await judgeProject({
+      eprj3Path: fixtureEprj3,
+      outDir: outAbortFallback,
+      driver: driverAbortFallback,
+    });
+    assert.equal(reportAbortFallback.verdict, 'ERROR');
+    const callsAbort = (await readFile(stub.logPath, 'utf8')).trim().split(/\r?\n/).map((l) => l.trim());
+    const idxClose = callsAbort.findIndex((l) => l === `session close --session ${targetSid} --destroy`);
+    const idxAbort = callsAbort.findIndex((l) => l === `session abort --session ${targetSid}`);
+    assert.ok(idxClose >= 0 && idxAbort > idxClose);
+    const evalAbort = evaluateSessionListEnvelope(await driverAbortFallback.listSessions());
+    assert.equal(evalAbort.ok, true);
+    assert.equal(evalAbort.activeSessionsRemaining, 0);
+    assert.equal((await verifyEventLedger(path.join(outAbortFallback, 'events.jsonl'))).ok, true);
+
+    await writeFile(stub.logPath, '', 'utf8');
+    const driverReject = new LcedaCliDriver(stub.cliPath);
+    driverReject.invokeCode = async (sid) => {
+      assert.equal(sid, targetSid);
+      throw new Error('BRIDGE_CRASH_ECONNRESET');
+    };
+    const outReject = path.join(tmp, 'out-invoke-reject');
+    const reportReject = await judgeProject({
+      eprj3Path: fixtureEprj3,
+      outDir: outReject,
+      driver: driverReject,
+    });
+    assert.equal(reportReject.verdict, 'ERROR');
+    const evalReject = evaluateSessionListEnvelope(await driverReject.listSessions());
+    assert.equal(evalReject.ok, true);
+    assert.equal(evalReject.activeSessionsRemaining, 0);
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
