@@ -24,13 +24,18 @@ export const DEFAULT_CHECK_FILES = [
   'docs/JUDGES_GUIDE.md',
   'AGENTS.md',
   'docs/ACCEPTANCE.md',
+  'docs/ARCHITECTURE.md',
   'docs/BENCHMARK_COMPARISON.md',
   'docs/COMPETITION_AUDIT.md',
+  'docs/CROSS_PLATFORM_REPORT.md',
   'docs/DUAL_MCP_SYNERGY.md',
   'docs/FORMAL_VERIFICATION.md',
 ];
 
 export const HISTORICAL_CHECK_FILES = ['docs/DEMO_VIDEO_SCRIPT.md'];
+
+export const HISTORICAL_BASELINE_START_MARKER = '<!-- HISTORICAL_BASELINE_START -->';
+export const HISTORICAL_BASELINE_END_MARKER = '<!-- HISTORICAL_BASELINE_END -->';
 
 export const COMPETITION_TAG_FILES = [
   'README.md',
@@ -38,6 +43,7 @@ export const COMPETITION_TAG_FILES = [
   'docs/ACCEPTANCE.md',
   'docs/BENCHMARK_COMPARISON.md',
   'docs/COMPETITION_AUDIT.md',
+  'docs/CROSS_PLATFORM_REPORT.md',
   'docs/DUAL_MCP_SYNERGY.md',
   'docs/FORMAL_VERIFICATION.md',
   'docs/DEMO_VIDEO_SCRIPT.md',
@@ -58,6 +64,21 @@ function escapeRegex(literal) {
 
 export function stripEmbeddedDataUris(text) {
   return text.replace(/data:[a-zA-Z0-9/+.-]+;base64,[A-Za-z0-9+/=\s]+/g, 'data:embedded;base64,REDACTED');
+}
+
+export function stripHistoricalBaselineBlocks(text) {
+  const startRe = /<!--\s*HISTORICAL_BASELINE_START\s*-->/g;
+  const endRe = /<!--\s*HISTORICAL_BASELINE_END\s*-->/g;
+  const starts = [...text.matchAll(startRe)];
+  const ends = [...text.matchAll(endRe)];
+  const balanced =
+    starts.length === ends.length &&
+    starts.every((s, idx) => s.index < ends[idx].index && (idx === 0 || ends[idx - 1].index < s.index));
+  const stripped = text.replace(
+    /<!--\s*HISTORICAL_BASELINE_START\s*-->[\s\S]*?<!--\s*HISTORICAL_BASELINE_END\s*-->/g,
+    '',
+  );
+  return { stripped, blockCount: starts.length, balanced };
 }
 
 export function buildPrivateLeakRules(denylistEnv = process.env.EDA_BENCH_PRIVATE_DENYLIST) {
@@ -217,7 +238,14 @@ export function checkDocText(docLabel, text, metrics, options = {}) {
   }
 
   // 3. Historical documents (e.g., recorded v0.8 demo video script) must carry explicit version & date baseline notice
-  //    instead of fabricating unrecorded metrics.
+  //    AND wrap ONLY the historical baseline snapshot inside <!-- HISTORICAL_BASELINE_START --> ... <!-- HISTORICAL_BASELINE_END -->.
+  //    Never skip the whole file: any stale "current" capability metric outside historical markers MUST still be caught!
+  const histExtract = stripHistoricalBaselineBlocks(text);
+  if (!histExtract.balanced) {
+    errors.push(
+      `${docLabel}: unbalanced ${HISTORICAL_BASELINE_START_MARKER} / ${HISTORICAL_BASELINE_END_MARKER} markers`,
+    );
+  }
   if (isHistorical) {
     const hasBaselineTag = /<!--\s*eda-bench:historical-baseline\s+version=v\d+\.\d+(?:\.\d+)?\s+date=202\d-\d{2}-\d{2}\s*-->/i.test(text);
     const hasVisibleNotice = /(?:历史基线声明|Historical Baseline Notice)/i.test(text);
@@ -226,11 +254,16 @@ export function checkDocText(docLabel, text, metrics, options = {}) {
         `${docLabel}: historical baseline document must include both an explicit baseline metadata comment (version + date) and visible historical notice`,
       );
     }
-    return errors;
+    if (histExtract.blockCount === 0) {
+      errors.push(
+        `${docLabel}: historical baseline document must wrap its historical section in ${HISTORICAL_BASELINE_START_MARKER} ... ${HISTORICAL_BASELINE_END_MARKER}`,
+      );
+    }
   }
 
+  const metricText = histExtract.stripped;
   const checkNumericPattern = (label, re, expected) => {
-    for (const m of text.matchAll(re)) {
+    for (const m of metricText.matchAll(re)) {
       const found = Number.parseInt(m[1], 10);
       if (Number.isFinite(found) && found !== expected) {
         errors.push(`${docLabel}: stale ${label} "${m[0].trim()}" (found ${found}, canonical=${expected})`);
@@ -250,7 +283,7 @@ export function checkDocText(docLabel, text, metrics, options = {}) {
   checkNumericPattern('mcpToolsCount', /(\d+)\s*(?:MCP\s*Tools|个原生\s*Tools|个?工具\s*`?eda-bench mcp`?)/gi, metrics.mcpToolsCount);
 
   const checkMcpTriple = (label, re) => {
-    for (const m of text.matchAll(re)) {
+    for (const m of metricText.matchAll(re)) {
       const tools = Number.parseInt(m[1], 10);
       const resources = Number.parseInt(m[2], 10);
       const prompts = Number.parseInt(m[3], 10);
@@ -285,7 +318,7 @@ export function checkDocText(docLabel, text, metrics, options = {}) {
   checkNumericPattern('realWorldBoardsCount', /(\d+)\s*块真实\s*MIT/g, metrics.realWorldBoardsCount);
 
   // Check 3-OS Oracle trial ratio (e.g., 360/360) without tripping on unit test ratios
-  for (const m of text.matchAll(/(?:3-OS|三端)[^。\n]{0,80}?(\d{3,4})\s*\/\s*(\d{3,4})/g)) {
+  for (const m of metricText.matchAll(/(?:3-OS|三端)[^。\n]{0,80}?(\d{3,4})\s*\/\s*(\d{3,4})/g)) {
     const num = Number.parseInt(m[1], 10);
     const den = Number.parseInt(m[2], 10);
     if (num !== metrics.crossOsTrialsCount || den !== metrics.crossOsTrialsCount) {

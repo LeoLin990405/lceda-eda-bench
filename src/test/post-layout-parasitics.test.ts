@@ -4,8 +4,9 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { buildActivePowerChainDeck } from '../core/active-spice.js';
+import { solveNetEffectiveDcResistanceOhm } from '../core/pcb-copper-graph.js';
 import type { CopperSegmentMm, PcbCopperPour, WorldPadMm } from '../core/pcb-geometry-deep.js';
-import { parseEpcb2Geometry, type ParsedPcbGeometry, type PcbNetRoutingStats } from '../core/pcb-layout-quality.js';
+import { parseEpcb2Geometry, type ParsedPcbGeometry, type PcbNetRoutingStats, type PcbViaMm } from '../core/pcb-layout-quality.js';
 import { parseEpcb2StackupSummary } from '../core/pcb-stackup.js';
 import {
   computeCopperSegmentParasitics,
@@ -25,6 +26,7 @@ function makeSyntheticPcb(opts: {
   pours?: PcbCopperPour[];
   worldPads?: WorldPadMm[];
   viasByNet?: Record<string, number>;
+  vias?: PcbViaMm[];
 }): ParsedPcbGeometry {
   const segments = opts.segments ?? [];
   const pours = opts.pours ?? [];
@@ -73,6 +75,7 @@ function makeSyntheticPcb(opts: {
     globalMinTrackWidthMm: segments.length > 0 ? Math.min(...segments.map((s) => s.widthMm)) : null,
     globalMinViaHoleMm: null,
     boardOutlineMm: { widthMm: 50, heightMm: 40 },
+    ...(opts.vias ? { vias: opts.vias } : {}),
     deep: {
       segments,
       arcs: [],
@@ -380,32 +383,163 @@ test('traceGroundReturnPath & evaluateReturnPathContinuity: same-layer solid pou
   assert.equal(brokenEval.traces[0]!.connected, false);
   assert.ok(brokenEval.findings.some((f) => f.code === 'RETURN_PATH_DISCONNECTED' && f.severity === 'error'));
 
-  // 3. Inferred via from cross-layer shared segment endpoints (no viaLocations passed)
-  const inferredViaPcb = makeSyntheticPcb({
+  // 3. BUG-R2-04 strict physical cross-layer connectivity: NO fabricated vias by default!
+  const crossLayerNoViaPcb = makeSyntheticPcb({
     worldPads: [makePad('U4', '1', 1, 0, 0), makePad('J4', '1', 2, 10, 0)],
     segments: [
       { netName: 'GND', layerId: 1, x1Mm: 0, y1Mm: 0, x2Mm: 5, y2Mm: 0, widthMm: 0.3 },
       { netName: 'GND', layerId: 2, x1Mm: 5, y1Mm: 0, x2Mm: 10, y2Mm: 0, widthMm: 0.3 },
     ],
   });
-  const infTrace = traceGroundReturnPath(inferredViaPcb, {
-    id: 'inferred-via',
-    netName: 'GND',
-    fromDesignator: 'U4',
-    fromPin: '1',
-    toDesignator: 'J4',
-    toPin: '1',
-  });
-  assert.equal(infTrace.connected, true);
-  assert.equal(infTrace.shortestPathMm, 10);
-  assert.equal(infTrace.layerTransitions, 1);
-  assert.deepEqual(infTrace.layersTraversed, [1, 2]);
-  assert.equal(infTrace.sameLayerContinuous, false);
+  const crossSpec = { id: 'cross-layer-gnd', netName: 'GND', fromDesignator: 'U4', fromPin: '1', toDesignator: 'J4', toPin: '1' };
+  const noViaEval = evaluateReturnPathContinuity(crossLayerNoViaPcb, [crossSpec]);
+  assert.equal(noViaEval.status, 'FAIL');
+  assert.equal(noViaEval.passed, false);
+  assert.equal(noViaEval.traces[0]!.connected, false);
+  assert.ok(noViaEval.findings.some((f) => f.code === 'RETURN_PATH_DISCONNECTED' && f.severity === 'error'));
 
-  // 4. Null PCB -> SKIPPED
+  // With a real parsed pcb.vias entry at (5,0) -> CONNECTED across L1->L2 with verified_physical evidence
+  const crossLayerWithRealViaPcb = makeSyntheticPcb({
+    worldPads: [makePad('U4', '1', 1, 0, 0), makePad('J4', '1', 2, 10, 0)],
+    segments: [
+      { netName: 'GND', layerId: 1, x1Mm: 0, y1Mm: 0, x2Mm: 5, y2Mm: 0, widthMm: 0.3 },
+      { netName: 'GND', layerId: 2, x1Mm: 5, y1Mm: 0, x2Mm: 10, y2Mm: 0, widthMm: 0.3 },
+    ],
+    vias: [{ netName: 'GND', xMm: 5, yMm: 0, holeMm: 0.3, outerMm: 0.6 }],
+  });
+  const viaTrace = traceGroundReturnPath(crossLayerWithRealViaPcb, crossSpec);
+  assert.equal(viaTrace.connected, true);
+  assert.equal(viaTrace.shortestPathMm, 10);
+  assert.equal(viaTrace.layerTransitions, 1);
+  assert.deepEqual(viaTrace.layersTraversed, [1, 2]);
+  assert.equal(viaTrace.sameLayerContinuous, false);
+  assert.equal(viaTrace.evidenceLevel, 'verified_physical');
+
+  // Explicit opt-in allowInferredVias: true tags inferred_unverified (NEVER default)
+  const optInTrace = traceGroundReturnPath(crossLayerNoViaPcb, crossSpec, { allowInferredVias: true });
+  assert.equal(optInTrace.connected, true);
+  assert.equal(optInTrace.layerTransitions, 1);
+  assert.equal(optInTrace.evidenceLevel, 'inferred_unverified');
+
+  // 4. BUG-R2-04 Codex exact 0.22mm air-gap repro: two 0.10mm traces separated by 0.22mm center-to-center (0.12mm air gap) MUST NOT bridge!
+  const airGapPcb = makeSyntheticPcb({
+    worldPads: [makePad('U5', '1', 1, 0, 0, 0.2), makePad('J5', '1', 1, 10, 0, 0.2)],
+    segments: [
+      { netName: 'GND', layerId: 1, x1Mm: 0, y1Mm: 0, x2Mm: 5, y2Mm: 0, widthMm: 0.1 },
+      { netName: 'GND', layerId: 1, x1Mm: 5.22, y1Mm: 0, x2Mm: 10, y2Mm: 0, widthMm: 0.1 },
+    ],
+  });
+  const airGapEval = evaluateReturnPathContinuity(airGapPcb, [
+    { id: 'air-gap-022', netName: 'GND', fromDesignator: 'U5', fromPin: '1', toDesignator: 'J5', toPin: '1' },
+  ]);
+  assert.equal(airGapEval.status, 'FAIL');
+  assert.equal(airGapEval.passed, false);
+  assert.equal(airGapEval.traces[0]!.connected, false);
+  assert.ok(airGapEval.findings.some((f) => f.code === 'RETURN_PATH_DISCONNECTED' && f.severity === 'error'));
+
+  // Parallel 0.10mm traces offset by 0.22mm in Y (0.12mm air gap) also MUST NOT bridge
+  const parallelGapPcb = makeSyntheticPcb({
+    worldPads: [makePad('U6', '1', 1, 0, 0, 0.08), makePad('J6', '1', 1, 10, 0.22, 0.08)],
+    segments: [
+      { netName: 'GND', layerId: 1, x1Mm: 0, y1Mm: 0, x2Mm: 10, y2Mm: 0, widthMm: 0.1 },
+      { netName: 'GND', layerId: 1, x1Mm: 0, y1Mm: 0.22, x2Mm: 10, y2Mm: 0.22, widthMm: 0.1 },
+    ],
+  });
+  const parGapEval = evaluateReturnPathContinuity(parallelGapPcb, [
+    { id: 'par-gap-022', netName: 'GND', fromDesignator: 'U6', fromPin: '1', toDesignator: 'J6', toPin: '1' },
+  ]);
+  assert.equal(parGapEval.status, 'FAIL');
+  assert.equal(parGapEval.traces[0]!.connected, false);
+  assert.ok(parGapEval.findings.some((f) => f.code === 'RETURN_PATH_DISCONNECTED'));
+
+  // 5. Null PCB -> SKIPPED
   const skipped = evaluateReturnPathContinuity(null, [solidSpec]);
   assert.equal(skipped.status, 'SKIPPED');
   assert.equal(skipped.passed, true);
+});
+
+test('BUG-R2-05 KCL nodal conductance solver: parallel twin paths halve resistance, dangling stub unchanged, missing GND unverified, heuristic cap', () => {
+  // Codex exact P2 repro: 100mm x 0.5mm @ 1oz, 25C = 97.8864 mOhm + GND 10mm x 1mm = 4.89432 mOhm
+  const makeBranch = (yOffset: number): CopperSegmentMm[] => [
+    { netName: 'VBUS_5V', layerId: 1, x1Mm: 0, y1Mm: 0, x2Mm: 0, y2Mm: yOffset, widthMm: 0.5 },
+    { netName: 'VBUS_5V', layerId: 1, x1Mm: 0, y1Mm: yOffset, x2Mm: 90, y2Mm: yOffset, widthMm: 0.5 },
+    { netName: 'VBUS_5V', layerId: 1, x1Mm: 90, y1Mm: yOffset, x2Mm: 90, y2Mm: 0, widthMm: 0.5 },
+  ];
+  const gndSeg: CopperSegmentMm = { netName: 'GND', layerId: 1, x1Mm: 0, y1Mm: 20, x2Mm: 10, y2Mm: 20, widthMm: 1.0 };
+
+  // 1. Single branch @ 1A -> R_pwr = 97.8864 mOhm, loop IR drop = 102.781 mV (WARN on 5V rail)
+  const singlePcb = makeSyntheticPcb({ segments: [...makeBranch(5), gndSeg] });
+  const singleRes = evaluatePostRoutePowerDrop({ pcb: singlePcb, defaultLoadCurrentA: 1.0, tempC: 25 });
+  assert.equal(singleRes.status, 'WARN');
+  assert.equal(singleRes.evidenceLevel, 'solved_network');
+  const singleCheck = singleRes.powerDropChecks[0]!;
+  assert.equal(singleCheck.estimationMethod, 'nodal_solved');
+  assert.equal(singleCheck.evidenceLevel, 'solved_network');
+  assert.equal(singleCheck.returnPathStatus, 'nodal_solved');
+  assert.ok(Math.abs((singleCheck.powerResistanceOhm ?? 0) - 0.097886) < 1e-5);
+  assert.ok(Math.abs((singleCheck.returnResistanceOhm ?? 0) - 0.004894) < 1e-5);
+  assert.ok(Math.abs(singleCheck.irDropMv - 102.781) <= 0.002, `Expected ~102.781mV, got ${singleCheck.irDropMv}`);
+
+  // 2. Parallel twin paths path(5) + path(-5) -> R_pwr = 48.9432 mOhm (EXACTLY half!), loop = 53.838 mV < single
+  const parallelPcb = makeSyntheticPcb({ segments: [...makeBranch(5), ...makeBranch(-5), gndSeg] });
+  const parallelRes = evaluatePostRoutePowerDrop({ pcb: parallelPcb, defaultLoadCurrentA: 1.0, tempC: 25 });
+  assert.equal(parallelRes.status, 'WARN');
+  assert.equal(parallelRes.evidenceLevel, 'solved_network');
+  const parCheck = parallelRes.powerDropChecks[0]!;
+  assert.equal(parCheck.estimationMethod, 'nodal_solved');
+  assert.ok(Math.abs((parCheck.powerResistanceOhm ?? 0) - 0.048943) < 1e-5);
+  assert.ok(Math.abs(parCheck.irDropMv - 53.838) <= 0.002, `Expected ~53.838mV, got ${parCheck.irDropMv}`);
+  assert.ok(parCheck.irDropMv < singleCheck.irDropMv * 0.6, 'Parallel twin paths must strictly lower IR drop vs single branch');
+
+  // 3. Adding a dangling open stub leaves effective resistance 100% unchanged!
+  const stubSeg: CopperSegmentMm = { netName: 'VBUS_5V', layerId: 1, x1Mm: 0, y1Mm: 0, x2Mm: -25, y2Mm: 0, widthMm: 0.5 };
+  const stubPcb = makeSyntheticPcb({ segments: [...makeBranch(5), ...makeBranch(-5), stubSeg, gndSeg] });
+  const stubEval = evaluatePostRoutePowerDrop({ pcb: stubPcb, defaultLoadCurrentA: 1.0, tempC: 25 });
+  assert.equal(stubEval.powerDropChecks[0]!.irDropMv, parCheck.irDropMv);
+  const solNoStub = solveNetEffectiveDcResistanceOhm(parallelPcb, 'VBUS_5V', { sourceNode: { xMm: 0, yMm: 0 }, loadNode: { xMm: 90, yMm: 0 } });
+  const solWithStub = solveNetEffectiveDcResistanceOhm(stubPcb, 'VBUS_5V', { sourceNode: { xMm: 0, yMm: 0 }, loadNode: { xMm: 90, yMm: 0 } });
+  assert.equal(solNoStub.solved, true);
+  assert.equal(solWithStub.solved, true);
+  assert.ok(Math.abs(solNoStub.resistanceOhm! - solWithStub.resistanceOhm!) < 1e-12);
+  assert.ok(solWithStub.seriesSumResistanceOhm > solWithStub.resistanceOhm! * 4);
+
+  // 4. Non-series-parallel asymmetric Wheatstone bridge solved exactly by Gaussian elimination
+  // R1(src->a)=10mm/1mm=10sq, R2(src->b)=20mm/1mm=20sq, R3(a->load)=20sq, R4(b->load)=10sq, R5(a->b)=10sq => R_eff = 14sq
+  const bridgePcb = makeSyntheticPcb({
+    segments: [
+      { netName: 'VDD_3V3', layerId: 1, x1Mm: 0, y1Mm: 0, x2Mm: 10, y2Mm: 0, widthMm: 1.0 },
+      { netName: 'VDD_3V3', layerId: 1, x1Mm: 0, y1Mm: 0, x2Mm: 0, y2Mm: 20, widthMm: 1.0 },
+      { netName: 'VDD_3V3', layerId: 1, x1Mm: 10, y1Mm: 0, x2Mm: 10, y2Mm: 20, widthMm: 1.0 },
+      { netName: 'VDD_3V3', layerId: 1, x1Mm: 0, y1Mm: 20, x2Mm: 10, y2Mm: 20, widthMm: 1.0 },
+      { netName: 'VDD_3V3', layerId: 1, x1Mm: 10, y1Mm: 0, x2Mm: 0, y2Mm: 20, widthMm: Math.hypot(10, 20) / 10 },
+    ],
+  });
+  const bridgeSol = solveNetEffectiveDcResistanceOhm(bridgePcb, 'VDD_3V3', { sourceNode: { xMm: 0, yMm: 0 }, loadNode: { xMm: 10, yMm: 20 } });
+  const rSheet = computeCopperSegmentParasitics({ lengthMm: 1, widthMm: 1, copperOz: 1, tempC: 25 }).resistanceOhm;
+  assert.equal(bridgeSol.solved, true);
+  assert.ok(Math.abs(bridgeSol.resistanceOhm! - 14 * rSheet) < 1e-10, `Expected 14*R_sheet=${14 * rSheet}, got ${bridgeSol.resistanceOhm}`);
+
+  // 5. Missing GND return net -> returnResistanceOhm: null, returnPathStatus: 'missing_unverified', evidenceLevel: 'heuristic_estimate'
+  const noGndPcb = makeSyntheticPcb({ segments: makeBranch(5) });
+  const noGndRes = evaluatePostRoutePowerDrop({ pcb: noGndPcb, defaultLoadCurrentA: 2.0, tempC: 25 });
+  assert.equal(noGndRes.evidenceLevel, 'heuristic_estimate');
+  assert.equal(noGndRes.status, 'WARN', 'Missing GND heuristic estimate must cap at WARN, never hard FAIL');
+  assert.equal(noGndRes.passed, true);
+  assert.equal(noGndRes.powerDropChecks[0]!.returnResistanceOhm, null);
+  assert.equal(noGndRes.powerDropChecks[0]!.returnPathStatus, 'missing_unverified');
+  assert.equal(noGndRes.powerDropChecks[0]!.evidenceLevel, 'heuristic_estimate');
+
+  // 6. Task-agnostic audit without explicit load current -> heuristic_estimate, capped at WARN even on thin long trace
+  const thinPcb = makeSyntheticPcb({
+    segments: [
+      { netName: 'VDD_3V3', layerId: 1, x1Mm: 0, y1Mm: 0, x2Mm: 60, y2Mm: 0, widthMm: 0.15 },
+      { netName: 'GND', layerId: 1, x1Mm: 0, y1Mm: 5, x2Mm: 60, y2Mm: 5, widthMm: 0.15 },
+    ],
+  });
+  const genericAudit = evaluatePostRoutePowerDrop({ pcb: thinPcb });
+  assert.equal(genericAudit.evidenceLevel, 'heuristic_estimate');
+  assert.equal(genericAudit.status, 'WARN');
+  assert.equal(genericAudit.passed, true);
 });
 
 test('Real 4-layer fixture (board-4layer-usb-sensor-hub/pcb/PCB1.epcb2): parasitic extraction & power drop', async () => {
@@ -426,9 +560,11 @@ test('Real 4-layer fixture (board-4layer-usb-sensor-hub/pcb/PCB1.epcb2): parasit
   }
   assert.equal(parasitics.VDD_3V3!.viaCount, 4);
   assert.equal(parasitics.GND!.viaCount, 10);
+  assert.ok(Array.isArray(pcb.vias) && pcb.vias.length === pcb.totalVias && pcb.vias.length > 0, 'Expected parsed real pcb.vias coordinates');
 
   const powerDrop = evaluatePostRoutePowerDrop({ pcb, stackup, defaultLoadCurrentA: 0.35, tempC: 25 });
   assert.notEqual(powerDrop.status, 'SKIPPED');
+  assert.equal(powerDrop.evidenceLevel, 'solved_network');
   const checkedNets = powerDrop.powerDropChecks.map((c) => c.powerNet).sort();
   assert.deepEqual(checkedNets, ['VBUS_RAW', 'VDD_3V3', 'VIN_5V']);
   for (const check of powerDrop.powerDropChecks) {

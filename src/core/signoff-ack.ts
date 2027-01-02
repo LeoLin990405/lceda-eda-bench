@@ -1,11 +1,12 @@
 import type { PickAndPlaceAnalysis } from './dfm-parser.js';
 import type { DeratingProfile, FabGateStatus, FabSignOffGateResult, HumanSignOffItem } from './fab-verify.js';
+import type { PhysicalGateStatus } from './mechanical-fit.js';
 import type { BomRow } from './netlist-parser.js';
 import type { Verdict } from './types.js';
 
 export type EffectiveFabGateStatus = 'PASS' | 'NEEDS_SIGN_OFF' | 'FAIL' | 'ERROR';
 export type InvalidSignOffAckReason = 'BOARD_HASH_MISMATCH' | 'PROFILE_TOO_WEAK' | 'MISSING_METADATA' | 'REVOKED';
-export type PcbaReleaseStatus = 'READY' | 'NEEDS_SIGN_OFF' | 'BLOCKED_FAIL' | 'BLOCKED_ERROR';
+export type PcbaReleaseStatus = 'READY' | 'NEEDS_SIGN_OFF' | 'BLOCKED_FAIL' | 'BLOCKED_INCONCLUSIVE' | 'BLOCKED_ERROR';
 
 export interface SignOffAckRecord {
   id: string; itemId: string; boardFingerprint: string; profile: DeratingProfile;
@@ -21,6 +22,7 @@ export interface SignOffEvaluationResult {
   rawGateStatus: FabGateStatus; effectiveGateStatus: EffectiveFabGateStatus; releaseReady: boolean;
   profile: DeratingProfile; boardFingerprint: string; ledgerValid: boolean; ledgerError?: string;
   requiredCount: number; signedOffCount: number;
+  requiredItems: HumanSignOffItem[]; advisoryItems: HumanSignOffItem[];
   acceptedAcks: SignOffAckRecord[]; rejectedAcks: RejectedSignOffAck[];
   pendingItems: HumanSignOffItem[]; summary: string;
 }
@@ -28,6 +30,7 @@ export interface SignOffEvaluationResult {
 export interface PcbaReleaseGateInput {
   judgeVerdict: Verdict; signOff: SignOffEvaluationResult;
   hasGerber: boolean; hasBom: boolean; hasPnp: boolean;
+  physicalGateStatus?: PhysicalGateStatus; physicalBlockingReasons?: string[];
 }
 export interface PcbaReleaseEligibility { allowed: boolean; status: PcbaReleaseStatus; blockingReasons: string[]; }
 export interface PcbaManifestFileEntry { path: string; bytes: number; sha256: string; required: boolean; }
@@ -162,12 +165,16 @@ export function evaluateSignOffAgainstFabGate(
     ledgerValid: opts.ledgerValid,
   };
 
+  const isRawPass = fabGate.gateStatus === 'PASS' && fabGate.dnpLeakedInPnp.length === 0;
+  const reqItems: HumanSignOffItem[] = isRawPass ? [] : [...fabGate.humanSignOffItems];
+  const advItems: HumanSignOffItem[] = isRawPass ? [...fabGate.humanSignOffItems] : [];
+
   if (!opts.ledgerValid) {
     const ledgerError = opts.ledgerError ?? 'Sign-off ledger integrity verification failed.';
     return {
       ...base, effectiveGateStatus: 'ERROR', releaseReady: false, ledgerError,
-      requiredCount: fabGate.humanSignOffItems.length, signedOffCount: 0,
-      acceptedAcks: [], rejectedAcks: [], pendingItems: [...fabGate.humanSignOffItems],
+      requiredCount: reqItems.length, signedOffCount: 0, requiredItems: reqItems, advisoryItems: advItems,
+      acceptedAcks: [], rejectedAcks: [], pendingItems: [...reqItems],
       summary: `Sign-Off Gate ERROR: ledger invalid (${ledgerError}).`,
     };
   }
@@ -195,43 +202,43 @@ export function evaluateSignOffAgainstFabGate(
   const acceptedAcks = [...activeByItemId.values()].sort((a, b) => cmpAscii(a.itemId, b.itemId));
 
   if (fabGate.gateStatus === 'FAIL' || fabGate.dnpLeakedInPnp.length > 0) {
-    const pendingItems = fabGate.humanSignOffItems.filter((i) => !activeByItemId.has(i.id.trim()));
+    const pendingItems = reqItems.filter((i) => !activeByItemId.has(i.id.trim()));
     return {
       ...base, effectiveGateStatus: 'FAIL', releaseReady: false,
-      requiredCount: fabGate.humanSignOffItems.length,
-      signedOffCount: fabGate.humanSignOffItems.length - pendingItems.length,
-      acceptedAcks, rejectedAcks, pendingItems,
+      requiredCount: reqItems.length, signedOffCount: reqItems.length - pendingItems.length,
+      requiredItems: reqItems, advisoryItems: advItems, acceptedAcks, rejectedAcks, pendingItems,
       summary: `Sign-Off Gate FAIL (${fabGate.profile}): hard fab errors cannot be waived by human sign-off.`,
     };
   }
 
-  if (fabGate.gateStatus === 'PASS') {
+  if (isRawPass) {
     return {
       ...base, effectiveGateStatus: 'PASS', releaseReady: true,
       requiredCount: 0, signedOffCount: acceptedAcks.length,
-      acceptedAcks, rejectedAcks, pendingItems: [],
+      requiredItems: [], advisoryItems: advItems, acceptedAcks, rejectedAcks, pendingItems: [],
       summary: `Sign-Off Gate PASS (${fabGate.profile}): no blocking manufacturing anomalies.`,
     };
   }
 
-  const requiredItems = fabGate.humanSignOffItems;
-  const pendingItems = requiredItems.filter((i) => !activeByItemId.has(i.id.trim()));
-  const signedOffCount = requiredItems.length - pendingItems.length;
-  const allSignedOff = requiredItems.length > 0 && pendingItems.length === 0;
+  const pendingItems = reqItems.filter((i) => !activeByItemId.has(i.id.trim()));
+  const signedOffCount = reqItems.length - pendingItems.length;
+  const allSignedOff = reqItems.length > 0 && pendingItems.length === 0;
   return {
     ...base,
     effectiveGateStatus: allSignedOff ? 'PASS' : 'NEEDS_SIGN_OFF',
     releaseReady: allSignedOff,
-    requiredCount: requiredItems.length,
+    requiredCount: reqItems.length,
     signedOffCount,
+    requiredItems: reqItems,
+    advisoryItems: advItems,
     acceptedAcks,
     rejectedAcks,
     pendingItems,
     summary: allSignedOff
-      ? `Sign-Off Gate PASS (${fabGate.profile}): all ${signedOffCount}/${requiredItems.length} human sign-off item(s) verified.`
-      : requiredItems.length === 0
+      ? `Sign-Off Gate PASS (${fabGate.profile}): all ${signedOffCount}/${reqItems.length} human sign-off item(s) verified.`
+      : reqItems.length === 0
         ? `Sign-Off Gate NEEDS_SIGN_OFF (${fabGate.profile}): unresolved sign-off state with 0 declared items.`
-        : `Sign-Off Gate NEEDS_SIGN_OFF (${fabGate.profile}): ${signedOffCount}/${requiredItems.length} signed off; pending: ${pendingItems.map((i) => i.id).join(', ')}.`,
+        : `Sign-Off Gate NEEDS_SIGN_OFF (${fabGate.profile}): ${signedOffCount}/${reqItems.length} signed off; pending: ${pendingItems.map((i) => i.id).join(', ')}.`,
   };
 }
 
@@ -311,7 +318,7 @@ export function buildJlcBomCsv(bom: BomRow[], dnpDesignators: string[]): JlcBomC
   return { csv: `${lines.join('\n')}\n`, lineCount: rows.length, strippedDesignators: [...stripped].sort(cmpAscii) };
 }
 
-/** Evaluates final PCBA release pack eligibility from judge verdict, sign-off evaluation, and fab artifacts. */
+/** Evaluates final PCBA release pack eligibility (strict 4-state precedence: ERROR > FAIL > INCONCLUSIVE > NEEDS_SIGN_OFF > READY). */
 export function evaluatePcbaReleaseGate(input: PcbaReleaseGateInput): PcbaReleaseEligibility {
   const blockingReasons: string[] = [];
   const hasError = input.judgeVerdict === 'ERROR' || !input.signOff.ledgerValid || input.signOff.effectiveGateStatus === 'ERROR';
@@ -320,28 +327,45 @@ export function evaluatePcbaReleaseGate(input: PcbaReleaseGateInput): PcbaReleas
     blockingReasons.push(`Sign-off ledger error: ${input.signOff.ledgerError ?? 'corrupt or tampered sign-off ledger'}.`);
   }
 
+  const physFail = input.physicalGateStatus === 'FAIL';
+  const physSignOff = input.physicalGateStatus === 'NEEDS_SIGN_OFF';
   const hasFail =
-    (input.judgeVerdict !== 'PASS' && input.judgeVerdict !== 'ERROR') ||
-    input.signOff.effectiveGateStatus === 'FAIL' ||
+    input.judgeVerdict === 'FAIL' || input.signOff.effectiveGateStatus === 'FAIL' || physFail ||
     !input.hasGerber || !input.hasBom || !input.hasPnp;
-  if (input.judgeVerdict !== 'PASS' && input.judgeVerdict !== 'ERROR') {
-    blockingReasons.push(`Judge verdict is ${input.judgeVerdict} (must be PASS for PCBA release).`);
-  }
-  if (input.signOff.effectiveGateStatus === 'FAIL') {
-    blockingReasons.push('Fab Sign-Off Gate is FAIL (hard manufacturing errors cannot be waived).');
+  if (input.judgeVerdict === 'FAIL') blockingReasons.push('Judge verdict is FAIL (must be PASS for PCBA release).');
+  if (input.signOff.effectiveGateStatus === 'FAIL') blockingReasons.push('Fab Sign-Off Gate is FAIL (hard manufacturing errors cannot be waived).');
+  if (physFail) {
+    if (input.physicalBlockingReasons?.length) blockingReasons.push(...input.physicalBlockingReasons);
+    else blockingReasons.push('Physical closure gate is FAIL (confirmed mechanical fit / post-layout PI / return-path error).');
   }
   if (!input.hasGerber) blockingReasons.push('Missing required Gerber archive (gerber.zip).');
   if (!input.hasBom) blockingReasons.push('Missing required BOM CSV artifact.');
   if (!input.hasPnp) blockingReasons.push('Missing required Pick&Place CSV artifact.');
 
-  const needsSignOff = input.signOff.effectiveGateStatus === 'NEEDS_SIGN_OFF' || (!hasError && !hasFail && !input.signOff.releaseReady);
-  if (needsSignOff) {
+  const isInconclusive = input.judgeVerdict === 'INCONCLUSIVE';
+  if (isInconclusive) blockingReasons.push('Judge verdict is INCONCLUSIVE (incomplete verification evidence; must be PASS for PCBA release).');
+
+  const fabNeedsSignOff = input.signOff.effectiveGateStatus === 'NEEDS_SIGN_OFF' || (!hasError && !hasFail && !isInconclusive && !input.signOff.releaseReady);
+  if (fabNeedsSignOff) {
     const pendingList = input.signOff.pendingItems.map((i) => i.id).join(', ');
     blockingReasons.push(
       pendingList ? `Pending human sign-off for ${input.signOff.pendingItems.length} item(s): ${pendingList}.` : 'Pending human sign-off before PCBA release.',
     );
   }
+  if (physSignOff) {
+    if (input.physicalBlockingReasons?.length) blockingReasons.push(...input.physicalBlockingReasons);
+    else blockingReasons.push('Physical closure gate is NEEDS_SIGN_OFF (unconfirmed fallback-box clearance requires real footprint courtyard verification).');
+  }
+  const needsSignOff = fabNeedsSignOff || physSignOff;
 
-  const status: PcbaReleaseStatus = hasError ? 'BLOCKED_ERROR' : hasFail ? 'BLOCKED_FAIL' : needsSignOff ? 'NEEDS_SIGN_OFF' : 'READY';
+  const status: PcbaReleaseStatus = hasError
+    ? 'BLOCKED_ERROR'
+    : hasFail
+      ? 'BLOCKED_FAIL'
+      : isInconclusive
+        ? 'BLOCKED_INCONCLUSIVE'
+        : needsSignOff
+          ? 'NEEDS_SIGN_OFF'
+          : 'READY';
   return { allowed: status === 'READY' && blockingReasons.length === 0, status, blockingReasons };
 }

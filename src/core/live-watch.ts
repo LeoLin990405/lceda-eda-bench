@@ -211,6 +211,14 @@ export function computeWatchDelta(
 ): WatchCycleDelta {
   if (!prev) {
     const ok = next.verdict === 'PASS' && !next.decisionBlocked;
+    const lockSuffix = next.decisionBlocked ? ` · 决策锁拦截 ${next.decisionViolations.length} 项` : '';
+    const headline = ok
+      ? `基线就绪：${next.verdict} (${next.score}/100) · 决策锁安全`
+      : next.verdict === 'ERROR'
+        ? `基线环境/桥接异常：ERROR (${next.score}/100)${lockSuffix}`
+        : next.verdict === 'INCONCLUSIVE'
+          ? `基线校验未决：INCONCLUSIVE (${next.score}/100)${lockSuffix}`
+          : `基线预警：${next.verdict} (${next.score}/100)${lockSuffix}`;
     return {
       cycleNumber: next.cycleNumber,
       scoreDelta: 0,
@@ -219,9 +227,7 @@ export function computeWatchDelta(
       newlyFixedLayers: [],
       newDecisionViolations: [...next.decisionViolations],
       severity: ok ? 'steady_pass' : 'steady_fail',
-      headline: ok
-        ? `基线就绪：${next.verdict} (${next.score}/100) · 决策锁安全`
-        : `基线预警：${next.verdict} (${next.score}/100)${next.decisionBlocked ? ` · 决策锁拦截 ${next.decisionViolations.length} 项` : ''}`,
+      headline,
     };
   }
 
@@ -233,16 +239,52 @@ export function computeWatchDelta(
   const newDecisionViolations = next.decisionViolations.filter((v) => !prevViol.has(v));
   const scoreDelta = next.score - prev.score;
   const verdictChanged = prev.verdict !== next.verdict;
+  const newlyDecisionBlocked = next.decisionBlocked && !prev.decisionBlocked;
 
   let severity: WatchCycleDelta['severity'];
   let headline: string;
-  if (newlyBrokenLayers.length > 0 || newDecisionViolations.length > 0 || scoreDelta < 0 || (prev.verdict === 'PASS' && next.verdict !== 'PASS')) {
+  if (next.verdict === 'ERROR') {
+    const isRegressed =
+      prev.verdict === 'PASS' || newlyBrokenLayers.length > 0 || newDecisionViolations.length > 0 || newlyDecisionBlocked || scoreDelta < 0;
+    severity = isRegressed ? 'regressed' : 'steady_fail';
+    const extras: string[] = [];
+    if (next.failingLayers.length > 0) extras.push(`受影响层 ${next.failingLayers.join(',')}`);
+    if (next.decisionBlocked) extras.push(`决策锁拦截 ${next.decisionViolations.length} 项`);
+    headline = isRegressed
+      ? `环境/桥接异常：ERROR · ${prev.verdict}(${prev.score}) -> ERROR(${next.score})${extras.length ? ` · ${extras.join(' / ')}` : ''}`
+      : `环境/桥接异常：ERROR (${next.score}/100)${extras.length ? ` · ${extras.join(' / ')}` : ' · 非设计缺陷，请检查 CLI/桥接环境'}`;
+  } else if (next.verdict === 'INCONCLUSIVE') {
+    const isRegressed =
+      prev.verdict === 'PASS' || newlyBrokenLayers.length > 0 || newDecisionViolations.length > 0 || newlyDecisionBlocked || scoreDelta < 0;
+    severity = isRegressed ? 'regressed' : 'steady_fail';
+    const extras: string[] = [];
+    if (next.failingLayers.length > 0) extras.push(`受影响层 ${next.failingLayers.join(',')}`);
+    if (next.decisionBlocked) extras.push(`决策锁拦截 ${next.decisionViolations.length} 项`);
+    headline = isRegressed
+      ? `校验未决：INCONCLUSIVE · ${prev.verdict}(${prev.score}) -> INCONCLUSIVE(${next.score})${extras.length ? ` · ${extras.join(' / ')}` : ''}`
+      : `校验未决：INCONCLUSIVE (${next.score}/100)${extras.length ? ` · ${extras.join(' / ')}` : ' · 证据不完整，需人工复核或重跑'}`;
+  } else if (
+    newlyBrokenLayers.length > 0 ||
+    newDecisionViolations.length > 0 ||
+    newlyDecisionBlocked ||
+    scoreDelta < 0 ||
+    (prev.verdict === 'PASS' && next.verdict !== 'PASS')
+  ) {
     severity = 'regressed';
     const reasons: string[] = [];
     if (newlyBrokenLayers.length > 0) reasons.push(`新增失败层 ${newlyBrokenLayers.join(',')}`);
-    if (newDecisionViolations.length > 0) reasons.push(`触发决策锁 ${newDecisionViolations.length} 项`);
+    if (next.decisionBlocked && newDecisionViolations.length > 0) {
+      reasons.push(`触发决策锁 ${newDecisionViolations.length} 项`);
+    } else if (newlyDecisionBlocked) {
+      reasons.push('触发决策锁');
+    }
     headline = `保存触发退化：${prev.verdict}(${prev.score}) -> ${next.verdict}(${next.score})${reasons.length ? ` · ${reasons.join(' / ')}` : ''}`;
-  } else if (newlyFixedLayers.length > 0 || scoreDelta > 0 || (prev.verdict !== 'PASS' && next.verdict === 'PASS')) {
+  } else if (
+    newlyFixedLayers.length > 0 ||
+    scoreDelta > 0 ||
+    (prev.verdict !== 'PASS' && next.verdict === 'PASS') ||
+    (prev.decisionBlocked && !next.decisionBlocked)
+  ) {
     severity = 'improved';
     headline = `保存修复改善：${prev.verdict}(${prev.score}) -> ${next.verdict}(${next.score}) (+${scoreDelta})`;
   } else if (next.verdict === 'PASS' && !next.decisionBlocked) {
@@ -250,7 +292,13 @@ export function computeWatchDelta(
     headline = `保存复验通过：PASS (${next.score}/100) · 零退化`;
   } else {
     severity = 'steady_fail';
-    headline = `仍有待修缺陷：${next.verdict} (${next.score}/100) · 失败层 ${next.failingLayers.join(',') || '决策锁'}`;
+    const detail =
+      next.failingLayers.length > 0
+        ? `失败层 ${next.failingLayers.join(',')}${next.decisionBlocked ? ` · 决策锁拦截 ${next.decisionViolations.length} 项` : ''}`
+        : next.decisionBlocked
+          ? `决策锁拦截${next.decisionViolations.length > 0 ? ` ${next.decisionViolations.length} 项` : ''}`
+          : '待排查';
+    headline = `仍有待修缺陷：${next.verdict} (${next.score}/100) · ${detail}`;
   }
 
   return {

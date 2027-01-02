@@ -20,7 +20,13 @@ import type { BomOptimizationReport } from '../core/bom-optimizer.js';
 import { evaluateDecisionsAgainstNetlist } from '../core/decision-guard.js';
 import type { DeratingProfile } from '../core/fab-verify.js';
 import type { DeterministicFixPlan } from '../core/fix-planner.js';
+import type { MechanicalFitResult, PhysicalGateStatus } from '../core/mechanical-fit.js';
 import { parseJlcNetlist } from '../core/netlist-parser.js';
+import type {
+  PostLayoutPowerDropResult,
+  ReturnPathCheckSpec,
+  ReturnPathEvaluationResult,
+} from '../core/post-layout-parasitics.js';
 import type { SignOffEvaluationResult } from '../core/signoff-ack.js';
 import type { LcscCatalogPart } from '../core/sim-types.js';
 import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
@@ -372,28 +378,7 @@ export function resolveReferenceContractById(idOrSlug: string): (typeof REFERENC
   );
 }
 
-/**
- * Unified CLI/MCP single-command board verification pipeline (`eda-bench verify-board`):
- * Design Audit (L1-L5) + Live LCSC Truth + memfw Decision Guard + optional DSLR Photo Reconciliation
- * -> writes `unified-scorecard.json` and `agent-fix-prompt.md`.
- */
-export async function verifyBoardUnified(opts: {
-  projectPath?: string;
-  contractId?: string;
-  photoPath?: string;
-  vendorId?: string;
-  modelOverride?: string;
-  includePcb?: boolean;
-  verifyLcsc?: boolean;
-  profile?: DeratingProfile;
-  decisionsStorePath?: string;
-  signOffStorePath?: string;
-  outDir: string;
-  driver?: EdaDriverPort;
-  catalogClient?: LcscCatalogPort;
-  vlmInspector?: (req: Parameters<typeof inspectBoardImagesWithVlm>[0]) => Promise<VisionInspectResponse>;
-  lcscSearchFn?: (query: string) => Promise<LcscCatalogPart[]>;
-}): Promise<{
+export interface VerifyBoardUnifiedResult {
   boardName: string;
   expectedBom: BoardTruthComponent[];
   reconciliation?: BomReconciliationReport;
@@ -406,6 +391,11 @@ export async function verifyBoardUnified(opts: {
   signOffEvaluation?: SignOffEvaluationResult;
   autoBoardAudit?: AutoBoardAuditResult;
   bomOptimization?: BomOptimizationReport;
+  mechanicalFit?: MechanicalFitResult;
+  postLayoutParasitics?: PostLayoutPowerDropResult;
+  returnPathAudit?: ReturnPathEvaluationResult;
+  physicalGateStatus?: PhysicalGateStatus;
+  physicalBlockingReasons?: string[];
   fixPlan?: DeterministicFixPlan;
   releaseStatus?: 'READY' | 'NEEDS_SIGN_OFF' | 'NOT_READY' | 'INFRA_ERROR';
   designAuditDetail?: {
@@ -413,6 +403,8 @@ export async function verifyBoardUnified(opts: {
     verdict: string;
     fiveLayerVerdict?: string;
     fabGateStatus?: AuditFabGateStatus;
+    physicalGateStatus?: PhysicalGateStatus;
+    physicalBlockingReasons?: string[];
     score: number;
     componentCount: number;
     netCount: number;
@@ -436,9 +428,36 @@ export async function verifyBoardUnified(opts: {
     signOffEvaluation?: SignOffEvaluationResult;
     autoBoardAudit?: AutoBoardAuditResult;
     bomOptimization?: BomOptimizationReport;
+    mechanicalFit?: MechanicalFitResult;
+    postLayoutParasitics?: PostLayoutPowerDropResult;
+    returnPathAudit?: ReturnPathEvaluationResult;
     fixPlan?: DeterministicFixPlan;
   };
-}> {
+}
+
+/**
+ * Unified CLI/MCP single-command board verification pipeline (`eda-bench verify-board`):
+ * Design Audit (L1-L5) + Live LCSC Truth + memfw Decision Guard + optional DSLR Photo Reconciliation
+ * -> writes `unified-scorecard.json` and `agent-fix-prompt.md`.
+ */
+export async function verifyBoardUnified(opts: {
+  projectPath?: string;
+  contractId?: string;
+  photoPath?: string;
+  vendorId?: string;
+  modelOverride?: string;
+  includePcb?: boolean;
+  verifyLcsc?: boolean;
+  profile?: DeratingProfile;
+  decisionsStorePath?: string;
+  signOffStorePath?: string;
+  returnPathChecks?: ReturnPathCheckSpec[];
+  outDir: string;
+  driver?: EdaDriverPort;
+  catalogClient?: LcscCatalogPort;
+  vlmInspector?: (req: Parameters<typeof inspectBoardImagesWithVlm>[0]) => Promise<VisionInspectResponse>;
+  lcscSearchFn?: (query: string) => Promise<LcscCatalogPart[]>;
+}): Promise<VerifyBoardUnifiedResult> {
   const fileExists = async (p: string): Promise<boolean> => {
     try {
       await access(p);
@@ -461,37 +480,13 @@ export async function verifyBoardUnified(opts: {
   let signOffEvaluation: SignOffEvaluationResult | undefined;
   let autoBoardAudit: AutoBoardAuditResult | undefined;
   let bomOptimization: BomOptimizationReport | undefined;
+  let mechanicalFit: MechanicalFitResult | undefined;
+  let postLayoutParasitics: PostLayoutPowerDropResult | undefined;
+  let returnPathAudit: ReturnPathEvaluationResult | undefined;
+  let physicalGateStatus: PhysicalGateStatus | undefined;
+  let physicalBlockingReasons: string[] | undefined;
   let fixPlan: DeterministicFixPlan | undefined;
-  let designAuditDetail: {
-    resolvedProjectPath: string;
-    verdict: string;
-    fiveLayerVerdict?: string;
-    fabGateStatus?: AuditFabGateStatus;
-    score: number;
-    componentCount: number;
-    netCount: number;
-    ledgerVerified: boolean;
-    failingLayers: string[];
-    layers: Array<{
-      layer: string;
-      verdict: string;
-      summary: string;
-      findings?: Array<{ severity: string; code: string; message: string; location?: string }>;
-    }>;
-    certificateHtmlPath?: string;
-    topSvgPath?: string;
-    bottomSvgPath?: string;
-    waveformSvgPath?: string;
-    lcscRaw?: Record<string, unknown> | null;
-    decisionCheck?: { blocked: boolean; activeRules: number; violationMessages: string[] };
-    powerTree?: AuditPowerTreeSummary;
-    fabSignOff?: AuditFabSignOffSummary;
-    boardFingerprint?: string;
-    signOffEvaluation?: SignOffEvaluationResult;
-    autoBoardAudit?: AutoBoardAuditResult;
-    bomOptimization?: BomOptimizationReport;
-    fixPlan?: DeterministicFixPlan;
-  } | undefined;
+  let designAuditDetail: VerifyBoardUnifiedResult['designAuditDetail'];
 
   if (opts.projectPath) {
     kind = 'eprj3';
@@ -503,6 +498,7 @@ export async function verifyBoardUnified(opts: {
       verifyLcsc: opts.verifyLcsc,
       profile: opts.profile,
       signOffStorePath: opts.signOffStorePath,
+      returnPathChecks: opts.returnPathChecks,
       driver: opts.driver,
       catalogClient: opts.catalogClient,
     });
@@ -513,6 +509,11 @@ export async function verifyBoardUnified(opts: {
     signOffEvaluation = auditRes.summary.signOffEvaluation;
     autoBoardAudit = auditRes.summary.autoBoardAudit;
     bomOptimization = auditRes.summary.bomOptimization;
+    mechanicalFit = auditRes.mechanicalFit ?? undefined;
+    postLayoutParasitics = auditRes.postLayoutParasitics ?? undefined;
+    returnPathAudit = auditRes.returnPathAudit ?? undefined;
+    physicalGateStatus = auditRes.summary.physicalGateStatus;
+    physicalBlockingReasons = auditRes.summary.physicalBlockingReasons;
     fixPlan = auditRes.summary.fixPlan;
     designAuditSummary = {
       verdict: auditRes.summary.verdict,
@@ -563,6 +564,8 @@ export async function verifyBoardUnified(opts: {
       verdict: auditRes.summary.verdict,
       fiveLayerVerdict: auditRes.summary.fiveLayerVerdict,
       fabGateStatus: auditRes.summary.fabGateStatus,
+      physicalGateStatus,
+      ...(physicalBlockingReasons?.length ? { physicalBlockingReasons } : {}),
       score: auditRes.summary.score,
       componentCount: auditRes.summary.componentCount,
       netCount: auditRes.summary.netCount,
@@ -593,6 +596,9 @@ export async function verifyBoardUnified(opts: {
       signOffEvaluation,
       autoBoardAudit,
       bomOptimization,
+      mechanicalFit,
+      postLayoutParasitics,
+      returnPathAudit,
       fixPlan,
     };
   } else if (opts.contractId) {
@@ -649,12 +655,34 @@ export async function verifyBoardUnified(opts: {
     realBoardReconcile: reconciliation,
   });
 
+  const physicalBlocked = physicalGateStatus === 'FAIL' || physicalGateStatus === 'NEEDS_SIGN_OFF';
+  if (physicalBlocked && scorecard.overallGate !== 'INFRA_ERROR') {
+    const detail = physicalBlockingReasons?.join('; ') || `physicalGateStatus=${physicalGateStatus}`;
+    scorecard.blockingIssues.push(`[物理闭环阻断] ${physicalGateStatus}: ${detail}`);
+    if (scorecard.overallGate === 'READY' || scorecard.overallGate === 'IN_PROGRESS') {
+      scorecard.overallGate = 'ACTION_REQUIRED';
+    }
+    if (scorecard.compositeScore !== null) {
+      scorecard.compositeScore = Math.min(scorecard.compositeScore, physicalGateStatus === 'FAIL' ? 65 : 85);
+    }
+    if (scorecard.stages[0]?.stage === 'design_audit' && scorecard.stages[0].status === 'PASS') {
+      scorecard.stages[0].status = physicalGateStatus === 'FAIL' ? 'FAIL' : 'WARN';
+    }
+  }
+
+  const designFiveLayerHardFail =
+    (designAuditDetail?.fiveLayerVerdict ?? designAuditDetail?.verdict) === 'FAIL' ||
+    (designAuditDetail?.failingLayers.length ?? 0) > 0;
+  const otherHardFail =
+    Boolean(decisionSummary?.blocked) ||
+    Boolean(lcscSummary && lcscSummary.notFoundCount + lcscSummary.outOfStockCount + lcscSummary.packageMismatchCount > 0) ||
+    Boolean(reconciliation && (reconciliation.mismatchCount > 0 || reconciliation.suspectedDefectsCount > 0));
   const releaseStatus: 'READY' | 'NEEDS_SIGN_OFF' | 'NOT_READY' | 'INFRA_ERROR' =
     scorecard.overallGate === 'INFRA_ERROR' || effectiveFabGate === 'ERROR'
       ? 'INFRA_ERROR'
-      : effectiveFabGate === 'FAIL'
+      : effectiveFabGate === 'FAIL' || physicalGateStatus === 'FAIL' || designFiveLayerHardFail || otherHardFail
         ? 'NOT_READY'
-        : effectiveFabGate === 'NEEDS_SIGN_OFF'
+        : effectiveFabGate === 'NEEDS_SIGN_OFF' || physicalGateStatus === 'NEEDS_SIGN_OFF'
           ? 'NEEDS_SIGN_OFF'
           : scorecard.overallGate === 'READY'
             ? 'READY'
@@ -664,7 +692,7 @@ export async function verifyBoardUnified(opts: {
   const fixPromptPath = path.join(opts.outDir, 'agent-fix-prompt.md');
   await writeFile(
     scorecardPath,
-    `${JSON.stringify({ boardName, expectedBom, reconciliation, scorecard, releaseStatus, powerTree, fabSignOff, boardFingerprint, signOffEvaluation, autoBoardAudit, bomOptimization, fixPlan }, null, 2)}\n`,
+    `${JSON.stringify({ boardName, expectedBom, reconciliation, scorecard, releaseStatus, powerTree, fabSignOff, boardFingerprint, signOffEvaluation, autoBoardAudit, bomOptimization, mechanicalFit, postLayoutParasitics, returnPathAudit, physicalGateStatus, physicalBlockingReasons, fixPlan }, null, 2)}\n`,
     'utf8',
   );
   await writeFile(fixPromptPath, `${scorecard.agentFixPrompt}\n`, 'utf8');
@@ -682,6 +710,11 @@ export async function verifyBoardUnified(opts: {
     signOffEvaluation,
     autoBoardAudit,
     bomOptimization,
+    mechanicalFit,
+    postLayoutParasitics,
+    returnPathAudit,
+    physicalGateStatus,
+    physicalBlockingReasons,
     fixPlan,
     releaseStatus,
     designAuditDetail,

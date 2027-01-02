@@ -5,18 +5,19 @@ Read this file first before modifying any code in this repository.
 ## 1. Architecture & Layer Rules (Enforced by `src/test/sdd-architecture.test.ts`)
 
 ```text
-src/core/      -> PURE deterministic domain (ZERO node:fs, node:child_process, drivers/, providers/; includes v1.3 geometry-guard, mechanical-fit, post-layout-parasitics)
-src/eval/      -> PURE EDD & PrimePCB-aligned physical closure metrics (ZERO I/O; INV-EDD-1..4; closure-metrics)
+src/core/      -> PURE deterministic domain (ZERO node:fs, node:child_process, drivers/, providers/; includes v1.3 geometry-guard, mechanical-fit, pcb-copper-graph KCL solver, post-layout-parasitics)
+src/eval/      -> PURE EDD & PrimePCB-aligned physical closure metrics (ZERO I/O; INV-EDD-1..4; side-by-side decisive + fixed-K closure-metrics)
 src/ledger/    -> SHA-256 hash-linked EventLedger, memfw decision ledger & hash-bound human sign-off ledger
 src/drivers/   -> Nondeterministic EDA / NGspice / LCSC edge (implements EdaDriverPort / SpiceEnginePort)
-src/providers/ -> Nondeterministic LLM / VLM HTTP edge (implements LlmProviderPort)
+src/providers/ -> Nondeterministic LLM / VLM HTTP edge (implements LlmProviderPort; 26 vendor presets)
 src/judge/     -> 5-layer judge orchestrator (accepts injected EdaDriverPort for NDD testing)
 src/mcp/       -> @modelcontextprotocol/sdk stdio MCP server (24 Tools + 4 Resources + 6 Prompts; Dual-MCP 27 Tools)
-src/runners/   -> Reference Harness (raw/managed ablation), Skill A/B, Verified PCBA Packager, Studio & BYO-Agent runners
+src/runners/   -> Reference Harness (raw/managed ablation), fail-closed closure-collector, Skill A/B, Verified PCBA Packager, Studio & BYO-Agent runners
 src/tasks/     -> Modular board specs (src/tasks/boards/*.ts) + 60-task registry across 7 boards
 src/report/    -> Run collector + Precision Paper HTML/MD leaderboard, audit certificates & bilingual Cloud Portal v9
 src/studio/    -> Local Studio v4.6 Hono/SSE Native Agent, Physical Closure, Sign-Off & Board Workbench server/UI
-src/cli/       -> Thin argument parser & command dispatcher (incl. check-geometry, check-fit, closure-metrics)
+src/cli/       -> Thin argument parser & command dispatcher (clean UTF-8 JSON stdout on both success & exit-2 arg errors; Wave 0 exit-code truth table)
+formal/        -> Isolated 5-engine formal verification (Lean 4 · 21 theorems 0 sorry / Z3 · 9 proofs / Quint · 2,000 traces / TLA+ TLC · 1,285 states / Hypothesis · 20 suites)
 ```
 
 - **Specs are source of truth**: Always check `docs/specs/SPEC-01..04.md` before changing exports, verdict semantics, or layer boundaries.
@@ -36,13 +37,13 @@ Verified uniformly across macOS (`arm64`), Ubuntu 26.04 (`x64`), and Windows 11 
 ## 3. Mandatory Verification Commands
 
 ```bash
-# Sub-2s fast offline gate (pure core, EDD, SDD bidirectional contract, NDD, formal hardening)
-npm run typecheck && npm run build && npm run test:fast
+# Sub-2s fast offline gate (pure core, EDD, SDD bidirectional contract, NDD, formal hardening; CI-enforced <= 2000ms)
+npm run typecheck && npm run build && node scripts/run-fast-gate.mjs --max-ms 2000
 
 # Full offline unit + CLI/MCP/Studio integration suite (zero network, zero desktop EDA)
 npm test
 
-# Documentation metric sync & privacy hygiene check (all current docs + historical baseline notice)
+# Documentation metric sync & privacy hygiene check (all 11 current + historical-marker docs)
 node scripts/sync-doc-metrics.mjs --check
 
 # Live JLCEDA Pro CLI & bridge probe

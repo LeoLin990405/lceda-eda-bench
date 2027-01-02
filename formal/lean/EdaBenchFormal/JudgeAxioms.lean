@@ -323,6 +323,7 @@ inductive PcbaReleaseStatus where
   | READY
   | NEEDS_SIGN_OFF
   | BLOCKED_FAIL
+  | BLOCKED_INCONCLUSIVE
   | BLOCKED_ERROR
   deriving DecidableEq, Repr
 
@@ -389,30 +390,65 @@ def evaluateEffectiveFabGate
     else
       EffectiveFabGateStatus.NEEDS_SIGN_OFF
 
-/-- Exact specification of `src/core/signoff-ack.ts::evaluatePcbaReleaseGate`. -/
+/-- Exact specification of `src/core/signoff-ack.ts::evaluatePcbaReleaseGate`
+    (strict 5-state precedence: BLOCKED_ERROR > BLOCKED_FAIL > BLOCKED_INCONCLUSIVE > NEEDS_SIGN_OFF > READY). -/
 def evaluatePcbaReleaseStatus
     (judgeVerdict : Verdict)
     (effectiveGate : EffectiveFabGateStatus)
     (ledgerValid : Bool)
-    (hasGerber hasBom hasPnp : Bool) : PcbaReleaseStatus :=
+    (hasGerber hasBom hasPnp : Bool)
+    (physicalGateFail : Bool := false)
+    (physicalGateNeedsSignOff : Bool := false) : PcbaReleaseStatus :=
   let hasError := (judgeVerdict == Verdict.ERROR) || (!ledgerValid) || (effectiveGate == EffectiveFabGateStatus.ERROR)
-  let hasFail := (judgeVerdict != Verdict.PASS && judgeVerdict != Verdict.ERROR) ||
+  let hasFail := (judgeVerdict == Verdict.FAIL) ||
                  (effectiveGate == EffectiveFabGateStatus.FAIL) ||
+                 physicalGateFail ||
                  (!hasGerber) || (!hasBom) || (!hasPnp)
-  let needsSignOff := effectiveGate == EffectiveFabGateStatus.NEEDS_SIGN_OFF
+  let isInconclusive := judgeVerdict == Verdict.INCONCLUSIVE
+  let needsSignOff := (effectiveGate == EffectiveFabGateStatus.NEEDS_SIGN_OFF) || physicalGateNeedsSignOff
   if hasError then PcbaReleaseStatus.BLOCKED_ERROR
   else if hasFail then PcbaReleaseStatus.BLOCKED_FAIL
+  else if isInconclusive then PcbaReleaseStatus.BLOCKED_INCONCLUSIVE
   else if needsSignOff then PcbaReleaseStatus.NEEDS_SIGN_OFF
   else PcbaReleaseStatus.READY
+
+/-- 32-cell PCBA release gate projection over `(judgeVerdict, effectiveGate, hasArtifacts)`
+    with optional `ledgerValid` and physical-gate overrides matching `evaluatePcbaReleaseGate`. -/
+def pcbaReleaseStatus
+    (judgeVerdict : Verdict)
+    (effectiveGate : EffectiveFabGateStatus)
+    (hasArtifacts : Bool)
+    (ledgerValid : Bool := true)
+    (physicalGateFail : Bool := false)
+    (physicalGateNeedsSignOff : Bool := false) : PcbaReleaseStatus :=
+  evaluatePcbaReleaseStatus
+    judgeVerdict effectiveGate ledgerValid
+    hasArtifacts hasArtifacts hasArtifacts
+    physicalGateFail physicalGateNeedsSignOff
 
 def releaseReady (st : PcbaReleaseStatus) : Bool :=
   st == PcbaReleaseStatus.READY
 
-/-- Exact CLI exit-code semantics (INV-AIDD-1): ERROR/tampered ledger -> 2, PASS -> 0, FAIL/NEEDS_SIGN_OFF/INCONCLUSIVE -> 1. -/
-def cliExitCode (judgeVerdict : Verdict) (effectiveGate : EffectiveFabGateStatus) (ledgerValid : Bool) : Nat :=
-  if judgeVerdict == Verdict.ERROR || (!ledgerValid) || effectiveGate == EffectiveFabGateStatus.ERROR then 2
-  else if judgeVerdict == Verdict.PASS && effectiveGate == EffectiveFabGateStatus.PASS then 0
-  else 1
+/-- Exact exit-code mapping from `PcbaReleaseStatus` (`src/runners/pcba-packager.ts`):
+    READY -> 0, BLOCKED_FAIL / NEEDS_SIGN_OFF -> 1, BLOCKED_ERROR / BLOCKED_INCONCLUSIVE -> 2. -/
+def releaseStatusExitCode : PcbaReleaseStatus → Nat
+  | PcbaReleaseStatus.READY                => 0
+  | PcbaReleaseStatus.NEEDS_SIGN_OFF       => 1
+  | PcbaReleaseStatus.BLOCKED_FAIL         => 1
+  | PcbaReleaseStatus.BLOCKED_INCONCLUSIVE => 2
+  | PcbaReleaseStatus.BLOCKED_ERROR        => 2
+
+/-- Exact CLI exit-code semantics (`src/runners/pcba-packager.ts` + INV-AIDD-1 / BUG-R2-07):
+    BLOCKED_ERROR / BLOCKED_INCONCLUSIVE -> 2, BLOCKED_FAIL / NEEDS_SIGN_OFF -> 1, READY -> 0. -/
+def cliExitCode
+    (judgeVerdict : Verdict)
+    (effectiveGate : EffectiveFabGateStatus)
+    (ledgerValid : Bool)
+    (hasArtifacts : Bool := true)
+    (physicalGateFail : Bool := false)
+    (physicalGateNeedsSignOff : Bool := false) : Nat :=
+  releaseStatusExitCode
+    (pcbaReleaseStatus judgeVerdict effectiveGate hasArtifacts ledgerValid physicalGateFail physicalGateNeedsSignOff)
 
 /-- Theorem 12: When fab gate status is FAIL, release eligibility is NEVER READY
     regardless of judge verdict (even PASS) or any human sign-offs. -/
@@ -508,7 +544,8 @@ theorem infra_error_maps_to_exit_code_2
     (ledgerValid : Bool)
     (hErr : judgeVerdict = Verdict.ERROR ∨ effectiveGate = EffectiveFabGateStatus.ERROR ∨ ledgerValid = false) :
     cliExitCode judgeVerdict effectiveGate ledgerValid = 2 := by
-  rcases hErr with rfl | rfl | rfl <;> simp [cliExitCode]
+  rcases hErr with rfl | rfl | rfl <;>
+    simp [cliExitCode, pcbaReleaseStatus, evaluatePcbaReleaseStatus, releaseStatusExitCode]
 
 /-! ## v1.3 PrimePCB-Inspired Physical Design Closure Axioms (`geometry-guard`, `mechanical-fit`, `post-layout-parasitics`, `closure-metrics`) -/
 
@@ -686,5 +723,26 @@ theorem error_excluded_from_closure_denominators
   apply hFoldCong
   unfold closureDenominators
   simp [stepClosureMetrics, hErr]
+
+/-- Theorem 21 (BUG-R2-07 / Codex P6.1): When judge verdict is INCONCLUSIVE, fab gate is neither
+    FAIL nor ERROR, and release artifacts are present (`hasArtifacts = true`), PCBA release status
+    is strictly `BLOCKED_INCONCLUSIVE` and CLI exit code is strictly `2`. -/
+theorem inconclusive_maps_to_exit_code_2
+    (judge : Verdict)
+    (fab : EffectiveFabGateStatus)
+    (hasArtifacts : Bool)
+    (hJudge : judge = Verdict.INCONCLUSIVE)
+    (hNotFail : fab ≠ EffectiveFabGateStatus.FAIL)
+    (hNotErr : fab ≠ EffectiveFabGateStatus.ERROR)
+    (hArt : hasArtifacts = true) :
+    pcbaReleaseStatus judge fab hasArtifacts = PcbaReleaseStatus.BLOCKED_INCONCLUSIVE ∧
+    cliExitCode judge fab true hasArtifacts = 2 := by
+  subst hJudge
+  subst hArt
+  cases fab with
+  | PASS => decide
+  | NEEDS_SIGN_OFF => decide
+  | FAIL => exact absurd rfl hNotFail
+  | ERROR => exact absurd rfl hNotErr
 
 end EdaBenchFormal

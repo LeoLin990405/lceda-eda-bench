@@ -45,6 +45,7 @@
 | `src/core/pcb-deep-rules.ts` | `evaluateDeepPcbRules` | Pure industrial PCB rule evaluator (IPC-2221B ampacity, copper pour plane, differential pair symmetry, body collision, silk-on-pad) |
 | `src/core/pcb-spatial-si.ts` | `computeMicrostripImpedanceOhm`, `computeDiffPairImpedanceOhm`, `detectBodyCollisionsIndexed`, `detectSilkscreenOnPadsIndexed`, `detectRefPlaneSplitCrossings`, `detectAcuteAngleTraps` | Pure `rbush`/`polygon-clipping` spatial SI/EMC engine (IPC-2141 impedance, reference plane split crossings, acute acid traps) |
 | `src/core/pcb-stackup.ts` | `parseEpcb2StackupSummary` | Pure `.epcb2` layer stackup parser and 4-layer `JLC04161H-7628` dielectric resolver |
+| `src/core/pcb-copper-graph.ts` | `resolveCopperOz`, `computeCopperResistanceOhm`, `buildNetCopperGraph`, `solveNetEffectiveDcResistanceOhm` | Pure 3D physical copper connectivity graph builder & exact KCL nodal DC conductance solver (parallel paths, pours, vias, temperature-adjusted resistivity) |
 | `src/core/geometry-guard.ts` | `captureProtectedGeometrySnapshot`, `detectProtectedGeometryTampering` | Pure rotation-invariant protected geometry baseline snapshot & anti-tamper detector (pads, courtyards, board outline, fixed connectors, silkscreen) |
 | `src/core/mechanical-fit.ts` | `boxEdgeDistanceMm`, `inferComponentHeightMm`, `detectConnectorMatingZones`, `evaluateMechanicalFit` | Pure 2.5D/3D mechanical assembly, enclosure height ceiling/rib zones, connector plug mating-envelope interference/clearance & board-edge overhang auditor |
 | `src/core/post-layout-parasitics.ts` | `computeCopperSegmentParasitics`, `extractNetTraceParasitics`, `evaluatePostRoutePowerDrop`, `injectParasiticsIntoActivePowerDeck`, `traceGroundReturnPath`, `evaluateReturnPathContinuity` | Pure post-layout copper trace R/L extractor, IR-drop & loop-inductance evaluator, NGspice parasitic deck injector & 3D full-copper return-path layer-hop tracer |
@@ -125,6 +126,7 @@
 | `src/runners/editor-locator.ts` | `locateInLiveEditor` | Bidirectional live JLCEDA Pro GUI canvas cross-probe locator & marker clearer |
 | `src/runners/repair-orchestrator.ts` | `runGuardedRepairLoop` | `Conductor`-inspired Verify → Diff-Gate Rollback → Targeted Repair closed-loop orchestrator |
 | `src/runners/byo-agent.ts` | `runByoAgent` | External CLI / community Skill sandbox runner |
+| `src/runners/closure-collector.ts` | `collectClosureFromRunsDir` | Shared fail-closed closure trial & audit-summary collector for CLI and MCP (never silently drops corrupt/unreadable JSON) |
 | `src/runners/decision-runner.ts` | `checkProjectAgainstDecisions` | Verifies any `.eprj3` project against a SHA-256 decision ledger via isolated sandbox audit |
 | `src/runners/project-auditor.ts` | `auditProject` | One-command task-agnostic `.eprj3` auditor with isolated sandbox, power-tree/fab-signoff & portable HTML certificate |
 | `src/runners/quickstart.ts` | `runQuickstartTour` | Zero-friction 5-step onboarding & Mass Review verification tour (`eda-bench quickstart`) |

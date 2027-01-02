@@ -14,6 +14,7 @@ const MIL_TO_MM = 0.0254;
 const POWER_NET_RE = /^(VDD|VCC|VBUS|VIN|VSYS|VBAT|3V3|5V|12V|24V|\+3V3|\+5V|PWR(?!_LED))/i;
 
 export interface PcbComponentPlacement { id: string; designator: string; xMm: number; yMm: number; layerId: number; angle: number; }
+export interface PcbViaMm { netName: string; xMm: number; yMm: number; holeMm: number; outerMm: number; }
 export interface PcbNetRoutingStats {
   netName: string;
   segmentCount: number;
@@ -34,6 +35,7 @@ export interface ParsedPcbGeometry {
   globalMinViaHoleMm: number | null;
   boardOutlineMm: { widthMm: number; heightMm: number } | null;
   boardOutlineBoxMm?: { minX: number; minY: number; maxX: number; maxY: number } | null;
+  vias?: PcbViaMm[];
   deep: DeepPcbGeometry;
 }
 export interface PcbLayoutQualityResult {
@@ -108,6 +110,7 @@ export function parseEpcb2Geometry(epcb2Text: string): ParsedPcbGeometry {
 
   let totalTrackSegments = 0;
   let totalVias = 0;
+  const vias: PcbViaMm[] = [];
   let globalMinTrackWidthMm: number | null = null;
   let globalMinViaHoleMm: number | null = null;
   let boardOutlineMm: { widthMm: number; heightMm: number } | null = null;
@@ -179,6 +182,13 @@ export function parseEpcb2Geometry(epcb2Text: string): ParsedPcbGeometry {
       const netName = typeof body.netName === 'string' ? body.netName.trim() : '';
       const holeMil = Number(body.holeDiameter ?? 0);
       const holeMm = Number.isFinite(holeMil) && holeMil > 0 ? round3(holeMil * MIL_TO_MM) : null;
+      const [cxMil, cyMil] = [Number(body.centerX ?? body.x), Number(body.centerY ?? body.y)];
+      const outerMil = Number(body.viaDiameter ?? body.outerDiameter ?? body.diameter ?? 0);
+      if (Number.isFinite(cxMil) && Number.isFinite(cyMil)) {
+        const h = holeMm ?? 0;
+        const outerMm = Number.isFinite(outerMil) && outerMil > 0 ? round3(outerMil * MIL_TO_MM) : h > 0 ? round3(h * 1.8) : 0.6;
+        vias.push({ netName, xMm: round3(cxMil * MIL_TO_MM), yMm: round3(cyMil * MIL_TO_MM), holeMm: h, outerMm });
+      }
       totalVias += 1;
       if (holeMm !== null && (globalMinViaHoleMm === null || holeMm < globalMinViaHoleMm)) globalMinViaHoleMm = holeMm;
       if (netName) {
@@ -249,6 +259,7 @@ export function parseEpcb2Geometry(epcb2Text: string): ParsedPcbGeometry {
     globalMinViaHoleMm,
     boardOutlineMm,
     boardOutlineBoxMm,
+    vias,
     deep,
   };
 }

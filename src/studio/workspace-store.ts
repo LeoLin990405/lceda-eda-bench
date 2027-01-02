@@ -12,11 +12,12 @@ import {
 } from '../core/bom-reconcile.js';
 import type { BoardVisionAnalysis } from '../core/board-vision.js';
 import type { DeterministicFixPlan } from '../core/fix-planner.js';
-import type { MechanicalFitResult } from '../core/mechanical-fit.js';
+import type { MechanicalFitResult, PhysicalGateStatus } from '../core/mechanical-fit.js';
 import { parseBomCsv, parseJlcNetlist } from '../core/netlist-parser.js';
-import type { PostLayoutPowerDropResult } from '../core/post-layout-parasitics.js';
+import type { PostLayoutPowerDropResult, ReturnPathEvaluationResult } from '../core/post-layout-parasitics.js';
 import type { SignOffEvaluationResult } from '../core/signoff-ack.js';
 import type { SilkscreenLcscMatch } from '../runners/board-photo-runner.js';
+import { derivePhysicalGate } from '../runners/project-auditor.js';
 
 export interface WorkspacePhotoRef {
   photoId: string;
@@ -105,6 +106,9 @@ export function extractOptionalAuditExtras(source: unknown): {
   bomOptimization?: BomOptimizationReport;
   mechanicalFit?: MechanicalFitResult;
   postLayoutParasitics?: PostLayoutPowerDropResult;
+  returnPathAudit?: ReturnPathEvaluationResult;
+  physicalGateStatus?: PhysicalGateStatus;
+  physicalBlockingReasons?: string[];
   fixPlan?: DeterministicFixPlan;
 } {
   if (!source || typeof source !== 'object') return {};
@@ -257,6 +261,26 @@ export function extractOptionalAuditExtras(source: unknown): {
     Array.isArray((rec.postLayoutParasitics as Record<string, unknown>).powerDropChecks)
       ? (rec.postLayoutParasitics as PostLayoutPowerDropResult)
       : undefined;
+  const returnPathAudit =
+    rec.returnPathAudit &&
+    typeof rec.returnPathAudit === 'object' &&
+    typeof (rec.returnPathAudit as Record<string, unknown>).status === 'string' &&
+    Array.isArray((rec.returnPathAudit as Record<string, unknown>).traces)
+      ? (rec.returnPathAudit as ReturnPathEvaluationResult)
+      : undefined;
+  const rawPhysGate = rec.physicalGateStatus;
+  const physicalGateStatus: PhysicalGateStatus | undefined =
+    rawPhysGate === 'PASS' ||
+    rawPhysGate === 'WARN' ||
+    rawPhysGate === 'NEEDS_SIGN_OFF' ||
+    rawPhysGate === 'FAIL' ||
+    rawPhysGate === 'SKIPPED'
+      ? rawPhysGate
+      : undefined;
+  const physicalBlockingReasons =
+    Array.isArray(rec.physicalBlockingReasons) && rec.physicalBlockingReasons.length > 0
+      ? rec.physicalBlockingReasons.map(String)
+      : undefined;
   const fixPlan =
     rec.fixPlan &&
     typeof rec.fixPlan === 'object' &&
@@ -272,6 +296,9 @@ export function extractOptionalAuditExtras(source: unknown): {
     bomOptimization,
     mechanicalFit,
     postLayoutParasitics,
+    returnPathAudit,
+    physicalGateStatus,
+    physicalBlockingReasons,
     fixPlan,
   };
 }
@@ -324,6 +351,9 @@ export interface BoardWorkspaceRecord {
     bomOptimization?: BomOptimizationReport;
     mechanicalFit?: MechanicalFitResult;
     postLayoutParasitics?: PostLayoutPowerDropResult;
+    returnPathAudit?: ReturnPathEvaluationResult;
+    physicalGateStatus?: PhysicalGateStatus;
+    physicalBlockingReasons?: string[];
     fixPlan?: DeterministicFixPlan;
     artifactDirRel?: string;
     certificateUrl: string;
@@ -404,11 +434,23 @@ export function computeWorkspaceScorecard(ws: BoardWorkspaceRecord): UnifiedBoar
   const signOffCleared = effSignOff === 'PASS' && !rawFabHardFail;
   const signOffError = effSignOff === 'ERROR' || (so !== undefined && !so.ledgerValid);
   const visionFailed = ws.latestVisionReconcile?.ok === false;
+  const phys = ws.latestAudit
+    ? derivePhysicalGate({
+        mechanicalFit: ws.latestAudit.mechanicalFit,
+        postLayoutParasitics: ws.latestAudit.postLayoutParasitics,
+        returnPathAudit: ws.latestAudit.returnPathAudit,
+        physicalGateStatus: ws.latestAudit.physicalGateStatus,
+        physicalBlockingReasons: ws.latestAudit.physicalBlockingReasons,
+      })
+    : null;
+  const physicalBlocked = Boolean(
+    phys && (phys.physicalGateStatus === 'FAIL' || phys.physicalGateStatus === 'NEEDS_SIGN_OFF'),
+  );
 
   const effectiveDesignVerdict = ws.latestAudit
     ? signOffError
       ? 'ERROR'
-      : signOffCleared && ws.latestAudit.verdict === 'FAIL' && ws.latestAudit.failingLayers.length === 0
+      : signOffCleared && !physicalBlocked && ws.latestAudit.verdict === 'FAIL' && ws.latestAudit.failingLayers.length === 0
         ? (ws.latestAudit.fiveLayerVerdict ?? 'PASS')
         : ws.latestAudit.verdict
     : undefined;
@@ -481,6 +523,18 @@ export function computeWorkspaceScorecard(ws: BoardWorkspaceRecord): UnifiedBoar
     scorecard.blockingIssues.unshift(
       `[签核账本异常] ${so?.ledgerError ?? so?.summary ?? 'Sign-off ledger verification failed.'}`,
     );
+  } else if (physicalBlocked && phys && scorecard.overallGate !== 'INFRA_ERROR') {
+    const detail = phys.physicalBlockingReasons.join('; ') || `physicalGateStatus=${phys.physicalGateStatus}`;
+    scorecard.blockingIssues.push(`[物理闭环阻断] ${phys.physicalGateStatus}: ${detail}`);
+    if (scorecard.overallGate === 'READY' || scorecard.overallGate === 'IN_PROGRESS') {
+      scorecard.overallGate = 'ACTION_REQUIRED';
+    }
+    if (scorecard.compositeScore !== null) {
+      scorecard.compositeScore = Math.min(scorecard.compositeScore, phys.physicalGateStatus === 'FAIL' ? 65 : 85);
+    }
+    if (scorecard.stages[0]?.stage === 'design_audit' && scorecard.stages[0].status === 'PASS') {
+      scorecard.stages[0].status = phys.physicalGateStatus === 'FAIL' ? 'FAIL' : 'WARN';
+    }
   }
   return scorecard;
 }
@@ -806,6 +860,9 @@ export async function syncVerifyBoardToStudioWorkspace(
       bomOptimization?: BomOptimizationReport;
       mechanicalFit?: MechanicalFitResult;
       postLayoutParasitics?: PostLayoutPowerDropResult;
+      returnPathAudit?: ReturnPathEvaluationResult;
+      physicalGateStatus?: PhysicalGateStatus;
+      physicalBlockingReasons?: string[];
       fixPlan?: DeterministicFixPlan;
       decisionCheck?: { blocked: boolean; activeRules: number; violationMessages: string[] };
     };
@@ -925,6 +982,9 @@ export async function syncVerifyBoardToStudioWorkspace(
         bomOptimization: detail.bomOptimization ?? extras.bomOptimization,
         mechanicalFit: detail.mechanicalFit ?? extras.mechanicalFit,
         postLayoutParasitics: detail.postLayoutParasitics ?? extras.postLayoutParasitics,
+        returnPathAudit: detail.returnPathAudit ?? extras.returnPathAudit,
+        physicalGateStatus: detail.physicalGateStatus ?? extras.physicalGateStatus,
+        physicalBlockingReasons: detail.physicalBlockingReasons ?? extras.physicalBlockingReasons,
         fixPlan: detail.fixPlan ?? extras.fixPlan,
         certificateUrl: certUrl,
         ranAt: now,

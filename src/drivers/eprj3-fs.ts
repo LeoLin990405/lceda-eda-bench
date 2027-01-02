@@ -35,17 +35,29 @@ export async function discoverEprj3Files(eprj3Path: string): Promise<Eprj3Projec
       if (ent.isDirectory()) {
         await walk(full);
       } else if (ent.isFile()) {
-        if (ent.name.endsWith('.esch2')) esch2Files.push(full);
-        else if (ent.name.endsWith('.epcb2')) epcb2Files.push(full);
-        else if (ent.name.endsWith('.epan2')) epan2Files.push(full);
-        else if (ent.name.endsWith('.ecfg')) ecfgFiles.push(full);
+        const lower = ent.name.toLowerCase();
+        if (lower.endsWith('.esch2')) esch2Files.push(full);
+        else if (lower.endsWith('.epcb2')) epcb2Files.push(full);
+        else if (lower.endsWith('.epan2')) epan2Files.push(full);
+        else if (lower.endsWith('.ecfg')) ecfgFiles.push(full);
       }
     }
   }
 
-  await walk(path.join(projectDir, 'sch'));
-  await walk(path.join(projectDir, 'pcb'));
-  await walk(path.join(projectDir, 'panel'));
+  const walkedDirs = new Set<string>();
+  const rootEntries = await readdir(projectDir, { withFileTypes: true }).catch(() => []);
+  for (const ent of rootEntries) {
+    const lower = ent.name.toLowerCase();
+    if ((ent.isDirectory() || ent.isSymbolicLink()) && (lower === 'sch' || lower === 'pcb' || lower === 'panel')) {
+      walkedDirs.add(lower);
+      await walk(path.join(projectDir, ent.name));
+    }
+  }
+  for (const fallback of ['sch', 'pcb', 'panel']) {
+    if (!walkedDirs.has(fallback)) {
+      await walk(path.join(projectDir, fallback));
+    }
+  }
 
   esch2Files.sort();
   epcb2Files.sort();
@@ -55,7 +67,7 @@ export async function discoverEprj3Files(eprj3Path: string): Promise<Eprj3Projec
   return {
     projectDir,
     eprj3Path: absPath,
-    projectName: manifest.name ?? path.basename(absPath, '.eprj3'),
+    projectName: manifest.name ?? path.basename(absPath).replace(/\.eprj3$/i, ''),
     esch2Files,
     epcb2Files,
     epan2Files,

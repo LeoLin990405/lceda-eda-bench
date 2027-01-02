@@ -445,7 +445,7 @@ test('buildCleanPnpCsv & buildJlcBomCsv strip DNP designators case-insensitively
   assert.ok(!jlcBom.csv.includes('R4'));
 });
 
-test('evaluatePcbaReleaseGate enforces strict ERROR > FAIL > NEEDS_SIGN_OFF > READY precedence', () => {
+test('evaluatePcbaReleaseGate enforces strict ERROR > FAIL > INCONCLUSIVE > NEEDS_SIGN_OFF > READY precedence', () => {
   const fp = 'c'.repeat(64);
   const passFab = evaluateFabSignOffGate({ gerber: parseGerberArchive(makeGerberZipBuf(CLEAN_DRL)), profile: 'desktop' });
   const passSignOff = evaluateSignOffAgainstFabGate(passFab, [], { boardFingerprint: fp, ledgerValid: true });
@@ -467,7 +467,7 @@ test('evaluatePcbaReleaseGate enforces strict ERROR > FAIL > NEEDS_SIGN_OFF > RE
   );
   assert.equal(
     evaluatePcbaReleaseGate({ judgeVerdict: 'INCONCLUSIVE', signOff: passSignOff, hasGerber: true, hasBom: true, hasPnp: true }).status,
-    'BLOCKED_FAIL',
+    'BLOCKED_INCONCLUSIVE',
   );
   assert.equal(
     evaluatePcbaReleaseGate({ judgeVerdict: 'PASS', signOff: passSignOff, hasGerber: false, hasBom: true, hasPnp: true }).status,

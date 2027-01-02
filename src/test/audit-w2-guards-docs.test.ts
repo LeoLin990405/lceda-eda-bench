@@ -18,6 +18,7 @@ interface SyncDocMetricsModule {
   HISTORICAL_CHECK_FILES: string[];
   COMPETITION_TAG_FILES: string[];
   stripEmbeddedDataUris: (text: string) => string;
+  stripHistoricalBaselineBlocks: (text: string) => { stripped: string; blockCount: number; balanced: boolean };
   buildPrivateLeakRules: (denylistEnv?: string) => Array<{ label: string; re: RegExp }>;
   collectCanonicalMetrics: () => Promise<Record<string, number>>;
   checkDocText: (
@@ -94,6 +95,8 @@ test('BUG-AUD-40: SPEC-01 Section 2 covers new modules and bidirectional contrac
     'src/core/mna-solver.ts',
     'src/core/native-agents.ts',
     'src/core/gerber-scene.ts',
+    'src/core/pcb-copper-graph.ts',
+    'src/runners/closure-collector.ts',
     'src/eval/skill-ab-parser.ts',
     'src/eval/real-world-parser.ts',
   ]) {
@@ -173,14 +176,16 @@ test('BUG-AUD-43: sync-doc-metrics checks all current release docs, historical n
   const mod = await loadSyncMetricsModule();
   const metrics = await mod.collectCanonicalMetrics();
 
-  // Default check list MUST cover all 8 current release docs + historical demo script
+  // Default check list MUST cover all 10 current release docs + historical demo script (total 11 docs)
   for (const doc of [
     'README.md',
     'docs/JUDGES_GUIDE.md',
     'AGENTS.md',
     'docs/ACCEPTANCE.md',
+    'docs/ARCHITECTURE.md',
     'docs/BENCHMARK_COMPARISON.md',
     'docs/COMPETITION_AUDIT.md',
+    'docs/CROSS_PLATFORM_REPORT.md',
     'docs/DUAL_MCP_SYNERGY.md',
     'docs/FORMAL_VERIFICATION.md',
   ]) {
@@ -188,12 +193,12 @@ test('BUG-AUD-43: sync-doc-metrics checks all current release docs, historical n
   }
   assert.ok(mod.HISTORICAL_CHECK_FILES.includes('docs/DEMO_VIDEO_SCRIPT.md'));
 
-  // CLI default --check --json must pass on clean repo and report all 9 docs
+  // CLI default --check --json must pass on clean repo and report all 11 docs
   const scriptPath = path.join(REPO_ROOT, 'scripts', 'sync-doc-metrics.mjs');
   const { stdout } = await execFileAsync(process.execPath, [scriptPath, '--check', '--json'], { cwd: REPO_ROOT });
   const cliResult = JSON.parse(stdout) as { ok: boolean; checkedFiles: string[]; errors: string[] };
   assert.equal(cliResult.ok, true, `Expected clean repo check to pass, got: ${cliResult.errors.join('; ')}`);
-  assert.equal(cliResult.checkedFiles.length, 9);
+  assert.equal(cliResult.checkedFiles.length, 11);
 
   // Every metric category must fail when drifted
   const driftCases: Array<[string, string, RegExp]> = [
@@ -219,12 +224,31 @@ test('BUG-AUD-43: sync-doc-metrics checks all current release docs, historical n
   }
 
   // Missing mandatory competition hashtag must fail on competition docs
-  const missingTagErrs = mod.checkDocText('docs/COMPETITION_AUDIT.md', '60 道基准任务 · 18 Tools + 4 Resources + 6 Prompts', metrics);
+  const missingTagErrs = mod.checkDocText('docs/COMPETITION_AUDIT.md', '60 道基准任务 · 24 Tools + 4 Resources + 6 Prompts', metrics);
   assert.ok(missingTagErrs.some((e) => e.includes('missing mandatory competition hashtag')));
 
-  // Historical baseline document passes WITH valid baseline notice and FAILS if stripped
+  // BUG-R2-11: Historical baseline document strips ONLY <!-- HISTORICAL_BASELINE_START -->...<!-- HISTORICAL_BASELINE_END -->;
+  // stale "current" metrics outside those markers MUST still be caught, while v0.8 baseline text inside markers is preserved.
   const demoText = await readFile(path.join(REPO_ROOT, 'docs', 'DEMO_VIDEO_SCRIPT.md'), 'utf8');
+  const histParse = mod.stripHistoricalBaselineBlocks(demoText);
+  assert.equal(histParse.balanced, true, 'DEMO_VIDEO_SCRIPT.md historical baseline markers must be balanced');
+  assert.equal(histParse.blockCount, 1, 'DEMO_VIDEO_SCRIPT.md must contain exactly 1 historical baseline block');
   assert.deepEqual(mod.checkDocText('docs/DEMO_VIDEO_SCRIPT.md', demoText, metrics), []);
+
+  const driftedCurrentDemo = demoText.replace('24 MCP Tools', '18 MCP Tools');
+  const driftedCurrentErrs = mod.checkDocText('docs/DEMO_VIDEO_SCRIPT.md', driftedCurrentDemo, metrics);
+  assert.ok(
+    driftedCurrentErrs.some((e) => /stale mcpToolsCount/.test(e)),
+    `Stale current capability count outside HISTORICAL_BASELINE markers must fail, got: ${JSON.stringify(driftedCurrentErrs)}`,
+  );
+
+  const unbalancedDemo = demoText.replace('<!-- HISTORICAL_BASELINE_END -->', '');
+  const unbalancedErrs = mod.checkDocText('docs/DEMO_VIDEO_SCRIPT.md', unbalancedDemo, metrics);
+  assert.ok(
+    unbalancedErrs.some((e) => e.includes('unbalanced')),
+    `Unbalanced HISTORICAL_BASELINE markers must fail, got: ${JSON.stringify(unbalancedErrs)}`,
+  );
+
   const strippedDemo = demoText
     .replace(/<!--\s*eda-bench:historical-baseline[^>]*-->/gi, '')
     .replace(/历史基线声明/g, '说明');
@@ -245,8 +269,10 @@ test('BUG-AUD-44: privacy guard has zero real personal paths in rules/tests, sup
     'AGENTS.md',
     'README.md',
     'docs/JUDGES_GUIDE.md',
+    'docs/ARCHITECTURE.md',
     'docs/BENCHMARK_COMPARISON.md',
     'docs/COMPETITION_AUDIT.md',
+    'docs/CROSS_PLATFORM_REPORT.md',
     'docs/DUAL_MCP_SYNERGY.md',
     'docs/DEMO_VIDEO_SCRIPT.md',
   ]) {

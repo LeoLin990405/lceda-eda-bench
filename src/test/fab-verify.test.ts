@@ -288,7 +288,9 @@ test('Track C: scripts/sync-doc-metrics.mjs --json & --check return canonical me
   assert.equal(metrics.tasksCount, 60);
   assert.equal(metrics.boardsCount, 7);
   assert.equal(metrics.mcpToolsCount, 24);
-  assert.equal(metrics.formalTheoremsCount, 20);
+  assert.equal(metrics.formalTheoremsCount, 21);
+  assert.equal(metrics.formalZ3ProofsCount, 9);
+  assert.equal(metrics.formalHypothesisSuitesCount, 20);
   assert.equal(metrics.crossOsTrialsCount, 360);
   assert.equal(metrics.realWorldBoardsCount, 5);
 

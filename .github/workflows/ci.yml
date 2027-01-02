@@ -31,6 +31,17 @@ jobs:
       - name: TypeScript strict typecheck
         run: npm run typecheck
 
+      - name: Build TypeScript (dist/)
+        run: npm run build
+
+      - name: Timed Fast Gate (SPEC-04 < 2s)
+        if: matrix.os != 'windows-latest'
+        run: node scripts/run-fast-gate.mjs --max-ms 2000
+
+      - name: Timed Fast Gate (SPEC-04 timing report, Windows)
+        if: matrix.os == 'windows-latest'
+        run: node scripts/run-fast-gate.mjs --report-only
+
       - name: Run SDD / EDD / NDD / AIDD & Cross-OS unit tests
         run: npm test
 
@@ -44,3 +55,105 @@ jobs:
           node dist/cli.js list-vendors
           node dist/cli.js quickstart --out runs/ci-quickstart
           node dist/cli.js build-portal --reports-dir reports --out-dir runs/ci-portal
+
+  formal-refinement:
+    name: Formal SMT (Z3) & Live dist/ Refinement (Hypothesis)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Node dependencies & build dist/
+        run: npm ci && npm run build
+
+      - name: Install Python formal verification tools (Z3, pytest, Hypothesis)
+        run: python3 -m pip install --upgrade pip && python3 -m pip install z3-solver pytest hypothesis
+
+      - name: Run Z3 SMT physics & decision-conflict proofs
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 formal/z3/verify_eda_physics_and_guard.py | tee /tmp/z3-result.json
+
+      - name: Run Hypothesis live dist/ refinement suites
+        run: pytest -v --junitxml=/tmp/hypothesis-junit.xml formal/hypothesis/test_dist_refinement.py
+
+      - name: Verify formal verification certificate schema & live counts
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          cert_path = Path("reports/formal-verification-certificate.json")
+          cert = json.loads(cert_path.read_text(encoding="utf-8"))
+
+          assert cert.get("schemaVersion") == "eda-bench.formal-certificate/v1", f"Unexpected schemaVersion: {cert.get('schemaVersion')}"
+          assert cert.get("allPassed") is True, f"Certificate allPassed must be True, got {cert.get('allPassed')}"
+
+          summary = cert.get("summary", {})
+          engines = cert.get("engines", [])
+          assert isinstance(engines, list) and len(engines) == 5, f"Expected 5 engines, got {len(engines)}"
+          assert summary.get("enginesTotal") == 5 and summary.get("enginesPassed") == 5, f"Unexpected engine counts: {summary}"
+          for eng in engines:
+              for key in ("id", "name", "target", "status", "metric", "invariants"):
+                  assert key in eng, f"Missing engine key {key} in {eng}"
+              assert eng["status"] == "PASSED", f"Engine {eng['id']} status is not PASSED: {eng['status']}"
+
+          # Verify Lean 4 source theorem count and 0 sorry (full Lean/Quint/TLC proof checking runs via formal/run_formal.sh)
+          lean_src = Path("formal/lean/EdaBenchFormal/JudgeAxioms.lean").read_text(encoding="utf-8")
+          live_lean_theorems = len(re.findall(r"^theorem\s+[A-Za-z0-9_]+", lean_src, flags=re.MULTILINE))
+          live_lean_sorry = len(re.findall(r"\bsorry\b", lean_src))
+          assert summary.get("leanSorryCount") == 0, f"Certificate leanSorryCount != 0: {summary.get('leanSorryCount')}"
+          assert live_lean_sorry == 0, f"Found {live_lean_sorry} sorry token(s) in JudgeAxioms.lean"
+          assert summary.get("leanTheoremsProved") == live_lean_theorems, (
+              f"Certificate leanTheoremsProved ({summary.get('leanTheoremsProved')}) != JudgeAxioms.lean ({live_lean_theorems})"
+          )
+
+          # Verify live Z3 SMT proof count matches certificate
+          z3_res = json.loads(Path("/tmp/z3-result.json").read_text(encoding="utf-8"))
+          assert z3_res.get("allProved") is True, f"Z3 allProved is not True: {z3_res}"
+          live_z3_count = int(z3_res["provedCount"])
+          assert summary.get("z3ProofsProved") == live_z3_count, (
+              f"Certificate z3ProofsProved ({summary.get('z3ProofsProved')}) != live Z3 ({live_z3_count})"
+          )
+
+          # Verify live Hypothesis pytest JUnit results match certificate
+          xml_root = ET.parse("/tmp/hypothesis-junit.xml").getroot()
+          suites = [xml_root] if xml_root.tag == "testsuite" else xml_root.findall(".//testsuite")
+          assert suites, "No testsuite element found in /tmp/hypothesis-junit.xml"
+          hyp_total = sum(int(s.attrib.get("tests", "0")) for s in suites)
+          hyp_failures = sum(int(s.attrib.get("failures", "0")) for s in suites)
+          hyp_errors = sum(int(s.attrib.get("errors", "0")) for s in suites)
+          hyp_skipped = sum(int(s.attrib.get("skipped", "0")) for s in suites)
+          hyp_passed = hyp_total - hyp_failures - hyp_errors - hyp_skipped
+          assert hyp_failures == 0 and hyp_errors == 0 and hyp_skipped == 0, (
+              f"Hypothesis run had failures={hyp_failures}, errors={hyp_errors}, skipped={hyp_skipped}"
+          )
+          assert summary.get("hypothesisSuitesPassed") == hyp_passed, (
+              f"Certificate hypothesisSuitesPassed ({summary.get('hypothesisSuitesPassed')}) != live pytest ({hyp_passed})"
+          )
+
+          bugs = cert.get("bugsCaughtAndFixed", [])
+          assert summary.get("realBugsCaughtAndFixed") == len(bugs), (
+              f"Certificate realBugsCaughtAndFixed ({summary.get('realBugsCaughtAndFixed')}) != len(bugsCaughtAndFixed) ({len(bugs)})"
+          )
+
+          print(
+              f"[OK] Formal verification certificate & live CI counts verified: "
+              f"allPassed={cert['allPassed']}, leanTheorems={live_lean_theorems} (sorry={live_lean_sorry}), "
+              f"z3Proofs={live_z3_count}, hypothesisSuites={hyp_passed}, engines={summary['enginesPassed']}/{summary['enginesTotal']}"
+          )
+          PY

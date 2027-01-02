@@ -255,6 +255,16 @@ test('v1.2 workspace-store honors signOffEvaluation (ERROR/FAIL/NEEDS_SIGN_OFF/P
     ledgerValid: true,
     requiredCount: 1,
     signedOffCount: 0,
+    requiredItems: [
+      {
+        id: 'SIGN_OFF_ROTATION_Q1',
+        category: 'non_orthogonal_rotation',
+        designators: ['Q1'],
+        reason: 'Q1 at 45 deg',
+        requiredAction: 'Confirm Q1 orientation',
+      },
+    ],
+    advisoryItems: [],
     acceptedAcks: [],
     rejectedAcks: [],
     pendingItems: [
@@ -563,6 +573,16 @@ test('v1.2 Studio HTTP sign-off, PCBA release pack, 1-byte mutation invalidation
           ledgerValid: true,
           requiredCount: 1,
           signedOffCount: 1,
+          requiredItems: [
+            {
+              id: 'SIGN_OFF_ROTATION_Q1',
+              category: 'non_orthogonal_rotation',
+              designators: ['Q1'],
+              reason: 'Q1 placed at 45 deg',
+              requiredAction: 'Confirm PnP orientation for Q1',
+            },
+          ],
+          advisoryItems: [],
           acceptedAcks: [
             {
               id: 'ack-h1',
@@ -809,6 +829,16 @@ test('v1.2 Audit Certificate renders boardFingerprint, sign-off ledger, EMC rule
     ledgerValid: true,
     requiredCount: 1,
     signedOffCount: 1,
+    requiredItems: [
+      {
+        id: 'SIGN_OFF_ROTATION_Q1',
+        category: 'non_orthogonal_rotation',
+        designators: ['Q1'],
+        reason: 'Q1 at 45 deg',
+        requiredAction: 'Check pin-1 marker on stencil',
+      },
+    ],
+    advisoryItems: [],
     acceptedAcks: [
       {
         id: 'ack-live',
@@ -834,12 +864,15 @@ test('v1.2 Audit Certificate renders boardFingerprint, sign-off ledger, EMC rule
 
   const mechanicalFitSample: MechanicalFitResult = {
     status: 'FAIL',
+    physicalGateStatus: 'FAIL',
     passed: false,
     profile: 'strict',
     componentsAnalyzed: 24,
     connectorsChecked: 2,
     heightViolations: 1,
     interferenceCount: 1,
+    confirmedErrorCount: 2,
+    unconfirmedFallbackCount: 0,
     items: [
       {
         kind: 'height',
@@ -848,6 +881,7 @@ test('v1.2 Audit Certificate renders boardFingerprint, sign-off ledger, EMC rule
         measuredMm: 6.5,
         limitMm: 4.0,
         layerId: 1,
+        evidenceSource: 'explicit_rule',
       },
       {
         kind: 'connector_interference',
@@ -857,6 +891,7 @@ test('v1.2 Audit Certificate renders boardFingerprint, sign-off ledger, EMC rule
         limitMm: 0.4,
         overlapVolumeMm3: 1.25,
         layerId: 1,
+        evidenceSource: 'courtyard',
       },
     ],
     findings: [

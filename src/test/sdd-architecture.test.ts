@@ -118,6 +118,10 @@ test('INV-SDD-3: bidirectional 1:1 export contract parity between SPEC-01, expec
       ],
     ],
     ['../core/pcb-stackup.js', ['parseEpcb2StackupSummary']],
+    [
+      '../core/pcb-copper-graph.js',
+      ['resolveCopperOz', 'computeCopperResistanceOhm', 'buildNetCopperGraph', 'solveNetEffectiveDcResistanceOhm'],
+    ],
     ['../core/geometry-guard.js', ['captureProtectedGeometrySnapshot', 'detectProtectedGeometryTampering']],
     [
       '../core/mechanical-fit.js',
@@ -441,6 +445,7 @@ test('INV-SDD-3: bidirectional 1:1 export contract parity between SPEC-01, expec
     ['../runners/editor-locator.js', ['locateInLiveEditor']],
     ['../runners/repair-orchestrator.js', ['runGuardedRepairLoop']],
     ['../runners/byo-agent.js', ['runByoAgent']],
+    ['../runners/closure-collector.js', ['collectClosureFromRunsDir']],
     ['../runners/decision-runner.js', ['checkProjectAgainstDecisions']],
     ['../runners/project-auditor.js', ['auditProject']],
     ['../runners/quickstart.js', ['runQuickstartTour']],

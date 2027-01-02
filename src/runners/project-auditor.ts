@@ -22,13 +22,17 @@ import {
   type GerberScene,
 } from '../core/gerber-primitives.js';
 import { evaluateLcscPartTruth, normalizeLcscCode, type LcscTruthResult } from '../core/lcsc-truth.js';
-import { evaluateMechanicalFit, type MechanicalFitResult } from '../core/mechanical-fit.js';
+import { evaluateMechanicalFit, type MechanicalFitResult, type PhysicalGateStatus } from '../core/mechanical-fit.js';
 import { parseEpcb2Geometry, type ParsedPcbGeometry } from '../core/pcb-layout-quality.js';
 import { parseEpcb2StackupSummary, type PcbStackupSummary } from '../core/pcb-stackup.js';
 import {
   evaluatePostRoutePowerDrop,
+  evaluateReturnPathContinuity,
   type PostLayoutPowerDropResult,
+  type ReturnPathCheckSpec,
+  type ReturnPathEvaluationResult,
 } from '../core/post-layout-parasitics.js';
+import type { ClosureFailureDimension } from '../eval/closure-metrics.js';
 import type { PowerTreeNode } from '../core/power-tree.js';
 import {
   evaluateSignOffAgainstFabGate,
@@ -108,6 +112,8 @@ export interface AuditProjectOptions {
   profile?: DeratingProfile;
   /** Optional path to SHA-256 hash-chained human sign-off ledger (.eda-bench/signoffs.jsonl) */
   signOffStorePath?: string;
+  /** Optional explicit ground/signal return-path continuity checks for physical PCB audit */
+  returnPathChecks?: ReturnPathCheckSpec[];
   /** Optional injected port for deterministic NDD testing (SPEC-03 / INV-NDD-1) */
   driver?: EdaDriverPort;
   catalogClient?: LcscCatalogPort;
@@ -124,6 +130,9 @@ export interface AuditSummaryRecord {
   verdict: Verdict;
   fiveLayerVerdict?: Verdict;
   fabGateStatus?: AuditFabGateStatus;
+  physicalGateStatus?: PhysicalGateStatus;
+  physicalBlockingReasons?: string[];
+  failureDimensions?: ClosureFailureDimension[];
   score: number;
   failureMode: FailureMode;
   totalDurationMs: number;
@@ -147,6 +156,8 @@ export interface AuditSummaryRecord {
   bomOptimization?: BomOptimizationReport;
   mechanicalFit?: MechanicalFitResult;
   postLayoutParasitics?: PostLayoutPowerDropResult;
+  returnPathStatus?: 'PASS' | 'FAIL' | 'SKIPPED' | 'skipped_no_return_spec';
+  returnPathAudit?: ReturnPathEvaluationResult;
   fixPlan?: DeterministicFixPlan;
 }
 
@@ -163,8 +174,123 @@ export interface AuditProjectResult {
   bomOptimization?: BomOptimizationReport | null;
   mechanicalFit?: MechanicalFitResult | null;
   postLayoutParasitics?: PostLayoutPowerDropResult | null;
+  returnPathStatus?: 'PASS' | 'FAIL' | 'SKIPPED' | 'skipped_no_return_spec';
+  returnPathAudit?: ReturnPathEvaluationResult | null;
+  physicalGateStatus?: PhysicalGateStatus;
+  physicalBlockingReasons?: string[];
   pcbGeometry?: ParsedPcbGeometry | null;
   fixPlan?: DeterministicFixPlan | null;
+}
+
+/**
+ * Computes unified evidence-gated physical closure status from mechanical fit,
+ * post-layout parasitics (`solved_network` only blocks; `heuristic_estimate` stays advisory),
+ * and explicit return-path continuity audits.
+ */
+export function derivePhysicalGate(input: {
+  mechanicalFit?: MechanicalFitResult | null;
+  postLayoutParasitics?: PostLayoutPowerDropResult | null;
+  returnPathAudit?: ReturnPathEvaluationResult | null;
+  physicalGateStatus?: PhysicalGateStatus;
+  physicalBlockingReasons?: string[];
+}): {
+  physicalGateStatus: PhysicalGateStatus;
+  physicalBlockingReasons: string[];
+  physicalFailureDimensions: Array<'fits' | 'works'>;
+} {
+  const reasons: string[] = [];
+  const dims = new Set<'fits' | 'works'>();
+  let anyEvaluated = false;
+  let hasFail = false;
+  let hasNeedsSignOff = false;
+  let hasWarn = false;
+
+  const mf = input.mechanicalFit;
+  if (mf && mf.status !== 'SKIPPED') {
+    anyEvaluated = true;
+    const mfConfirmedFail =
+      mf.physicalGateStatus === 'FAIL' ||
+      (mf.confirmedErrorCount ?? 0) > 0 ||
+      (mf.status === 'FAIL' && mf.physicalGateStatus === undefined && (mf.unconfirmedFallbackCount ?? 0) === 0);
+    const mfFallbackSignOff =
+      !mfConfirmedFail && (mf.physicalGateStatus === 'NEEDS_SIGN_OFF' || (mf.unconfirmedFallbackCount ?? 0) > 0);
+    if (mfConfirmedFail) {
+      hasFail = true;
+      dims.add('fits');
+      const detail =
+        mf.findings.filter((f) => f.severity === 'error').slice(0, 3).map((f) => `${f.code}: ${f.message}`).join('; ') ||
+        mf.summary;
+      reasons.push(`Mechanical fit FAIL: ${detail}`);
+    } else if (mfFallbackSignOff) {
+      hasNeedsSignOff = true;
+      dims.add('fits');
+      const detail =
+        mf.findings.filter((f) => f.severity === 'error').slice(0, 3).map((f) => `${f.code}: ${f.message}`).join('; ') ||
+        mf.summary;
+      reasons.push(`Mechanical fit NEEDS_SIGN_OFF (unconfirmed 2x2mm fallback box): ${detail}`);
+    } else if (mf.physicalGateStatus === 'WARN' || mf.status === 'WARN') {
+      hasWarn = true;
+    }
+  }
+
+  const pi = input.postLayoutParasitics;
+  if (pi && pi.status !== 'SKIPPED') {
+    anyEvaluated = true;
+    const piConfirmedFail =
+      pi.status === 'FAIL' &&
+      (pi.evidenceLevel === 'solved_network' ||
+        pi.powerDropChecks.some((c) => c.status === 'FAIL' && c.evidenceLevel === 'solved_network'));
+    if (piConfirmedFail) {
+      hasFail = true;
+      dims.add('works');
+      const detail =
+        pi.findings.filter((f) => f.severity === 'error').slice(0, 3).map((f) => `${f.code}: ${f.message}`).join('; ') ||
+        pi.summary;
+      reasons.push(`Post-layout PI FAIL (solved_network): ${detail}`);
+    } else if (pi.status === 'WARN' || pi.status === 'FAIL') {
+      hasWarn = true;
+    }
+  }
+
+  const rp = input.returnPathAudit;
+  if (rp && rp.status !== 'SKIPPED') {
+    anyEvaluated = true;
+    if (rp.status === 'FAIL') {
+      hasFail = true;
+      dims.add('works');
+      const detail =
+        rp.findings.filter((f) => f.severity === 'error').slice(0, 3).map((f) => `${f.code}: ${f.message}`).join('; ') ||
+        rp.summary;
+      reasons.push(`Return-path continuity FAIL: ${detail}`);
+    }
+  }
+
+  if (input.physicalGateStatus === 'FAIL') {
+    anyEvaluated = true;
+    hasFail = true;
+  } else if (input.physicalGateStatus === 'NEEDS_SIGN_OFF') {
+    anyEvaluated = true;
+    hasNeedsSignOff = true;
+  } else if (input.physicalGateStatus === 'WARN') {
+    anyEvaluated = true;
+    hasWarn = true;
+  } else if (input.physicalGateStatus === 'PASS') {
+    anyEvaluated = true;
+  }
+  for (const r of input.physicalBlockingReasons ?? []) {
+    if (r.trim() && !reasons.includes(r)) reasons.push(r);
+  }
+
+  const physicalGateStatus: PhysicalGateStatus = !anyEvaluated
+    ? 'SKIPPED'
+    : hasFail
+      ? 'FAIL'
+      : hasNeedsSignOff
+        ? 'NEEDS_SIGN_OFF'
+        : hasWarn
+          ? 'WARN'
+          : 'PASS';
+  return { physicalGateStatus, physicalBlockingReasons: reasons, physicalFailureDimensions: [...dims] };
 }
 
 async function resolveEprj3Target(inputPath: string): Promise<{ projectDir: string; eprj3Filename: string; eprj3Path: string }> {
@@ -254,6 +380,33 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
   const ledgerPath = path.join(outDir, 'events.jsonl');
   const ledger = await verifyEventLedger(ledgerPath);
 
+  let pcbGeometry: ParsedPcbGeometry | null = null;
+  let pcbStackup: PcbStackupSummary | null = null;
+  let simStackup: PcbStackupSummary | null = null;
+  if (sandboxEpcbText !== null) {
+    try {
+      pcbGeometry = parseEpcb2Geometry(sandboxEpcbText);
+    } catch {
+      pcbGeometry = null;
+    }
+    try {
+      let liveStackup = null;
+      if (opts.includePcb) {
+        try {
+          const rawStackup = await readFile(path.join(outDir, 'artifacts', 'stackup.json'), 'utf8');
+          liveStackup = JSON.parse(rawStackup);
+        } catch {
+          liveStackup = null;
+        }
+      }
+      simStackup = parseEpcb2StackupSummary(sandboxEpcbText, liveStackup);
+      if (opts.includePcb) pcbStackup = simStackup;
+    } catch {
+      pcbStackup = null;
+      simStackup = null;
+    }
+  }
+
   let health: AuditHealthSummary | null = null;
   let parsedNetlist: ParsedNetlist | null = null;
   let parsedBom: BomRow[] | null = null;
@@ -270,7 +423,7 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
       parsedNetlist = parseJlcNetlist(nlText);
       parsedBom = bomText ? parseBomCsv(bomText) : null;
       health = evaluateTaskAgnosticHealth(parsedNetlist, parsedBom ?? undefined);
-      autoEnhancements = await buildAutoAuditEnhancements(parsedNetlist);
+      autoEnhancements = await buildAutoAuditEnhancements(parsedNetlist, undefined, pcbGeometry, simStackup);
       if (autoEnhancements.waveformSvg) {
         await writeFile(path.join(outDir, 'artifacts', 'waveform.svg'), autoEnhancements.waveformSvg, 'utf8');
       }
@@ -340,25 +493,10 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
 
   let gerberScene: GerberScene | null = null;
   let gerberStackup: TracespaceStackupResult | null = null;
-  let pcbStackup: PcbStackupSummary | null = null;
   let boardMarkers: BoardViolationMarker[] = [];
   let parsedGerber: GerberArchiveAnalysis | null = null;
   let parsedPnp: PickAndPlaceAnalysis | null = null;
   let rawExcellonText: string | null = null;
-  if (opts.includePcb && sandboxEpcbText !== null) {
-    try {
-      let liveStackup = null;
-      try {
-        const rawStackup = await readFile(path.join(outDir, 'artifacts', 'stackup.json'), 'utf8');
-        liveStackup = JSON.parse(rawStackup);
-      } catch {
-        liveStackup = null;
-      }
-      pcbStackup = parseEpcb2StackupSummary(sandboxEpcbText, liveStackup);
-    } catch {
-      pcbStackup = null;
-    }
-  }
   if (report.artifacts.gerberPath) {
     try {
       const zipBuf = await readFile(report.artifacts.gerberPath);
@@ -500,15 +638,6 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     if (!ledgerVer.valid) signOffLedgerTampered = true;
   }
 
-  let pcbGeometry: ParsedPcbGeometry | null = null;
-  if (sandboxEpcbText !== null) {
-    try {
-      pcbGeometry = parseEpcb2Geometry(sandboxEpcbText);
-    } catch {
-      pcbGeometry = null;
-    }
-  }
-
   let autoBoardAudit: AutoBoardAuditResult | null = null;
   if (pcbGeometry && parsedNetlist) {
     try {
@@ -531,6 +660,8 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
 
   let mechanicalFit: MechanicalFitResult | null = null;
   let postLayoutParasitics: PostLayoutPowerDropResult | null = null;
+  let returnPathAudit: ReturnPathEvaluationResult | null = null;
+  let returnPathStatus: AuditSummaryRecord['returnPathStatus'];
   if (pcbGeometry) {
     try {
       mechanicalFit = evaluateMechanicalFit({
@@ -560,6 +691,32 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
       );
     } catch {
       postLayoutParasitics = null;
+    }
+    if (opts.returnPathChecks && opts.returnPathChecks.length > 0) {
+      try {
+        returnPathAudit = evaluateReturnPathContinuity(pcbGeometry, opts.returnPathChecks, {
+          viaLocations: pcbGeometry.vias,
+        });
+        returnPathStatus = returnPathAudit.status;
+        await mkdir(path.join(outDir, 'artifacts'), { recursive: true });
+        await writeFile(
+          path.join(outDir, 'artifacts', 'return-path.json'),
+          `${JSON.stringify(returnPathAudit, null, 2)}\n`,
+          'utf8',
+        );
+      } catch {
+        returnPathAudit = null;
+      }
+    } else {
+      const GND_RE = /^(?:GND|PGND|DGND|AGND)$/i;
+      const hasGndReturnPads =
+        pcbGeometry.deep.worldPads.length > 0 &&
+        (Object.keys(pcbGeometry.tracksByNet).some((n) => GND_RE.test(n)) ||
+          pcbGeometry.deep.pours.some((p) => GND_RE.test(p.netName)) ||
+          [...(parsedNetlist?.componentsByDesignator.values() ?? [])].some((c) => c.pins.some((p) => GND_RE.test(p.net))));
+      if (hasGndReturnPads) {
+        returnPathStatus = 'skipped_no_return_spec';
+      }
     }
   }
 
@@ -641,6 +798,15 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
       net: f.location,
     });
   }
+  for (const f of returnPathAudit?.findings ?? []) {
+    pushFixFinding({
+      layer: 'RETURN_PATH',
+      severity: f.severity,
+      code: f.code,
+      message: f.message,
+      location: f.location,
+    });
+  }
   const fixPlan: DeterministicFixPlan = buildDeterministicFixPlan({
     findings: fixFindings,
     profile: activeProfile,
@@ -672,20 +838,32 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     'utf8',
   ).catch(() => {});
 
-  // Merge mandatory Fab Sign-Off Gate & Sign-Off Ledger into final audit verdict (BUG-AUD-01 / v1.2)
+  // Merge mandatory Fab Sign-Off Gate, Sign-Off Ledger & Evidence-Gated Physical Closure into final audit verdict (BUG-AUD-01 / BUG-R2-01)
   const fabGateStatus: AuditFabGateStatus = fabSignOff ? (fabSignOff.gateStatus ?? (fabSignOff.passed ? 'PASS' : 'FAIL')) : 'NOT_RUN';
-  const mergedVerdict: Verdict =
+  const { physicalGateStatus, physicalBlockingReasons, physicalFailureDimensions } = derivePhysicalGate({
+    mechanicalFit,
+    postLayoutParasitics,
+    returnPathAudit,
+  });
+  const physicalBlocked = physicalGateStatus === 'FAIL' || physicalGateStatus === 'NEEDS_SIGN_OFF';
+  let mergedVerdict: Verdict =
     report.verdict === 'ERROR' || signOffLedgerTampered
       ? 'ERROR'
       : fabSignOff && !fabSignOff.passed
         ? 'FAIL'
         : report.verdict;
-  const mergedScore =
+  if (mergedVerdict === 'PASS' && physicalBlocked) {
+    mergedVerdict = 'FAIL';
+  }
+  let mergedScore =
     report.verdict === 'ERROR' || signOffLedgerTampered
       ? report.score
       : fabSignOff && !fabSignOff.passed
         ? Math.min(report.score, fabGateStatus === 'FAIL' ? 65 : 85)
         : report.score;
+  if (mergedVerdict === 'FAIL' && physicalBlocked) {
+    mergedScore = Math.min(mergedScore, physicalGateStatus === 'FAIL' ? 65 : 85);
+  }
 
   // Sanitize shareable paths & repro command to never expose host absolute paths (BUG-AUD-23)
   const publicSourceProjectPath = toPublicProjectPath(target.eprj3Path);
@@ -732,7 +910,18 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
       ? 'INFRA_ERROR'
       : tax.primary === 'NONE' && fabSignOff && !fabSignOff.passed
         ? 'DFM_MANUFACTURABILITY'
-        : tax.primary;
+        : tax.primary === 'NONE' && physicalBlocked
+          ? physicalFailureDimensions.includes('fits')
+            ? 'DFM_MANUFACTURABILITY'
+            : 'PCB_PI_SI_VIOLATION'
+          : tax.primary;
+  const failureDimensions: ClosureFailureDimension[] | undefined =
+    mergedVerdict !== 'PASS' && physicalFailureDimensions.length > 0
+      ? [
+          ...physicalFailureDimensions,
+          ...((report.verdict === 'FAIL' || (fabSignOff && !fabSignOff.passed)) ? (['build'] as const) : []),
+        ]
+      : undefined;
   const localReportJsonPath = report.artifacts.reportJsonPath ?? path.join(outDir, 'report.json');
 
   const summary: AuditSummaryRecord = {
@@ -745,6 +934,9 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     verdict: mergedVerdict,
     fiveLayerVerdict: report.verdict,
     fabGateStatus,
+    physicalGateStatus,
+    ...(physicalBlockingReasons.length > 0 ? { physicalBlockingReasons } : {}),
+    ...(failureDimensions ? { failureDimensions } : {}),
     score: mergedScore,
     failureMode,
     totalDurationMs: report.totalDurationMs,
@@ -768,6 +960,8 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     ...(bomOptimization ? { bomOptimization } : {}),
     ...(mechanicalFit ? { mechanicalFit } : {}),
     ...(postLayoutParasitics ? { postLayoutParasitics } : {}),
+    ...(returnPathStatus ? { returnPathStatus } : {}),
+    ...(returnPathAudit ? { returnPathAudit } : {}),
     fixPlan,
   };
 
@@ -791,6 +985,10 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     bomOptimization,
     mechanicalFit,
     postLayoutParasitics,
+    returnPathStatus,
+    returnPathAudit,
+    physicalGateStatus,
+    physicalBlockingReasons,
     pcbGeometry,
     fixPlan,
   };

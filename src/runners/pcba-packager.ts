@@ -15,7 +15,7 @@ import {
 import type { EdaDriverPort, Verdict } from '../core/types.js';
 import { readZipEntries } from '../core/zip-reader.js';
 import { computeBoardFingerprintFromDir, loadSignOffLedger } from '../ledger/signoff-store.js';
-import { auditProject, type AuditFabSignOffSummary, type AuditSummaryRecord } from './project-auditor.js';
+import { auditProject, derivePhysicalGate, type AuditFabSignOffSummary, type AuditSummaryRecord } from './project-auditor.js';
 
 const DETERMINISTIC_ZIP_MTIME = new Date(Date.UTC(2026, 0, 1, 0, 0, 0));
 const REQUIRED_PACK_FILES = ['gerber.zip', 'jlcpcb-bom.csv', 'jlcpcb-pnp.csv', 'signoff-receipt.json'] as const;
@@ -33,6 +33,7 @@ export interface PcbaSignOffReceipt {
   ledgerEntryCount: number; dnpDesignators: string[]; pnpStrippedDesignators: string[];
   bomStrippedDesignators: string[];
   requiredSignOffItems: Array<{ id: string; category: string; designators: string[] }>;
+  advisorySignOffItems?: Array<{ id: string; category: string; designators: string[] }>;
   acceptedAcks: SignOffAckRecord[]; rejectedAcks: RejectedSignOffAck[];
   auditRunId?: string; auditTimestamp?: string;
 }
@@ -99,17 +100,12 @@ async function loadArtifacts(gerberPath?: string, bomPath?: string, pnpPath?: st
     } catch { gerberBuf = null; }
   }
   let parsedBom: BomRow[] | null = null;
-  if (bomPath) {
-    try { const rows = parseFlexibleBomBuffer(await readFile(path.resolve(bomPath))); if (rows.length > 0) parsedBom = rows; } catch { parsedBom = null; }
-  }
+  if (bomPath) { try { const rows = parseFlexibleBomBuffer(await readFile(path.resolve(bomPath))); if (rows.length > 0) parsedBom = rows; } catch { parsedBom = null; } }
   let parsedPnp: PickAndPlaceAnalysis | null = null;
   if (pnpPath) {
     try {
       const buf = await readFile(path.resolve(pnpPath));
-      if (buf.length > 0 && !(buf[0] === 0x50 && buf[1] === 0x4b)) {
-        const parsed = parsePickAndPlaceBuffer(buf);
-        if (parsed.rows.length > 0) parsedPnp = parsed;
-      }
+      if (buf.length > 0 && !(buf[0] === 0x50 && buf[1] === 0x4b)) { const p = parsePickAndPlaceBuffer(buf); if (p.rows.length > 0) parsedPnp = p; }
     } catch { parsedPnp = null; }
   }
   return { gerberBuf, parsedGerber, rawExcellonText, parsedBom, parsedPnp };
@@ -160,8 +156,14 @@ export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOpti
     const signOff = evaluateSignOffAgainstFabGate(fabGate, ledger.acks, {
       boardFingerprint: boardFp.fingerprint, ledgerValid: ledger.valid, ledgerError: ledger.error,
     });
+    const phys = derivePhysicalGate({
+      mechanicalFit: auditSummary.mechanicalFit, postLayoutParasitics: auditSummary.postLayoutParasitics,
+      returnPathAudit: auditSummary.returnPathAudit, physicalGateStatus: auditSummary.physicalGateStatus,
+      physicalBlockingReasons: auditSummary.physicalBlockingReasons,
+    });
     const baseGate = evaluatePcbaReleaseGate({
       judgeVerdict, signOff, hasGerber: gerberBuf !== null, hasBom: parsedBom !== null, hasPnp: parsedPnp !== null,
+      physicalGateStatus: phys.physicalGateStatus, physicalBlockingReasons: phys.physicalBlockingReasons,
     });
     const blockingReasons = [...baseGate.blockingReasons];
     let releaseStatus: PcbaReleaseStatus = baseGate.status;
@@ -176,11 +178,11 @@ export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOpti
     const releaseGate: PcbaReleaseEligibility = { allowed: releaseStatus === 'READY' && blockingReasons.length === 0, status: releaseStatus, blockingReasons };
 
     if (!releaseGate.allowed) {
+      const exitCode: 0 | 1 | 2 = releaseGate.status === 'BLOCKED_ERROR' || releaseGate.status === 'BLOCKED_INCONCLUSIVE' ? 2 : 1;
       return {
-        allowed: false, status: releaseGate.status, exitCode: releaseGate.status === 'BLOCKED_ERROR' ? 2 : 1,
-        outZipPath: null, zipSha256: null, zipBytes: 0, boardFingerprint: boardFp.fingerprint,
-        boardFileCount: boardFp.fileCount, profile, signOffStorePath, ledgerHeadHash: ledger.headHash,
-        signOff, releaseGate, manifest: null, blockingReasons,
+        allowed: false, status: releaseGate.status, exitCode, outZipPath: null, zipSha256: null, zipBytes: 0,
+        boardFingerprint: boardFp.fingerprint, boardFileCount: boardFp.fileCount, profile, signOffStorePath,
+        ledgerHeadHash: ledger.headHash, signOff, releaseGate, manifest: null, blockingReasons,
       };
     }
 
@@ -188,14 +190,14 @@ export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOpti
     const dnpDesignators = [...new Set([...fabGate.dnpDesignators, ...bomDnp].map((d) => d.trim().toUpperCase()).filter(Boolean))].sort(cmpAscii);
     const cleanPnp = buildCleanPnpCsv(parsedPnp!, dnpDesignators);
     const cleanBom = buildJlcBomCsv(parsedBom!, dnpDesignators);
-
+    const mapItem = (i: { id: string; category: string; designators: string[] }) => ({ id: i.id, category: i.category, designators: [...i.designators] });
     const receipt: PcbaSignOffReceipt = {
       schemaVersion: 'eda-bench.signoff-receipt/v1', projectName,
       boardFingerprint: boardFp.fingerprint, boardFileCount: boardFp.fileCount, boardFileList: boardFp.fileList,
       profile, judgeVerdict, rawFabGateStatus: fabGate.gateStatus, effectiveGateStatus: signOff.effectiveGateStatus,
       ledgerValid: ledger.valid, ledgerHeadHash: ledger.headHash, ledgerEntryCount: ledger.totalEntries,
       dnpDesignators, pnpStrippedDesignators: cleanPnp.strippedDesignators, bomStrippedDesignators: cleanBom.strippedDesignators,
-      requiredSignOffItems: fabGate.humanSignOffItems.map((i) => ({ id: i.id, category: i.category, designators: [...i.designators] })),
+      requiredSignOffItems: signOff.requiredItems.map(mapItem), advisorySignOffItems: signOff.advisoryItems.map(mapItem),
       acceptedAcks: signOff.acceptedAcks, rejectedAcks: signOff.rejectedAcks,
       ...(auditSummary.runId ? { auditRunId: auditSummary.runId } : {}),
       ...(auditSummary.timestamp ? { auditTimestamp: auditSummary.timestamp } : {}),
@@ -208,10 +210,7 @@ export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOpti
       'signoff-receipt.json': { data: strToU8(`${JSON.stringify(receipt, null, 2)}\n`), required: true },
     };
     if (certificateHtmlPath) {
-      try {
-        const certBuf = await readFile(path.resolve(certificateHtmlPath));
-        if (certBuf.length > 0) siblings['audit-certificate.html'] = { data: new Uint8Array(certBuf), required: false };
-      } catch { /* optional artifact absent */ }
+      try { const certBuf = await readFile(path.resolve(certificateHtmlPath)); if (certBuf.length > 0) siblings['audit-certificate.html'] = { data: new Uint8Array(certBuf), required: false }; } catch { /* optional */ }
     }
 
     const sortedSiblings = Object.keys(siblings).sort(cmpAscii);
@@ -235,9 +234,7 @@ export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOpti
     const absOut = path.resolve(options.outZipPath);
     await mkdir(path.dirname(absOut), { recursive: true });
     const tmpZip = `${absOut}.${process.pid}.${Date.now()}.tmp`;
-    try { await writeFile(tmpZip, zipBytes); await rename(tmpZip, absOut); } catch (err) {
-      await rm(tmpZip, { force: true }).catch(() => {}); throw err;
-    }
+    try { await writeFile(tmpZip, zipBytes); await rename(tmpZip, absOut); } catch (err) { await rm(tmpZip, { force: true }).catch(() => {}); throw err; }
 
     return {
       allowed: true, status: 'READY', exitCode: 0, outZipPath: absOut, zipSha256: sha256Buf(zipBytes),

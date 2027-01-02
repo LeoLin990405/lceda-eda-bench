@@ -66,8 +66,10 @@ export function buildActivePowerChainDeck(opts: {
     'B_ea comp_src GND V = 200 * (v(vref_eff,GND) - v(OUT,GND))',
     'R_ea comp_src comp 1k',
     'C_ea comp GND 200n',
-    'B_pass drv GND V = min(max(0, v(comp,GND)), max(0, v(IN,GND) - {VDO}))',
-    'R_pass drv OUT 0.8',
+    'B_pass drv GND V = min(max(0, v(comp,GND)), max(0, v(IN,GND)))',
+    'R_pass drv out_pre 0.8',
+    'V_pass_sense out_pre OUT DC 0',
+    'B_in_load IN GND I = max(0, i(V_pass_sense))',
     '.ENDS LDO_REG',
     `V_in vin 0 DC ${opts.vinVolts} SIN(${opts.vinVolts} ${vinAmp} 50k 0 0)`,
   ];

@@ -22,6 +22,9 @@ export interface ConnectorEnvelopeRule {
   layerId?: number;
 }
 
+export type MechanicalEvidenceSource = 'courtyard' | 'explicit_rule' | 'fallback_box';
+export type PhysicalGateStatus = 'PASS' | 'WARN' | 'NEEDS_SIGN_OFF' | 'FAIL' | 'SKIPPED';
+
 export interface MechanicalInterferenceItem {
   kind: 'height' | 'connector_interference' | 'connector_clearance' | 'board_edge_overhang';
   designator: string;
@@ -31,6 +34,7 @@ export interface MechanicalInterferenceItem {
   limitMm: number;
   overlapVolumeMm3?: number;
   layerId: number;
+  evidenceSource: MechanicalEvidenceSource;
 }
 
 export interface MechanicalFitInput {
@@ -46,12 +50,15 @@ export interface MechanicalFitInput {
 
 export interface MechanicalFitResult {
   status: 'PASS' | 'WARN' | 'FAIL' | 'SKIPPED';
+  physicalGateStatus: PhysicalGateStatus;
   passed: boolean;
   profile: DeratingProfile;
   componentsAnalyzed: number;
   connectorsChecked: number;
   heightViolations: number;
   interferenceCount: number;
+  confirmedErrorCount: number;
+  unconfirmedFallbackCount: number;
   items: MechanicalInterferenceItem[];
   findings: LayerResult['findings'];
   summary: string;
@@ -116,7 +123,7 @@ const KIND_ORDER: Record<MechanicalInterferenceItem['kind'], number> = {
 
 interface ResolvedComponent {
   designator: string; normKey: string; footprintTitle: string; value: string; description: string;
-  layerId: number; box: Box2DMm; heightMm: number;
+  layerId: number; box: Box2DMm; heightMm: number; bodySource: 'courtyard' | 'fallback_box';
 }
 
 const round3 = (n: number): number => Math.round(n * 1000) / 1000;
@@ -193,6 +200,7 @@ function extractResolvedComponents(pcb: ParsedPcbGeometry, netlist?: ParsedNetli
     const description = [nc?.deviceName, nc?.description, nc?.manufacturerPart].filter(Boolean).join(' ').trim();
     const isTht = thtKeys.has(key) || body?.layerId === 12 || place?.layerId === 12;
     const layerId = isTht ? 12 : (body?.layerId ?? place?.layerId ?? 1);
+    const bodySource: 'courtyard' | 'fallback_box' = body ? 'courtyard' : 'fallback_box';
     const box: Box2DMm = body
       ? { minX: body.box.minX, minY: body.box.minY, maxX: body.box.maxX, maxY: body.box.maxY }
       : {
@@ -202,7 +210,7 @@ function extractResolvedComponents(pcb: ParsedPcbGeometry, netlist?: ParsedNetli
           maxY: round3((place?.yMm ?? 0) + FALLBACK_HALF_SIZE_MM),
         };
     const { heightMm } = inferComponentHeightMm({ designator, footprintTitle, value, description });
-    out.push({ designator, normKey: key, footprintTitle, value, description, layerId, box, heightMm });
+    out.push({ designator, normKey: key, footprintTitle, value, description, layerId, box, heightMm, bodySource });
   }
   return out.sort((a, b) => cmpNat(a.designator, b.designator));
 }
@@ -237,9 +245,9 @@ export function evaluateMechanicalFit(input: MechanicalFitInput): MechanicalFitR
   const profile: DeratingProfile = input.profile ?? 'desktop';
   if (!input.pcb) {
     return {
-      status: 'SKIPPED', passed: true, profile, componentsAnalyzed: 0, connectorsChecked: 0,
-      heightViolations: 0, interferenceCount: 0, items: [], findings: [],
-      summary: 'Mechanical fit audit skipped: missing PCB geometry.',
+      status: 'SKIPPED', physicalGateStatus: 'SKIPPED', passed: true, profile, componentsAnalyzed: 0, connectorsChecked: 0,
+      heightViolations: 0, interferenceCount: 0, confirmedErrorCount: 0, unconfirmedFallbackCount: 0,
+      items: [], findings: [], summary: 'Mechanical fit audit skipped: missing PCB geometry.',
     };
   }
 
@@ -254,7 +262,7 @@ export function evaluateMechanicalFit(input: MechanicalFitInput): MechanicalFitR
     for (const comp of components) {
       if (comp.heightMm > ceilingMm + EPS_MM) {
         entries.push({
-          item: { kind: 'height', designator: comp.designator, zoneId: 'enclosure_ceiling', measuredMm: round3(comp.heightMm), limitMm: round3(ceilingMm), layerId: comp.layerId },
+          item: { kind: 'height', designator: comp.designator, zoneId: 'enclosure_ceiling', measuredMm: round3(comp.heightMm), limitMm: round3(ceilingMm), layerId: comp.layerId, evidenceSource: 'explicit_rule' },
           finding: {
             severity: 'error', code: 'MECH_HEIGHT_EXCEEDED', location: `${comp.designator} (enclosure_ceiling)`,
             message: `Component ${comp.designator} (${comp.footprintTitle || 'SMD'}, height ${comp.heightMm.toFixed(3)} mm) exceeds enclosure ceiling ${ceilingMm.toFixed(3)} mm on layer ${comp.layerId}.`,
@@ -269,7 +277,7 @@ export function evaluateMechanicalFit(input: MechanicalFitInput): MechanicalFitR
       if (!layersInteract(comp.layerId, zone.layerId) || boxOverlapAreaMm2(comp.box, zone.box) <= EPS_MM) continue;
       if (comp.heightMm > zone.maxHeightMm + EPS_MM) {
         entries.push({
-          item: { kind: 'height', designator: comp.designator, zoneId: zone.id, measuredMm: round3(comp.heightMm), limitMm: round3(zone.maxHeightMm), layerId: comp.layerId },
+          item: { kind: 'height', designator: comp.designator, zoneId: zone.id, measuredMm: round3(comp.heightMm), limitMm: round3(zone.maxHeightMm), layerId: comp.layerId, evidenceSource: 'explicit_rule' },
           finding: {
             severity: 'error', code: 'MECH_HEIGHT_EXCEEDED', location: `${comp.designator} (${zone.id})`,
             message: `Component ${comp.designator} (${comp.footprintTitle || 'SMD'}, height ${comp.heightMm.toFixed(3)} mm) exceeds enclosure height zone "${zone.id}"${zone.description ? ` (${zone.description})` : ''} ceiling ${zone.maxHeightMm.toFixed(3)} mm on layer ${comp.layerId}.`,
@@ -282,9 +290,11 @@ export function evaluateMechanicalFit(input: MechanicalFitInput): MechanicalFitR
   // 2. Connector plug mating-envelope interference & edge-to-edge clearance audit
   const explicitRules = input.connectorRules ?? [];
   const explicitKeys = new Set(explicitRules.map((r) => normDes(r.designator)));
-  const mergedRules = [
-    ...explicitRules,
-    ...detectConnectorMatingZones(input.pcb, input.netlist).filter((r) => !explicitKeys.has(normDes(r.designator))),
+  const mergedRules: Array<ConnectorEnvelopeRule & { isExplicit: boolean }> = [
+    ...explicitRules.map((r) => ({ ...r, isExplicit: true })),
+    ...detectConnectorMatingZones(input.pcb, input.netlist)
+      .filter((r) => !explicitKeys.has(normDes(r.designator)))
+      .map((r) => ({ ...r, isExplicit: false })),
   ].sort((a, b) => cmpNat(a.designator, b.designator) || a.matingBox.minX - b.matingBox.minX || a.matingBox.minY - b.matingBox.minY);
   const connectorsChecked = new Set(mergedRules.map((r) => normDes(r.designator))).size;
 
@@ -298,26 +308,30 @@ export function evaluateMechanicalFit(input: MechanicalFitInput): MechanicalFitR
     for (const comp of components) {
       if (comp.normKey === ruleKey || !layersInteract(comp.layerId, ruleLayerId)) continue;
       const effLayer = ruleLayerId !== 12 ? ruleLayerId : comp.layerId;
+      const evidenceSource: MechanicalEvidenceSource = rule.isExplicit
+        ? comp.bodySource === 'fallback_box' ? 'fallback_box' : 'explicit_rule'
+        : connComp?.bodySource === 'courtyard' && comp.bodySource === 'courtyard' ? 'courtyard' : 'fallback_box';
+      const fallbackNote = evidenceSource === 'fallback_box' ? ' [fallback 2x2mm box; verify real footprint courtyard]' : '';
       const overlapAreaMm2 = boxOverlapAreaMm2(rule.matingBox, comp.box);
       const overlapZMm = Math.min(rulePlugHeightMm, comp.heightMm);
 
       if (overlapAreaMm2 > EPS_MM && overlapZMm > 0) {
         const volMm3 = round3(overlapAreaMm2 * overlapZMm);
         entries.push({
-          item: { kind: 'connector_interference', designator: rule.designator, neighborDesignator: comp.designator, measuredMm: 0, limitMm: round3(reqClearMm), overlapVolumeMm3: volMm3, layerId: effLayer },
+          item: { kind: 'connector_interference', designator: rule.designator, neighborDesignator: comp.designator, measuredMm: 0, limitMm: round3(reqClearMm), overlapVolumeMm3: volMm3, layerId: effLayer, evidenceSource },
           finding: {
             severity: 'error', code: 'MECH_CONNECTOR_INTERFERENCE', location: `${rule.designator} <-> ${comp.designator}`,
-            message: `Connector ${rule.designator} mating envelope interferes with ${comp.designator} on layer ${effLayer}: overlap volume ${volMm3.toFixed(3)} mm³ (area ${overlapAreaMm2.toFixed(3)} mm², Z=${overlapZMm.toFixed(3)} mm).`,
+            message: `Connector ${rule.designator} mating envelope interferes with ${comp.designator} on layer ${effLayer}: overlap volume ${volMm3.toFixed(3)} mm³ (area ${overlapAreaMm2.toFixed(3)} mm², Z=${overlapZMm.toFixed(3)} mm).${fallbackNote}`,
           },
         });
       } else {
         const gapMm = boxEdgeDistanceMm(rule.matingBox, comp.box);
         if (gapMm + EPS_MM < reqClearMm) {
           entries.push({
-            item: { kind: 'connector_clearance', designator: rule.designator, neighborDesignator: comp.designator, measuredMm: round3(gapMm), limitMm: round3(reqClearMm), layerId: effLayer },
+            item: { kind: 'connector_clearance', designator: rule.designator, neighborDesignator: comp.designator, measuredMm: round3(gapMm), limitMm: round3(reqClearMm), layerId: effLayer, evidenceSource },
             finding: {
               severity: 'error', code: 'MECH_CONNECTOR_CLEARANCE', location: `${rule.designator} <-> ${comp.designator}`,
-              message: `Connector ${rule.designator} clearance to ${comp.designator} on layer ${effLayer} is ${gapMm.toFixed(3)} mm < ${reqClearMm.toFixed(3)} mm (${profile}).`,
+              message: `Connector ${rule.designator} clearance to ${comp.designator} on layer ${effLayer} is ${gapMm.toFixed(3)} mm < ${reqClearMm.toFixed(3)} mm (${profile}).${fallbackNote}`,
             },
           });
         }
@@ -333,7 +347,7 @@ export function evaluateMechanicalFit(input: MechanicalFitInput): MechanicalFitR
       const overhangMm = boxOverhangMm(comp.box, outlineBox);
       if (overhangMm > OVERHANG_LIMIT_MM + EPS_MM) {
         entries.push({
-          item: { kind: 'board_edge_overhang', designator: comp.designator, measuredMm: round3(overhangMm), limitMm: OVERHANG_LIMIT_MM, layerId: comp.layerId },
+          item: { kind: 'board_edge_overhang', designator: comp.designator, measuredMm: round3(overhangMm), limitMm: OVERHANG_LIMIT_MM, layerId: comp.layerId, evidenceSource: comp.bodySource },
           finding: {
             severity: 'warn', code: 'MECH_BOARD_EDGE_OVERHANG', location: comp.designator,
             message: `Component ${comp.designator} (${comp.footprintTitle || 'SMD'}) protrudes ${overhangMm.toFixed(3)} mm outside board outline (> ${OVERHANG_LIMIT_MM.toFixed(3)} mm) on layer ${comp.layerId}.`,
@@ -356,12 +370,17 @@ export function evaluateMechanicalFit(input: MechanicalFitInput): MechanicalFitR
   const findings = entries.map((e) => e.finding);
   const heightViolations = items.filter((i) => i.kind === 'height').length;
   const interferenceCount = items.filter((i) => i.kind === 'connector_interference' || i.kind === 'connector_clearance').length;
-  const hasErrors = findings.some((f) => f.severity === 'error');
-  const hasWarns = findings.some((f) => f.severity === 'warn');
+  const errorEntries = entries.filter((e) => e.finding.severity === 'error');
+  const confirmedErrorCount = errorEntries.filter((e) => e.item.evidenceSource !== 'fallback_box').length;
+  const unconfirmedFallbackCount = errorEntries.filter((e) => e.item.evidenceSource === 'fallback_box').length;
+  const hasErrors = errorEntries.length > 0;
+  const hasWarns = entries.some((e) => e.finding.severity === 'warn');
   const status: MechanicalFitResult['status'] = hasErrors ? 'FAIL' : hasWarns ? 'WARN' : 'PASS';
+  const physicalGateStatus: PhysicalGateStatus =
+    confirmedErrorCount > 0 ? 'FAIL' : unconfirmedFallbackCount > 0 ? 'NEEDS_SIGN_OFF' : hasWarns ? 'WARN' : 'PASS';
   return {
-    status, passed: status !== 'FAIL', profile, componentsAnalyzed: components.length, connectorsChecked,
-    heightViolations, interferenceCount, items, findings,
-    summary: `Mechanical fit audit ${status} (${profile}; components=${components.length}, connectors=${connectorsChecked}, heightViolations=${heightViolations}, interferences=${interferenceCount}, warnings=${findings.filter((f) => f.severity === 'warn').length}).`,
+    status, physicalGateStatus, passed: status !== 'FAIL', profile, componentsAnalyzed: components.length, connectorsChecked,
+    heightViolations, interferenceCount, confirmedErrorCount, unconfirmedFallbackCount, items, findings,
+    summary: `Mechanical fit audit ${status} (gate=${physicalGateStatus}; ${profile}; components=${components.length}, connectors=${connectorsChecked}, heightViolations=${heightViolations}, interferences=${interferenceCount}, confirmed=${confirmedErrorCount}, fallback=${unconfirmedFallbackCount}, warnings=${findings.filter((f) => f.severity === 'warn').length}).`,
   };
 }

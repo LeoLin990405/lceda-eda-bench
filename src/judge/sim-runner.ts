@@ -2,6 +2,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { evaluateBomDeratingAndCost, type BomDeratingResult } from '../core/bom-derating.js';
 import type { ParsedNetlist } from '../core/netlist-parser.js';
+import type { ParsedPcbGeometry } from '../core/pcb-layout-quality.js';
+import type { PcbStackupSummary } from '../core/pcb-stackup.js';
 import {
   evaluateCrossSheetPorts,
   evaluatePinContract,
@@ -44,6 +46,8 @@ export async function runL4SimAndDerating(
   artifacts: JudgeReport['artifacts'],
   spiceDriverOverride?: SpiceEnginePort,
   schematicSheets?: Array<{ name: string; text: string }>,
+  pcbGeometry?: ParsedPcbGeometry | null,
+  stackup?: PcbStackupSummary | null,
 ): Promise<LayerResult> {
   let l4 = baseL4;
   const simSpec = assertions?.physicsSim;
@@ -137,11 +141,7 @@ export async function runL4SimAndDerating(
       waveforms.push({
         id: tr.id,
         title: `Transient Step · ${tr.resistorDesignator} (${rOhm}Ω) + ${tr.busCapPf}pF`,
-        kind: 'transient',
-        xLabel: 'Time',
-        yLabel: 'Voltage',
-        xUnit: 's',
-        yUnit: 'V',
+        kind: 'transient', xLabel: 'Time', yLabel: 'Voltage', xUnit: 's', yUnit: 'V',
         points: samples.map((s) => ({ x: s.timeS, y: s.vOut })),
         thresholdLines: [
           { y: vdd * lowRatio, label: `V_IL ${(lowRatio * 100).toFixed(0)}%`, color: '#8A8882' },
@@ -206,12 +206,7 @@ export async function runL4SimAndDerating(
       waveforms.push({
         id: ac.id,
         title: `AC Bode · ${ac.resistorDesignator}${ac.capacitorDesignator ? ` / ${ac.capacitorDesignator}` : ''}`,
-        kind: 'ac_bode',
-        xLabel: 'Frequency',
-        yLabel: 'Gain',
-        xUnit: 'Hz',
-        yUnit: 'dB',
-        logX: true,
+        kind: 'ac_bode', xLabel: 'Frequency', yLabel: 'Gain', xUnit: 'Hz', yUnit: 'dB', logX: true,
         points: samples.map((s) => ({ x: s.freqHz, y: s.vDb })),
         thresholdLines: [{ y: -3.01, label: '-3dB cutoff', color: '#D97757' }],
         annotation: `f_c(-3dB) = ${fcHz ?? 'N/A'} Hz (target ${ac.minCutoffHz}..${ac.maxCutoffHz} Hz)`,
@@ -228,11 +223,16 @@ export async function runL4SimAndDerating(
     }
 
     if (simSpec.activePowerChecks && simSpec.activePowerChecks.length > 0) {
-      const actRes = await runActivePowerSimChecks(netlist, simSpec.activePowerChecks, spice, waveforms);
+      const actRes = await runActivePowerSimChecks(netlist, simSpec.activePowerChecks, spice, waveforms, pcbGeometry, stackup, artDir);
       findings.push(...actRes.findings);
       Object.assign(metrics, actRes.metrics);
       notes.push(...actRes.notes);
-      if (!ngspiceInfraError && actRes.engineUsed && actRes.engineUsed !== 'pure-ts-fallback') simEngineUsed = actRes.engineUsed;
+      if (actRes.infraError) {
+        ngspiceInfraError = true;
+        simEngineUsed = 'ngspice-error';
+      } else if (!ngspiceInfraError && (actRes.engineUsed !== 'pure-ts-fallback' || simEngineUsed === 'mna-pure-ts')) {
+        simEngineUsed = actRes.engineUsed;
+      }
     }
 
     metrics.simEngine = ngspiceInfraError ? 'ngspice-error' : simEngineUsed;
@@ -296,15 +296,21 @@ export interface AutoAuditEnhancements {
   derating: BomDeratingResult;
   waveformSvg: string;
   simEngine: string;
+  infraError?: boolean;
+  parasiticInjected?: boolean;
+  injectedLoopResistanceOhm?: number | null;
+  injectedLoopInductanceNh?: number | null;
 }
 
 /**
- * Task-agnostic BOM derating + SMT feeder cost audit + auto-inferred RC transient/AC SVG waveform
+ * Task-agnostic BOM derating + SMT feeder cost audit + auto-inferred RC/LDO SVG waveform
  * for `eda-bench audit` HTML certificates.
  */
 export async function buildAutoAuditEnhancements(
   netlist: ParsedNetlist,
   spiceDriverOverride?: SpiceEnginePort,
+  pcbGeometry?: ParsedPcbGeometry | null,
+  stackup?: PcbStackupSummary | null,
 ): Promise<AutoAuditEnhancements> {
   const derating = evaluateBomDeratingAndCost(netlist);
   const spice = spiceDriverOverride ?? (await getDefaultSpiceDriver());
@@ -315,78 +321,81 @@ export async function buildAutoAuditEnhancements(
     .sort((a, b) => a.c.designator.localeCompare(b.c.designator, undefined, { numeric: true }));
 
   const targetR = resistors[0];
-  if (!targetR) {
-    return { derating, waveformSvg: '', simEngine: spice.available ? spice.version : 'pure-ts-fallback' };
-  }
+  const series: WaveformSeries[] = [];
+  let simEngine = spice.available ? spice.version : 'pure-ts-fallback';
 
-  const capF = 50e-12;
-  const vdd = 3.3;
-  const deck = buildRcSpiceDeck({
-    title: `Auto Audit RC Probe (${targetR.c.designator}=${targetR.ohms}Ohm, C_load=50pF)`,
-    resistanceOhm: targetR.ohms,
-    capacitanceF: capF,
-    vddVolts: vdd,
-    runTran: true,
-    runAc: true,
-  });
-
-  let tranSamples: Array<{ timeS: number; vOut: number }> = [];
-  let acSamples: Array<{ freqHz: number; vMag: number; vDb: number }> = [];
-  let simEngine = 'pure-ts-fallback';
-
-  if (spice.available) {
-    const res = await spice.runDeck(deck);
-    if (!res.ok) return { derating, waveformSvg: '', simEngine: 'ngspice-error' };
-    const parsed = parseNgspicePrintTable(res.stdout);
-    if (parsed.transient.length < 4 || parsed.ac.length < 4) {
-      return { derating, waveformSvg: '', simEngine: 'ngspice-error' };
+  if (targetR) {
+    const [capF, vdd] = [50e-12, 3.3];
+    const deck = buildRcSpiceDeck({
+      title: `Auto Audit RC Probe (${targetR.c.designator}=${targetR.ohms}Ohm, C_load=50pF)`,
+      resistanceOhm: targetR.ohms, capacitanceF: capF, vddVolts: vdd, runTran: true, runAc: true,
+    });
+    let tranSamples: Array<{ timeS: number; vOut: number }> = [];
+    let acSamples: Array<{ freqHz: number; vMag: number; vDb: number }> = [];
+    if (spice.available) {
+      const res = await spice.runDeck(deck);
+      if (!res.ok) return { derating, waveformSvg: '', simEngine: 'ngspice-error', infraError: true, parasiticInjected: false, injectedLoopResistanceOhm: null, injectedLoopInductanceNh: null };
+      const parsed = parseNgspicePrintTable(res.stdout);
+      if (parsed.transient.length < 4 || parsed.ac.length < 4) {
+        return { derating, waveformSvg: '', simEngine: 'ngspice-error', infraError: true, parasiticInjected: false, injectedLoopResistanceOhm: null, injectedLoopInductanceNh: null };
+      }
+      tranSamples = parsed.transient;
+      acSamples = parsed.ac;
+      simEngine = res.version ?? spice.version;
+    } else {
+      tranSamples = simulateTransientFallback(targetR.ohms, capF, vdd);
+      acSamples = simulateAcBodeFallback(targetR.ohms, capF);
+      simEngine = 'pure-ts-fallback';
     }
-    tranSamples = parsed.transient;
-    acSamples = parsed.ac;
-    simEngine = res.version ?? spice.version;
-  } else {
-    tranSamples = simulateTransientFallback(targetR.ohms, capF, vdd);
-    acSamples = simulateAcBodeFallback(targetR.ohms, capF);
+    const riseNs = measureRiseTimeNs(tranSamples, vdd * 0.3, vdd * 0.7);
+    const fcHz = measureAcCutoffHz(acSamples);
+    series.push(
+      {
+        id: 'auto-tran',
+        title: `RC Step Response · ${targetR.c.designator} (${targetR.c.value || `${targetR.ohms}Ω`}) + 50pF Load`,
+        kind: 'transient', xLabel: 'Time', yLabel: 'Voltage', xUnit: 's', yUnit: 'V',
+        points: tranSamples.map((s) => ({ x: s.timeS, y: s.vOut })),
+        thresholdLines: [
+          { y: vdd * 0.3, label: '30% V_DD', color: '#8A8882' },
+          { y: vdd * 0.7, label: '70% V_DD', color: '#1B6B3A' },
+        ],
+        annotation: `Measured 30%->70% rise time: ${riseNs ?? 'N/A'} ns`,
+        passed: true,
+      },
+      {
+        id: 'auto-ac',
+        title: `AC Bode Transfer · ${targetR.c.designator} (${targetR.c.value || `${targetR.ohms}Ω`}) + 50pF Load`,
+        kind: 'ac_bode', xLabel: 'Frequency', yLabel: 'Gain', xUnit: 'Hz', yUnit: 'dB', logX: true,
+        points: acSamples.map((s) => ({ x: s.freqHz, y: s.vDb })),
+        thresholdLines: [{ y: -3.01, label: '-3dB cutoff', color: '#D97757' }],
+        annotation: `Measured -3dB bandwidth: ${fcHz !== null ? `${Math.round(fcHz)} Hz` : 'N/A'}`,
+        passed: true,
+      },
+    );
   }
 
-  const riseNs = measureRiseTimeNs(tranSamples, vdd * 0.3, vdd * 0.7);
-  const fcHz = measureAcCutoffHz(acSamples);
-  const series: WaveformSeries[] = [
-    {
-      id: 'auto-tran',
-      title: `RC Step Response · ${targetR.c.designator} (${targetR.c.value || `${targetR.ohms}Ω`}) + 50pF Load`,
-      kind: 'transient',
-      xLabel: 'Time',
-      yLabel: 'Voltage',
-      xUnit: 's',
-      yUnit: 'V',
-      points: tranSamples.map((s) => ({ x: s.timeS, y: s.vOut })),
-      thresholdLines: [
-        { y: vdd * 0.3, label: '30% V_DD', color: '#8A8882' },
-        { y: vdd * 0.7, label: '70% V_DD', color: '#1B6B3A' },
-      ],
-      annotation: `Measured 30%->70% rise time: ${riseNs ?? 'N/A'} ns`,
-      passed: true,
-    },
-    {
-      id: 'auto-ac',
-      title: `AC Bode Transfer · ${targetR.c.designator} (${targetR.c.value || `${targetR.ohms}Ω`}) + 50pF Load`,
-      kind: 'ac_bode',
-      xLabel: 'Frequency',
-      yLabel: 'Gain',
-      xUnit: 'Hz',
-      yUnit: 'dB',
-      logX: true,
-      points: acSamples.map((s) => ({ x: s.freqHz, y: s.vDb })),
-      thresholdLines: [{ y: -3.01, label: '-3dB cutoff', color: '#D97757' }],
-      annotation: `Measured -3dB bandwidth: ${fcHz !== null ? `${Math.round(fcHz)} Hz` : 'N/A'}`,
-      passed: true,
-    },
-  ];
-  const activeLdo = await buildAutoActivePowerWaveform(netlist, spice);
+  const activeLdo = await buildAutoActivePowerWaveform(netlist, spice, pcbGeometry, stackup);
+  if (activeLdo.infraError) {
+    return {
+      derating, waveformSvg: '', simEngine: 'ngspice-error', infraError: true,
+      parasiticInjected: activeLdo.parasiticInjected,
+      injectedLoopResistanceOhm: activeLdo.injectedLoopResistanceOhm,
+      injectedLoopInductanceNh: activeLdo.injectedLoopInductanceNh,
+    };
+  }
   if (activeLdo.series) {
     series.push(activeLdo.series);
-    if (activeLdo.engineUsed && activeLdo.engineUsed !== 'pure-ts-fallback') simEngine = activeLdo.engineUsed;
+    if (activeLdo.engineUsed && (activeLdo.engineUsed !== 'pure-ts-fallback' || !targetR)) {
+      simEngine = activeLdo.engineUsed;
+    }
   }
-  return { derating, waveformSvg: renderWaveformSvg(series, simEngine), simEngine };
+  return {
+    derating,
+    waveformSvg: series.length > 0 ? renderWaveformSvg(series, simEngine) : '',
+    simEngine,
+    infraError: false,
+    parasiticInjected: activeLdo.parasiticInjected,
+    injectedLoopResistanceOhm: activeLdo.injectedLoopResistanceOhm,
+    injectedLoopInductanceNh: activeLdo.injectedLoopInductanceNh,
+  };
 }

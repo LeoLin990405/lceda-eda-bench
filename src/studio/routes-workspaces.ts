@@ -21,7 +21,7 @@ import {
   type DeterministicFixPlan,
   type FixPlanFindingInput,
 } from '../core/fix-planner.js';
-import { evaluateMechanicalFit, type MechanicalFitResult } from '../core/mechanical-fit.js';
+import { evaluateMechanicalFit, type MechanicalFitResult, type PhysicalGateStatus } from '../core/mechanical-fit.js';
 import { parseBomCsv, parseJlcNetlist, type BomRow, type ParsedNetlist } from '../core/netlist-parser.js';
 import { parseEpcb2Geometry, type ParsedPcbGeometry } from '../core/pcb-layout-quality.js';
 import { parseEpcb2StackupSummary, type PcbStackupSummary } from '../core/pcb-stackup.js';
@@ -29,6 +29,7 @@ import { evaluatePostRoutePowerDrop, type PostLayoutPowerDropResult } from '../c
 import {
   evaluatePcbaReleaseGate,
   evaluateSignOffAgainstFabGate,
+  isProfileAtLeastAsStrict,
   type SignOffEvaluationResult,
 } from '../core/signoff-ack.js';
 import type { LcscCatalogPart } from '../core/sim-types.js';
@@ -50,7 +51,7 @@ import {
   type NativeAgentProbeFn,
 } from '../runners/native-agent-runner.js';
 import { exportVerifiedPcbaPack } from '../runners/pcba-packager.js';
-import { auditProject, type AuditSummaryRecord } from '../runners/project-auditor.js';
+import { auditProject, derivePhysicalGate, type AuditSummaryRecord } from '../runners/project-auditor.js';
 import { getNativeAgentAdapter } from '../core/native-agents.js';
 import type { StudioJobBus } from './job-bus.js';
 import { findUploadedBoardPhoto, saveUploadedBoardPhoto } from './upload-store.js';
@@ -104,6 +105,7 @@ const VerifyDesignBodySchema = z.object({
   includePcb: z.boolean().optional(),
   verifyLcsc: z.boolean().optional(),
   runDecisionCheck: z.boolean().optional(),
+  profile: z.enum(['desktop', 'strict', 'automotive']).optional(),
 });
 
 const ReconcilePhotoBodySchema = z.object({
@@ -236,13 +238,76 @@ function workspaceFabToGateResult(
   };
 }
 
-function buildAuditSummaryFromWorkspace(ws: BoardWorkspaceRecord, certPath?: string): AuditSummaryRecord | undefined {
+async function resolveWorkspacePhysicalGate(
+  ws: BoardWorkspaceRecord,
+  profileOverride?: DeratingProfile,
+): Promise<{
+  physicalGateStatus: PhysicalGateStatus;
+  physicalBlockingReasons: string[];
+  mechanicalFit?: MechanicalFitResult;
+  postLayoutParasitics?: PostLayoutPowerDropResult;
+}> {
+  const la = ws.latestAudit;
+  const effProfile = profileOverride ?? normProfile(la?.fabSignOff?.profile);
+  const needsLiveEval =
+    Boolean(ws.eprj3Path) &&
+    (!la?.mechanicalFit ||
+      (profileOverride !== undefined && !isProfileAtLeastAsStrict(la.mechanicalFit.profile, profileOverride)));
+
+  let mechanicalFit = la?.mechanicalFit;
+  let postLayoutParasitics = la?.postLayoutParasitics;
+  if (needsLiveEval) {
+    const epcb2Text = await loadFirstEpcb2InProject(ws.eprj3Path);
+    if (epcb2Text) {
+      try {
+        const pcb = parseEpcb2Geometry(epcb2Text);
+        const stackup = parseEpcb2StackupSummary(epcb2Text);
+        mechanicalFit = evaluateMechanicalFit({ pcb, profile: effProfile });
+        postLayoutParasitics = postLayoutParasitics ?? evaluatePostRoutePowerDrop({ pcb, stackup });
+      } catch {
+        // fallback to cached audit fields
+      }
+    }
+  }
+  const phys = derivePhysicalGate({
+    mechanicalFit,
+    postLayoutParasitics,
+    returnPathAudit: la?.returnPathAudit,
+    physicalGateStatus: la?.physicalGateStatus,
+    physicalBlockingReasons: la?.physicalBlockingReasons,
+  });
+  return {
+    physicalGateStatus: phys.physicalGateStatus,
+    physicalBlockingReasons: phys.physicalBlockingReasons,
+    mechanicalFit,
+    postLayoutParasitics,
+  };
+}
+
+function buildAuditSummaryFromWorkspace(
+  ws: BoardWorkspaceRecord,
+  certPath?: string,
+  physOverride?: {
+    physicalGateStatus: PhysicalGateStatus;
+    physicalBlockingReasons: string[];
+    mechanicalFit?: MechanicalFitResult;
+    postLayoutParasitics?: PostLayoutPowerDropResult;
+  },
+): AuditSummaryRecord | undefined {
   const la = ws.latestAudit;
   if (!la) return undefined;
   const fabGate = la.fabSignOff ? workspaceFabToGateResult(la.fabSignOff, la.signOffEvaluation?.rawGateStatus) : null;
+  const physStatus = physOverride?.physicalGateStatus ?? la.physicalGateStatus;
+  const physReasons = physOverride?.physicalBlockingReasons ?? la.physicalBlockingReasons;
+  const physBlocked = physStatus === 'FAIL' || physStatus === 'NEEDS_SIGN_OFF';
   const fiveLayerVerdict = normVerdict(
-    la.fiveLayerVerdict ?? (la.verdict === 'FAIL' && la.failingLayers.length === 0 && fabGate && !fabGate.passed ? 'PASS' : la.verdict),
+    la.fiveLayerVerdict ??
+      (la.verdict === 'FAIL' && la.failingLayers.length === 0 && ((fabGate && !fabGate.passed) || physBlocked)
+        ? 'PASS'
+        : la.verdict),
   );
+  const mechFit = physOverride?.mechanicalFit ?? la.mechanicalFit;
+  const postPi = physOverride?.postLayoutParasitics ?? la.postLayoutParasitics;
   return {
     schemaVersion: 'eda-bench.audit-summary/v1',
     runId: `ws-${ws.id}`,
@@ -253,6 +318,8 @@ function buildAuditSummaryFromWorkspace(ws: BoardWorkspaceRecord, certPath?: str
     verdict: normVerdict(la.verdict),
     fiveLayerVerdict,
     fabGateStatus: fabGate ? fabGate.gateStatus : 'NOT_RUN',
+    ...(physStatus ? { physicalGateStatus: physStatus } : {}),
+    ...(physReasons?.length ? { physicalBlockingReasons: physReasons } : {}),
     score: la.score,
     failureMode: 'NONE',
     totalDurationMs: 0,
@@ -270,8 +337,9 @@ function buildAuditSummaryFromWorkspace(ws: BoardWorkspaceRecord, certPath?: str
     reproCommand: '',
     ...(la.boardFingerprint ? { boardFingerprint: la.boardFingerprint } : {}),
     ...(la.signOffEvaluation ? { signOffEvaluation: la.signOffEvaluation } : {}),
-    ...(la.mechanicalFit ? { mechanicalFit: la.mechanicalFit } : {}),
-    ...(la.postLayoutParasitics ? { postLayoutParasitics: la.postLayoutParasitics } : {}),
+    ...(mechFit ? { mechanicalFit: mechFit } : {}),
+    ...(postPi ? { postLayoutParasitics: postPi } : {}),
+    ...(la.returnPathAudit ? { returnPathAudit: la.returnPathAudit } : {}),
     fabSignOff: fabGate
       ? {
           profile: fabGate.profile,
@@ -716,6 +784,7 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
     const includePcb = parsed.success ? (parsed.data.includePcb ?? Boolean(ws.hasPcb)) : Boolean(ws.hasPcb);
     const verifyLcsc = parsed.success ? (parsed.data.verifyLcsc ?? true) : true;
     const runDecisionCheck = parsed.success ? (parsed.data.runDecisionCheck ?? true) : true;
+    const profile = parsed.success ? parsed.data.profile : undefined;
 
     const job = deps.jobBus.create('audit', 'ws-design');
     void (async () => {
@@ -733,6 +802,7 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           runId: job.id,
           includePcb,
           verifyLcsc,
+          profile,
           signOffStorePath: getWorkspaceSignOffStorePath(deps.runsDir, ws),
           driver: deps.driver,
           catalogClient: deps.catalogClient,
@@ -798,6 +868,9 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           bomOptimization: auditExtras.bomOptimization,
           mechanicalFit: auditExtras.mechanicalFit,
           postLayoutParasitics: auditExtras.postLayoutParasitics,
+          returnPathAudit: auditExtras.returnPathAudit,
+          physicalGateStatus: auditExtras.physicalGateStatus,
+          physicalBlockingReasons: auditExtras.physicalBlockingReasons,
           fixPlan: auditExtras.fixPlan,
           artifactDirRel: path.relative(deps.runsDir, artDir).split(path.sep).join('/'),
           certificateUrl: certUrl,
@@ -1154,10 +1227,11 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
         // fallback to cached fingerprint
       }
     }
-    const [ledger, ledgerVer, arts] = await Promise.all([
+    const [ledger, ledgerVer, arts, phys] = await Promise.all([
       loadSignOffLedger(storePath),
       verifySignOffLedger(storePath),
       resolveWorkspaceArtifactPaths(deps.runsDir, ws),
+      resolveWorkspacePhysicalGate(ws),
     ]);
     const fabGate = workspaceFabToGateResult(
       ws.latestAudit?.fabSignOff,
@@ -1168,10 +1242,11 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
       ledgerValid: ledger.valid,
       ledgerError: ledger.error,
     });
+    const physBlocked = phys.physicalGateStatus === 'FAIL' || phys.physicalGateStatus === 'NEEDS_SIGN_OFF';
     const judgeVerdict: Verdict = ws.latestAudit
       ? normVerdict(
           ws.latestAudit.fiveLayerVerdict ??
-            (ws.latestAudit.verdict === 'FAIL' && ws.latestAudit.failingLayers.length === 0 && !fabGate.passed
+            (ws.latestAudit.verdict === 'FAIL' && ws.latestAudit.failingLayers.length === 0 && (!fabGate.passed || physBlocked)
               ? 'PASS'
               : ws.latestAudit.verdict),
         )
@@ -1182,6 +1257,8 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
       hasGerber: Boolean(arts.gerberZipPath),
       hasBom: Boolean(arts.bomCsvPath),
       hasPnp: Boolean(arts.pnpCsvPath),
+      physicalGateStatus: phys.physicalGateStatus,
+      physicalBlockingReasons: phys.physicalBlockingReasons,
     });
     const auditStale = Boolean(
       ws.latestAudit?.boardFingerprint && boardFingerprint && ws.latestAudit.boardFingerprint !== boardFingerprint,
@@ -1192,9 +1269,11 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           status:
             baseEligibility.status === 'BLOCKED_ERROR'
               ? 'BLOCKED_ERROR'
-              : baseEligibility.status === 'NEEDS_SIGN_OFF'
-                ? 'NEEDS_SIGN_OFF'
-                : 'BLOCKED_FAIL',
+              : baseEligibility.status === 'BLOCKED_INCONCLUSIVE'
+                ? 'BLOCKED_INCONCLUSIVE'
+                : baseEligibility.status === 'NEEDS_SIGN_OFF'
+                  ? 'NEEDS_SIGN_OFF'
+                  : 'BLOCKED_FAIL',
           blockingReasons: [
             ...baseEligibility.blockingReasons,
             `Board files changed since last audit (${ws.latestAudit?.boardFingerprint?.slice(0, 12)} -> ${boardFingerprint.slice(0, 12)}); re-run design verification before release.`,
@@ -1202,7 +1281,18 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
         }
       : baseEligibility;
     const wsView: BoardWorkspaceRecord = ws.latestAudit
-      ? { ...ws, latestAudit: { ...ws.latestAudit, boardFingerprint, signOffEvaluation } }
+      ? {
+          ...ws,
+          latestAudit: {
+            ...ws.latestAudit,
+            boardFingerprint,
+            signOffEvaluation,
+            physicalGateStatus: phys.physicalGateStatus,
+            physicalBlockingReasons: phys.physicalBlockingReasons,
+            ...(phys.mechanicalFit ? { mechanicalFit: phys.mechanicalFit } : {}),
+            ...(phys.postLayoutParasitics ? { postLayoutParasitics: phys.postLayoutParasitics } : {}),
+          },
+        }
       : ws;
     return c.json(
       {
@@ -1210,6 +1300,8 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
         workspaceId: ws.id,
         boardFingerprint,
         boardFileCount,
+        physicalGateStatus: phys.physicalGateStatus,
+        physicalBlockingReasons: phys.physicalBlockingReasons,
         ledgerVerification: {
           valid: ledgerVer.valid,
           entryCount: ledgerVer.entryCount,
@@ -1295,10 +1387,11 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
       signedBy: parsed.data.signedBy,
       rationale: parsed.data.rationale,
     });
-    const [ledger, ledgerVer, arts] = await Promise.all([
+    const [ledger, ledgerVer, arts, phys] = await Promise.all([
       loadSignOffLedger(storePath),
       verifySignOffLedger(storePath),
       resolveWorkspaceArtifactPaths(deps.runsDir, ws),
+      resolveWorkspacePhysicalGate(ws, ackProfile),
     ]);
     const signOffEvaluation: SignOffEvaluationResult = evaluateSignOffAgainstFabGate(fabGate, ledger.acks, {
       boardFingerprint,
@@ -1310,12 +1403,17 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
         if (fresh.latestAudit) {
           if (!fresh.latestAudit.boardFingerprint) fresh.latestAudit.boardFingerprint = boardFingerprint;
           fresh.latestAudit.signOffEvaluation = signOffEvaluation;
+          fresh.latestAudit.physicalGateStatus = phys.physicalGateStatus;
+          fresh.latestAudit.physicalBlockingReasons = phys.physicalBlockingReasons;
+          if (phys.mechanicalFit) fresh.latestAudit.mechanicalFit = phys.mechanicalFit;
+          if (phys.postLayoutParasitics) fresh.latestAudit.postLayoutParasitics = phys.postLayoutParasitics;
         }
       })) ?? ws;
+    const physBlocked = phys.physicalGateStatus === 'FAIL' || phys.physicalGateStatus === 'NEEDS_SIGN_OFF';
     const judgeVerdict: Verdict = updated.latestAudit
       ? normVerdict(
           updated.latestAudit.fiveLayerVerdict ??
-            (updated.latestAudit.verdict === 'FAIL' && updated.latestAudit.failingLayers.length === 0 && !fabGate.passed
+            (updated.latestAudit.verdict === 'FAIL' && updated.latestAudit.failingLayers.length === 0 && (!fabGate.passed || physBlocked)
               ? 'PASS'
               : updated.latestAudit.verdict),
         )
@@ -1326,6 +1424,8 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
       hasGerber: Boolean(arts.gerberZipPath),
       hasBom: Boolean(arts.bomCsvPath),
       hasPnp: Boolean(arts.pnpCsvPath),
+      physicalGateStatus: phys.physicalGateStatus,
+      physicalBlockingReasons: phys.physicalBlockingReasons,
     });
     const auditFp = updated.latestAudit?.boardFingerprint;
     const auditStale = Boolean(auditFp && boardFingerprint && auditFp !== boardFingerprint);
@@ -1335,9 +1435,11 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           status:
             baseEligibility.status === 'BLOCKED_ERROR'
               ? 'BLOCKED_ERROR'
-              : baseEligibility.status === 'NEEDS_SIGN_OFF'
-                ? 'NEEDS_SIGN_OFF'
-                : 'BLOCKED_FAIL',
+              : baseEligibility.status === 'BLOCKED_INCONCLUSIVE'
+                ? 'BLOCKED_INCONCLUSIVE'
+                : baseEligibility.status === 'NEEDS_SIGN_OFF'
+                  ? 'NEEDS_SIGN_OFF'
+                  : 'BLOCKED_FAIL',
           blockingReasons: [
             ...baseEligibility.blockingReasons,
             `Board files changed since last audit (${auditFp?.slice(0, 12)} -> ${boardFingerprint.slice(0, 12)}); re-run design verification before release.`,
@@ -1350,6 +1452,8 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
         entry,
         boardFingerprint,
         boardFileCount,
+        physicalGateStatus: phys.physicalGateStatus,
+        physicalBlockingReasons: phys.physicalBlockingReasons,
         ledgerVerification: {
           valid: ledgerVer.valid,
           entryCount: ledgerVer.entryCount,
@@ -1391,12 +1495,13 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
     const outZipPath = path.join(deps.runsDir, 'studio-workspaces', 'artifacts', ws.id, `${safeSlug}-pcba-release.zip`);
 
     try {
+      const phys = await resolveWorkspacePhysicalGate(ws, reqProfile);
       const packRes = await exportVerifiedPcbaPack({
         projectPath: ws.eprj3Path,
         outZipPath,
         signOffStorePath: storePath,
         profile: reqProfile,
-        auditResult: buildAuditSummaryFromWorkspace(ws, arts.certificateHtmlPath),
+        auditResult: buildAuditSummaryFromWorkspace(ws, arts.certificateHtmlPath, phys),
         gerberZipPath: arts.gerberZipPath,
         bomCsvPath: arts.bomCsvPath,
         pnpCsvPath: arts.pnpCsvPath,
@@ -1409,6 +1514,10 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
         if (fresh.latestAudit) {
           if (!fresh.latestAudit.boardFingerprint) fresh.latestAudit.boardFingerprint = packRes.boardFingerprint;
           fresh.latestAudit.signOffEvaluation = packRes.signOff;
+          fresh.latestAudit.physicalGateStatus = phys.physicalGateStatus;
+          fresh.latestAudit.physicalBlockingReasons = phys.physicalBlockingReasons;
+          if (phys.mechanicalFit) fresh.latestAudit.mechanicalFit = phys.mechanicalFit;
+          if (phys.postLayoutParasitics) fresh.latestAudit.postLayoutParasitics = phys.postLayoutParasitics;
         }
       });
 
@@ -1417,9 +1526,11 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
         const zhReason =
           packRes.status === 'BLOCKED_ERROR'
             ? '签核账本损坏或环境异常（ERROR），已阻断 PCBA 投板包导出。'
-            : packRes.status === 'NEEDS_SIGN_OFF'
-              ? '仍有待人工签核确认项（或改板后旧签核已失效），请完成签核后再导出。'
-              : '存在硬阻断项或缺失制造文件（Gerber/BOM/PnP），已阻断 PCBA 投板包导出。';
+            : packRes.status === 'BLOCKED_INCONCLUSIVE'
+              ? '验证证据不完整（INCONCLUSIVE），已阻断 PCBA 投板包导出。'
+              : packRes.status === 'NEEDS_SIGN_OFF'
+                ? '仍有待人工签核或物理净空待确认项（或改板后旧签核已失效），请完成确认后再导出。'
+                : '存在硬阻断项（含物理装配/电气闭环失败）或缺失制造文件（Gerber/BOM/PnP），已阻断 PCBA 投板包导出。';
         return c.json(
           {
             ok: false,
@@ -1427,6 +1538,7 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
             code: 'PCBA_PACK_BLOCKED',
             error: zhReason,
             boardFingerprint: packRes.boardFingerprint,
+            physicalGateStatus: phys.physicalGateStatus,
             blockingReasons: packRes.blockingReasons,
             signOff: packRes.signOff,
             releaseGate: packRes.releaseGate,

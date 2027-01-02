@@ -470,6 +470,25 @@ test('Rule 5: Power-rail narrow-neck (warn vs <0.15mm error) and single-via mult
   const via = resBad.findings.find((f) => f.code === 'AUTO_POWER_SINGLE_VIA');
   assert.ok(neck && neck.severity === 'error' && neck.xMm === 15 && neck.yMm === 12);
   assert.ok(via && via.severity === 'warn' && via.net === 'GND');
+
+  // BUG-R2-15: NaN / Infinity / -1 / 0 minWidthMm and NaN viaCount MUST emit error (NEVER silent PASS)
+  for (const badWidth of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 0, -1]) {
+    const pcbInvalidW = buildPcb({
+      tracksByNet: { VDD_3V3: makeTrack('VDD_3V3', badWidth, [1], 0) },
+    });
+    const resInvalidW = evaluateAutoBoardRules({ netlist: nl, pcb: pcbInvalidW, profile: 'desktop' });
+    assert.equal(resInvalidW.status, 'FAIL', `Expected FAIL for minWidthMm=${String(badWidth)}`);
+    assert.equal(resInvalidW.passed, false);
+    const badFinding = resInvalidW.findings.find((f) => f.code === 'AUTO_POWER_TRACK_NECK');
+    assert.ok(badFinding && badFinding.severity === 'error', `Expected AUTO_POWER_TRACK_NECK error for ${String(badWidth)}`);
+    assert.equal(badFinding.measuredMm, undefined, 'Non-finite measuredMm must not be emitted as NaN/Infinity');
+  }
+  const pcbInvalidVia = buildPcb({
+    tracksByNet: { GND: makeTrack('GND', 0.4, [1, 2], Number.NaN) },
+  });
+  const resInvalidVia = evaluateAutoBoardRules({ netlist: nl, pcb: pcbInvalidVia, profile: 'desktop' });
+  assert.equal(resInvalidVia.status, 'FAIL');
+  assert.ok(resInvalidVia.findings.some((f) => f.code === 'AUTO_POWER_SINGLE_VIA' && f.severity === 'error'));
 });
 
 test('Real fixture integration: parseEpcb2Geometry + evaluateAutoBoardRules runs cleanly on Board #7 4-layer USB hub', async () => {

@@ -1,8 +1,8 @@
 # EDA-Bench 三端实机跨平台兼容性验证报告（macOS / Ubuntu Linux / Windows 11）
 
 > **所属赛事**：`#嘉立创EDA AI生态热身赛`（工具生态赛道）  
-> **最新全量验证日期**：2026-12-30（3 OS × 60 题 × 2 = **360/360 轮**真实无头 Oracle 校准）  
-> **基准版本**：`lceda-eda-bench@1.0.0-rc1`（全量 **93/93** 离线单测 + **360/360** 实机校准全绿）  
+> **实机快照时间窗（UTC）**：`2026-12-30`（Ubuntu Linux & Windows 11 全量 60 题快照）至 `2027-01-01`（macOS M5 复测全量 60 题快照），三端合计 3 OS × 60 题 × 2 = **360/360 轮**真实无头 Oracle 校准  
+> **基准版本与快照溯源（Snapshot Provenance）**：`lceda-eda-bench@1.0.0-rc1` — 下表逐项与 [`reports/cross-os/`](../reports/cross-os/) 三份机器 JSON 及对应 EDD Scorecard 保持 **100% 精确一致**；各行 `快照时点离线单测` 忠实记录该平台采集实机快照当日的离线测试总数（Ubuntu/Windows `2026-12-30` 为 `89/89`，macOS `2027-01-01` 复跑为 `110/110`），当前 `main` 分支的最新离线全量测试与 `< 2s` 快速门禁由 GitHub Actions 3-OS CI 持续守门。  
 > **EDA 引擎版本**：嘉立创 EDA 专业版 `v4.1.148.7025a4ca`（`HALF_OFFLINE` 免登录模式）  
 > **实时数据驱动门户**：[Calibration & Cross-OS Matrix](https://leolin990405.github.io/lceda-eda-bench/calibration.html)
 
@@ -12,11 +12,11 @@
 
 三台实机均使用**同一份仓库代码 + 同一套 7 块真实 `.eprj3` 硬件板 × 60 道分级任务（覆盖 `T1`–`T10`：原理图/ECO/格式/多轮/PCB DRC+飞线+封装同步+SI/PI/RS-274X+Excellon+PnP DFM/4 层 **JLC04161H-7628** `getStackup()` 自动阻抗与内电层跨分割/`@tracespace/core` 实景渲染/`rbush`+`polygon-clipping` 空间 SI&EMC/有源闭环 LDO+肖特基 NGspice-47 与纯 TS 物理仿真/立创商城 LCSC 实时目录真值与 BOM 降额/多页层次化端口/固件 `pins.h` 契约/KiCad 迁移门禁）**，每题跑「黄金解 + 故障注入态」共 120 轮真实 CLI/无头沙箱验证（三端合计 **360/360 轮**），无任何预设结果或模拟数据：
 
-| 操作系统 | 架构与运行环境 | Node.js | 嘉立创 EDA CLI | 离线单测 (`npm test`) | `verify-oracle`（60 题 / 120 轮） | `edd-eval` 混淆矩阵与校准门禁 | 单轮时延 P50 / P95 | 泄漏 CLI 会话 | 结构化产物与成绩单 |
-|---|---|---|---|---|---|---|---|---|---|
-| **macOS** | Apple Silicon M5 `arm64`（本地桌面，含 `ngspice-47`） | `v26.15.1` | `4.1.148.7025a4ca` (`HALF_OFFLINE`) | **100/100 PASS** | **60/60 PASS**（120/120 轮），SHA-256 账本 100% 验签通过 | `TP=60 TN=60 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `13,615 ms` / `23,983 ms` | **0** | [Scorecard](../reports/macos-60task-edd-scorecard.md) · [JSON](../reports/cross-os/macos-60task.json) |
-| **Ubuntu Linux** | Ubuntu 26.04.1 LTS `x86_64`（`xvfb-run` 无头，无 `ngspice`，实测纯 TS 物理回退等价性） | `v22.23.1` | `4.1.148.7025a4ca` (`HALF_OFFLINE`) | **89/89 PASS** | **60/60 PASS**（120/120 轮），SHA-256 账本 100% 验签通过 | `TP=60 TN=60 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `17,373 ms` / `21,603 ms` | **0** | [Scorecard](../reports/linux-60task-edd-scorecard.md) · [JSON](../reports/cross-os/ubuntu-60task.json) |
-| **Windows 11** | Intel N305 `x86_64`（Session 1 交互桌面，无 `ngspice`） | `v24.22.3` | `4.1.148.7025a4ca` (`HALF_OFFLINE`) | **89/89 PASS** | **60/60 PASS**（120/120 轮）*，SHA-256 账本 100% 验签通过 | `TP=60 TN=60 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `39,342 ms` / `122,801 ms` | **0** | [Scorecard](../reports/windows-60task-edd-scorecard.md) · [JSON](../reports/cross-os/windows-60task.json) |
+| 操作系统 | 主机与架构 | Node.js | 嘉立创 EDA CLI | 快照验证时间 (UTC) | 快照时点离线单测 | `verify-oracle`（60 题 / 120 轮） | `edd-eval` 混淆矩阵与校准门禁 | 单轮时延 P50 / P95 | 泄漏 CLI 会话 | 结构化产物与成绩单 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **macOS** | Apple Silicon M5 · `arm64`（本地桌面，含 `ngspice-47`） | `v26.15.1` | `4.1.148.7025a4ca` (`HALF_OFFLINE`) | `2027-01-01T16:26:20Z` | **110/110 PASS** | **60/60 PASS**（120/120 轮），SHA-256 账本 100% 验签通过 | `TP=60 TN=60 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `11,603 ms` / `15,458 ms` | **0** | [Scorecard](../reports/macos-60task-edd-scorecard.md) · [JSON](../reports/cross-os/macos-60task.json) |
+| **Ubuntu Linux** | Ubuntu 26.04 LTS · `x86_64` (`x64`，`xvfb-run` 无头，无 `ngspice`，实测纯 TS 物理回退等价性） | `v22.23.1` | `4.1.148.7025a4ca` (`HALF_OFFLINE`) | `2026-12-30T05:34:40Z` | **89/89 PASS** | **60/60 PASS**（120/120 轮），SHA-256 账本 100% 验签通过 | `TP=60 TN=60 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `17,373 ms` / `21,603 ms` | **0** | [Scorecard](../reports/linux-60task-edd-scorecard.md) · [JSON](../reports/cross-os/ubuntu-60task.json) |
+| **Windows 11** | Intel N305 · `x86_64` (`x64`，Session 1 交互桌面，无 `ngspice`） | `v24.22.3` | `4.1.148.7025a4ca` (`HALF_OFFLINE`) | `2026-12-30T05:09:08Z` | **89/89 PASS** | **60/60 PASS**（120/120 轮）*，SHA-256 账本 100% 验签通过 | `TP=60 TN=60 FP=0 FN=0` · `FPR=0%` · `FNR=0%` · `ERROR=0` · `calibrationReady=true` | `39,342 ms` / `122,801 ms` | **0** | [Scorecard](../reports/windows-60task-edd-scorecard.md) · [JSON](../reports/cross-os/windows-60task.json) |
 
 > **关键一致性验证**：三端在全部 **60 道题 × 3 平台 = 360/360 轮**的黄金解（`PASS`）、故障注入态（`FAIL`）、故障定位层级（`L1_FORMAT` / `L3_DRC` / `L4_TOPOLOGY_BOM` / 4 层叠层与跨分割 / `@tracespace/core` + `rbush` / 有源 LDO `ngspice-47` & 纯 TS 解析回退 / LCSC 实时目录真值 / BOM 降额 / 多页层次化 / 固件引脚契约）与 SHA-256 哈希链审计结果上 **100% 完全一致**（其中 macOS 走真实 `ngspice-47` 引擎，Ubuntu 与 Windows 11 自动走标定后的纯 TS 闭环求解器回退，二者在无源与有源 `T8` 波形题上裁决 100% 一致）；三份结构化 JSON（`reports/cross-os/{macos,ubuntu,windows}-60task.json`）已由 `buildPortalSite` 实时驱动渲染至 GitHub Pages `calibration.html`。  
 > *注：低功耗 Intel N305（Windows 11）首次连续 120 轮马拉松跨夜间 S3 低功耗休眠窗口时，116 轮决定性裁决 100% 准确（0% FPR/FNR），3 题共 4 轮因系统休眠触发 `PROJECT_LOAD_TIMEOUT` 并被四态裁判器如实隔离为 `ERROR`（未污染任何误报/漏报）；唤醒后对这 3 题单独复跑 3/3 全部 `oracleOk=true`，最终达成 120/120 决定性通过并清理残留会话至 0。*

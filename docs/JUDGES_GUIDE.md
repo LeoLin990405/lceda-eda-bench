@@ -21,7 +21,7 @@
 | **多厂商真机沙箱打榜** | **24 家独立全球模型厂商（20 家实测 PASS）· 181 轮**真实沙箱评测，181/181 SHA-256 哈希链账本验签通过，含 7 厂商长程上下文消融（Token 降幅 43.7%–81.3%） | 门户首页 · 点击任意试次展开 L1–L5 明细、原理图 PNG 与账本抽屉 |
 | **分级真板基准目录** | **7 块真实 `.eprj3` 硬件板 × 60 道分级任务**（覆盖 `T1`–`T10`，含原生 4 层 `JLC04161H-7628` 工业传感器集线板） | `/tasks.html` · 按 `T1–T10` / 难度 / 板卡筛选 |
 | **三端跨平台 Oracle 校准** | macOS / Ubuntu 26.04 / Windows 11 统一 `JLCEDA Pro v4.1.148.7025a4ca` × 60 题 = **360/360** 无头校准（`0% FPR / 0% FNR / 0 ERROR / 0 泄漏会话`） | `/calibration.html` · 三端指标与 P50/P95 时延矩阵 |
-| **5 引擎形式化验证证书** | **Lean 4 · 20 定理 0 `sorry`** + **Z3 · 9 证明 + UNSAT Core** + **Quint · 2,000 traces** + **TLA+ TLC · 1,285 states 穷举** + **Hypothesis · 18 套件（直测 `dist/`）**，实捕并修复 4 个真实边界缺陷（`BUG-FV-01`–`BUG-FV-04`） | `/calibration.html#formalVerificationCert` |
+| **5 引擎形式化验证证书** | **Lean 4 · 21 定理 0 `sorry`** + **Z3 · 9 证明 + UNSAT Core** + **Quint · 2,000 traces** + **TLA+ TLC · 1,285 states 穷举** + **Hypothesis · 20 套件（直测 `dist/`）**，实捕并修复 4 个真实边界缺陷（`BUG-FV-01`–`BUG-FV-04`） | `/calibration.html#formalVerificationCert` |
 | **真实 MIT 工业多层板压测** | **5 块真实 MIT 开源多层板**（含 6 层 5 页 79 器件 `USB_LiDAR_VL53L9` 与 4 层 58 器件 `NeuroDAQ_ADS1299_Shield`），L1 格式报错 **`1,104 → 0`**（根治 `BUG-RW-01`–`BUG-RW-03`） | [docs/REAL_WORLD_ENGINEERING_BENCHMARK.md](./REAL_WORLD_ENGINEERING_BENCHMARK.md) |
 
 ---
@@ -32,22 +32,22 @@
 
 ```bash
 # 1. 离线安装、TypeScript 构建、<2s 极速核心门禁与全套单元测试（零外部网络依赖）
-npm ci && npm run build && npm run test:fast && npm test
+npm ci && npm run build && node scripts/run-fast-gate.mjs --max-ms 2000 && npm test
 
-# 2. 动态校验文档核心指标一致性与隐私路径零泄漏（退出码 0 即通过）
+# 2. 动态校验全部 11 份文档核心指标一致性与隐私路径零泄漏（退出码 0 即通过）
 node scripts/sync-doc-metrics.mjs --check
 
 # 3. 实机 5 步快速体验（自动探测本机 lceda-pro/easyeda-pro，执行全链路体检、决策门禁演示与 MCP 配置输出）
 node dist/cli.js quickstart --out runs/quickstart
 
-# 4. 一键复现 5 引擎形式化验证（Lean 4 · 20 定理 / Z3 · 9 证明 / Quint · 2,000 traces / TLA+ TLC · 1,285 states / Hypothesis · 18 套件 -> reports/formal-verification-certificate.json）
+# 4. 一键复现 5 引擎形式化验证（Lean 4 · 21 定理 / Z3 · 9 证明 / Quint · 2,000 traces / TLA+ TLC · 1,285 states / Hypothesis · 20 套件 -> reports/formal-verification-certificate.json）
 bash formal/run_formal.sh
 ```
 
 ### 预期核验现象
 
-1. `npm run test:fast`（`< 2s`）与 `npm test`：全部离线单元与架构守护测试 PASS（含 `INV-SDD-1` 纯内核零 I/O、`INV-AIDD-2` 白名单依赖与 LOC 约束、形式化回归锁、真实多层板压测回归锁、哈希绑定签核账本与 PCBA 投板包门禁、零配置自动 PCB EMC/PI、BOM 批量优化器、确定性物理修复规划器与 `v1.3` PrimePCB 对齐物理闭环四引擎测试）。
-2. `sync-doc-metrics.mjs --check`：动态读取 `dist/tasks/registry.js`（60 题）、`fixtures/`（7 块板）、`dist/mcp/tools.js`（24 MCP Tools，Dual-MCP 共 27 工具）与 `reports/` 机器证书（Lean 4 · 20 定理 / Z3 · 9 证明 / Hypothesis · 18 套件），确认文档无过期数字冲突与个人路径泄漏。
+1. `scripts/run-fast-gate.mjs --max-ms 2000`（`< 2s`）与 `npm test`：全部离线单元与架构守护测试 PASS（含 `INV-SDD-1` 纯内核零 I/O、`INV-AIDD-2` 白名单依赖与 LOC 约束、形式化回归锁、真实多层板压测回归锁、哈希绑定签核账本与冻结 Wave 0 放行门禁、零配置自动 PCB EMC/PI、BOM 批量优化器、确定性物理修复规划器、KCL 铜皮电导图与 `v1.3` PrimePCB 对齐物理闭环四引擎测试）。
+2. `sync-doc-metrics.mjs --check`：动态读取 `dist/tasks/registry.js`（60 题）、`fixtures/`（7 块板）、`dist/mcp/tools.js`（24 MCP Tools，Dual-MCP 共 27 工具）与 `reports/` 机器证书（Lean 4 · 21 定理 / Z3 · 9 证明 / Hypothesis · 20 套件），确认全部 11 份文档无过期数字冲突与个人路径泄漏（历史脚本仅豁免显式 `HISTORICAL_BASELINE` 标记区块）。
 3. `quickstart`：在 `runs/quickstart` 生成完整 L1–L5 报告与单文件交互式 HTML 审计证书，结束时无头 CLI 残留会话为 `0`。
 4. `formal/run_formal.sh`：输出 `5/5` 引擎全绿与最新 `reports/formal-verification-certificate.json`。
 
@@ -74,7 +74,7 @@ node dist/cli.js studio --port 4546
 
 | 报告文档 | 核心覆盖内容 | 对应机器产物 |
 |---|---|---|
-| [docs/FORMAL_VERIFICATION.md](./FORMAL_VERIFICATION.md) | 5 引擎形式化验证（Lean 4 · 20 定理 / Z3 · 9 证明 / Quint · 2,000 traces / TLA+ TLC · 1,285 states / Hypothesis · 18 套件）与 `BUG-FV-01`–`BUG-FV-04` 实证修复 | [`reports/formal-verification-certificate.json`](../reports/formal-verification-certificate.json) |
+| [docs/FORMAL_VERIFICATION.md](./FORMAL_VERIFICATION.md) | 5 引擎形式化验证（Lean 4 · 21 定理 / Z3 · 9 证明 / Quint · 2,000 traces / TLA+ TLC · 1,285 states / Hypothesis · 20 套件）与 `BUG-FV-01`–`BUG-FV-04` 实证修复 | [`reports/formal-verification-certificate.json`](../reports/formal-verification-certificate.json) |
 | [docs/REAL_WORLD_ENGINEERING_BENCHMARK.md](./REAL_WORLD_ENGINEERING_BENCHMARK.md) | 5 块真实 MIT 开源多层板（6L LiDAR / 4L EEG / 2L Kraken）压测，`1,104 → 0` L1 修复与 `BUG-RW-01`–`BUG-RW-03` | [`reports/real-world-stress.json`](../reports/real-world-stress.json) |
 | [docs/CROSS_PLATFORM_REPORT.md](./CROSS_PLATFORM_REPORT.md) | macOS / Ubuntu 26.04 / Windows 11 三端统一 `v4.1.148` **360/360** 零误差 Oracle 校准与 4 项跨平台缺陷根治 | [`reports/cross-os/`](../reports/cross-os/) |
 | [docs/MULTI_VENDOR_BENCHMARK_REPORT.md](./MULTI_VENDOR_BENCHMARK_REPORT.md) | **24 家独立全球模型厂商（20 家 PASS）· 181 轮**真机沙箱打榜、`raw` vs `managed` 消融与 `T6–T9` 硬核分化 | [`reports/leaderboard.md`](../reports/leaderboard.md) |

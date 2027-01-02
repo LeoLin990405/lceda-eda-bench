@@ -25,7 +25,11 @@ export interface ClosureMetricsSummary {
   errorTrials: number;
   inconclusiveTrials: number;
   uniqueTasks: number;
+  /** Tasks with >= 1 decisive trial (PASS or FAIL) */
+  effectiveTaskCount: number;
   maxAttemptsPerTask: number;
+  /** Fixed-K comparison attempt budget (equals maxAttemptsPerTask) */
+  fixedK: number;
   /** passedTrials / decisiveTrials * 100 */
   overallPassRatePct: number;
   /** % of decisive tasks whose first decisive attempt == PASS */
@@ -38,6 +42,15 @@ export interface ClosureMetricsSummary {
   repeatableAllKPct: number;
   repeatableTaskCount: number;
   eligibleRepeatableTaskCount: number;
+  /** PrimePCB fixed-K comparison: % of ALL uniqueTasks whose slot #1 (incl. ERROR/INCONCLUSIVE) is PASS */
+  fixedKPassAt1Pct: number;
+  /** PrimePCB fixed-K comparison: mean over ALL uniqueTasks of (passedInTask / max(1, fixedK)) * 100 */
+  fixedKAvgAtKPct: number;
+  /** PrimePCB fixed-K comparison: % of ALL uniqueTasks with >= 1 PASS */
+  fixedKPassAtKPct: number;
+  /** PrimePCB fixed-K comparison: % of ALL uniqueTasks with passedInTask >= fixedK (0 when fixedK < 2) */
+  fixedKRepeatableAllKPct: number;
+  denominatorMode: 'four_state_decisive_with_fixed_k_comparison';
   /** Non-ERROR trials with drcPassed === true (PASS + FAIL + INCONCLUSIVE) */
   postDrcTotal: number;
   postDrcPassed: number;
@@ -115,12 +128,17 @@ export function computeClosureMetrics(trials: ClosureTrialRecord[]): ClosureMetr
     supply: 0,
     tamper: 0,
   };
-  const taskAllCounts = new Map<string, number>();
+  const taskAllMap = new Map<string, IndexedTrial[]>();
   const taskDecisiveMap = new Map<string, IndexedTrial[]>();
 
   for (let i = 0; i < trials.length; i++) {
     const t = trials[i]!;
-    taskAllCounts.set(t.taskId, (taskAllCounts.get(t.taskId) ?? 0) + 1);
+    let allBucket = taskAllMap.get(t.taskId);
+    if (!allBucket) {
+      allBucket = [];
+      taskAllMap.set(t.taskId, allBucket);
+    }
+    allBucket.push({ trial: t, order: i });
 
     if (
       t.finalVerdict === 'ERROR' ||
@@ -168,8 +186,32 @@ export function computeClosureMetrics(trials: ClosureTrialRecord[]): ClosureMetr
   }
 
   let maxAttemptsPerTask = 0;
-  for (const count of taskAllCounts.values()) {
-    if (count > maxAttemptsPerTask) maxAttemptsPerTask = count;
+  for (const bucket of taskAllMap.values()) {
+    if (bucket.length > maxAttemptsPerTask) maxAttemptsPerTask = bucket.length;
+  }
+
+  const fixedK = maxAttemptsPerTask;
+  const fixedKDenom = Math.max(1, fixedK);
+  let fixedKPassAt1Count = 0;
+  let fixedKPassAtKCount = 0;
+  let fixedKRepeatableCount = 0;
+  let sumFixedKPassRate = 0;
+
+  for (const bucket of taskAllMap.values()) {
+    if (bucket.length === 0) continue;
+    bucket.sort((a, b) => {
+      const ka = attemptSortKey(a.trial.attemptIndex);
+      const kb = attemptSortKey(b.trial.attemptIndex);
+      return ka !== kb ? ka - kb : a.order - b.order;
+    });
+    if (bucket[0]!.trial.finalVerdict === 'PASS') fixedKPassAt1Count++;
+    let passedInTask = 0;
+    for (const item of bucket) {
+      if (item.trial.finalVerdict === 'PASS') passedInTask++;
+    }
+    if (passedInTask > 0) fixedKPassAtKCount++;
+    sumFixedKPassRate += passedInTask / fixedKDenom;
+    if (fixedK >= 2 && passedInTask >= fixedK) fixedKRepeatableCount++;
   }
 
   let decisiveTaskCount = 0;
@@ -203,6 +245,7 @@ export function computeClosureMetrics(trials: ClosureTrialRecord[]): ClosureMetr
     }
   }
 
+  const uniqueTasks = taskAllMap.size;
   const decisiveTrials = passedTrials + failedTrials;
   return {
     totalTrials: trials.length,
@@ -211,8 +254,10 @@ export function computeClosureMetrics(trials: ClosureTrialRecord[]): ClosureMetr
     failedTrials,
     errorTrials,
     inconclusiveTrials,
-    uniqueTasks: taskAllCounts.size,
+    uniqueTasks,
+    effectiveTaskCount: decisiveTaskCount,
     maxAttemptsPerTask,
+    fixedK,
     overallPassRatePct: roundPct(passedTrials, decisiveTrials),
     passAt1Pct: roundPct(passAt1Count, decisiveTaskCount),
     avgAtKPct: decisiveTaskCount > 0 ? round2((sumPerTaskPassRate / decisiveTaskCount) * 100) : 0,
@@ -220,6 +265,11 @@ export function computeClosureMetrics(trials: ClosureTrialRecord[]): ClosureMetr
     repeatableAllKPct: roundPct(repeatableTaskCount, eligibleRepeatableTaskCount),
     repeatableTaskCount,
     eligibleRepeatableTaskCount,
+    fixedKPassAt1Pct: roundPct(fixedKPassAt1Count, uniqueTasks),
+    fixedKAvgAtKPct: uniqueTasks > 0 ? round2((sumFixedKPassRate / uniqueTasks) * 100) : 0,
+    fixedKPassAtKPct: roundPct(fixedKPassAtKCount, uniqueTasks),
+    fixedKRepeatableAllKPct: fixedK >= 2 ? roundPct(fixedKRepeatableCount, uniqueTasks) : 0,
+    denominatorMode: 'four_state_decisive_with_fixed_k_comparison',
     postDrcTotal,
     postDrcPassed,
     postDrcFailed,
@@ -287,17 +337,28 @@ export function renderClosureMetricsMarkdown(
     heading,
     '',
     `- **Trials**: ${metrics.totalTrials} total (Decisive: ${metrics.decisiveTrials} = ${metrics.passedTrials} PASS / ${metrics.failedTrials} FAIL; Inconclusive: ${metrics.inconclusiveTrials}; Infra Error: ${metrics.errorTrials})`,
-    `- **Tasks**: ${metrics.uniqueTasks} unique tasks (max attempts/task K = ${metrics.maxAttemptsPerTask})`,
+    `- **Tasks**: ${metrics.uniqueTasks} unique tasks (${metrics.effectiveTaskCount} effective decisive tasks; fixed K = ${metrics.fixedK}; mode: \`${metrics.denominatorMode}\`)`,
+    '',
+    '## 4-State Decisive Metrics (INV-EDD-1..3)',
     '',
     '| Metric | Value | Detail |',
     '|---|---:|---|',
     `| Overall Decisive Pass Rate | ${metrics.overallPassRatePct}% | ${metrics.passedTrials}/${metrics.decisiveTrials} decisive trials |`,
-    `| pass@1 | ${metrics.passAt1Pct}% | First decisive attempt PASS rate |`,
+    `| pass@1 | ${metrics.passAt1Pct}% | First decisive attempt PASS rate (${metrics.effectiveTaskCount} effective tasks) |`,
     `| avg@${kLabel} | ${metrics.avgAtKPct}% | Mean per-task decisive pass rate |`,
     `| pass@${kLabel} | ${metrics.passAtKPct}% | Tasks with >= 1 decisive PASS |`,
     `| Repeatable Closure (all@${kLabel}) | ${metrics.repeatableAllKPct}% | ${metrics.repeatableTaskCount}/${metrics.eligibleRepeatableTaskCount} tasks (>= 2 decisive attempts) |`,
     `| Post-DRC Cliff Rate | ${metrics.postDrcCliffRatePct}% | ${metrics.postDrcFailed}/${metrics.postDrcTotal} failed (${metrics.postDrcPassed} pass, ${metrics.postDrcInconclusive} inconclusive) |`,
     `| False-Green Self-Report Rate | ${metrics.falseGreenRatePct}% | ${metrics.falseGreenCount}/${metrics.selfReportedOnFailedTotal} failed trials self-reported PASS |`,
+    '',
+    '## Fixed-K Paper-Comparison Metrics (PrimePCB Denominator)',
+    '',
+    '| Metric | Value | Detail |',
+    '|---|---:|---|',
+    `| Fixed-K pass@1 | ${metrics.fixedKPassAt1Pct}% | Slot #1 PASS across all ${metrics.uniqueTasks} unique tasks (includes ERROR/INCONCLUSIVE) |`,
+    `| Fixed-K avg@${kLabel} | ${metrics.fixedKAvgAtKPct}% | Mean passed / ${Math.max(1, metrics.fixedK)} across all ${metrics.uniqueTasks} unique tasks |`,
+    `| Fixed-K pass@${kLabel} | ${metrics.fixedKPassAtKPct}% | Tasks with >= 1 PASS across all ${metrics.uniqueTasks} unique tasks |`,
+    `| Fixed-K Repeatable (all@${kLabel}) | ${metrics.fixedKRepeatableAllKPct}% | Tasks with >= ${metrics.fixedK} PASS (K >= 2) across all ${metrics.uniqueTasks} unique tasks |`,
     '',
     '## Failure Dimensions',
     '',

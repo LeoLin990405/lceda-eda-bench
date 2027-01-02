@@ -161,12 +161,13 @@ function primEdgeClearance(a: HvPrim, b: HvPrim): { clearanceMm: number; x: numb
 }
 
 function nearestPlaced(origin: PcbComponentPlacement, candidates: ParsedComponent[], placementByDes: Map<string, PcbComponentPlacement>): { comp: ParsedComponent; distMm: number; pos: PcbComponentPlacement } | null {
+  if (!Number.isFinite(origin.xMm) || !Number.isFinite(origin.yMm)) return null;
   let best: { comp: ParsedComponent; distMm: number; pos: PcbComponentPlacement } | null = null;
   for (const comp of candidates) {
     const pos = placementByDes.get(normKey(comp.designator));
-    if (!pos) continue;
+    if (!pos || !Number.isFinite(pos.xMm) || !Number.isFinite(pos.yMm)) continue;
     const distMm = distBetween(origin, pos);
-    if (!best || distMm < best.distMm) best = { comp, distMm, pos };
+    if (Number.isFinite(distMm) && (!best || distMm < best.distMm)) best = { comp, distMm, pos };
   }
   return best;
 }
@@ -342,16 +343,21 @@ export function evaluateAutoBoardRules(input: AutoBoardAuditInput): AutoBoardAud
   const pwrFindings: AutoBoardFinding[] = [];
   let pwrChecked = 0;
   for (const stats of Object.values(pcb.tracksByNet ?? {}).sort((a, b) => a.netName.localeCompare(b.netName))) {
-    if (stats.segmentCount <= 0) continue;
+    if (!Number.isFinite(stats.segmentCount) || stats.segmentCount <= 0) continue;
     const isPwr = isGroundNet(stats.netName) || (inferRailVoltageV(stats.netName) ?? 0) > 0 || inferHighVoltagePeakV(stats.netName) !== null || NAMED_POWER_RAIL_RE.test(stats.netName);
     if (!isPwr) continue;
     pwrChecked += 1;
-    if (stats.minWidthMm + 1e-4 < limits.minPowerWidthMm) {
-      const narrowSeg = (pcb.deep?.segments ?? []).filter((s) => s.netName === stats.netName).reduce<CopperSegmentMm | null>((a, b) => (!a || b.widthMm < a.widthMm ? b : a), null);
-      pwrFindings.push({ severity: stats.minWidthMm + 1e-4 < 0.15 ? 'error' : 'warn', code: 'AUTO_POWER_TRACK_NECK', location: stats.netName, net: stats.netName, measuredMm: round3(stats.minWidthMm), limitMm: limits.minPowerWidthMm, ...(narrowSeg ? { xMm: round3((narrowSeg.x1Mm + narrowSeg.x2Mm) / 2), yMm: round3((narrowSeg.y1Mm + narrowSeg.y2Mm) / 2) } : {}), message: `Power rail ${stats.netName} minimum trace width ${round3(stats.minWidthMm)}mm is below ${limits.minPowerWidthMm}mm (${profile}).` });
+    if (!Number.isFinite(stats.minWidthMm) || stats.minWidthMm <= 0) {
+      pwrFindings.push({ severity: 'error', code: 'AUTO_POWER_TRACK_NECK', location: stats.netName, net: stats.netName, limitMm: limits.minPowerWidthMm, message: `Power rail ${stats.netName} has invalid/non-finite measured minimum trace width (${String(stats.minWidthMm)}mm; required >= ${limits.minPowerWidthMm}mm for ${profile}).` });
+    } else if (stats.minWidthMm + 1e-4 < limits.minPowerWidthMm) {
+      const narrowSeg = (pcb.deep?.segments ?? []).filter((s) => s.netName === stats.netName && Number.isFinite(s.widthMm) && s.widthMm > 0).reduce<CopperSegmentMm | null>((a, b) => (!a || b.widthMm < a.widthMm ? b : a), null);
+      const xy = narrowSeg && [narrowSeg.x1Mm, narrowSeg.y1Mm, narrowSeg.x2Mm, narrowSeg.y2Mm].every(Number.isFinite) ? { xMm: round3((narrowSeg.x1Mm + narrowSeg.x2Mm) / 2), yMm: round3((narrowSeg.y1Mm + narrowSeg.y2Mm) / 2) } : {};
+      pwrFindings.push({ severity: stats.minWidthMm + 1e-4 < 0.15 ? 'error' : 'warn', code: 'AUTO_POWER_TRACK_NECK', location: stats.netName, net: stats.netName, measuredMm: round3(stats.minWidthMm), limitMm: limits.minPowerWidthMm, ...xy, message: `Power rail ${stats.netName} minimum trace width ${round3(stats.minWidthMm)}mm is below ${limits.minPowerWidthMm}mm (${profile}).` });
     }
-    const copperLayers = stats.layersUsed.filter(isCopperLayer);
-    if (copperLayers.length >= 2 && stats.viaCount === 1) {
+    const copperLayers = (stats.layersUsed ?? []).filter(isCopperLayer);
+    if (!Number.isFinite(stats.viaCount) || stats.viaCount < 0) {
+      pwrFindings.push({ severity: 'error', code: 'AUTO_POWER_SINGLE_VIA', location: stats.netName, net: stats.netName, message: `Power rail ${stats.netName} has invalid/non-finite via count (${String(stats.viaCount)}).` });
+    } else if (copperLayers.length >= 2 && stats.viaCount === 1) {
       pwrFindings.push({ severity: 'warn', code: 'AUTO_POWER_SINGLE_VIA', location: stats.netName, net: stats.netName, message: `Power rail ${stats.netName} spans ${copperLayers.length} copper layers (${copperLayers.join(', ')}) with only 1 via; add parallel stitching vias.` });
     }
   }

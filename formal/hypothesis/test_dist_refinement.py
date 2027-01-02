@@ -36,6 +36,7 @@ import {
   traceGroundReturnPath,
   evaluateReturnPathContinuity,
 } from './dist/core/post-layout-parasitics.js';
+import { solveNetEffectiveDcResistanceOhm } from './dist/core/pcb-copper-graph.js';
 import { computeClosureMetrics } from './dist/eval/closure-metrics.js';
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -73,6 +74,14 @@ rl.on('line', (line) => {
         hasPnp: req.hasPnp,
       });
       out = { signOff, release };
+    } else if (req.op === 'release_gate') {
+      const release = evaluatePcbaReleaseGate(req.input);
+      const exitCode = release.allowed
+        ? 0
+        : release.status === 'BLOCKED_ERROR' || release.status === 'BLOCKED_INCONCLUSIVE'
+          ? 2
+          : 1;
+      out = { release, exitCode };
     } else if (req.op === 'bom_cost') {
       out = computeBatchPcbaCost(req.input);
     } else if (req.op === 'bom_opt') {
@@ -118,6 +127,8 @@ rl.on('line', (line) => {
       out = { trace, evalRes };
     } else if (req.op === 'closure_metrics') {
       out = computeClosureMetrics(req.trials);
+    } else if (req.op === 'copper_graph_solve') {
+      out = solveNetEffectiveDcResistanceOhm(req.pcb, req.netName, req.opts);
     }
     process.stdout.write(JSON.stringify({ ok: true, out }) + '\n');
   } catch (err) {
@@ -897,6 +908,17 @@ def test_prop_signoff_release_gate_lean_refinement(
             assert rel["allowed"] is False
             assert rel["status"] != "READY"
 
+    # Theorem 21 (BUG-R2-07): Exact BLOCKED_INCONCLUSIVE characterization
+    expected_inconclusive = (
+        ledger_valid
+        and judge_verdict == "INCONCLUSIVE"
+        and so["effectiveGateStatus"] not in ("ERROR", "FAIL")
+        and has_gerber
+        and has_bom
+        and has_pnp
+    )
+    assert (rel["status"] == "BLOCKED_INCONCLUSIVE") == expected_inconclusive
+
     # Exact READY characterization
     expected_ready = (
         ledger_valid
@@ -1520,3 +1542,314 @@ def test_prop_closure_metrics_bounds_and_error_isolation(bridge, task_verdicts, 
     for k in invariant_keys:
         assert m1[k] == m2[k], f"{k} perturbed by ERROR trials: {m1[k]} -> {m2[k]}"
     assert m2["errorTrials"] == m1["errorTrials"] + len(extra_errors)
+
+
+# --- Wave 2B Refinement Suites (Suites 19-20: BUG-R2-07, BUG-R2-04, BUG-R2-05, BUG-R2-12) ---
+
+
+def _lean_model_pcba_release_status(
+    judge_verdict: str,
+    fab_gate: str,
+    has_artifacts: bool,
+    physical_gate_status: str | None = None,
+) -> tuple[str, int]:
+    """Exact mirror of Lean 4 `pcbaReleaseStatus` & `cliExitCode`."""
+    has_error = judge_verdict == "ERROR" or fab_gate == "ERROR"
+    phys_fail = physical_gate_status == "FAIL"
+    phys_signoff = physical_gate_status == "NEEDS_SIGN_OFF"
+    has_fail = (
+        judge_verdict == "FAIL"
+        or fab_gate == "FAIL"
+        or phys_fail
+        or not has_artifacts
+    )
+    is_inconclusive = judge_verdict == "INCONCLUSIVE"
+    needs_signoff = fab_gate == "NEEDS_SIGN_OFF" or phys_signoff
+    if has_error:
+        status = "BLOCKED_ERROR"
+    elif has_fail:
+        status = "BLOCKED_FAIL"
+    elif is_inconclusive:
+        status = "BLOCKED_INCONCLUSIVE"
+    elif needs_signoff:
+        status = "NEEDS_SIGN_OFF"
+    else:
+        status = "READY"
+    exit_code = 0 if status == "READY" else (2 if status in ("BLOCKED_ERROR", "BLOCKED_INCONCLUSIVE") else 1)
+    return status, exit_code
+
+
+def _make_signoff_eval_for_gate(fab_gate: str) -> dict:
+    pending = (
+        [{"id": "SIGNOFF-TEST", "category": "signoff", "designators": ["U1"], "reason": "review", "requiredAction": "sign"}]
+        if fab_gate == "NEEDS_SIGN_OFF"
+        else []
+    )
+    return {
+        "rawGateStatus": "FAIL" if fab_gate == "FAIL" else ("NEEDS_SIGN_OFF" if fab_gate == "NEEDS_SIGN_OFF" else "PASS"),
+        "effectiveGateStatus": fab_gate,
+        "releaseReady": fab_gate == "PASS",
+        "profile": "strict",
+        "boardFingerprint": "a" * 64,
+        "ledgerValid": fab_gate != "ERROR",
+        **({"ledgerError": "tampered ledger"} if fab_gate == "ERROR" else {}),
+        "requiredCount": len(pending),
+        "signedOffCount": 0,
+        "requiredItems": pending,
+        "advisoryItems": [],
+        "acceptedAcks": [],
+        "rejectedAcks": [],
+        "pendingItems": pending,
+        "summary": f"fab={fab_gate}",
+    }
+
+
+def test_parity_32cell_release_gate_and_exit_code_lean_vs_ts(bridge):
+    """Suite 19 (BUG-R2-07 / Codex P6.1): Exhaustive 32-cell (4 verdicts x 4 effective fab states x 2 hasArtifacts)
+    parity + physical gate overrides between compiled dist/core/signoff-ack.js and live Lean 4 JudgeAxioms."""
+    fab_states = ["PASS", "NEEDS_SIGN_OFF", "FAIL", "ERROR"]
+    ts_cells: list[tuple[str, str, bool, str, int]] = []
+
+    for verdict in VERDICTS:
+        for fab in fab_states:
+            for has_art in (True, False):
+                res = bridge.call(
+                    {
+                        "op": "release_gate",
+                        "input": {
+                            "judgeVerdict": verdict,
+                            "signOff": _make_signoff_eval_for_gate(fab),
+                            "hasGerber": has_art,
+                            "hasBom": has_art,
+                            "hasPnp": has_art,
+                        },
+                    }
+                )
+                got_status = res["release"]["status"]
+                got_allowed = res["release"]["allowed"]
+                got_exit = res["exitCode"]
+                exp_status, exp_exit = _lean_model_pcba_release_status(verdict, fab, has_art)
+                assert got_status == exp_status, (
+                    f"Cell ({verdict}, {fab}, {has_art}) status mismatch: TS={got_status} != Lean={exp_status}"
+                )
+                assert got_exit == exp_exit, (
+                    f"Cell ({verdict}, {fab}, {has_art}) exit mismatch: TS={got_exit} != Lean={exp_exit}"
+                )
+                assert got_allowed == (exp_status == "READY")
+                ts_cells.append((verdict, fab, has_art, got_status, got_exit))
+
+    assert len(ts_cells) == 32
+    cell_map = {(v, f, a): (s, e) for v, f, a, s, e in ts_cells}
+
+    # Explicit sentinel assertions for BUG-R2-07 precedence
+    assert cell_map[("INCONCLUSIVE", "PASS", True)] == ("BLOCKED_INCONCLUSIVE", 2)
+    assert cell_map[("INCONCLUSIVE", "NEEDS_SIGN_OFF", True)] == ("BLOCKED_INCONCLUSIVE", 2)
+    assert cell_map[("INCONCLUSIVE", "FAIL", True)] == ("BLOCKED_FAIL", 1)
+    assert cell_map[("INCONCLUSIVE", "FAIL", False)] == ("BLOCKED_FAIL", 1)
+    assert cell_map[("INCONCLUSIVE", "PASS", False)] == ("BLOCKED_FAIL", 1)
+    assert cell_map[("PASS", "PASS", True)] == ("READY", 0)
+    assert cell_map[("PASS", "NEEDS_SIGN_OFF", True)] == ("NEEDS_SIGN_OFF", 1)
+    for fab in fab_states:
+        for has_art in (True, False):
+            assert cell_map[("ERROR", fab, has_art)] == ("BLOCKED_ERROR", 2)
+    for verdict in VERDICTS:
+        for has_art in (True, False):
+            assert cell_map[(verdict, "ERROR", has_art)] == ("BLOCKED_ERROR", 2)
+
+    # Physical gate override checks (FAIL -> BLOCKED_FAIL/1, NEEDS_SIGN_OFF -> NEEDS_SIGN_OFF/1, precedence vs ERROR/INCONCLUSIVE)
+    phys_cases = [
+        ("PASS", "PASS", True, "FAIL", "BLOCKED_FAIL", 1),
+        ("PASS", "PASS", True, "NEEDS_SIGN_OFF", "NEEDS_SIGN_OFF", 1),
+        ("PASS", "PASS", True, "PASS", "READY", 0),
+        ("PASS", "PASS", True, "WARN", "READY", 0),
+        ("PASS", "PASS", True, "SKIPPED", "READY", 0),
+        ("INCONCLUSIVE", "PASS", True, "FAIL", "BLOCKED_FAIL", 1),
+        ("INCONCLUSIVE", "PASS", True, "NEEDS_SIGN_OFF", "BLOCKED_INCONCLUSIVE", 2),
+        ("ERROR", "PASS", True, "FAIL", "BLOCKED_ERROR", 2),
+    ]
+    for verdict, fab, has_art, phys, exp_status, exp_exit in phys_cases:
+        res = bridge.call(
+            {
+                "op": "release_gate",
+                "input": {
+                    "judgeVerdict": verdict,
+                    "signOff": _make_signoff_eval_for_gate(fab),
+                    "hasGerber": has_art,
+                    "hasBom": has_art,
+                    "hasPnp": has_art,
+                    "physicalGateStatus": phys,
+                },
+            }
+        )
+        model_status, model_exit = _lean_model_pcba_release_status(verdict, fab, has_art, phys)
+        assert (res["release"]["status"], res["exitCode"]) == (exp_status, exp_exit)
+        assert (model_status, model_exit) == (exp_status, exp_exit)
+        assert res["release"]["allowed"] == (exp_status == "READY")
+
+    # Live Lean 4 executable 32-cell + physical-override + Codex P6.1 #eval cross-check
+    env = dict(os.environ)
+    env["PATH"] = f"{Path.home() / '.elan' / 'bin'}:{env.get('PATH', '')}"
+    lake_bin = shutil.which("lake", path=env["PATH"])
+    if lake_bin:
+        lean_probe = "\n".join(
+            [
+                "import EdaBenchFormal.JudgeAxioms",
+                "open EdaBenchFormal",
+                "def stStr : PcbaReleaseStatus → String",
+                "  | .READY => \"READY\"",
+                "  | .NEEDS_SIGN_OFF => \"NEEDS_SIGN_OFF\"",
+                "  | .BLOCKED_FAIL => \"BLOCKED_FAIL\"",
+                "  | .BLOCKED_INCONCLUSIVE => \"BLOCKED_INCONCLUSIVE\"",
+                "  | .BLOCKED_ERROR => \"BLOCKED_ERROR\"",
+                "def allVerdicts : List Verdict := [.PASS, .FAIL, .INCONCLUSIVE, .ERROR]",
+                "def allFabs : List EffectiveFabGateStatus := [.PASS, .NEEDS_SIGN_OFF, .FAIL, .ERROR]",
+                "def cells32 : List (String × Nat) :=",
+                "  allVerdicts.flatMap fun v =>",
+                "    allFabs.flatMap fun f =>",
+                "      [true, false].map fun a =>",
+                "        (stStr (pcbaReleaseStatus v f a (f != .ERROR)), cliExitCode v f (f != .ERROR) a)",
+                "def physCells : List (String × Nat) :=",
+                "  [(stStr (pcbaReleaseStatus .PASS .PASS true true true false), cliExitCode .PASS .PASS true true true false),"
+                "   (stStr (pcbaReleaseStatus .PASS .PASS true true false true), cliExitCode .PASS .PASS true true false true),"
+                "   (stStr (pcbaReleaseStatus .INCONCLUSIVE .PASS true true true false), cliExitCode .INCONCLUSIVE .PASS true true true false),"
+                "   (stStr (pcbaReleaseStatus .INCONCLUSIVE .PASS true true false true), cliExitCode .INCONCLUSIVE .PASS true true false true)]",
+                "#eval cliExitCode .INCONCLUSIVE .PASS true",
+                "#eval IO.println (String.intercalate \";\" (cells32.map fun p => s!\"{p.1}:{p.2}\"))",
+                "#eval IO.println (String.intercalate \";\" (physCells.map fun p => s!\"{p.1}:{p.2}\"))",
+            ]
+        )
+        proc = subprocess.run(
+            [lake_bin, "env", "lean", "--stdin"],
+            input=lean_probe,
+            cwd=str(REPO_ROOT / "formal" / "lean"),
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        lines = [ln.strip() for ln in proc.stdout.strip().splitlines() if ln.strip()]
+        assert lines[0] == "2", f"Lean #eval cliExitCode .INCONCLUSIVE .PASS true returned {lines[0]!r}, expected '2'"
+        expected_32_str = ";".join(f"{s}:{e}" for _, _, _, s, e in ts_cells)
+        assert lines[1] == expected_32_str, f"Lean 32-cell table mismatch:\nLean={lines[1]}\nTS  ={expected_32_str}"
+        assert lines[2] == "BLOCKED_FAIL:1;NEEDS_SIGN_OFF:1;BLOCKED_FAIL:1;BLOCKED_INCONCLUSIVE:2"
+
+
+@settings(max_examples=120, deadline=None)
+@given(
+    l1_mm=st.floats(min_value=6.0, max_value=60.0, allow_nan=False, allow_infinity=False),
+    h_mm=st.floats(min_value=4.0, max_value=40.0, allow_nan=False, allow_infinity=False),
+    stub_len_mm=st.floats(min_value=2.0, max_value=30.0, allow_nan=False, allow_infinity=False),
+    w1_mm=st.floats(min_value=0.1, max_value=1.5, allow_nan=False, allow_infinity=False),
+    w2_mm=st.floats(min_value=0.1, max_value=1.5, allow_nan=False, allow_infinity=False),
+    w_stub_mm=st.floats(min_value=0.1, max_value=1.5, allow_nan=False, allow_infinity=False),
+    closure_tasks=st.lists(
+        st.lists(
+            st.sampled_from(VERDICTS),
+            min_size=1,
+            max_size=5,
+        ),
+        min_size=1,
+        max_size=6,
+    ),
+)
+def test_prop_copper_graph_parallel_reduces_r_and_fixed_k_closure(
+    bridge, l1_mm, h_mm, stub_len_mm, w1_mm, w2_mm, w_stub_mm, closure_tasks
+):
+    """Suite 20 (BUG-R2-04, BUG-R2-05, BUG-R2-12): Fuzzes live dist/core/pcb-copper-graph.js KCL solver
+    (parallel branch strictly reduces R_eff to 1/(1/R1+1/R2), dangling open stub leaves R_eff unchanged)
+    and dist/eval/closure-metrics.js PrimePCB fixed-K bounds & ['ERROR','PASS','PASS'] parity."""
+    # 1. Copper KCL conductance solver: branch 1 vs branch 2 vs parallel vs parallel+dangling stub
+    seg_b1 = [{"netName": "VDD_3V3", "layerId": 1, "x1Mm": 0.0, "y1Mm": 0.0, "x2Mm": l1_mm, "y2Mm": 0.0, "widthMm": w1_mm}]
+    seg_b2 = [
+        {"netName": "VDD_3V3", "layerId": 1, "x1Mm": 0.0, "y1Mm": 0.0, "x2Mm": 0.0, "y2Mm": h_mm, "widthMm": w2_mm},
+        {"netName": "VDD_3V3", "layerId": 1, "x1Mm": 0.0, "y1Mm": h_mm, "x2Mm": l1_mm, "y2Mm": h_mm, "widthMm": w2_mm},
+        {"netName": "VDD_3V3", "layerId": 1, "x1Mm": l1_mm, "y1Mm": h_mm, "x2Mm": l1_mm, "y2Mm": 0.0, "widthMm": w2_mm},
+    ]
+    seg_stub = [
+        {
+            "netName": "VDD_3V3",
+            "layerId": 1,
+            "x1Mm": l1_mm / 2.0,
+            "y1Mm": 0.0,
+            "x2Mm": l1_mm / 2.0,
+            "y2Mm": -stub_len_mm,
+            "widthMm": w_stub_mm,
+        }
+    ]
+    solve_opts = {
+        "copperOzOuter": 1.0,
+        "tempC": 25.0,
+        "sourceNode": {"xMm": 0.0, "yMm": 0.0, "layerId": 1},
+        "loadNode": {"xMm": l1_mm, "yMm": 0.0, "layerId": 1},
+    }
+
+    def _solve(segs: list[dict]) -> dict:
+        pcb = _make_empty_pcb(120.0, 120.0)
+        pcb["deep"]["segments"] = segs
+        return bridge.call({"op": "copper_graph_solve", "pcb": pcb, "netName": "VDD_3V3", "opts": solve_opts})
+
+    sol1 = _solve(seg_b1)
+    sol2 = _solve(seg_b2)
+    sol_par = _solve(seg_b1 + seg_b2)
+    sol_stub = _solve(seg_b1 + seg_b2 + seg_stub)
+
+    for sol in (sol1, sol2, sol_par, sol_stub):
+        assert sol["solved"] is True
+        assert sol["estimationMethod"] == "nodal_solved"
+        assert sol["evidenceLevel"] == "solved_network"
+        assert sol["resistanceOhm"] is not None and sol["resistanceOhm"] > 0
+
+    r1 = sol1["resistanceOhm"]
+    r2 = sol2["resistanceOhm"]
+    r_par = sol_par["resistanceOhm"]
+    r_stub = sol_stub["resistanceOhm"]
+    r_par_expected = 1.0 / (1.0 / r1 + 1.0 / r2)
+
+    # Adding an ideal parallel branch ALWAYS strictly reduces R_eff and matches 1 / (1/R1 + 1/R2)
+    assert r_par < min(r1, r2), f"Parallel R_eff {r_par} not strictly < min({r1}, {r2})"
+    assert abs(r_par - r_par_expected) < 1e-6, f"Parallel R_eff {r_par} != expected {r_par_expected}"
+    assert r_par < sol_par["seriesSumResistanceOhm"]
+
+    # Attaching a dangling open stub leaves KCL R_eff unchanged while series sum grows
+    assert abs(r_stub - r_par) < 1e-6, f"Dangling stub altered R_eff: {r_par} -> {r_stub}"
+    assert sol_stub["seriesSumResistanceOhm"] > sol_par["seriesSumResistanceOhm"]
+
+    # 2. PrimePCB fixed-K closure metrics bounds & ordering invariants
+    trials = []
+    for t_idx, verdicts in enumerate(closure_tasks):
+        for a_idx, verdict in enumerate(verdicts):
+            trials.append({"taskId": f"FK-{t_idx}", "attemptIndex": a_idx + 1, "finalVerdict": verdict})
+    cm = bridge.call({"op": "closure_metrics", "trials": trials})
+
+    assert cm["denominatorMode"] == "four_state_decisive_with_fixed_k_comparison"
+    fk_keys = ("fixedKPassAt1Pct", "fixedKAvgAtKPct", "fixedKPassAtKPct", "fixedKRepeatableAllKPct")
+    for k in fk_keys:
+        assert 0.0 <= cm[k] <= 100.0, f"{k}={cm[k]} outside [0, 100]"
+    assert cm["fixedKRepeatableAllKPct"] <= cm["fixedKAvgAtKPct"] <= cm["fixedKPassAtKPct"], (
+        f"Fixed-K ordering violated: rep={cm['fixedKRepeatableAllKPct']}, avg={cm['fixedKAvgAtKPct']}, pass={cm['fixedKPassAtKPct']}"
+    )
+    assert cm["fixedKPassAt1Pct"] <= cm["fixedKPassAtKPct"], (
+        f"fixedKPassAt1Pct {cm['fixedKPassAt1Pct']} > fixedKPassAtKPct {cm['fixedKPassAtKPct']}"
+    )
+
+    # Exact ['ERROR', 'PASS', 'PASS'] fixed-K vs decisive parity check
+    epp = bridge.call(
+        {
+            "op": "closure_metrics",
+            "trials": [
+                {"taskId": "T_EPP", "attemptIndex": 1, "finalVerdict": "ERROR"},
+                {"taskId": "T_EPP", "attemptIndex": 2, "finalVerdict": "PASS"},
+                {"taskId": "T_EPP", "attemptIndex": 3, "finalVerdict": "PASS"},
+            ],
+        }
+    )
+    assert epp["fixedK"] == 3
+    assert epp["fixedKPassAt1Pct"] == 0
+    assert epp["fixedKAvgAtKPct"] == 66.67
+    assert epp["fixedKPassAtKPct"] == 100
+    assert epp["fixedKRepeatableAllKPct"] == 0
+    assert epp["overallPassRatePct"] == 100
+    assert epp["passAt1Pct"] == 100
+    assert epp["avgAtKPct"] == 100
+    assert epp["passAtKPct"] == 100
+    assert epp["repeatableAllKPct"] == 100

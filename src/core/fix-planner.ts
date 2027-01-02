@@ -363,7 +363,9 @@ export function buildDeterministicFixPlan(input: FixPlannerInput): Deterministic
       { recommendedValue: `${con.targetLcsc ?? con.value ?? '统一单一料号'}${saveTxt}`, locateTarget: desList[0] ? { designator: desList[0] } : undefined, autoApplicable: true }));
   }
 
-  drafts.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || asciiCmp(a.sourceCode, b.sourceCode) || asciiCmp(a.targetRef, b.targetRef) || asciiCmp(a.titleZh, b.titleZh) || asciiCmp(a.formula ?? '', b.formula ?? ''));
+  drafts.sort((a, b) =>
+    PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || asciiCmp(a.sourceCode, b.sourceCode) || asciiCmp(a.targetRef, b.targetRef) || asciiCmp(a.titleZh, b.titleZh) || asciiCmp(a.recommendedValue ?? '', b.recommendedValue ?? '') || asciiCmp(a.formula ?? '', b.formula ?? '')
+    || asciiCmp(a.stepsZh.join('\u0000'), b.stepsZh.join('\u0000')) || asciiCmp(JSON.stringify(a.agentPatchIntent), JSON.stringify(b.agentPatchIntent)) || asciiCmp(a.targetKind, b.targetKind) || asciiCmp(JSON.stringify(a.locateTarget ?? null), JSON.stringify(b.locateTarget ?? null)));
   const actions: FixActionItem[] = drafts.map((d, idx) => ({ id: `FIX-${String(idx + 1).padStart(3, '0')}`, ...d }));
   const countsByPriority: Record<FixPriority, number> = { P0_BLOCKER: 0, P1_HIGH: 0, P2_OPTIMIZE: 0 };
   let autoApplicableCount = 0;
