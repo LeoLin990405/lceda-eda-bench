@@ -77,22 +77,32 @@ function parseCoordMm(raw: string): number {
   return val;
 }
 
+function isPnpCommentRecord(cols: string[], raw: string, inHeaderPreamble: boolean): boolean {
+  const first = (cols[0] ?? '').trim();
+  if (!first.startsWith('#')) return false;
+  if (cols.slice(1).every((c) => c.trim().length === 0)) return true;
+  // In pre-header preamble only, tolerate unquoted prose comments containing delimiters (e.g. `# JLCEDA, mm`)
+  // as long as no column holds a placement coordinate.
+  return inHeaderPreamble && /^ *#/.test(raw) && !cols.slice(1).some((c) => Number.isFinite(parseCoordMm(c)));
+}
+
 /**
  * Decodes JLCEDA Pro Pick&Place files (UTF-16LE BOM TSV from `getPickAndPlaceFile(..., 'csv', 'mm')`
  * as well as standard UTF-8 CSV/TSV) into typed placement rows in mm using `iconv-lite` + `csv-parse`.
  */
 export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
   const { text, encoding } = decodePickAndPlaceText(buf);
-  const rawLines = text.split(/\r?\n/);
-  const numberedLines: Array<{ lineNumber: number; text: string }> = [];
-  for (let idx = 0; idx < rawLines.length; idx++) {
-    const raw = rawLines[idx]!;
-    const trimmed = raw.trim();
-    if (trimmed.length === 0 || trimmed.startsWith('#')) continue;
-    numberedLines.push({ lineNumber: idx + 1, text: raw });
-  }
+  const normText = text.replace(/\r\n?/g, '\n');
+  const rawPhysicalLines = normText.split('\n');
+  const nonCommentLines = rawPhysicalLines.filter(
+    (line) => line.trim().length > 0 && !/^ *#/.test(line) && !/^ *"\s*#[^"]*" *$/.test(line),
+  );
+  const headerProbe =
+    nonCommentLines.find((line) => /(?:designator|refdes|位号|mid\s*x|footprint)/i.test(line)) ??
+    nonCommentLines.find((line) => line.includes('\t') || line.includes(',')) ??
+    nonCommentLines[0];
 
-  if (numberedLines.length === 0) {
+  if (!headerProbe) {
     return {
       encoding,
       delimiter: '\t',
@@ -105,36 +115,42 @@ export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
     };
   }
 
-  const headerProbe = numberedLines.find((l) => !/^"\s*#/.test(l.text.trim())) ?? numberedLines[0]!;
-  const delimiter: '\t' | ',' = headerProbe.text.includes('\t') ? '\t' : ',';
-  let records: string[][];
+  const delimiter: '\t' | ',' = headerProbe.includes('\t') ? '\t' : ',';
+  let rawRecords: Array<{ cols: string[]; lineNumber: number; raw: string }>;
   try {
-    records = parseCsvSync(numberedLines.map((l) => l.text).join('\n'), {
+    const parsed = parseCsvSync(normText, {
       delimiter,
       relax_column_count: true,
       relax_quotes: true,
       skip_empty_lines: false,
       trim: true,
-    }) as string[][];
+      raw: true,
+    }) as unknown as Array<{ record: string[]; raw: string }>;
+    let curLine = 1;
+    rawRecords = parsed.map(({ record, raw }) => {
+      const lineNumber = curLine;
+      for (let j = 0; j < raw.length; j++) if (raw.charCodeAt(j) === 10) curLine++;
+      return { cols: record, lineNumber, raw };
+    });
   } catch {
     // JLCEDA Pro TSV exports wrap cells in "..." without escaping inner inch marks (e.g. "0.05" HEADER").
     // Fall back to direct delimiter splitting + matching outer-quote stripping when csv-parse rejects unescaped quotes.
-    records = numberedLines.map(({ text: line }) =>
-      line.split(delimiter).map((cell) => {
+    rawRecords = rawPhysicalLines.map((line, idx) => ({
+      lineNumber: idx + 1,
+      raw: line,
+      cols: line.split(delimiter).map((cell) => {
         const t = cell.trim();
         return t.length >= 2 && t.startsWith('"') && t.endsWith('"') ? t.slice(1, -1).trim() : t;
       }),
-    );
+    }));
   }
 
-  const parsedRows = records
-    .map((cols, idx) => ({ cols, lineNumber: numberedLines[idx]?.lineNumber ?? idx + 1 }))
-    .filter(({ cols }) => {
-      const nonEmptyCells = cols.map((c) => c.trim()).filter((c) => c.length > 0);
-      if (nonEmptyCells.length === 0) return false;
-      if (nonEmptyCells.length === 1 && nonEmptyCells[0]!.startsWith('#')) return false;
-      return true;
-    });
+  const parsedRows: Array<{ cols: string[]; lineNumber: number }> = [];
+  for (const rec of rawRecords) {
+    if (rec.cols.every((c) => c.trim().length === 0)) continue;
+    if (isPnpCommentRecord(rec.cols, rec.raw, parsedRows.length === 0)) continue;
+    parsedRows.push({ cols: rec.cols, lineNumber: rec.lineNumber });
+  }
 
   if (parsedRows.length === 0) {
     return {
