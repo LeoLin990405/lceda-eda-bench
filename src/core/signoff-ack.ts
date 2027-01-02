@@ -134,7 +134,10 @@ function normalizePosixRelPath(raw: string): string {
  * Computes a deterministic SHA-256 content fingerprint over JLCEDA Pro design source files
  * (`.eprj3`, `.esch2`, `.epcb2`, `.epan2`, `.ecfg`), sorted canonically by normalized POSIX relPath.
  */
-export function computeBoardFingerprintFromFiles(entries: BoardFingerprintFileInput[]): BoardFingerprintResult {
+export function computeBoardFingerprintFromFiles(
+  entries: BoardFingerprintFileInput[],
+  hashSha256Hex: (data: Uint8Array | string) => string = sha256HexPure,
+): BoardFingerprintResult {
   const seen = new Set<string>();
   const hashed: Array<{ path: string; bytes: number; sha256: string }> = [];
 
@@ -148,12 +151,12 @@ export function computeBoardFingerprintFromFiles(entries: BoardFingerprintFileIn
       entry.contentHexOrUtf8 instanceof Uint8Array
         ? entry.contentHexOrUtf8
         : UTF8_ENC.encode(entry.contentHexOrUtf8);
-    hashed.push({ path: relPath, bytes: bytes.byteLength, sha256: sha256HexPure(bytes) });
+    hashed.push({ path: relPath, bytes: bytes.byteLength, sha256: hashSha256Hex(bytes) });
   }
 
   hashed.sort((a, b) => cmpAscii(a.path, b.path));
   const canonical = JSON.stringify({ schema: 'eda-bench.board-fingerprint/v1', files: hashed });
-  return { fingerprint: sha256HexPure(canonical), fileCount: hashed.length, fileList: hashed.map((f) => f.path) };
+  return { fingerprint: hashSha256Hex(canonical), fileCount: hashed.length, fileList: hashed.map((f) => f.path) };
 }
 
 /**

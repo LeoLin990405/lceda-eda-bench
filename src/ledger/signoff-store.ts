@@ -108,7 +108,8 @@ export async function computeBoardFingerprintFromDir(projectPath: string): Promi
   }
 
   await walk(projectDir);
-  return { ...computeBoardFingerprintFromFiles(fileInputs), projectDir, eprj3Path };
+  const nativeSha256 = (data: Uint8Array | string): string => createHash('sha256').update(data).digest('hex');
+  return { ...computeBoardFingerprintFromFiles(fileInputs, nativeSha256), projectDir, eprj3Path };
 }
 
 /**

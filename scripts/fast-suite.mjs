@@ -12,23 +12,27 @@ const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
 
 export const FAST_GATE_SHARDS = [
-  ['dist/test/sdd-architecture.test.js'],
-  ['dist/test/signoff-pcba.test.js'],
   [
+    'dist/test/sdd-architecture.test.js',
     'dist/test/edd-metrics.test.js',
-    'dist/test/auto-board-rules.test.js',
     'dist/test/bom-optimizer.test.js',
     'dist/test/fix-planner.test.js',
     'dist/test/geometry-guard.test.js',
     'dist/test/mechanical-fit.test.js',
+  ],
+  [
+    'dist/test/signoff-pcba.test.js',
     'dist/test/post-layout-parasitics.test.js',
     'dist/test/closure-metrics.test.js',
     'dist/test/error-explainer.test.js',
     'dist/test/power-tree.test.js',
-    'dist/test/decision-guard.test.js',
     'dist/test/core-parser-l4.test.js',
     'dist/test/spice-sim.test.js',
     'dist/test/pcb-deep-engine.test.js',
+  ],
+  [
+    'dist/test/auto-board-rules.test.js',
+    'dist/test/decision-guard.test.js',
     'dist/test/pcb-layout-quality.test.js',
     'dist/test/dfm.test.js',
     'dist/test/repair-loop.test.js',
