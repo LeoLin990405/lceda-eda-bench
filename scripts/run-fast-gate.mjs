@@ -149,7 +149,8 @@ async function main() {
 
   // Verify build artifacts exist before timing
   const { FAST_GATE_TEST_FILES } = await import('./fast-suite.mjs').catch(() => ({ FAST_GATE_TEST_FILES: [] }));
-  const filesToCheck = testFiles.includes('scripts/fast-suite.mjs') && FAST_GATE_TEST_FILES.length > 0
+  const usesShards = testFiles.some((f) => f.includes('fast-suite.mjs') || f.includes('fast-shard-'));
+  const filesToCheck = usesShards && FAST_GATE_TEST_FILES.length > 0
     ? FAST_GATE_TEST_FILES
     : testFiles;
   for (const rel of filesToCheck) {

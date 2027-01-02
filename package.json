@@ -14,7 +14,7 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test:fast": "node --test scripts/fast-suite.mjs",
+    "test:fast": "node --test scripts/fast-shard-1.mjs scripts/fast-shard-2.mjs scripts/fast-shard-3.mjs",
     "test": "tsc && node --test dist/test/*.test.js",
     "doctor": "tsc && node dist/cli.js doctor",
     "list-tasks": "tsc && node dist/cli.js list-tasks",
