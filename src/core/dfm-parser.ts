@@ -69,7 +69,7 @@ export function decodePickAndPlaceText(buf: Buffer): { text: string; encoding: '
 }
 
 function parseCoordMm(raw: string): number {
-  const cleaned = raw.trim().replace(/^"|"$/g, '');
+  const cleaned = raw.trim();
   const m = cleaned.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(mm|mil|in)?$/i);
   if (!m?.[1]) return NaN;
   const val = Number.parseFloat(m[1]);
@@ -80,7 +80,7 @@ function parseCoordMm(raw: string): number {
 }
 
 function parseRotationDeg(raw: string): number {
-  const cleaned = raw.trim().replace(/^"|"$/g, '').trim();
+  const cleaned = raw.trim();
   if (cleaned === '') return 0;
   const m = cleaned.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(?:°|deg)?$/i);
   if (!m?.[1]) return NaN;

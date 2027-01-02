@@ -190,11 +190,12 @@ export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOpti
     const cleanParsed = parsePickAndPlaceBuffer(Buffer.from(cleanPnp.csv, 'utf8'));
     const dnpUp = new Set(dnpDesignators), cleanMap = new Map(cleanParsed.rows.map((r) => [r.designator.trim().toUpperCase(), r]));
     const normLayer = (l: string): string => { const x = l.trim().toLowerCase(); return /^(t|top|toplayer|f\.cu)$/.test(x) ? 'Top' : /^(b|bot|bottom|bottomlayer|b\.cu)$/.test(x) ? 'Bottom' : l.trim() || 'Top'; };
-    const normDeg = (d: number): number => (((Math.round(d * 100) / 100) % 360) + 360) % 360;
+    const toUm = (mm: number): number => Math.round(mm * 1000), toCdeg = (d: number): number => ((Math.round(d * 100) % 36000) + 36000) % 36000;
+    const cdegDiff = (a: number, b: number): number => { const d = Math.abs(toCdeg(a) - toCdeg(b)); return Math.min(d, 36000 - d); };
     if ((cleanParsed.rejectedRows?.length ?? 0) > 0 || cleanParsed.rows.length !== cleanPnp.includedCount) fidelityErrs.push('Sanitized jlcpcb-pnp.csv failed post-clean round-trip parsing.');
     for (const s of parsedPnp!.rows) {
       const k = s.designator.trim().toUpperCase(), c = cleanMap.get(k);
-      if (!dnpUp.has(k) && (!c || Math.abs(c.midXMm - s.midXMm) > 1e-3 || Math.abs(c.midYMm - s.midYMm) > 1e-3 || normLayer(c.layer) !== normLayer(s.layer) || Math.abs(normDeg(c.rotationDeg) - normDeg(s.rotationDeg)) > 1e-2)) fidelityErrs.push(`Pick&Place field fidelity drift for ${s.designator}.`);
+      if (!dnpUp.has(k) && (!c || Math.abs(toUm(c.midXMm) - toUm(s.midXMm)) > 1 || Math.abs(toUm(c.midYMm) - toUm(s.midYMm)) > 1 || normLayer(c.layer) !== normLayer(s.layer) || cdegDiff(c.rotationDeg, s.rotationDeg) > 1)) fidelityErrs.push(`Pick&Place field fidelity drift for ${s.designator}.`);
     }
     if ((cleanPnp.includedCount > 0 && cleanBom.lineCount === 0) || !cov.ok || fidelityErrs.length > 0) return blocked({ allowed: false, status: 'BLOCKED_FAIL', blockingReasons: [...blockingReasons, ...(cleanPnp.includedCount > 0 && cleanBom.lineCount === 0 ? [`Post-DNP jlcpcb-bom.csv has 0 mountable rows while jlcpcb-pnp.csv has ${cleanPnp.includedCount} mountable row(s).`] : []), ...cov.errors, ...fidelityErrs] });
     const mapItem = (i: { id: string; category: string; designators: string[] }) => ({ id: i.id, category: i.category, designators: [...i.designators] });
