@@ -528,6 +528,9 @@ test('INV-SDD-3: bidirectional 1:1 export contract parity between SPEC-01, expec
       '../studio/workspace-store.js',
       [
         'extractOptionalAuditExtras',
+        'resolveStudioWaveformSelection',
+        'clearWorkspaceWaveformMirror',
+        'mergeCleanupWarnings',
         'syncAndListWorkspaces',
         'loadWorkspace',
         'saveWorkspace',

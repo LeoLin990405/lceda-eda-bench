@@ -1,4 +1,4 @@
-import { access, readFile, rm } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
@@ -14,9 +14,13 @@ import {
 } from '../runners/watch-runner.js';
 import { locateInLiveEditor } from '../runners/editor-locator.js';
 import {
+  clearWorkspaceWaveformMirror,
   computeWorkspaceScorecard,
   extractBoardTruthBomFromArtifacts,
+  extractOptionalAuditExtras,
   loadWorkspace,
+  mergeCleanupWarnings,
+  resolveStudioWaveformSelection,
   saveWorkspace,
   type BoardWorkspaceRecord,
 } from './workspace-store.js';
@@ -27,6 +31,7 @@ export interface WatchRouteDeps {
   driver?: EdaDriverPort;
   catalogClient?: LcscCatalogPort;
   cliVersionOverride?: string;
+  startWatchFn?: typeof startEprj3Watch;
   listWorkspacesFn: () => Promise<Array<{ workspace: BoardWorkspaceRecord; scorecard: ReturnType<typeof computeWorkspaceScorecard> }>>;
 }
 
@@ -90,6 +95,11 @@ async function fileExists(p: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+function isPathWithinDir(parentDir: string, candidatePath: string): boolean {
+  const rel = path.relative(path.resolve(parentDir), path.resolve(candidatePath));
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
 /**
@@ -161,7 +171,7 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
 
     const outDir = path.join(deps.runsDir, `studio-watch-${ws.id}`);
     const runSyncInitial = opts.asyncInitialCheck ? false : opts.runInitialCheck !== false;
-    activeHandle = await startEprj3Watch({
+    const watchReq: Parameters<typeof startEprj3Watch>[0] = {
       projectPath: ws.eprj3Path,
       outDir,
       includePcb: opts.includePcb ?? Boolean(ws.hasPcb),
@@ -196,7 +206,8 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
             if (myGen !== watchGeneration) return;
             try {
               const fresh = (await loadWorkspace(deps.runsDir, ws.id)) ?? ws;
-              const artDir = path.join(path.dirname(ev.result.audit.summary.reportJsonPath), 'artifacts');
+              const auditOutDir = path.dirname(ev.result.audit.summary.reportJsonPath);
+              const artDir = path.join(auditOutDir, 'artifacts');
               const extractedBom = await extractBoardTruthBomFromArtifacts(artDir);
               const topSvg = (await fileExists(path.join(artDir, 'pcb-top.svg')))
                 ? toRunUrl(path.join(artDir, 'pcb-top.svg'))
@@ -205,22 +216,36 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
                 ? toRunUrl(path.join(artDir, 'pcb-bottom.svg'))
                 : fresh.truth.bottomSvgUrl;
               const auditSummary = ev.result.audit.summary;
-              const hasFreshWave = Boolean(
-                auditSummary.waveformAvailable || ev.result.audit.report.artifacts.waveformSvgPath,
-              );
-              const explicitlyNoWave =
-                auditSummary.waveformAvailable === false || auditSummary.autoSimInfraError === true;
-              const waveSvg =
-                hasFreshWave && (await fileExists(path.join(artDir, 'waveform.svg')))
-                  ? toRunUrl(path.join(artDir, 'waveform.svg'))
-                  : explicitlyNoWave
-                    ? undefined
-                    : fresh.truth.waveformSvgUrl;
-              if (explicitlyNoWave && !waveSvg) {
-                await rm(path.join(deps.runsDir, 'studio-workspaces', 'artifacts', fresh.id, 'waveform.svg'), {
-                  force: true,
-                }).catch(() => {});
+              const auditExtras = {
+                ...extractOptionalAuditExtras(ev.result.audit),
+                ...extractOptionalAuditExtras(auditSummary),
+              };
+              const effectiveWaveformAvailable = auditSummary.waveformAvailable ?? auditExtras.waveformAvailable;
+              const effectiveAutoSimInfraError = auditSummary.autoSimInfraError ?? auditExtras.autoSimInfraError;
+              const defaultWavePath = path.join(artDir, 'waveform.svg');
+              const hintedWavePath = ev.result.audit.report.artifacts.waveformSvgPath;
+              let currentWavePath: string | undefined;
+              if (hintedWavePath && isPathWithinDir(auditOutDir, hintedWavePath) && (await fileExists(hintedWavePath))) {
+                currentWavePath = path.resolve(hintedWavePath);
+              } else if (await fileExists(defaultWavePath)) {
+                currentWavePath = defaultWavePath;
               }
+              const waveSelection = resolveStudioWaveformSelection({
+                waveformAvailable: effectiveWaveformAvailable,
+                autoSimInfraError: effectiveAutoSimInfraError,
+                currentFileExists: Boolean(currentWavePath),
+                currentFileUrl: currentWavePath ? toRunUrl(currentWavePath) : undefined,
+                priorUrl: fresh.truth.waveformSvgUrl,
+                keepPriorOnLegacyMiss: true,
+              });
+              const waveSvg = waveSelection.url;
+              const mirrorCleanupWarning = waveSelection.shouldClearMirror
+                ? await clearWorkspaceWaveformMirror(deps.runsDir, fresh.id)
+                : undefined;
+              const mergedCleanupWarning = mergeCleanupWarnings(
+                auditSummary.autoSimCleanupWarning ?? auditExtras.autoSimCleanupWarning,
+                mirrorCleanupWarning,
+              );
               const certUrl = toRunUrl(auditSummary.certificateHtmlPath);
               const lcscRaw = (await fileExists(path.join(artDir, 'lcsc-truth.json')))
                 ? (JSON.parse(await readFile(path.join(artDir, 'lcsc-truth.json'), 'utf8').catch(() => 'null')) as Record<string, unknown> | null)
@@ -253,10 +278,10 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
                   })),
                 })),
                 lcscSummary: lcscRaw,
-                waveformAvailable: auditSummary.waveformAvailable,
-                autoSimEngine: auditSummary.autoSimEngine,
-                autoSimInfraError: auditSummary.autoSimInfraError,
-                autoSimCleanupWarning: auditSummary.autoSimCleanupWarning,
+                waveformAvailable: effectiveWaveformAvailable,
+                autoSimEngine: auditSummary.autoSimEngine ?? auditExtras.autoSimEngine,
+                autoSimInfraError: effectiveAutoSimInfraError,
+                autoSimCleanupWarning: mergedCleanupWarning,
                 certificateUrl: certUrl,
                 ranAt: now,
               };
@@ -296,7 +321,10 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
           broadcast('watch_error', ws.id, { message: ev.message });
         }
       },
-    });
+    };
+    activeHandle = deps.startWatchFn
+      ? await deps.startWatchFn(watchReq)
+      : await startEprj3Watch({ ...watchReq });
     if (runSyncInitial) {
       await pendingPersist.catch(() => {});
     }

@@ -113,7 +113,10 @@ async function loadArtifacts(gerberPath?: string, bomPath?: string, pnpPath?: st
   if (pnpPath) {
     try {
       const buf = await readFile(path.resolve(pnpPath));
-      if (buf.length > 0 && !(buf[0] === 0x50 && buf[1] === 0x4b)) { const p = parsePickAndPlaceBuffer(buf); if (p.rows.length > 0) parsedPnp = p; }
+      if (buf.length > 0 && !(buf[0] === 0x50 && buf[1] === 0x4b)) {
+        const p = parsePickAndPlaceBuffer(buf);
+        if (p.rows.length > 0 || (p.blankDesignatorLines?.length ?? 0) > 0 || p.invalidCoordDesignators.length > 0) parsedPnp = p;
+      }
     } catch { parsedPnp = null; }
   }
   return { gerberBuf, parsedGerber, rawExcellonText, parsedBom, parsedPnp };
@@ -156,10 +159,11 @@ export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOpti
       returnPathStatus: auditSummary.returnPathStatus, physicalGateStatus: auditSummary.physicalGateStatus, physicalBlockingReasons: auditSummary.physicalBlockingReasons, artifactWriteErrors: auditSummary.artifactWriteErrors,
     });
     const baseGate = evaluatePcbaReleaseGate({
-      judgeVerdict, signOff, hasGerber: gerberBuf !== null, hasBom: parsedBom !== null, hasPnp: parsedPnp !== null,
+      judgeVerdict, signOff, hasGerber: gerberBuf !== null, hasBom: parsedBom !== null, hasPnp: Boolean(parsedPnp?.rows.length),
       physicalGateStatus: phys.physicalGateStatus, physicalBlockingReasons: phys.physicalBlockingReasons,
     });
     const blockingReasons = [...baseGate.blockingReasons];
+    if (parsedPnp && parsedPnp.rows.length === 0) blockingReasons.push(...validateMountableBomPnpCoverage([], [], undefined, parsedPnp).errors);
     let releaseStatus: PcbaReleaseStatus = baseGate.status;
     if (auditBoardStale && releaseStatus !== 'BLOCKED_ERROR') {
       blockingReasons.push(`Audit result boardFingerprint "${auditSummary.boardFingerprint!.slice(0, 12)}" does not match live board "${boardFp.fingerprint.slice(0, 12)}"; re-run audit.`);
@@ -181,7 +185,7 @@ export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOpti
     const dnpDesignators = [...new Set([...fabGate.dnpDesignators, ...bomDnp].map((d) => d.trim().toUpperCase()).filter(Boolean))].sort(cmpAscii);
     const cleanPnp = buildCleanPnpCsv(parsedPnp!, dnpDesignators);
     const cleanBom = buildJlcBomCsv(parsedBom!, dnpDesignators);
-    const cov = validateMountableBomPnpCoverage(parsedBom!, parsedPnp!.rows, dnpDesignators);
+    const cov = validateMountableBomPnpCoverage(parsedBom!, parsedPnp!.rows, dnpDesignators, parsedPnp!);
     if ((cleanPnp.includedCount > 0 && cleanBom.lineCount === 0) || !cov.ok) {
       const reasons = [...blockingReasons, ...(cleanPnp.includedCount > 0 && cleanBom.lineCount === 0 ? [`Post-DNP jlcpcb-bom.csv has 0 mountable rows while jlcpcb-pnp.csv has ${cleanPnp.includedCount} mountable row(s).`] : []), ...cov.errors];
       return blocked({ allowed: false, status: 'BLOCKED_FAIL', blockingReasons: reasons });
@@ -242,29 +246,17 @@ export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOpti
   }
 }
 
-/**
- * Offline cryptographic & DNP-safety verifier for a PCBA Release Pack ZIP.
- * Checks manifest schema, required/unexpected files, byte-for-byte SHA-256 digests,
- * receipt cross-consistency, and zero DNP designator leakage in `jlcpcb-pnp.csv` and `jlcpcb-bom.csv`.
- */
+/** Offline cryptographic, coverage & DNP-safety verifier for a PCBA Release Pack ZIP. */
 export async function verifyPcbaPackZip(zipPath: string): Promise<VerifyPcbaPackResult> {
   const abs = path.resolve(zipPath);
   const errors: string[] = [], verifiedFiles: string[] = [], dnpLeakedInPnp: string[] = [], dnpLeakedInBom: string[] = [];
-  const fail = (msg: string): VerifyPcbaPackResult => ({
-    valid: false, zipPath: abs, manifest: null, receipt: null, verifiedFiles, dnpLeakedInPnp, dnpLeakedInBom, errors: [msg],
-  });
-
+  const fail = (msg: string): VerifyPcbaPackResult => ({ valid: false, zipPath: abs, manifest: null, receipt: null, verifiedFiles, dnpLeakedInPnp, dnpLeakedInBom, errors: [msg] });
   let entries: ReturnType<typeof readZipEntries>;
-  try { entries = readZipEntries(await readFile(abs)); } catch (err) {
-    return fail(`Failed to read PCBA pack ZIP: ${err instanceof Error ? err.message : String(err)}`);
-  }
+  try { entries = readZipEntries(await readFile(abs)); } catch (err) { return fail(`Failed to read PCBA pack ZIP: ${err instanceof Error ? err.message : String(err)}`); }
   const manifestEntry = entries.get('pcba-manifest.json');
   if (!manifestEntry) return fail('Missing required pcba-manifest.json in PCBA release pack.');
-
   let manifest: PcbaReleaseManifest;
-  try { manifest = JSON.parse(manifestEntry.data.toString('utf8')) as PcbaReleaseManifest; } catch {
-    return fail('Malformed JSON in pcba-manifest.json.');
-  }
+  try { manifest = JSON.parse(manifestEntry.data.toString('utf8')) as PcbaReleaseManifest; } catch { return fail('Malformed JSON in pcba-manifest.json.'); }
   if (manifest.schemaVersion !== 'eda-bench.pcba-release-pack/v1' || !Array.isArray(manifest.files)) errors.push('Invalid pcba-manifest.json schemaVersion or files list.');
   if (!manifest.ledgerValid || manifest.judgeVerdict !== 'PASS' || manifest.effectiveGateStatus !== 'PASS') errors.push('Manifest does not attest PASS verdict with valid ledger and PASS effectiveGateStatus.');
   if (!/^[0-9a-f]{64}$/i.test(manifest.boardFingerprint ?? '')) errors.push('Manifest boardFingerprint is missing or not a valid SHA-256 hex digest.');
@@ -301,10 +293,11 @@ export async function verifyPcbaPackZip(zipPath: string): Promise<VerifyPcbaPack
   }
 
   const dnpSet = new Set([...(receipt?.dnpDesignators ?? []), ...(manifest.dnpDesignators ?? [])].map((d) => d.trim().toUpperCase()).filter(Boolean));
-  let parsedPnpRows: Array<{ designator: string }> = [];
+  let parsedPnpObj: PickAndPlaceAnalysis | undefined, parsedPnpRows: Array<{ designator: string }> = [];
   const pnpEntry = entries.get('jlcpcb-pnp.csv');
   if (pnpEntry) {
-    parsedPnpRows = parsePickAndPlaceBuffer(pnpEntry.data).rows;
+    parsedPnpObj = parsePickAndPlaceBuffer(pnpEntry.data);
+    parsedPnpRows = parsedPnpObj.rows;
     if (parsedPnpRows.length !== manifest.pnpIncludedCount) errors.push(`jlcpcb-pnp.csv row count mismatch: manifest=${manifest.pnpIncludedCount}, actual=${parsedPnpRows.length}.`);
     for (const r of parsedPnpRows) if (dnpSet.has(r.designator.trim().toUpperCase())) dnpLeakedInPnp.push(r.designator.trim());
     if (dnpLeakedInPnp.length > 0) errors.push(`DNP designator(s) leaked into jlcpcb-pnp.csv: ${dnpLeakedInPnp.join(', ')}`);
@@ -312,11 +305,10 @@ export async function verifyPcbaPackZip(zipPath: string): Promise<VerifyPcbaPack
   const bomEntry = entries.get('jlcpcb-bom.csv');
   if (bomEntry) {
     const parsedBom = parseFlexibleBomBuffer(bomEntry.data);
-    if (!parsedBom) {
-      errors.push('Malformed CSV quotes in jlcpcb-bom.csv.');
-    } else {
+    if (!parsedBom) errors.push('Malformed CSV quotes in jlcpcb-bom.csv.');
+    else {
       if (parsedBom.length !== manifest.bomLineCount) errors.push(`jlcpcb-bom.csv line count mismatch: manifest=${manifest.bomLineCount}, actual=${parsedBom.length}.`);
-      const cov = validateMountableBomPnpCoverage(parsedBom, pnpEntry ? parsedPnpRows : [], dnpSet);
+      const cov = validateMountableBomPnpCoverage(parsedBom, pnpEntry ? parsedPnpRows : [], dnpSet, parsedPnpObj);
       if (cov.blankBomRowCount > 0 || cov.invalidBomDesignators.length > 0) errors.push('Malformed or empty designator in jlcpcb-bom.csv.');
       if (pnpEntry && parsedPnpRows.length > 0 && parsedBom.length === 0) errors.push(`Inconsistent PCBA pack: jlcpcb-bom.csv has 0 mountable rows while jlcpcb-pnp.csv has ${parsedPnpRows.length} row(s).`);
       if (!cov.ok) errors.push(...cov.errors);

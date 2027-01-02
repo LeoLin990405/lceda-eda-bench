@@ -449,6 +449,87 @@ export interface WorkspaceWithScorecard {
   scorecard: UnifiedBoardScorecard;
 }
 
+export function resolveStudioWaveformSelection(opts: {
+  waveformAvailable?: boolean;
+  autoSimInfraError?: boolean;
+  currentFileExists: boolean;
+  currentFileUrl?: string;
+  priorUrl?: string;
+  keepPriorOnLegacyMiss: boolean;
+}): { url: string | undefined; shouldClearMirror: boolean } {
+  // 1. Explicit false ALWAYS wins (even if a stale path hint or disk file exists!)
+  if (opts.waveformAvailable === false || (opts.autoSimInfraError === true && opts.waveformAvailable !== true)) {
+    return { url: undefined, shouldClearMirror: true };
+  }
+  // 2. Explicit true OR legacy undefined (no infra error) with present current-run file -> use current-run file!
+  if (opts.currentFileExists && opts.currentFileUrl) {
+    return { url: opts.currentFileUrl, shouldClearMirror: false };
+  }
+  // 3. No current file available: preserve priorUrl only for legacy callers (waveformAvailable === undefined) when requested
+  const keepPrior = opts.keepPriorOnLegacyMiss && opts.waveformAvailable === undefined;
+  return { url: keepPrior ? opts.priorUrl : undefined, shouldClearMirror: false };
+}
+
+function sanitizeCleanupErrorMessage(raw: string, knownRoots: string[] = []): string {
+  let clean = raw;
+  const roots = [
+    ...new Set(
+      knownRoots.filter(Boolean).flatMap((r) => {
+        const resolved = path.resolve(r);
+        const posix = resolved.replaceAll('\\', '/');
+        return [r, resolved, posix];
+      }),
+    ),
+  ].sort((a, b) => b.length - a.length);
+  for (const root of roots) {
+    if (root.length >= 2) clean = clean.split(root).join('<redacted-path>');
+  }
+  clean = clean.replace(/['"](?:\/|[A-Za-z]:[\\/]|\\\\)[^'"]+['"]/g, "'<redacted-path>'");
+  clean = clean.replace(/[A-Za-z]:[\\/][^\s'",;()[\]{}]+/g, '<redacted-path>');
+  clean = clean.replace(/\\\\[^\s'",;()[\]{}]+/g, '<redacted-path>');
+  clean = clean.replace(/(?<![A-Za-z0-9._+-])(?:\/[A-Za-z0-9._+@~-]+){2,}/g, '<redacted-path>');
+  return clean.trim();
+}
+
+export async function clearWorkspaceWaveformMirror(
+  runsDir: string,
+  wsId: string,
+): Promise<string | undefined> {
+  const relName = `studio-workspaces/artifacts/${wsId}/waveform.svg`;
+  const targetPath = path.join(runsDir, 'studio-workspaces', 'artifacts', wsId, 'waveform.svg');
+  try {
+    await rm(targetPath, { force: true });
+    return undefined;
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err && typeof (err as NodeJS.ErrnoException).code === 'string'
+        ? (err as NodeJS.ErrnoException).code!.trim()
+        : '';
+    if (code === 'ENOENT') return undefined;
+    let reason = err instanceof Error ? err.message : String(err);
+    if (code && reason.startsWith(`${code}:`)) reason = reason.slice(code.length + 1).trim();
+    reason = reason.replace(/,\s*[a-z_]+\s+['"][^'"]+['"]\s*$/i, '').trim();
+    const resolvedRuns = path.resolve(runsDir);
+    const knownRoots = [runsDir, resolvedRuns, path.dirname(resolvedRuns), process.cwd()];
+    const cleanReason = sanitizeCleanupErrorMessage(reason, knownRoots) || 'cleanup failed';
+    return code ? `${relName}: ${code} (${cleanReason})` : `${relName}: ${cleanReason}`;
+  }
+}
+
+export function mergeCleanupWarnings(upstream?: string, mirror?: string): string | undefined {
+  const parts: string[] = [];
+  for (const raw of [upstream, mirror]) {
+    if (!raw) continue;
+    for (const seg of raw.split(';')) {
+      const trimmed = seg.trim();
+      if (trimmed && !parts.includes(trimmed)) {
+        parts.push(trimmed);
+      }
+    }
+  }
+  return parts.length > 0 ? parts.join('; ') : undefined;
+}
+
 function workspacesDir(runsDir: string): string {
   return path.join(path.resolve(runsDir), 'studio-workspaces');
 }
@@ -999,19 +1080,42 @@ export async function syncVerifyBoardToStudioWorkspace(
   };
 
   const detail = input.designAuditDetail;
+  const detailExtras = detail ? extractOptionalAuditExtras(detail) : {};
+  const effectiveWaveformAvailable = detail
+    ? (detail.waveformAvailable ?? detailExtras.waveformAvailable)
+    : undefined;
+  const effectiveAutoSimInfraError = detail
+    ? (detail.autoSimInfraError ?? detailExtras.autoSimInfraError)
+    : undefined;
+  const upstreamCleanupWarning = detail
+    ? (detail.autoSimCleanupWarning ?? detailExtras.autoSimCleanupWarning)
+    : undefined;
+
   const mirroredTopUrl = detail ? await mirrorArtifact(detail.topSvgPath, 'pcb-top.svg') : undefined;
   const mirroredBotUrl = detail ? await mirrorArtifact(detail.bottomSvgPath, 'pcb-bottom.svg') : undefined;
+  const disallowWaveMirror = Boolean(
+    detail &&
+      (effectiveWaveformAvailable === false ||
+        (effectiveAutoSimInfraError === true && effectiveWaveformAvailable !== true)),
+  );
   const mirroredWaveUrl =
-    detail && detail.waveformAvailable !== false
+    detail && !disallowWaveMirror
       ? await mirrorArtifact(detail.waveformSvgPath, 'waveform.svg')
       : undefined;
   const mirroredCertUrl = detail ? await mirrorArtifact(detail.certificateHtmlPath, 'audit-certificate.html') : undefined;
-  const explicitlyNoWaveform = Boolean(
-    detail && (detail.waveformAvailable === false || detail.autoSimInfraError === true) && !mirroredWaveUrl,
-  );
-  if (explicitlyNoWaveform) {
-    await rm(path.join(dir, 'artifacts', targetWsId, 'waveform.svg'), { force: true }).catch(() => {});
-  }
+  const initialWaveSelection = detail
+    ? resolveStudioWaveformSelection({
+        waveformAvailable: effectiveWaveformAvailable,
+        autoSimInfraError: effectiveAutoSimInfraError,
+        currentFileExists: Boolean(mirroredWaveUrl),
+        currentFileUrl: mirroredWaveUrl,
+        keepPriorOnLegacyMiss: true,
+      })
+    : { url: undefined, shouldClearMirror: false };
+  const mirrorCleanupWarning = initialWaveSelection.shouldClearMirror
+    ? await clearWorkspaceWaveformMirror(runsDir, targetWsId)
+    : undefined;
+  const mergedCleanupWarning = mergeCleanupWarnings(upstreamCleanupWarning, mirrorCleanupWarning);
 
   const applySyncMutation = (target: BoardWorkspaceRecord): void => {
     if (
@@ -1024,11 +1128,15 @@ export async function syncVerifyBoardToStudioWorkspace(
     if (detail) {
       const topUrl = mirroredTopUrl ?? target.truth.topSvgUrl;
       const botUrl = mirroredBotUrl ?? target.truth.bottomSvgUrl;
-      const waveUrl = mirroredWaveUrl
-        ? mirroredWaveUrl
-        : explicitlyNoWaveform
-          ? undefined
-          : target.truth.waveformSvgUrl;
+      const waveSelectionForTarget = resolveStudioWaveformSelection({
+        waveformAvailable: effectiveWaveformAvailable,
+        autoSimInfraError: effectiveAutoSimInfraError,
+        currentFileExists: Boolean(mirroredWaveUrl),
+        currentFileUrl: mirroredWaveUrl,
+        priorUrl: target.truth.waveformSvgUrl,
+        keepPriorOnLegacyMiss: true,
+      });
+      const waveUrl = waveSelectionForTarget.url;
       const certUrl = mirroredCertUrl ?? target.truth.certificateUrl ?? '';
 
       target.truth = {
@@ -1039,7 +1147,7 @@ export async function syncVerifyBoardToStudioWorkspace(
         certificateUrl: certUrl || undefined,
         extractedAt: now,
       };
-      const extras = extractOptionalAuditExtras(detail);
+      const extras = detailExtras;
       target.latestAudit = {
         verdict: detail.verdict,
         fiveLayerVerdict: detail.fiveLayerVerdict,
@@ -1063,10 +1171,10 @@ export async function syncVerifyBoardToStudioWorkspace(
         physicalGateStatus: detail.physicalGateStatus ?? extras.physicalGateStatus,
         physicalBlockingReasons: detail.physicalBlockingReasons ?? extras.physicalBlockingReasons,
         artifactWriteErrors: detail.artifactWriteErrors ?? extras.artifactWriteErrors,
-        waveformAvailable: detail.waveformAvailable ?? extras.waveformAvailable,
+        waveformAvailable: effectiveWaveformAvailable,
         autoSimEngine: detail.autoSimEngine ?? extras.autoSimEngine,
-        autoSimInfraError: detail.autoSimInfraError ?? extras.autoSimInfraError,
-        autoSimCleanupWarning: detail.autoSimCleanupWarning ?? extras.autoSimCleanupWarning,
+        autoSimInfraError: effectiveAutoSimInfraError,
+        autoSimCleanupWarning: mergedCleanupWarning,
         fixPlan: detail.fixPlan ?? extras.fixPlan,
         certificateUrl: certUrl,
         ranAt: now,

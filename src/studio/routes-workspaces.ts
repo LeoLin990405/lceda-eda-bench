@@ -1,4 +1,4 @@
-import { access, copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { access, copyFile, mkdir, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Hono } from 'hono';
 import { z } from 'zod';
@@ -56,12 +56,15 @@ import { getNativeAgentAdapter } from '../core/native-agents.js';
 import type { StudioJobBus } from './job-bus.js';
 import { findUploadedBoardPhoto, saveUploadedBoardPhoto } from './upload-store.js';
 import {
+  clearWorkspaceWaveformMirror,
   computeWorkspaceScorecard,
   extractBoardTruthBomFromArtifacts,
   extractOptionalAuditExtras,
   getWorkspaceSignOffStorePath,
   getWorkspacesRevision,
   loadWorkspace,
+  mergeCleanupWarnings,
+  resolveStudioWaveformSelection,
   saveWorkspace,
   syncVerifyBoardToStudioWorkspace,
   updateWorkspaceAtomic,
@@ -78,6 +81,7 @@ export interface WorkspaceRouteDeps {
   catalogClient?: LcscCatalogPort;
   cliVersionOverride?: string;
   vlmInspector?: (req: VisionInspectRequest) => Promise<VisionInspectResponse>;
+  auditProjectFn?: typeof auditProject;
   lcscSearchFn?: (query: string) => Promise<LcscCatalogPart[]>;
   nativeAgentProbeFn?: NativeAgentProbeFn;
   nativeAgentExecFn?: NativeAgentExecFn;
@@ -170,6 +174,11 @@ const ExportPcbaPackBodySchema = z.object({
 const VALID_PROFILES = new Set<DeratingProfile>(['desktop', 'strict', 'automotive']);
 function normProfile(raw?: string | null): DeratingProfile {
   return raw && VALID_PROFILES.has(raw as DeratingProfile) ? (raw as DeratingProfile) : 'desktop';
+}
+
+function isPathWithinDir(parentDir: string, candidatePath: string): boolean {
+  const rel = path.relative(path.resolve(parentDir), path.resolve(candidatePath));
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
 function normVerdict(raw?: string | null): Verdict {
@@ -805,7 +814,7 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           message: `[${ws.name}] 创建隔离沙箱，执行五层验证并抽取全板真值 (PCB=${includePcb}, LCSC=${verifyLcsc})...`,
         });
 
-        const resAudit = await auditProject({
+        const auditReq = {
           projectPath: ws.eprj3Path!,
           outDir,
           runId: job.id,
@@ -816,7 +825,10 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           driver: deps.driver,
           catalogClient: deps.catalogClient,
           cliVersionOverride: deps.cliVersionOverride,
-        });
+        };
+        const resAudit = deps.auditProjectFn
+          ? await deps.auditProjectFn(auditReq)
+          : await auditProject({ ...auditReq });
         for (const l of resAudit.report.layers) {
           deps.jobBus.emit(job, 'stage', { step: l.layer, verdict: l.verdict, message: l.summary });
         }
@@ -825,18 +837,36 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
         const extractedBom = await extractBoardTruthBomFromArtifacts(artDir);
         const topSvg = (await fileExists(path.join(artDir, 'pcb-top.svg'))) ? toRunUrl(path.join(artDir, 'pcb-top.svg')) : ws.truth.topSvgUrl;
         const botSvg = (await fileExists(path.join(artDir, 'pcb-bottom.svg'))) ? toRunUrl(path.join(artDir, 'pcb-bottom.svg')) : ws.truth.bottomSvgUrl;
-        const hasFreshWave = Boolean(
-          resAudit.summary.waveformAvailable || resAudit.report.artifacts.waveformSvgPath,
-        );
-        const waveSvg =
-          hasFreshWave && (await fileExists(path.join(artDir, 'waveform.svg')))
-            ? toRunUrl(path.join(artDir, 'waveform.svg'))
-            : undefined;
-        if (!waveSvg && (resAudit.summary.waveformAvailable === false || resAudit.summary.autoSimInfraError === true)) {
-          await rm(path.join(deps.runsDir, 'studio-workspaces', 'artifacts', ws.id, 'waveform.svg'), {
-            force: true,
-          }).catch(() => {});
+        const auditExtras = {
+          ...extractOptionalAuditExtras(resAudit),
+          ...extractOptionalAuditExtras(resAudit.summary),
+        };
+        const effectiveWaveformAvailable = resAudit.summary.waveformAvailable ?? auditExtras.waveformAvailable;
+        const effectiveAutoSimInfraError = resAudit.summary.autoSimInfraError ?? auditExtras.autoSimInfraError;
+        const defaultWavePath = path.join(artDir, 'waveform.svg');
+        const hintedWavePath = resAudit.report.artifacts.waveformSvgPath;
+        let currentWavePath: string | undefined;
+        if (hintedWavePath && isPathWithinDir(outDir, hintedWavePath) && (await fileExists(hintedWavePath))) {
+          currentWavePath = path.resolve(hintedWavePath);
+        } else if (await fileExists(defaultWavePath)) {
+          currentWavePath = defaultWavePath;
         }
+        const waveSelection = resolveStudioWaveformSelection({
+          waveformAvailable: effectiveWaveformAvailable,
+          autoSimInfraError: effectiveAutoSimInfraError,
+          currentFileExists: Boolean(currentWavePath),
+          currentFileUrl: currentWavePath ? toRunUrl(currentWavePath) : undefined,
+          priorUrl: ws.truth.waveformSvgUrl,
+          keepPriorOnLegacyMiss: false,
+        });
+        const waveSvg = waveSelection.url;
+        const mirrorCleanupWarning = waveSelection.shouldClearMirror
+          ? await clearWorkspaceWaveformMirror(deps.runsDir, ws.id)
+          : undefined;
+        const mergedCleanupWarning = mergeCleanupWarnings(
+          resAudit.summary.autoSimCleanupWarning ?? auditExtras.autoSimCleanupWarning,
+          mirrorCleanupWarning,
+        );
         const certUrl = toRunUrl(resAudit.summary.certificateHtmlPath);
 
         const lcscRaw = (await fileExists(path.join(artDir, 'lcsc-truth.json')))
@@ -844,10 +874,6 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           : null;
 
         const now = new Date().toISOString();
-        const auditExtras = {
-          ...extractOptionalAuditExtras(resAudit),
-          ...extractOptionalAuditExtras(resAudit.summary),
-        };
         let boardFingerprint = auditExtras.boardFingerprint;
         if (!boardFingerprint && ws.eprj3Path) {
           try { boardFingerprint = (await computeBoardFingerprintFromDir(ws.eprj3Path)).fingerprint; } catch { boardFingerprint = undefined; }
@@ -893,10 +919,10 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           physicalGateStatus: auditExtras.physicalGateStatus,
           physicalBlockingReasons: auditExtras.physicalBlockingReasons,
           artifactWriteErrors: auditExtras.artifactWriteErrors,
-          waveformAvailable: resAudit.summary.waveformAvailable ?? auditExtras.waveformAvailable,
+          waveformAvailable: effectiveWaveformAvailable,
           autoSimEngine: resAudit.summary.autoSimEngine ?? auditExtras.autoSimEngine,
-          autoSimInfraError: resAudit.summary.autoSimInfraError ?? auditExtras.autoSimInfraError,
-          autoSimCleanupWarning: resAudit.summary.autoSimCleanupWarning ?? auditExtras.autoSimCleanupWarning,
+          autoSimInfraError: effectiveAutoSimInfraError,
+          autoSimCleanupWarning: mergedCleanupWarning,
           fixPlan: auditExtras.fixPlan,
           artifactDirRel: path.relative(deps.runsDir, artDir).split(path.sep).join('/'),
           certificateUrl: certUrl,

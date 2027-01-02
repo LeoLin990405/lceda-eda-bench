@@ -31,6 +31,7 @@ import { checkProjectAgainstDecisions } from '../runners/decision-runner.js';
 import { runDiffJudge } from '../runners/diff-judge.js';
 import { auditProject } from '../runners/project-auditor.js';
 import type { NativeAgentExecFn, NativeAgentProbeFn } from '../runners/native-agent-runner.js';
+import type { startEprj3Watch } from '../runners/watch-runner.js';
 import { findTask, TASK_REGISTRY } from '../tasks/registry.js';
 import { StudioJobBus } from './job-bus.js';
 import { buildEcosystemIntegrationKit } from './routes-ecosystem.js';
@@ -42,7 +43,7 @@ import { STUDIO_APP_JS } from './ui-app.js';
 import { STUDIO_CSS } from './ui-styles.js';
 import { VISION_CANVAS_JS } from './ui-vision-canvas.js';
 import { getStudioUploadsRoot, listUploadedProjects } from './upload-store.js';
-import { syncAndListWorkspaces } from './workspace-store.js';
+import { loadWorkspace, resolveStudioWaveformSelection, syncAndListWorkspaces } from './workspace-store.js';
 
 const require = createRequire(import.meta.url);
 let cachedChartJsPath: string | null = null;
@@ -72,6 +73,8 @@ export interface StudioServerOptions {
   lcscSearchFn?: (query: string) => Promise<LcscCatalogPart[]>;
   nativeAgentProbeFn?: NativeAgentProbeFn;
   nativeAgentExecFn?: NativeAgentExecFn;
+  auditProjectFn?: typeof auditProject;
+  startWatchFn?: typeof startEprj3Watch;
 }
 
 export interface StudioServerHandle {
@@ -431,6 +434,7 @@ export function createStudioApp(
     lcscSearchFn: opts.lcscSearchFn,
     nativeAgentProbeFn: opts.nativeAgentProbeFn,
     nativeAgentExecFn: opts.nativeAgentExecFn,
+    auditProjectFn: opts.auditProjectFn,
     listWorkspacesFn,
   });
 
@@ -441,6 +445,7 @@ export function createStudioApp(
     driver: opts.driver,
     catalogClient: opts.catalogClient,
     cliVersionOverride: opts.cliVersionOverride,
+    startWatchFn: opts.startWatchFn,
     listWorkspacesFn,
   });
   if (watchControllerRef) watchControllerRef.current = watchCtrl;
@@ -533,7 +538,18 @@ export function createStudioApp(
           ['schematicPng', 'schematic.png'],
         ] as const) {
           const full = path.join(artDir, fname);
-          if (await fileExists(full)) artifactUrls[key] = toRunUrl(full);
+          if (fname === 'waveform.svg') {
+            const waveSel = resolveStudioWaveformSelection({
+              waveformAvailable: resAudit.summary.waveformAvailable,
+              autoSimInfraError: resAudit.summary.autoSimInfraError,
+              currentFileExists: await fileExists(full),
+              currentFileUrl: toRunUrl(full),
+              keepPriorOnLegacyMiss: false,
+            });
+            if (waveSel.url) artifactUrls[key] = waveSel.url;
+          } else if (await fileExists(full)) {
+            artifactUrls[key] = toRunUrl(full);
+          }
         }
         const lcscSummary = artifactUrls.lcscTruthJson
           ? JSON.parse(await readFile(path.join(artDir, 'lcsc-truth.json'), 'utf8').catch(() => 'null'))
@@ -720,6 +736,41 @@ export function createStudioApp(
     const full = path.resolve(runsDir, rel);
     if (!rel || !isPathWithin(full, [runsDir])) {
       return c.json({ ok: false, error: 'Forbidden path traversal.' }, 403);
+    }
+    const normRel = path.relative(path.resolve(runsDir), full).split(path.sep).join('/');
+    const mirrorWaveMatch = /^studio-workspaces\/artifacts\/([^/]+)\/waveform\.svg$/i.exec(normRel);
+    if (mirrorWaveMatch) {
+      const wsId = mirrorWaveMatch[1]!;
+      const ws = await loadWorkspace(runsDir, wsId);
+      if (
+        ws &&
+        (ws.truth?.waveformSvgUrl !== `/runs/${normRel}` ||
+          ws.latestAudit?.waveformAvailable === false ||
+          (ws.latestAudit?.autoSimInfraError === true && ws.latestAudit?.waveformAvailable !== true))
+      ) {
+        return c.json({ ok: false, error: 'Waveform artifact revoked for current audit run.' }, 404);
+      }
+    } else if (/^(.+)\/artifacts\/waveform\.svg$/i.test(normRel)) {
+      const summaryPath = path.resolve(path.dirname(full), '..', 'audit-summary.json');
+      if (isPathWithin(summaryPath, [runsDir])) {
+        const rawSummary = await readFile(summaryPath, 'utf8').catch(() => null);
+        if (rawSummary) {
+          try {
+            const parsedSummary = JSON.parse(rawSummary) as {
+              waveformAvailable?: boolean;
+              autoSimInfraError?: boolean;
+            };
+            if (
+              parsedSummary.waveformAvailable === false ||
+              (parsedSummary.autoSimInfraError === true && parsedSummary.waveformAvailable !== true)
+            ) {
+              return c.json({ ok: false, error: 'Waveform artifact revoked for current audit run.' }, 404);
+            }
+          } catch {
+            // ignore unreadable/non-JSON summary
+          }
+        }
+      }
     }
     try {
       const buf = await readFile(full);

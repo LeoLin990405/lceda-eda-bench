@@ -19,6 +19,12 @@ export interface PickAndPlaceAnalysis {
   rows: PickAndPlaceRow[];
   duplicateDesignators: string[];
   invalidCoordDesignators: string[];
+  blankDesignatorLines?: number[];
+  rejectedRows?: Array<{
+    lineNumber: number;
+    designator: string;
+    reason: 'blank_designator' | 'invalid_coord' | 'duplicate_designator';
+  }>;
 }
 
 export interface DfmFinding {
@@ -62,7 +68,7 @@ export function decodePickAndPlaceText(buf: Buffer): { text: string; encoding: '
 
 function parseCoordMm(raw: string): number {
   const cleaned = raw.trim().replace(/^"|"$/g, '');
-  const m = cleaned.match(/^([+-]?[\d.]+)\s*(mm|mil|in)?$/i);
+  const m = cleaned.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(mm|mil|in)?$/i);
   if (!m?.[1]) return NaN;
   const val = Number.parseFloat(m[1]);
   const unit = (m[2] ?? 'mm').toLowerCase();
@@ -77,12 +83,16 @@ function parseCoordMm(raw: string): number {
  */
 export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
   const { text, encoding } = decodePickAndPlaceText(buf);
-  const nonEmpty = text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0 && !l.startsWith('#'));
+  const rawLines = text.split(/\r?\n/);
+  const numberedLines: Array<{ lineNumber: number; text: string }> = [];
+  for (let idx = 0; idx < rawLines.length; idx++) {
+    const raw = rawLines[idx]!;
+    const trimmed = raw.trim();
+    if (trimmed.length === 0 || trimmed.startsWith('#')) continue;
+    numberedLines.push({ lineNumber: idx + 1, text: raw });
+  }
 
-  if (nonEmpty.length === 0) {
+  if (numberedLines.length === 0) {
     return {
       encoding,
       delimiter: '\t',
@@ -90,23 +100,26 @@ export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
       rows: [],
       duplicateDesignators: [],
       invalidCoordDesignators: [],
+      blankDesignatorLines: [],
+      rejectedRows: [],
     };
   }
 
-  const delimiter: '\t' | ',' = nonEmpty[0]!.includes('\t') ? '\t' : ',';
+  const headerProbe = numberedLines.find((l) => !/^"\s*#/.test(l.text.trim())) ?? numberedLines[0]!;
+  const delimiter: '\t' | ',' = headerProbe.text.includes('\t') ? '\t' : ',';
   let records: string[][];
   try {
-    records = parseCsvSync(nonEmpty.join('\n'), {
+    records = parseCsvSync(numberedLines.map((l) => l.text).join('\n'), {
       delimiter,
       relax_column_count: true,
       relax_quotes: true,
-      skip_empty_lines: true,
+      skip_empty_lines: false,
       trim: true,
     }) as string[][];
   } catch {
     // JLCEDA Pro TSV exports wrap cells in "..." without escaping inner inch marks (e.g. "0.05" HEADER").
     // Fall back to direct delimiter splitting + matching outer-quote stripping when csv-parse rejects unescaped quotes.
-    records = nonEmpty.map((line) =>
+    records = numberedLines.map(({ text: line }) =>
       line.split(delimiter).map((cell) => {
         const t = cell.trim();
         return t.length >= 2 && t.startsWith('"') && t.endsWith('"') ? t.slice(1, -1).trim() : t;
@@ -114,7 +127,16 @@ export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
     );
   }
 
-  if (records.length === 0) {
+  const parsedRows = records
+    .map((cols, idx) => ({ cols, lineNumber: numberedLines[idx]?.lineNumber ?? idx + 1 }))
+    .filter(({ cols }) => {
+      const nonEmptyCells = cols.map((c) => c.trim()).filter((c) => c.length > 0);
+      if (nonEmptyCells.length === 0) return false;
+      if (nonEmptyCells.length === 1 && nonEmptyCells[0]!.startsWith('#')) return false;
+      return true;
+    });
+
+  if (parsedRows.length === 0) {
     return {
       encoding,
       delimiter,
@@ -122,10 +144,12 @@ export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
       rows: [],
       duplicateDesignators: [],
       invalidCoordDesignators: [],
+      blankDesignatorLines: [],
+      rejectedRows: [],
     };
   }
 
-  const headers = records[0]!.map((h) => h.toLowerCase().replace(/\s+/g, ''));
+  const headers = parsedRows[0]!.cols.map((h) => h.toLowerCase().replace(/\s+/g, ''));
 
   const findCol = (patterns: RegExp[]): number => headers.findIndex((h) => patterns.some((re) => re.test(h)));
   const desIdx = findCol([/^designator$/, /^refdes$/, /^位号$/]);
@@ -135,27 +159,41 @@ export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
   const rotIdx = findCol([/^rotation$/, /^rot$/, /^旋转$/, /^角度$/]);
   const fpIdx = findCol([/^footprint$/, /^package$/, /^封装$/]);
   const valIdx = findCol([/^value$/, /^comment$/, /^器件值$/, /^名称$/]);
+  const desColIdx = desIdx >= 0 ? desIdx : 0;
 
   const rows: PickAndPlaceRow[] = [];
   const seen = new Set<string>();
   const duplicateDesignators: string[] = [];
   const invalidCoordDesignators: string[] = [];
+  const blankDesignatorLines: number[] = [];
+  const rejectedRows: NonNullable<PickAndPlaceAnalysis['rejectedRows']> = [];
 
-  for (let i = 1; i < records.length; i++) {
-    const cols = records[i]!;
-    const designator = (desIdx >= 0 ? cols[desIdx] : cols[0])?.trim() ?? '';
-    if (!designator) continue;
+  for (let i = 1; i < parsedRows.length; i++) {
+    const { cols, lineNumber } = parsedRows[i]!;
+    const designator = (cols[desColIdx] ?? '').trim();
+    if (!designator) {
+      if (cols.some((c, idx) => idx !== desColIdx && c.trim().length > 0)) {
+        blankDesignatorLines.push(lineNumber);
+        rejectedRows.push({ lineNumber, designator: '', reason: 'blank_designator' });
+      }
+      continue;
+    }
 
     const midXMm = parseCoordMm((xIdx >= 0 ? cols[xIdx] : '') ?? '');
     const midYMm = parseCoordMm((yIdx >= 0 ? cols[yIdx] : '') ?? '');
     const rotRaw = Number.parseFloat(((rotIdx >= 0 ? cols[rotIdx] : '0') ?? '0').replace(/[^\d.+-]/g, ''));
     const rotationDeg = Number.isFinite(rotRaw) ? rotRaw : 0;
 
-    if (seen.has(designator)) duplicateDesignators.push(designator);
-    seen.add(designator);
+    const desKey = designator.toUpperCase();
+    if (seen.has(desKey)) {
+      duplicateDesignators.push(designator);
+      rejectedRows.push({ lineNumber, designator, reason: 'duplicate_designator' });
+    }
+    seen.add(desKey);
 
     if (!Number.isFinite(midXMm) || !Number.isFinite(midYMm)) {
       invalidCoordDesignators.push(designator);
+      rejectedRows.push({ lineNumber, designator, reason: 'invalid_coord' });
       continue;
     }
 
@@ -170,7 +208,16 @@ export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
     });
   }
 
-  return { encoding, delimiter, decodedText: text, rows, duplicateDesignators, invalidCoordDesignators };
+  return {
+    encoding,
+    delimiter,
+    decodedText: text,
+    rows,
+    duplicateDesignators,
+    invalidCoordDesignators,
+    blankDesignatorLines,
+    rejectedRows,
+  };
 }
 
 /**
@@ -283,6 +330,14 @@ export function evaluateDfmManufacturability(
           severity: 'error',
           code: 'DFM_PNP_EMPTY',
           message: 'Pick&Place file parsed with 0 placement rows.',
+          location: 'pick-and-place.csv',
+        });
+      }
+      if ((pickAndPlace.blankDesignatorLines?.length ?? 0) > 0) {
+        findings.push({
+          severity: 'error',
+          code: 'DFM_PNP_BLANK_DESIGNATOR',
+          message: `Pick&Place contains ${pickAndPlace.blankDesignatorLines!.length} non-empty placement row(s) with blank designator (line(s): ${pickAndPlace.blankDesignatorLines!.join(', ')}).`,
           location: 'pick-and-place.csv',
         });
       }
