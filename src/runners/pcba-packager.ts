@@ -115,7 +115,7 @@ async function loadArtifacts(gerberPath?: string, bomPath?: string, pnpPath?: st
       const buf = await readFile(path.resolve(pnpPath));
       if (buf.length > 0 && !(buf[0] === 0x50 && buf[1] === 0x4b)) {
         const p = parsePickAndPlaceBuffer(buf);
-        if (p.rows.length > 0 || (p.blankDesignatorLines?.length ?? 0) > 0 || p.invalidCoordDesignators.length > 0) parsedPnp = p;
+        if (p.rows.length > 0 || (p.blankDesignatorLines?.length ?? 0) > 0 || (p.malformedLines?.length ?? 0) > 0 || p.invalidCoordDesignators.length > 0 || (p.invalidRotationDesignators?.length ?? 0) > 0) parsedPnp = p;
       }
     } catch { parsedPnp = null; }
   }
@@ -186,10 +186,17 @@ export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOpti
     const cleanPnp = buildCleanPnpCsv(parsedPnp!, dnpDesignators);
     const cleanBom = buildJlcBomCsv(parsedBom!, dnpDesignators);
     const cov = validateMountableBomPnpCoverage(parsedBom!, parsedPnp!.rows, dnpDesignators, parsedPnp!);
-    if ((cleanPnp.includedCount > 0 && cleanBom.lineCount === 0) || !cov.ok) {
-      const reasons = [...blockingReasons, ...(cleanPnp.includedCount > 0 && cleanBom.lineCount === 0 ? [`Post-DNP jlcpcb-bom.csv has 0 mountable rows while jlcpcb-pnp.csv has ${cleanPnp.includedCount} mountable row(s).`] : []), ...cov.errors];
-      return blocked({ allowed: false, status: 'BLOCKED_FAIL', blockingReasons: reasons });
+    const fidelityErrs: string[] = [];
+    const cleanParsed = parsePickAndPlaceBuffer(Buffer.from(cleanPnp.csv, 'utf8'));
+    const dnpUp = new Set(dnpDesignators), cleanMap = new Map(cleanParsed.rows.map((r) => [r.designator.trim().toUpperCase(), r]));
+    const normLayer = (l: string): string => { const x = l.trim().toLowerCase(); return /^(t|top|toplayer|f\.cu)$/.test(x) ? 'Top' : /^(b|bot|bottom|bottomlayer|b\.cu)$/.test(x) ? 'Bottom' : l.trim() || 'Top'; };
+    const normDeg = (d: number): number => (((Math.round(d * 100) / 100) % 360) + 360) % 360;
+    if ((cleanParsed.rejectedRows?.length ?? 0) > 0 || cleanParsed.rows.length !== cleanPnp.includedCount) fidelityErrs.push('Sanitized jlcpcb-pnp.csv failed post-clean round-trip parsing.');
+    for (const s of parsedPnp!.rows) {
+      const k = s.designator.trim().toUpperCase(), c = cleanMap.get(k);
+      if (!dnpUp.has(k) && (!c || Math.abs(c.midXMm - s.midXMm) > 1e-3 || Math.abs(c.midYMm - s.midYMm) > 1e-3 || normLayer(c.layer) !== normLayer(s.layer) || Math.abs(normDeg(c.rotationDeg) - normDeg(s.rotationDeg)) > 1e-2)) fidelityErrs.push(`Pick&Place field fidelity drift for ${s.designator}.`);
     }
+    if ((cleanPnp.includedCount > 0 && cleanBom.lineCount === 0) || !cov.ok || fidelityErrs.length > 0) return blocked({ allowed: false, status: 'BLOCKED_FAIL', blockingReasons: [...blockingReasons, ...(cleanPnp.includedCount > 0 && cleanBom.lineCount === 0 ? [`Post-DNP jlcpcb-bom.csv has 0 mountable rows while jlcpcb-pnp.csv has ${cleanPnp.includedCount} mountable row(s).`] : []), ...cov.errors, ...fidelityErrs] });
     const mapItem = (i: { id: string; category: string; designators: string[] }) => ({ id: i.id, category: i.category, designators: [...i.designators] });
     const receipt: PcbaSignOffReceipt = {
       schemaVersion: 'eda-bench.signoff-receipt/v1', projectName,

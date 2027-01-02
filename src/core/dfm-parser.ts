@@ -19,11 +19,13 @@ export interface PickAndPlaceAnalysis {
   rows: PickAndPlaceRow[];
   duplicateDesignators: string[];
   invalidCoordDesignators: string[];
+  invalidRotationDesignators?: string[];
   blankDesignatorLines?: number[];
+  malformedLines?: number[];
   rejectedRows?: Array<{
     lineNumber: number;
     designator: string;
-    reason: 'blank_designator' | 'invalid_coord' | 'duplicate_designator';
+    reason: 'blank_designator' | 'invalid_coord' | 'duplicate_designator' | 'invalid_rotation' | 'parse_error' | 'column_overflow';
   }>;
 }
 
@@ -77,12 +79,69 @@ function parseCoordMm(raw: string): number {
   return val;
 }
 
+function parseRotationDeg(raw: string): number {
+  const cleaned = raw.trim().replace(/^"|"$/g, '').trim();
+  if (cleaned === '') return 0;
+  const m = cleaned.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(?:°|deg)?$/i);
+  if (!m?.[1]) return NaN;
+  const val = Number.parseFloat(m[1]);
+  return Number.isFinite(val) ? val : NaN;
+}
+
+/** Escapes JLCEDA Pro unescaped inch marks inside quoted fields (e.g. "0.06" MLCC") without disturbing RFC-4180 tabs/newlines. */
+function escapeProInchQuotes(text: string, delimiter: '\t' | ','): { ok: true; text: string } | { ok: false; errorLine: number } {
+  const isPad = (c: string): boolean => c === ' ' || (delimiter === ',' && c === '\t');
+  let out = '', inQuotes = false, atFieldStart = true, openLine = 1, curLine = 1;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (!inQuotes) {
+      if (ch === '\n') { curLine++; atFieldStart = true; out += ch; }
+      else if (ch === delimiter) { atFieldStart = true; out += ch; }
+      else if (atFieldStart && isPad(ch)) { out += ch; }
+      else if (atFieldStart && ch === '"') { inQuotes = true; atFieldStart = false; openLine = curLine; out += ch; }
+      else { atFieldStart = false; out += ch; }
+    } else if (ch === '\n') { curLine++; out += ch; }
+    else if (ch !== '"') { out += ch; }
+    else if (text[i + 1] === '"') { out += '""'; i++; }
+    else {
+      let j = i + 1;
+      while (j < text.length && isPad(text[j]!)) j++;
+      if (j === text.length || text[j] === delimiter || text[j] === '\n') { inQuotes = false; out += ch; }
+      else {
+        const prev = i > 0 ? text[i - 1]! : '';
+        let hasClosing = false;
+        for (let k = i + 1; k < text.length && text[k] !== '\n' && text[k] !== delimiter; k++) {
+          if (text[k] === '"') {
+            if (text[k + 1] === '"') { k++; continue; }
+            let m = k + 1;
+            while (m < text.length && isPad(text[m]!)) m++;
+            if (m === text.length || text[m] === delimiter || text[m] === '\n') { hasClosing = true; break; }
+          }
+        }
+        if (/[0-9]/.test(prev) && hasClosing) out += '""';
+        else return { ok: false, errorLine: curLine };
+      }
+    }
+  }
+  return inQuotes ? { ok: false, errorLine: openLine } : { ok: true, text: out };
+}
+
+function parseRawRecords(source: string, delimiter: '\t' | ','): Array<{ cols: string[]; lineNumber: number; raw: string }> {
+  const parsed = parseCsvSync(source, {
+    delimiter, relax_column_count: true, relax_quotes: true, skip_empty_lines: false, trim: true, raw: true,
+  }) as unknown as Array<{ record: string[]; raw: string }>;
+  let curLine = 1;
+  return parsed.map(({ record, raw }) => {
+    const lineNumber = curLine;
+    for (let j = 0; j < raw.length; j++) if (raw.charCodeAt(j) === 10) curLine++;
+    return { cols: record, lineNumber, raw };
+  });
+}
+
 function isPnpCommentRecord(cols: string[], raw: string, inHeaderPreamble: boolean): boolean {
   const first = (cols[0] ?? '').trim();
   if (!first.startsWith('#')) return false;
   if (cols.slice(1).every((c) => c.trim().length === 0)) return true;
-  // In pre-header preamble only, tolerate unquoted prose comments containing delimiters (e.g. `# JLCEDA, mm`)
-  // as long as no column holds a placement coordinate.
   return inHeaderPreamble && /^ *#/.test(raw) && !cols.slice(1).some((c) => Number.isFinite(parseCoordMm(c)));
 }
 
@@ -102,47 +161,31 @@ export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
     nonCommentLines.find((line) => line.includes('\t') || line.includes(',')) ??
     nonCommentLines[0];
 
-  if (!headerProbe) {
-    return {
-      encoding,
-      delimiter: '\t',
-      decodedText: text,
-      rows: [],
-      duplicateDesignators: [],
-      invalidCoordDesignators: [],
-      blankDesignatorLines: [],
-      rejectedRows: [],
-    };
-  }
+  const emptyResult = (
+    delimiter: '\t' | ',', malformedLines: number[] = [], rejectedRows: NonNullable<PickAndPlaceAnalysis['rejectedRows']> = [],
+  ): PickAndPlaceAnalysis => ({
+    encoding, delimiter, decodedText: text, rows: [], duplicateDesignators: [],
+    invalidCoordDesignators: [], invalidRotationDesignators: [], blankDesignatorLines: [], malformedLines, rejectedRows,
+  });
+
+  if (!headerProbe) return emptyResult('\t');
 
   const delimiter: '\t' | ',' = headerProbe.includes('\t') ? '\t' : ',';
   let rawRecords: Array<{ cols: string[]; lineNumber: number; raw: string }>;
   try {
-    const parsed = parseCsvSync(normText, {
-      delimiter,
-      relax_column_count: true,
-      relax_quotes: true,
-      skip_empty_lines: false,
-      trim: true,
-      raw: true,
-    }) as unknown as Array<{ record: string[]; raw: string }>;
-    let curLine = 1;
-    rawRecords = parsed.map(({ record, raw }) => {
-      const lineNumber = curLine;
-      for (let j = 0; j < raw.length; j++) if (raw.charCodeAt(j) === 10) curLine++;
-      return { cols: record, lineNumber, raw };
-    });
-  } catch {
-    // JLCEDA Pro TSV exports wrap cells in "..." without escaping inner inch marks (e.g. "0.05" HEADER").
-    // Fall back to direct delimiter splitting + matching outer-quote stripping when csv-parse rejects unescaped quotes.
-    rawRecords = rawPhysicalLines.map((line, idx) => ({
-      lineNumber: idx + 1,
-      raw: line,
-      cols: line.split(delimiter).map((cell) => {
-        const t = cell.trim();
-        return t.length >= 2 && t.startsWith('"') && t.endsWith('"') ? t.slice(1, -1).trim() : t;
-      }),
-    }));
+    rawRecords = parseRawRecords(normText, delimiter);
+  } catch (err) {
+    const repaired = escapeProInchQuotes(normText, delimiter);
+    if (!repaired.ok) {
+      return emptyResult(delimiter, [repaired.errorLine], [{ lineNumber: repaired.errorLine, designator: '', reason: 'parse_error' }]);
+    }
+    try {
+      rawRecords = parseRawRecords(repaired.text, delimiter);
+    } catch {
+      const m = err instanceof Error ? err.message.match(/line\s+(\d+)/i) : null;
+      const errLine = m?.[1] ? Number.parseInt(m[1], 10) : 1;
+      return emptyResult(delimiter, [errLine], [{ lineNumber: errLine, designator: '', reason: 'parse_error' }]);
+    }
   }
 
   const parsedRows: Array<{ cols: string[]; lineNumber: number }> = [];
@@ -151,22 +194,9 @@ export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
     if (isPnpCommentRecord(rec.cols, rec.raw, parsedRows.length === 0)) continue;
     parsedRows.push({ cols: rec.cols, lineNumber: rec.lineNumber });
   }
-
-  if (parsedRows.length === 0) {
-    return {
-      encoding,
-      delimiter,
-      decodedText: text,
-      rows: [],
-      duplicateDesignators: [],
-      invalidCoordDesignators: [],
-      blankDesignatorLines: [],
-      rejectedRows: [],
-    };
-  }
+  if (parsedRows.length === 0) return emptyResult(delimiter);
 
   const headers = parsedRows[0]!.cols.map((h) => h.toLowerCase().replace(/\s+/g, ''));
-
   const findCol = (patterns: RegExp[]): number => headers.findIndex((h) => patterns.some((re) => re.test(h)));
   const desIdx = findCol([/^designator$/, /^refdes$/, /^位号$/]);
   const xIdx = findCol([/^midx$/, /^centerx$/, /^posx$/, /^中心x$/, /^x$/]);
@@ -181,12 +211,19 @@ export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
   const seen = new Set<string>();
   const duplicateDesignators: string[] = [];
   const invalidCoordDesignators: string[] = [];
+  const invalidRotationDesignators: string[] = [];
   const blankDesignatorLines: number[] = [];
+  const malformedLines: number[] = [];
   const rejectedRows: NonNullable<PickAndPlaceAnalysis['rejectedRows']> = [];
 
   for (let i = 1; i < parsedRows.length; i++) {
     const { cols, lineNumber } = parsedRows[i]!;
     const designator = (cols[desColIdx] ?? '').trim();
+    if (cols.length > headers.length && cols.slice(headers.length).some((c) => c.trim().length > 0)) {
+      malformedLines.push(lineNumber);
+      rejectedRows.push({ lineNumber, designator, reason: 'column_overflow' });
+      continue;
+    }
     if (!designator) {
       if (cols.some((c, idx) => idx !== desColIdx && c.trim().length > 0)) {
         blankDesignatorLines.push(lineNumber);
@@ -197,8 +234,7 @@ export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
 
     const midXMm = parseCoordMm((xIdx >= 0 ? cols[xIdx] : '') ?? '');
     const midYMm = parseCoordMm((yIdx >= 0 ? cols[yIdx] : '') ?? '');
-    const rotRaw = Number.parseFloat(((rotIdx >= 0 ? cols[rotIdx] : '0') ?? '0').replace(/[^\d.+-]/g, ''));
-    const rotationDeg = Number.isFinite(rotRaw) ? rotRaw : 0;
+    const rotationDeg = rotIdx >= 0 ? parseRotationDeg(cols[rotIdx] ?? '') : 0;
 
     const desKey = designator.toUpperCase();
     if (seen.has(desKey)) {
@@ -207,32 +243,29 @@ export function parsePickAndPlaceBuffer(buf: Buffer): PickAndPlaceAnalysis {
     }
     seen.add(desKey);
 
+    let rowInvalid = false;
     if (!Number.isFinite(midXMm) || !Number.isFinite(midYMm)) {
       invalidCoordDesignators.push(designator);
       rejectedRows.push({ lineNumber, designator, reason: 'invalid_coord' });
-      continue;
+      rowInvalid = true;
     }
+    if (!Number.isFinite(rotationDeg)) {
+      invalidRotationDesignators.push(designator);
+      rejectedRows.push({ lineNumber, designator, reason: 'invalid_rotation' });
+      rowInvalid = true;
+    }
+    if (rowInvalid) continue;
 
     rows.push({
-      designator,
-      midXMm: round3(midXMm),
-      midYMm: round3(midYMm),
+      designator, midXMm: round3(midXMm), midYMm: round3(midYMm),
       layer: (layerIdx >= 0 ? cols[layerIdx] : 'T') || 'T',
-      rotationDeg,
-      footprint: (fpIdx >= 0 ? cols[fpIdx] : '') || '',
-      value: (valIdx >= 0 ? cols[valIdx] : '') || '',
+      rotationDeg, footprint: (fpIdx >= 0 ? cols[fpIdx] : '') || '', value: (valIdx >= 0 ? cols[valIdx] : '') || '',
     });
   }
 
   return {
-    encoding,
-    delimiter,
-    decodedText: text,
-    rows,
-    duplicateDesignators,
-    invalidCoordDesignators,
-    blankDesignatorLines,
-    rejectedRows,
+    encoding, delimiter, decodedText: text, rows, duplicateDesignators, invalidCoordDesignators,
+    invalidRotationDesignators, blankDesignatorLines, malformedLines, rejectedRows,
   };
 }
 
@@ -264,115 +297,33 @@ export function evaluateDfmManufacturability(
   }
 
   if (gerber) {
-    if (gerber.missingRequiredLayers.length > 0) {
-      findings.push({
-        severity: 'error',
-        code: 'DFM_MISSING_LAYER',
-        message: `Gerber archive missing required manufacturing layer(s): ${gerber.missingRequiredLayers.join(', ')}`,
-        location: 'gerber.zip',
-      });
-    }
-
+    if (gerber.missingRequiredLayers.length > 0) findings.push({ severity: 'error', code: 'DFM_MISSING_LAYER', message: `Gerber archive missing required manufacturing layer(s): ${gerber.missingRequiredLayers.join(', ')}`, location: 'gerber.zip' });
     if (!gerber.outline || gerber.outline.widthMm < 5 || gerber.outline.heightMm < 5) {
-      if (opts.requireBoardOutline !== false) {
-        findings.push({
-          severity: 'error',
-          code: 'DFM_OUTLINE_INVALID',
-          message: gerber.outline
-            ? `Board outline dimensions too small or degenerate (${gerber.outline.widthMm}mm x ${gerber.outline.heightMm}mm).`
-            : 'Gerber_BoardOutlineLayer (.GKO/.GM1) contains no valid closed board outline geometry.',
-          location: 'Gerber_BoardOutlineLayer.GKO',
-        });
-      }
+      if (opts.requireBoardOutline !== false) findings.push({ severity: 'error', code: 'DFM_OUTLINE_INVALID', message: gerber.outline ? `Board outline dimensions too small or degenerate (${gerber.outline.widthMm}mm x ${gerber.outline.heightMm}mm).` : 'Gerber_BoardOutlineLayer (.GKO/.GM1) contains no valid closed board outline geometry.', location: 'Gerber_BoardOutlineLayer.GKO' });
     } else {
-      if (opts.maxBoardWidthMm !== undefined && gerber.outline.widthMm > opts.maxBoardWidthMm) {
-        findings.push({
-          severity: 'error',
-          code: 'DFM_BOARD_SIZE_EXCEEDED',
-          message: `Board width ${gerber.outline.widthMm}mm exceeds max ${opts.maxBoardWidthMm}mm.`,
-          location: 'Gerber_BoardOutlineLayer.GKO',
-        });
-      }
-      if (opts.maxBoardHeightMm !== undefined && gerber.outline.heightMm > opts.maxBoardHeightMm) {
-        findings.push({
-          severity: 'error',
-          code: 'DFM_BOARD_SIZE_EXCEEDED',
-          message: `Board height ${gerber.outline.heightMm}mm exceeds max ${opts.maxBoardHeightMm}mm.`,
-          location: 'Gerber_BoardOutlineLayer.GKO',
-        });
-      }
+      if (opts.maxBoardWidthMm !== undefined && gerber.outline.widthMm > opts.maxBoardWidthMm) findings.push({ severity: 'error', code: 'DFM_BOARD_SIZE_EXCEEDED', message: `Board width ${gerber.outline.widthMm}mm exceeds max ${opts.maxBoardWidthMm}mm.`, location: 'Gerber_BoardOutlineLayer.GKO' });
+      if (opts.maxBoardHeightMm !== undefined && gerber.outline.heightMm > opts.maxBoardHeightMm) findings.push({ severity: 'error', code: 'DFM_BOARD_SIZE_EXCEEDED', message: `Board height ${gerber.outline.heightMm}mm exceeds max ${opts.maxBoardHeightMm}mm.`, location: 'Gerber_BoardOutlineLayer.GKO' });
     }
-
     const minDrillFloor = opts.minDrillMm ?? 0.15;
-    if (gerber.minDrillMm !== null && gerber.minDrillMm < minDrillFloor) {
-      findings.push({
-        severity: 'error',
-        code: 'DFM_DRILL_TOO_SMALL',
-        message: `Minimum drill diameter ${gerber.minDrillMm}mm is below JLCPCB floor (${minDrillFloor}mm).`,
-        location: 'Drill_PTH_Through.DRL',
-      });
-    }
-    if (gerber.ambiguousDrillFiles.length > 0) {
-      findings.push({
-        severity: 'error',
-        code: 'DFM_DRILL_FORMAT_AMBIGUOUS',
-        message: `Excellon drill file(s) lack explicit unit or zero-suppression/format header for fixed-point coordinates: ${gerber.ambiguousDrillFiles.join(', ')}.`,
-        location: gerber.ambiguousDrillFiles[0] ?? 'Drill_PTH_Through.DRL',
-      });
-    }
+    if (gerber.minDrillMm !== null && gerber.minDrillMm < minDrillFloor) findings.push({ severity: 'error', code: 'DFM_DRILL_TOO_SMALL', message: `Minimum drill diameter ${gerber.minDrillMm}mm is below JLCPCB floor (${minDrillFloor}mm).`, location: 'Drill_PTH_Through.DRL' });
+    if (gerber.ambiguousDrillFiles.length > 0) findings.push({ severity: 'error', code: 'DFM_DRILL_FORMAT_AMBIGUOUS', message: `Excellon drill file(s) lack explicit unit or zero-suppression/format header for fixed-point coordinates: ${gerber.ambiguousDrillFiles.join(', ')}.`, location: gerber.ambiguousDrillFiles[0] ?? 'Drill_PTH_Through.DRL' });
     if (gerber.outOfBoundsHoles > 0) {
       const slotNote = gerber.outOfBoundsSlots > 0 ? ` (including ${gerber.outOfBoundsSlots} routed G85 slot(s))` : '';
-      findings.push({
-        severity: 'error',
-        code: 'DFM_DRILL_OUT_OF_BOUNDS',
-        message: `Detected ${gerber.outOfBoundsHoles} drill hole(s)${slotNote} outside the Gerber board outline.`,
-        location: 'Drill_PTH_Through.DRL',
-      });
+      findings.push({ severity: 'error', code: 'DFM_DRILL_OUT_OF_BOUNDS', message: `Detected ${gerber.outOfBoundsHoles} drill hole(s)${slotNote} outside the Gerber board outline.`, location: 'Drill_PTH_Through.DRL' });
     }
   }
 
   if (pickAndPlaceBuf && pickAndPlaceBuf.length > 0) {
     if (pickAndPlaceBuf.length >= 2 && pickAndPlaceBuf[0] === 0x50 && pickAndPlaceBuf[1] === 0x4b) {
-      findings.push({
-        severity: 'warn',
-        code: 'DFM_PNP_BINARY_XLSX',
-        message: 'Pick&Place payload is binary XLSX; export with fileType="csv" for deep spatial verification.',
-        location: 'pick-and-place',
-      });
+      findings.push({ severity: 'warn', code: 'DFM_PNP_BINARY_XLSX', message: 'Pick&Place payload is binary XLSX; export with fileType="csv" for deep spatial verification.', location: 'pick-and-place' });
     } else {
       pickAndPlace = parsePickAndPlaceBuffer(pickAndPlaceBuf);
-      if (pickAndPlace.rows.length === 0) {
-        findings.push({
-          severity: 'error',
-          code: 'DFM_PNP_EMPTY',
-          message: 'Pick&Place file parsed with 0 placement rows.',
-          location: 'pick-and-place.csv',
-        });
-      }
-      if ((pickAndPlace.blankDesignatorLines?.length ?? 0) > 0) {
-        findings.push({
-          severity: 'error',
-          code: 'DFM_PNP_BLANK_DESIGNATOR',
-          message: `Pick&Place contains ${pickAndPlace.blankDesignatorLines!.length} non-empty placement row(s) with blank designator (line(s): ${pickAndPlace.blankDesignatorLines!.join(', ')}).`,
-          location: 'pick-and-place.csv',
-        });
-      }
-      if (pickAndPlace.duplicateDesignators.length > 0) {
-        findings.push({
-          severity: 'error',
-          code: 'DFM_PNP_DUPLICATE_DESIGNATOR',
-          message: `Duplicate designator(s) in Pick&Place: ${pickAndPlace.duplicateDesignators.join(', ')}`,
-          location: 'pick-and-place.csv',
-        });
-      }
-      if (pickAndPlace.invalidCoordDesignators.length > 0) {
-        findings.push({
-          severity: 'error',
-          code: 'DFM_PNP_INVALID_COORD',
-          message: `Non-numeric Mid X/Y coordinate(s) in Pick&Place for: ${pickAndPlace.invalidCoordDesignators.join(', ')}`,
-          location: 'pick-and-place.csv',
-        });
-      }
+      if (pickAndPlace.rows.length === 0) findings.push({ severity: 'error', code: 'DFM_PNP_EMPTY', message: 'Pick&Place file parsed with 0 placement rows.', location: 'pick-and-place.csv' });
+      if ((pickAndPlace.malformedLines?.length ?? 0) > 0) findings.push({ severity: 'error', code: 'DFM_PNP_PARSE_ERROR', message: `Pick&Place contains malformed quote or shifted-column syntax error(s) (line(s): ${pickAndPlace.malformedLines!.join(', ')}).`, location: 'pick-and-place.csv' });
+      if ((pickAndPlace.blankDesignatorLines?.length ?? 0) > 0) findings.push({ severity: 'error', code: 'DFM_PNP_BLANK_DESIGNATOR', message: `Pick&Place contains ${pickAndPlace.blankDesignatorLines!.length} non-empty placement row(s) with blank designator (line(s): ${pickAndPlace.blankDesignatorLines!.join(', ')}).`, location: 'pick-and-place.csv' });
+      if (pickAndPlace.duplicateDesignators.length > 0) findings.push({ severity: 'error', code: 'DFM_PNP_DUPLICATE_DESIGNATOR', message: `Duplicate designator(s) in Pick&Place: ${pickAndPlace.duplicateDesignators.join(', ')}`, location: 'pick-and-place.csv' });
+      if (pickAndPlace.invalidCoordDesignators.length > 0) findings.push({ severity: 'error', code: 'DFM_PNP_INVALID_COORD', message: `Non-numeric Mid X/Y coordinate(s) in Pick&Place for: ${pickAndPlace.invalidCoordDesignators.join(', ')}`, location: 'pick-and-place.csv' });
+      if ((pickAndPlace.invalidRotationDesignators?.length ?? 0) > 0) findings.push({ severity: 'error', code: 'DFM_PNP_INVALID_ROTATION', message: `Non-numeric rotation angle(s) in Pick&Place for: ${pickAndPlace.invalidRotationDesignators!.join(', ')}`, location: 'pick-and-place.csv' });
     }
   }
 

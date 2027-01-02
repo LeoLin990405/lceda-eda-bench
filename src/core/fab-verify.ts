@@ -115,7 +115,7 @@ function parseUnit(raw: string): { scale: number; base: string } {
 /** Pure mountable BOM-vs-PnP designator coverage & conflict validator (DNP/grouped-BOM/hand-solder aware). */
 export function validateMountableBomPnpCoverage(
   bomRows: BomRow[], pnpRows: Array<{ designator: string }>, dnpDesignators?: Iterable<string>,
-  pnpIntegrity?: { blankDesignatorLines?: number[]; invalidCoordDesignators?: string[]; duplicateDesignators?: string[] },
+  pnpIntegrity?: { blankDesignatorLines?: number[]; invalidCoordDesignators?: string[]; invalidRotationDesignators?: string[]; duplicateDesignators?: string[]; malformedLines?: number[] },
 ): BomPnpCoverageResult {
   const dnpSet = new Set([...(dnpDesignators ?? [])].map((d) => normDes(d)).filter(Boolean));
   const seenBom = new Set<string>(), mountBom = new Set<string>(), dupBom = new Set<string>(), invalidBom = new Set<string>();
@@ -140,9 +140,11 @@ export function validateMountableBomPnpCoverage(
     if (seenPnp.has(k)) addDupPnp(t); else { seenPnp.add(k); mountPnp.push(k); }
   }
   const blankPnpLines = [...new Set((pnpIntegrity?.blankDesignatorLines ?? []).filter((n) => Number.isFinite(n)))].sort((a, b) => a - b);
+  const malformedPnpLines = [...new Set((pnpIntegrity?.malformedLines ?? []).filter((n) => Number.isFinite(n)))].sort((a, b) => a - b);
   const blankLineTokens = new Set<string>();
   for (const ln of blankPnpLines) { const tok = `line:${ln}`; blankLineTokens.add(tok); invalidPnp.add(tok); }
   const invalidCoordPnp = [...new Set((pnpIntegrity?.invalidCoordDesignators ?? []).map((d) => d.trim()).filter(Boolean))].sort(cmpAscii);
+  const invalidRotPnp = [...new Set((pnpIntegrity?.invalidRotationDesignators ?? []).map((d) => d.trim()).filter(Boolean))].sort(cmpAscii);
   for (const d of pnpIntegrity?.duplicateDesignators ?? []) addDupPnp(d);
   const mountableBomDesignators = [...mountBom].sort(cmpAscii), mountablePnpDesignators = [...mountPnp].sort(cmpAscii);
   const uncoveredPnpDesignators = mountablePnpDesignators.filter((k) => !mountBom.has(k));
@@ -152,8 +154,10 @@ export function validateMountableBomPnpCoverage(
   const errors: string[] = [];
   if (invalidBomDesignators.length) errors.push(`BOM contains malformed designator(s): ${invalidBomDesignators.join(', ')}.`);
   if (otherInvalidPnp.length) errors.push(`Pick&Place contains malformed/blank designator(s): ${otherInvalidPnp.join(', ')}.`);
+  if (malformedPnpLines.length) errors.push(`Pick&Place contains malformed quote or shifted-column syntax error(s) (line(s): ${malformedPnpLines.join(', ')}).`);
   if (blankPnpLines.length) errors.push(`Pick&Place contains ${blankPnpLines.length} non-empty placement row(s) with blank designator (line(s): ${blankPnpLines.join(', ')}).`);
   if (invalidCoordPnp.length) errors.push(`Pick&Place contains non-numeric Mid X/Y coordinate(s) for: ${invalidCoordPnp.join(', ')}.`);
+  if (invalidRotPnp.length) errors.push(`Pick&Place contains non-numeric rotation angle(s) for: ${invalidRotPnp.join(', ')}.`);
   if (uncoveredPnpDesignators.length) errors.push(`Mountable Pick&Place designator(s) missing from mountable BOM: ${uncoveredPnpDesignators.join(', ')}.`);
   if (duplicateBomDesignators.length) errors.push(`Duplicate/conflicting BOM designator(s): ${duplicateBomDesignators.join(', ')}.`);
   if (duplicatePnpDesignators.length) errors.push(`Duplicate Pick&Place designator(s): ${duplicatePnpDesignators.join(', ')}.`);
@@ -185,7 +189,7 @@ export function evaluateFabSignOffGate(input: FabSignOffGateInput): FabSignOffGa
       findings.push({ severity: 'error', code: 'FAB_BOM_MISSING', location: 'bom.csv', message: bomErr });
       checklist.push({ item: 'PCBA BOM Artifact Presence', status: 'FAIL', detail: bomErr });
     } else if (!cov.ok) {
-      const loc = [...cov.uncoveredPnpDesignators, ...cov.duplicateBomDesignators, ...cov.duplicatePnpDesignators, ...cov.invalidPnpDesignators, ...(input.pickAndPlace?.invalidCoordDesignators ?? [])].slice(0, 8).join(', ') || 'pick-and-place.csv';
+      const loc = [...cov.uncoveredPnpDesignators, ...cov.duplicateBomDesignators, ...cov.duplicatePnpDesignators, ...cov.invalidPnpDesignators, ...(input.pickAndPlace?.invalidCoordDesignators ?? []), ...(input.pickAndPlace?.invalidRotationDesignators ?? [])].slice(0, 8).join(', ') || 'pick-and-place.csv';
       const msg = cov.errors.join(' ');
       findings.push({ severity: 'error', code: 'FAB_BOM_PNP_MISMATCH', location: loc, message: msg });
       checklist.push({ item: 'PCBA BOM Artifact Presence', status: 'FAIL', detail: msg });
@@ -193,9 +197,9 @@ export function evaluateFabSignOffGate(input: FabSignOffGateInput): FabSignOffGa
       checklist.push({ item: 'PCBA BOM Artifact Presence', status: 'PASS', detail: `${input.bom!.length} BOM row(s) (${cov.mountableBomDesignators.length} mountable designator(s)) parsed for PCBA release` });
     }
   } else if (input.pickAndPlace) {
-    const bl = input.pickAndPlace.blankDesignatorLines ?? [], ic = input.pickAndPlace.invalidCoordDesignators ?? [], dd = input.pickAndPlace.duplicateDesignators ?? [];
-    if (bl.length > 0 || ic.length > 0 || dd.length > 0) {
-      const pnpCov = validateMountableBomPnpCoverage([], [], undefined, input.pickAndPlace);
+    const p = input.pickAndPlace;
+    if ((p.blankDesignatorLines?.length ?? 0) > 0 || (p.malformedLines?.length ?? 0) > 0 || p.invalidCoordDesignators.length > 0 || (p.invalidRotationDesignators?.length ?? 0) > 0 || p.duplicateDesignators.length > 0) {
+      const pnpCov = validateMountableBomPnpCoverage([], [], undefined, p);
       const msg = pnpCov.errors.join(' ');
       findings.push({ severity: 'error', code: 'FAB_BOM_PNP_MISMATCH', location: 'pick-and-place.csv', message: msg });
       checklist.push({ item: 'Pick&Place Row Integrity', status: 'FAIL', detail: msg });
