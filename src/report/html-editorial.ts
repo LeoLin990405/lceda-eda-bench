@@ -3,6 +3,8 @@ import path from 'node:path';
 import type { TrialSummaryRecord } from '../core/types.js';
 import { buildVendorLeaderboard, type VendorLeaderboardRow } from '../eval/edd-metrics.js';
 import { buildVendorCategoryHeatmap, type VendorCategoryHeatmap } from '../eval/suite-profiles.js';
+import { MCP_PROMPTS } from '../mcp/resources-prompts.js';
+import { MCP_TOOLS } from '../mcp/tools.js';
 import type { UiLang } from './brand-assets.js';
 import {
   collectTrialEvidenceBundle,
@@ -577,7 +579,7 @@ export function renderHtmlLeaderboard(
         <p class="sub">${isEn ? 'Wrap your local native AI Agents inside an isolated JLCEDA Pro sandbox, judge deterministically across 5 layers, and review results in a calm minimal UI.' : '直接把本机原生最强 AI Agent 放进隔离沙箱跑，由 EDA-Bench 确定性 5 层引擎客观裁决，外面只套一层极简可视化壳子。'}</p>
       </div>
       <div class="controls">
-        <span class="chip">Dual-MCP · 21 Tools · 6 Prompts</span>
+        <span class="chip">Dual-MCP · ${MCP_TOOLS.length + 3} Tools · ${MCP_PROMPTS.length} Prompts</span>
         <span class="chip"><code>eda-bench studio</code></span>
       </div>
     </div>

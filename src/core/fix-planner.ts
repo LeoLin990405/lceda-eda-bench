@@ -3,41 +3,16 @@ import { DERATING_PROFILES, type DeratingProfile } from './fab-verify.js';
 import { computeIpc2221MinWidthMm } from './pcb-geometry-deep.js';
 
 export type FixPriority = 'P0_BLOCKER' | 'P1_HIGH' | 'P2_OPTIMIZE';
-export type FixTargetKind =
-  | 'schematic_component' | 'pcb_track' | 'pcb_placement' | 'fab_pnp'
-  | 'bom_part' | 'human_signoff' | 'firmware_contract' | 'project_format';
-
-export interface FixPlanFindingInput {
-  layer?: string; severity: 'error' | 'warn' | 'warning' | 'info'; code: string; message: string;
-  location?: string; designator?: string; net?: string;
-  measuredMm?: number; limitMm?: number; xMm?: number; yMm?: number;
-}
+export type FixTargetKind = 'schematic_component' | 'pcb_track' | 'pcb_placement' | 'fab_pnp' | 'bom_part' | 'human_signoff' | 'firmware_contract' | 'project_format';
+export interface FixPlanFindingInput { layer?: string; severity: 'error' | 'warn' | 'warning' | 'info'; code: string; message: string; location?: string; designator?: string; net?: string; measuredMm?: number; limitMm?: number; xMm?: number; yMm?: number; }
 export interface FixLocateTarget { designator?: string; net?: string; xMm?: number; yMm?: number; }
 export interface FixAgentPatchIntent { tool: string; argsHint: Record<string, unknown>; autoApplicable: boolean; }
-export interface FixActionItem {
-  id: string; priority: FixPriority; sourceCode: string; targetKind: FixTargetKind; targetRef: string;
-  titleZh: string; stepsZh: string[]; formula?: string; recommendedValue?: string;
-  locateTarget?: FixLocateTarget; agentPatchIntent: FixAgentPatchIntent;
-}
+export interface FixActionItem { id: string; priority: FixPriority; sourceCode: string; targetKind: FixTargetKind; targetRef: string; titleZh: string; stepsZh: string[]; formula?: string; recommendedValue?: string; locateTarget?: FixLocateTarget; agentPatchIntent: FixAgentPatchIntent; }
 export interface FixHumanSignOffInput { id: string; category?: string; designators?: readonly string[]; reason: string; requiredAction: string; }
-export interface FixBomSubstitutionInput {
-  designators: readonly string[]; fromLcsc?: string; toLcsc: string;
-  footprint?: string; value?: string; estimatedSavingsUsd?: number; reason?: string;
-}
-export interface FixBomConsolidationInput {
-  designators: readonly string[]; targetLcsc?: string; value?: string; footprint?: string;
-  uniquePartsSaved?: number; estimatedSavingsUsd?: number; reason?: string;
-}
-export interface FixPlannerInput {
-  findings?: readonly FixPlanFindingInput[]; profile?: DeratingProfile;
-  dnpLeakedInPnp?: readonly string[]; humanSignOffItems?: readonly FixHumanSignOffInput[];
-  bomSubstitutions?: readonly FixBomSubstitutionInput[]; consolidations?: readonly FixBomConsolidationInput[];
-}
-export interface DeterministicFixPlan {
-  profile: DeratingProfile; totalActions: number; countsByPriority: Record<FixPriority, number>;
-  blockerCount: number; highCount: number; optimizeCount: number; autoApplicableCount: number;
-  summaryZh: string; actions: FixActionItem[];
-}
+export interface FixBomSubstitutionInput { designators: readonly string[]; fromLcsc?: string; toLcsc: string; footprint?: string; value?: string; estimatedSavingsUsd?: number; reason?: string; }
+export interface FixBomConsolidationInput { designators: readonly string[]; targetLcsc?: string; value?: string; footprint?: string; uniquePartsSaved?: number; estimatedSavingsUsd?: number; reason?: string; }
+export interface FixPlannerInput { findings?: readonly FixPlanFindingInput[]; profile?: DeratingProfile; dnpLeakedInPnp?: readonly string[]; humanSignOffItems?: readonly FixHumanSignOffInput[]; bomSubstitutions?: readonly FixBomSubstitutionInput[]; consolidations?: readonly FixBomConsolidationInput[]; }
+export interface DeterministicFixPlan { profile: DeratingProfile; totalActions: number; countsByPriority: Record<FixPriority, number>; blockerCount: number; highCount: number; optimizeCount: number; autoApplicableCount: number; summaryZh: string; actions: FixActionItem[]; }
 export interface I2cPullupCalcResult { minOhm: number; maxOhm: number; recommendedE24Ohm: number | null; formula: string; }
 
 const E24_TENTHS = [10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82, 91] as const;
@@ -278,6 +253,39 @@ function planSingleFinding(f: FixPlanFindingInput, profile: DeratingProfile): Dr
     return mk(code === 'BOM_OPT_STOCK_RISK' || f.severity === 'error' ? 'P1_HIGH' : 'P2_OPTIMIZE', code, 'bom_part', ref, `BOM 成本与供应链优化: ${ref}`,
       [msg, '在不降级耐压/功率/精度前提下优先选用立创 Basic 现货料号或合并同类物料。'],
       'eda_verify_bom', { targetRef: ref, code }, { recommendedValue: '优先 Basic 现货料号 / 合并同规格物料', locateTarget: makeLocate(f, f.designator, f.net) });
+  }
+  if (code.startsWith('GEOM_')) {
+    const [isSilk, isOut, tmpl] = [code === 'GEOM_SILKSCREEN_DELETED', code === 'GEOM_OUTLINE_TAMPERED', DIAGNOSTIC_CODE_CATALOG[code]];
+    const titleZh = isOut ? '恢复基线 PCB 板框轮廓（禁止扩板规避 DRC）' : code === 'GEOM_PAD_TAMPERED' ? `恢复器件 ${des} 基线标准焊盘尺寸与坐标` : code === 'GEOM_COURTYARD_TAMPERED' ? `恢复器件 ${des} 基线 Courtyard 外框边界` : code === 'GEOM_FIXED_PART_MOVED' ? `复位机械锁定器件 ${des} 至基线坐标与旋转角` : `恢复器件 ${des} 位号/极性丝印并移出焊盘`;
+    return mk(isSilk ? 'P1_HIGH' : 'P0_BLOCKER', code, 'pcb_placement', isOut ? 'BOARD_OUTLINE' : des, titleZh,
+      [msg, tmpl?.zhAction ?? '恢复基线受保护几何尺寸与坐标，通过正规布板与布线解决 DRC 冲突。'],
+      'eda_locate_in_editor', { ...(isOut ? {} : { components: [des] }), docKind: 'pcb', code, action: 'restore_baseline_geometry' },
+      { recommendedValue: isOut ? '恢复基线板框尺寸 (Δ <= 0.05mm)' : isSilk ? '恢复清晰可读丝印且不压焊盘' : '保持基线封装焊盘/外框与锁定坐标不变', locateTarget: isOut ? undefined : makeLocate(f, des, f.net) });
+  }
+  if (code.startsWith('MECH_')) {
+    const [tmpl, isOver, isH] = [DIAGNOSTIC_CODE_CATALOG[code], code === 'MECH_BOARD_EDGE_OVERHANG', code === 'MECH_HEIGHT_EXCEEDED'];
+    const [meas, lim, comps] = [f.measuredMm ?? matchPos(msg, /(?:height|is|protrudes)\s+(\d+(?:\.\d+)?)\s*mm/i), f.limitMm ?? matchPos(msg, /(?:ceiling|<|>)\s*(\d+(?:\.\d+)?)\s*mm/i), parseListDesignators(f.designator || f.location || des)];
+    const minClear = lim ?? profileLim(profile, 0.3, 0.4, 0.5);
+    const titleZh = isH ? `降低限高区器件 ${des} 高度至 <= ${lim ?? '限高'}mm` : code === 'MECH_CONNECTOR_INTERFERENCE' ? `清除接插件插拔通道干涉: ${ref}` : code === 'MECH_CONNECTOR_CLEARANCE' ? `拉大接插件净空至 >= ${minClear}mm: ${ref}` : `将板边悬伸器件 ${des} 内缩至安全区内`;
+    const formula = meas !== null && lim !== null ? (isH ? `实测高度 ${meas}mm > 限高 ${lim}mm` : code === 'MECH_CONNECTOR_CLEARANCE' ? `实测净距 ${meas}mm < ${profile} 要求 ${lim}mm` : `实测 ${meas}mm vs 限值 ${lim}mm`) : undefined;
+    return mk(isOver && f.severity !== 'error' ? 'P1_HIGH' : 'P0_BLOCKER', code, 'pcb_placement', ref, titleZh,
+      [msg, tmpl?.zhAction ?? '调整干涉器件布局或更换低矮封装，满足外壳限高与接插件插拔净空。'],
+      'eda_locate_in_editor', { components: comps.length > 0 ? comps : [des], docKind: 'pcb', code, ...(lim !== null ? { limitMm: lim } : {}) },
+      { formula, recommendedValue: isH ? (lim !== null ? `本体高度 <= ${lim}mm` : '换用低矮封装或移出限高区') : isOver ? '距板边 >= 1.0mm (V-Cut >= 2.0mm)' : `接插件净空 >= ${minClear}mm 且插拔区无阻挡`, locateTarget: makeLocate(f, comps[0] ?? des, f.net) });
+  }
+  if (code.startsWith('POST_LAYOUT_')) {
+    const [isInd, tmpl, dropMv, indNh] = [code === 'POST_LAYOUT_LOOP_INDUCTANCE', DIAGNOSTIC_CODE_CATALOG[code], matchPos(msg, /IR drop\s+(\d+(?:\.\d+)?)\s*mV/i), matchPos(msg, /inductance\s+(\d+(?:\.\d+)?)\s*nH/i)];
+    return mk(f.severity === 'error' ? 'P0_BLOCKER' : 'P1_HIGH', code, 'pcb_track', net, isInd ? `压缩电源/去耦回路 ${net} 寄生电感至 <= 80nH` : `降低电源轨 ${net} 布板后直流压降 (IR Drop)`,
+      [msg, tmpl?.zhAction ?? '加宽电源主干铜皮、改用完整铺铜，并在关键换层点并联 >= 2 颗过孔。'],
+      'eda_locate_in_editor', { nets: [net], docKind: 'pcb', code, action: isInd ? 'tighten_decoupling_loop' : 'widen_power_rail_or_pour' },
+      { formula: isInd ? (indNh ? `实测回路电感 ${indNh}nH > 80nH` : undefined) : (dropMv ? `布板后实测压降 ${dropMv}mV (预算 <= 50mV warn / 150mV max)` : undefined), recommendedValue: isInd ? '去耦电容紧贴电源脚 + 双 GND 过孔 (<= 80nH)' : '加宽电源主干/铺铜 + 并联过孔 (IR Drop <= 50mV / 3%)', locateTarget: makeLocate(f, undefined, net) });
+  }
+  if (code.startsWith('RETURN_PATH_')) {
+    const [tmpl, isHop, isDisc] = [DIAGNOSTIC_CODE_CATALOG[code], code === 'RETURN_PATH_LAYER_HOP', code === 'RETURN_PATH_DISCONNECTED'];
+    return mk(f.severity === 'error' ? 'P0_BLOCKER' : 'P1_HIGH', code, 'pcb_track', ref, isHop ? `在高速换层点 ${ref} 旁 1-2mm 内补打 GND 缝合过孔` : isDisc ? `修复 ${ref} 参考平面回流路径断裂` : `缩短 ${ref} 参考回流绕行长度`,
+      [msg, tmpl?.zhAction ?? '确保高速信号参考 GND 平面完整连续并在换层过孔旁 1-2mm 内补打缝合过孔。'],
+      'eda_locate_in_editor', { ...(f.net ? { nets: [f.net] } : {}), targetRef: ref, docKind: 'pcb', code, action: isHop ? 'add_gnd_stitching_via' : 'repair_gnd_return_plane' },
+      { recommendedValue: isHop ? '换层过孔旁 1-2mm 内补打 GND 缝合过孔' : isDisc ? '连续无割裂 GND 参考平面' : '优化地平面连通性缩短回流长度', locateTarget: makeLocate(f, parseListDesignators(ref)[0], f.net) });
   }
   if (code === 'HUMAN_SIGN_OFF' || code.startsWith('SIGNOFF-')) {
     const tmpl = DIAGNOSTIC_CODE_CATALOG[code];

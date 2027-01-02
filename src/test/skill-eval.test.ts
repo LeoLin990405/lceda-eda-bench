@@ -344,7 +344,7 @@ test('runSkillAbBenchmark runs isolated baseline vs with-skill sandboxes, writes
     assert.equal(timeoutRes.report.comparison.verdict, 'INFRA_ERROR');
 
     // Verify MCP #18 eda_eval_skill (both patch-synthesis mode and A/B benchmark mode)
-    assert.equal(MCP_TOOLS.length, 21);
+    assert.equal(MCP_TOOLS.length, 24);
     assert.ok(MCP_TOOLS.some((t) => t.name === 'eda_eval_skill'));
 
     const synthRes = await executeMcpTool(

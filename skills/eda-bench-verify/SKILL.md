@@ -1,6 +1,6 @@
 ---
 name: eda-bench-verify
-description: Integrate EDA-Bench's deterministic 5-layer 4-state hardware judge (L1 Format, L2 Layout, L3 SCH/PCB DRC, L4 Netlist/BOM/DFM/SPICE/LCSC, L5 SHA-256 Ledger), Auto Power Tree & Analog RC NGspice Verification, Zero-Failure Fab Sign-Off Gate (--profile desktop|strict|automotive) with SHA-256 Hash-Bound Human Sign-Off Ledger & Verified JLCPCB PCBA Release Packager, Zero-Config Auto-Board EMC/PI Audit, JLCPCB Batch BOM Cost & Basic-Swap Optimizer, Physics-Grounded Deterministic Fix Planner, Verifier-Guided Skill A/B Benchmark & Evolver (Trace2Skill), Dual-MCP Synergy with official lceda-pro --mcp (24 tools total), Native JLCEDA Pro Desktop Live Watch & Bidirectional Canvas Cross-Probe (locate), Official .eext Companion Extension, Native eda.lib_Device Official Library Dual-Source Verification, Full .eprj3/.epan2/.ecfg Family & PCB_ManufactureData Export Pack Gate, memfw Pre-Write Decision Gate, Hardware PR Diff Gate, A/B Agent Run Comparator, KiCad bridge, and Sim-to-Real DSLR Optical BOM Reconciliation into Claude Code, Cursor, Codex, Antigravity, or OpenClaw workflows via MCP (21 tools + 4 resources + 6 prompts) or CLI.
+description: Integrate EDA-Bench's deterministic 5-layer 4-state hardware judge (L1 Format, L2 Layout, L3 SCH/PCB DRC, L4 Netlist/BOM/DFM/SPICE/LCSC, L5 SHA-256 Ledger), PrimePCB-aligned Physical Closure (Anti-Tamper Geometry Guard, 2.5D/3D Mechanical Fit & Connector Keepout, Post-Layout Copper R/L Parasitics & Full-Copper Return-Path Continuity, Closure Metrics), Auto Power Tree & Analog RC NGspice Verification, Zero-Failure Fab Sign-Off Gate (--profile desktop|strict|automotive) with SHA-256 Hash-Bound Human Sign-Off Ledger & Verified JLCPCB PCBA Release Packager, Zero-Config Auto-Board EMC/PI Audit, JLCPCB Batch BOM Cost & Basic-Swap Optimizer, Physics-Grounded Deterministic Fix Planner, Verifier-Guided Skill A/B Benchmark & Evolver (Trace2Skill), Dual-MCP Synergy with official lceda-pro --mcp (27 tools total), Native JLCEDA Pro Desktop Live Watch & Bidirectional Canvas Cross-Probe (locate), Official .eext Companion Extension, Native eda.lib_Device Official Library Dual-Source Verification, Full .eprj3/.epan2/.ecfg Family & PCB_ManufactureData Export Pack Gate, memfw Pre-Write Decision Gate, Hardware PR Diff Gate, A/B Agent Run Comparator, KiCad bridge, and Sim-to-Real DSLR Optical BOM Reconciliation into Claude Code, Cursor, Codex, Antigravity, or OpenClaw workflows via MCP (24 tools + 4 resources + 6 prompts) or CLI.
 ---
 
 # EDA-Bench Hardware Verification & Decision-Guard Skill (`#嘉立创EDA AI生态热身赛`)
@@ -42,12 +42,13 @@ Or run the CLI directly from the repository root (`node dist/cli.js <command>`).
 | **(i) JLCPCB Batch BOM Optimization & Deterministic Physics Fix Planning** (5/20/100 cost, Basic swaps, E24/IPC-2221B/derating fix plans) | Tools `eda_optimize_bom`, `eda_suggest_fixes` | `node dist/cli.js optimize-bom --project <path> \| suggest-fixes --report <report.json>` | [mcp-tools.md](references/mcp-tools.md) |
 | **(j) Benchmark task judging / EDD judge calibration / ledger audit** | Resource `eda-bench://tasks` → Tools `eda_list_tasks`, `eda_judge_task`, `eda_edd_scorecard`, `eda_verify_ledger` | `node dist/cli.js judge \| edd-eval \| verify-ledger` | [mcp-tools.md](references/mcp-tools.md) |
 | **(k) Bidirectional canvas cross-probe / `.eext` extension / A/B run & skill benchmark** | Tools `eda_locate_in_editor`, `eda_manage_extension`, `eda_compare_agent_runs`, `eda_eval_skill` | `node dist/cli.js locate \| extension build \| eval-suite \| compare-runs \| eval-skill` | [mcp-tools.md](references/mcp-tools.md) |
+| **(l) PrimePCB-aligned physical closure, anti-tamper, 2.5D/3D fit & closure telemetry** | Tools `eda_check_geometry_tamper`, `eda_check_mechanical_fit`, `eda_closure_metrics` | `node dist/cli.js check-geometry \| check-fit \| closure-metrics` | [mcp-tools.md](references/mcp-tools.md) |
 
 ---
 
-## MCP Full Capability Triad (21 Tools · 4 Resources · 6 Prompts)
+## MCP Full Capability Triad (24 Tools · 4 Resources · 6 Prompts)
 
-### 21 Deterministic Tools
+### 24 Deterministic Tools
 1. `eda_doctor` — detect local `lceda-pro` / `easyeda-pro`, CLI version, bridge mode (`HALF_OFFLINE`/`ONLINE`), and leaked headless sessions.
 2. `eda_list_tasks` — list benchmark tasks across `T1`–`T10` (filter by `category` or `difficulty`).
 3. `eda_audit_project` — isolated L1–L5 audit + RS-274X Gerber/Excellon/Pick&Place DFM + HTML certificate (never mutates source files).
@@ -69,6 +70,9 @@ Or run the CLI directly from the repository root (`node dist/cli.js <command>`).
 19. `eda_export_pcba_pack` — **Verified JLCPCB PCBA Release Pack Exporter**: enforces judge `PASS`, hash-bound human sign-off ledger (`.eda-bench/signoffs.jsonl`), and DNP stripping to produce a deterministic signed-off ZIP (`gerber.zip`, DNP-stripped `jlcpcb-bom.csv` & `jlcpcb-pnp.csv`, `signoff-receipt.json`, `pcba-manifest.json` with SHA-256 digests).
 20. `eda_optimize_bom` — **JLCPCB Batch PCBA Cost & Basic-Library Optimizer**: computes `[5, 20, 100]` batch assembly amortization, duplicate passive consolidations, safety-gated JLCPCB Basic drop-in substitutions (never downgrades voltage/power/dielectric/package), and supply-chain risk scoring.
 21. `eda_suggest_fixes` — **Deterministic Physics-Grounded Hardware Fix Planner**: turns L1–L5 Judge, Fab Sign-Off, Auto-Board EMC/PI, and BOM Optimizer findings into exact numerical repair plans (IPC-2221B width, E24 I2C pull-ups, standard capacitor voltage & SMD resistor power tiers) with plain Chinese steps and structured Agent patch intents.
+22. `eda_check_geometry_tamper` — **Anti-Tampering Protected Geometry Guard**: compares baseline vs candidate `.epcb2` snapshots (rotation-invariant pads, courtyards, board outline, fixed connectors, silkscreen) to catch silent footprint/outline tampering ("False-Green Illusion").
+23. `eda_check_mechanical_fit` — **2.5D/3D Mechanical Assembly & Connector Keepout Auditor**: verifies PCB component Z-heights against enclosure ceilings/rib zones, connector plug mating-envelope interference/clearance, and board-edge overhang (`desktop | strict | automotive`).
+24. `eda_closure_metrics` — **PrimePCB-Aligned Physical Closure Metrics & Leaderboard**: aggregates `pass@1`, `avg@K`, `pass@K`, repeatable `all@K`, Post-DRC Cliff rate, False-Green self-report rate, and 6 failure dimensions (`build|works|fits|craft|supply|tamper`) across trial JSON reports under `runsDir` with strict 4-state `ERROR`/`INCONCLUSIVE` denominator isolation.
 
 ### 4 Live JSON Resources
 - `eda-bench://tasks` — full task catalog, category counts, and fixture boards.
@@ -107,5 +111,5 @@ Or run the CLI directly from the repository root (`node dist/cli.js <command>`).
 ## Deep References
 
 - [references/workflows.md](references/workflows.md) — detailed CLI & MCP playbooks for all 6 workflows, KiCad import, `check-pins`, and GitHub Actions CI gate.
-- [references/mcp-tools.md](references/mcp-tools.md) — complete schemas, return shapes, client config snippets, and JSON-RPC framing details for all 21 tools, 4 resources, and 6 prompts.
+- [references/mcp-tools.md](references/mcp-tools.md) — complete schemas, return shapes, client config snippets, and JSON-RPC framing details for all 24 tools, 4 resources, and 6 prompts.
 - [references/real-board-aoi.md](references/real-board-aoi.md) — DSLR optical BOM reconciliation protocol, Reference Board Contracts, ROI/tile strategy, and defect triage.

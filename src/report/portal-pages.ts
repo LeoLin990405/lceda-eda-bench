@@ -989,7 +989,7 @@ export function renderCalibrationPortalHtml(
       <div class="gauge-cell"><div class="gauge-label">${isEn ? 'INV-EDD-4 Calibration Gate' : 'INV-EDD-4 校准门禁'}</div><div class="gauge-val" style="color:${agg.allCalibrationReady ? 'var(--ok)' : 'var(--danger)'};">${agg.allCalibrationReady ? 'ALL READY' : 'CHECK'}</div><div class="gauge-sub">${isEn ? '0 FP · 0 FN' : '0 误报 · 0 漏报'}</div></div>
       <div class="gauge-cell"><div class="gauge-label">${isEn ? 'Milestone Suites / Trials' : '里程碑校准 / 轮次'}</div><div class="gauge-val">${isEn ? `${agg.suiteCount} Suites / ${agg.totalTrials}` : `${agg.suiteCount} 套 / ${agg.totalTrials} 轮`}</div><div class="gauge-sub">Max P95 ${agg.maxP95Ms} ms</div></div>
       <div class="gauge-cell"><div class="gauge-label">${isEn ? 'Global FPR / FNR' : '全局 FPR / FNR'}</div><div class="gauge-val" style="color:var(--ok);">${agg.globalFprPct}% / ${agg.globalFnrPct}%</div><div class="gauge-sub">ERROR ${agg.totalError}/${agg.totalTrials}</div></div>
-      <div class="gauge-cell"><div class="gauge-label">${isEn ? 'Formal Proof Engines' : '形式化证明引擎'}</div><div class="gauge-val" style="color:${formalCertificate?.allPassed ? 'var(--ok)' : 'var(--ink-2)'};">${formalCertificate ? `${formalCertificate.summary.enginesPassed}/${formalCertificate.summary.enginesTotal} PASS` : '—'}</div><div class="gauge-sub">${formalCertificate ? `Lean4 ${formalCertificate.summary.leanTheoremsProved} Thm · 0 sorry` : 'bash formal/run_formal.sh'}</div></div>
+      <div class="gauge-cell"><div class="gauge-label">${isEn ? 'Formal Proof Engines' : '形式化证明引擎'}</div><div class="gauge-val" style="color:${formalCertificate?.allPassed ? 'var(--ok)' : 'var(--ink-2)'};">${formalCertificate ? `${formalCertificate.summary.enginesPassed}/${formalCertificate.summary.enginesTotal} PASS` : '—'}</div><div class="gauge-sub">${formalCertificate ? `Lean4 ${formalCertificate.summary.leanTheoremsProved} Thm · Z3 ${formalCertificate.summary.z3ProofsProved} · 0 sorry` : 'bash formal/run_formal.sh'}</div></div>
     </div>
   </section>
 
@@ -1073,7 +1073,7 @@ function updateCmd() {
       cmd: ['npm ci && npm run build', 'node dist/cli.js quickstart'].join('\\n')
     },
     studio: {
-      hint: ${isEn ? "'Launch Studio v4.5 Native Agent Visual Shell (100% offline): auto-detects local Claude Code / Codex / Cursor / OpenCode / Gemini CLI, runs isolated sandbox audits, supports hash-chained human sign-off, verified PCBA release zip export, BOM cost optimization, auto-board EMC audit, and deterministic fix planning.'" : "'启动本地 Studio v4.5 原生 Agent 极简可视化外壳（零 CDN 离线可用）：自动探测本机 Claude Code / Codex / Cursor / OpenCode / Gemini CLI，支持哈希链人工签核、Verified PCBA 一键导出、BOM 换料省钱优化、自动板级 EMC 审计与确定性整改计划。'"},
+      hint: ${isEn ? "'Launch Studio v4.6 Native Agent Visual Shell (100% offline): auto-detects local Claude Code / Codex / Cursor / OpenCode / Gemini CLI, runs isolated sandbox audits, supports hash-chained human sign-off, verified PCBA release zip export, 3D mechanical fit & post-layout parasitics closure, BOM cost optimization, auto-board EMC audit, and deterministic fix planning.'" : "'启动本地 Studio v4.6 原生 Agent 极简可视化外壳（零 CDN 离线可用）：自动探测本机 Claude Code / Codex / Cursor / OpenCode / Gemini CLI，支持哈希链人工签核、Verified PCBA 一键导出、3D 机械装配与后仿真寄生闭环体检、BOM 换料省钱优化、自动板级 EMC 审计与确定性整改计划。'"},
       cmd: 'node dist/cli.js studio --port 4546'
     },
     watch: {
@@ -1202,8 +1202,8 @@ document.getElementById('copyBuilderBtn').addEventListener('click', async () => 
   try {
     await navigator.clipboard.writeText(outEl.textContent || '');
     const btn = document.getElementById('copyBuilderBtn');
-    btn.textContent = '已复制 ✓';
-    setTimeout(() => { btn.textContent = '复制命令 / 配置'; }, 1500);
+    btn.textContent = ${isEn ? "'Copied'" : "'已复制'"};
+    setTimeout(() => { btn.textContent = ${isEn ? "'Copy Command'" : "'复制命令 / 配置'"}; }, 1500);
   } catch {}
 });
 updateCmd();

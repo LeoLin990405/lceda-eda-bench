@@ -33,6 +33,7 @@ export interface ParsedPcbGeometry {
   globalMinTrackWidthMm: number | null;
   globalMinViaHoleMm: number | null;
   boardOutlineMm: { widthMm: number; heightMm: number } | null;
+  boardOutlineBoxMm?: { minX: number; minY: number; maxX: number; maxY: number } | null;
   deep: DeepPcbGeometry;
 }
 export interface PcbLayoutQualityResult {
@@ -59,7 +60,9 @@ function round3(n: number): number {
   return Number(n.toFixed(3));
 }
 
-function parseBoardOutlineFromPoly(pathArr: unknown): { widthMm: number; heightMm: number } | null {
+function parseBoardOutlineFromPoly(
+  pathArr: unknown,
+): { widthMm: number; heightMm: number; box: { minX: number; minY: number; maxX: number; maxY: number } } | null {
   if (!Array.isArray(pathArr)) return null;
   const nums = pathArr.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
   if (nums.length < 6) return null;
@@ -72,7 +75,11 @@ function parseBoardOutlineFromPoly(pathArr: unknown): { widthMm: number; heightM
     if (y > maxY) maxY = y;
   }
   return Number.isFinite(minX) && maxX > minX && maxY > minY
-    ? { widthMm: round3((maxX - minX) * MIL_TO_MM), heightMm: round3((maxY - minY) * MIL_TO_MM) }
+    ? {
+        widthMm: round3((maxX - minX) * MIL_TO_MM),
+        heightMm: round3((maxY - minY) * MIL_TO_MM),
+        box: { minX: round3(minX * MIL_TO_MM), minY: round3(minY * MIL_TO_MM), maxX: round3(maxX * MIL_TO_MM), maxY: round3(maxY * MIL_TO_MM) },
+      }
     : null;
 }
 
@@ -104,6 +111,7 @@ export function parseEpcb2Geometry(epcb2Text: string): ParsedPcbGeometry {
   let globalMinTrackWidthMm: number | null = null;
   let globalMinViaHoleMm: number | null = null;
   let boardOutlineMm: { widthMm: number; heightMm: number } | null = null;
+  let boardOutlineBoxMm: { minX: number; minY: number; maxX: number; maxY: number } | null = null;
 
   const ensureNet = (netName: string) => {
     let entry = tracksAcc.get(netName);
@@ -179,7 +187,11 @@ export function parseEpcb2Geometry(epcb2Text: string): ParsedPcbGeometry {
         if (holeMm !== null && (acc.minViaHoleMm === null || holeMm < acc.minViaHoleMm)) acc.minViaHoleMm = holeMm;
       }
     } else if (type === 'POLY' && Number(body.layerId) === 11 && !boardOutlineMm) {
-      boardOutlineMm = parseBoardOutlineFromPoly(body.path);
+      const parsedOutline = parseBoardOutlineFromPoly(body.path);
+      if (parsedOutline) {
+        boardOutlineMm = { widthMm: parsedOutline.widthMm, heightMm: parsedOutline.heightMm };
+        boardOutlineBoxMm = parsedOutline.box;
+      }
     }
   }
 
@@ -236,6 +248,7 @@ export function parseEpcb2Geometry(epcb2Text: string): ParsedPcbGeometry {
     globalMinTrackWidthMm,
     globalMinViaHoleMm,
     boardOutlineMm,
+    boardOutlineBoxMm,
     deep,
   };
 }

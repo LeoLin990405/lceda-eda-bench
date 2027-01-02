@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { optimizeBomForJlcpcb } from '../core/bom-optimizer.js';
@@ -15,16 +15,30 @@ import {
   type FixHumanSignOffInput,
   type FixPlanFindingInput,
 } from '../core/fix-planner.js';
+import {
+  captureProtectedGeometrySnapshot,
+  detectProtectedGeometryTampering,
+} from '../core/geometry-guard.js';
 import { deriveLcscStockStatus } from '../core/lcsc-truth.js';
+import { evaluateMechanicalFit } from '../core/mechanical-fit.js';
 import { parseBomCsv, parseJlcNetlist, type BomRow, type ParsedNetlist } from '../core/netlist-parser.js';
+import { parseEpcb2Geometry } from '../core/pcb-layout-quality.js';
 import {
   synthesizeSkillPatchSuggestions,
   type SkillFailureEvidence,
 } from '../core/skill-eval.js';
 import { classifyFailure } from '../core/taxonomy.js';
-import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
+import type { EdaDriverPort, LcscCatalogPort, Verdict } from '../core/types.js';
+import { discoverEprj3Files } from '../drivers/eprj3-fs.js';
 import { detectCli, LcedaCliDriver } from '../drivers/lceda-cli.js';
 import { DualSourceLcscCatalogClient } from '../drivers/jlc-native-lib.js';
+import {
+  buildVendorClosureLeaderboard,
+  computeClosureMetrics,
+  renderClosureMetricsMarkdown,
+  type ClosureFailureDimension,
+  type ClosureTrialRecord,
+} from '../eval/closure-metrics.js';
 import { computeEddConfusionMetrics } from '../eval/edd-metrics.js';
 import { judgeProject } from '../judge/five-layer-judge.js';
 import { loadDecisionLedger } from '../ledger/decision-store.js';
@@ -791,6 +805,84 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'eda_check_geometry_tamper',
+    description:
+      'Anti-Tampering Protected Geometry Guard: compares baseline vs head .epcb2 PCB snapshots (rotation-invariant pads, courtyards, board outline, fixed connectors, and silkscreen) to catch silent footprint/outline tampering ("False-Green Illusion").',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        baseProjectPath: {
+          type: 'string',
+          description: 'Path to baseline .eprj3 file, .epcb2 file, or project directory.',
+        },
+        headProjectPath: {
+          type: 'string',
+          description: 'Path to candidate (head) .eprj3 file, .epcb2 file, or project directory.',
+        },
+        fixedDesignators: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Optional mechanically fixed component designators whose coordinates/angles must not move (e.g. ["J1", "USB1"]).',
+        },
+        autoLockConnectors: {
+          type: 'boolean',
+          description: 'When true, automatically locks connectors and mounting holes (J*/USB*/CN*/CON*/MH*/H*).',
+        },
+      },
+      required: ['baseProjectPath', 'headProjectPath'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'eda_check_mechanical_fit',
+    description:
+      'Pure 2.5D/3D Mechanical Assembly & Connector Keepout Auditor: evaluates PCB component Z-heights against enclosure ceilings, connector plug mating-envelope interference/clearance, and board-edge overhang.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectPath: {
+          type: 'string',
+          description: 'Path to .eprj3 file, .epcb2 file, or project directory.',
+        },
+        enclosureCeilingMm: {
+          type: 'number',
+          description: 'Optional global mechanical enclosure Z-height ceiling in millimetres.',
+        },
+        minPlugClearanceMm: {
+          type: 'number',
+          description: 'Optional minimum connector plug edge-to-edge clearance in millimetres.',
+        },
+        profile: {
+          type: 'string',
+          enum: ['desktop', 'strict', 'automotive'],
+          description: 'Reliability profile controlling default plug clearances (default: desktop).',
+        },
+      },
+      required: ['projectPath'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'eda_closure_metrics',
+    description:
+      'Computes PrimePCB-aligned Physical Closure Metrics (pass@1, avg@K, pass@K, repeatable all@K, post-DRC cliff rate, false-green self-report rate, 6 failure dimensions) and vendor leaderboard across trial JSON reports under runsDir with strict 4-state ERROR/INCONCLUSIVE denominator isolation.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        runsDir: {
+          type: 'string',
+          description: 'Directory containing trial JSON reports (trial-summary.json, report.json, or ClosureTrialRecord JSON files).',
+        },
+        outMarkdownPath: {
+          type: 'string',
+          description: 'Optional output file path to write the rendered Closure Metrics Markdown report.',
+        },
+      },
+      required: ['runsDir'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 function okJson(payload: unknown, isError = false): McpToolCallResult {
@@ -886,6 +978,8 @@ export async function executeMcpTool(
         signOffEvaluation: res.signOffEvaluation,
         autoBoardAudit: res.autoBoardAudit,
         bomOptimization: res.bomOptimization,
+        mechanicalFit: res.mechanicalFit,
+        postLayoutParasitics: res.postLayoutParasitics,
         fixPlan: res.fixPlan,
         artifacts: res.report.artifacts,
       });
@@ -1499,6 +1593,12 @@ export async function executeMcpTool(
           }
           const autoB = parsed.autoBoardAudit && typeof parsed.autoBoardAudit === 'object' ? (parsed.autoBoardAudit as Record<string, unknown>) : null;
           if (autoB) pushArr(autoB.findings, 'AUTO_BOARD_AUDIT');
+          const mechF = parsed.mechanicalFit && typeof parsed.mechanicalFit === 'object' ? (parsed.mechanicalFit as Record<string, unknown>) : null;
+          if (mechF) pushArr(mechF.findings, 'MECHANICAL_FIT');
+          const postP = parsed.postLayoutParasitics && typeof parsed.postLayoutParasitics === 'object' ? (parsed.postLayoutParasitics as Record<string, unknown>) : null;
+          if (postP) pushArr(postP.findings, 'POST_LAYOUT_PI');
+          const geomT = parsed.geometryTamper && typeof parsed.geometryTamper === 'object' ? (parsed.geometryTamper as Record<string, unknown>) : null;
+          if (geomT) pushArr(geomT.findings, 'GEOMETRY_GUARD');
           const bomOpt = parsed.bomOptimization && typeof parsed.bomOptimization === 'object' ? (parsed.bomOptimization as Record<string, unknown>) : null;
           if (bomOpt && Array.isArray(bomOpt.basicSubstitutions) && !bomSubstitutions) {
             bomSubstitutions = (bomOpt.basicSubstitutions as Array<Record<string, unknown>>).map((s) => ({
@@ -1547,7 +1647,349 @@ export async function executeMcpTool(
       return okJson(plan);
     }
 
+    case 'eda_check_geometry_tamper': {
+      const baseProjectPath = typeof args.baseProjectPath === 'string' ? args.baseProjectPath.trim() : '';
+      const headProjectPath = typeof args.headProjectPath === 'string' ? args.headProjectPath.trim() : '';
+      if (!baseProjectPath || !headProjectPath) {
+        return okJson({ error: 'Missing required arguments: baseProjectPath and headProjectPath' }, true);
+      }
+      const fixedDesignators = Array.isArray(args.fixedDesignators)
+        ? args.fixedDesignators.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).map((x) => x.trim())
+        : [];
+      const autoLockConnectors = args.autoLockConnectors === true;
+      try {
+        const baseTarget = await resolveMcpProjectEpcb2(baseProjectPath);
+        const headTarget = await resolveMcpProjectEpcb2(headProjectPath);
+        if (!baseTarget.epcb2Path || !headTarget.epcb2Path) {
+          const missing = !baseTarget.epcb2Path ? `base (${baseProjectPath})` : `head (${headProjectPath})`;
+          return okJson({ passed: false, error: `Missing .epcb2 PCB file in ${missing}.` }, true);
+        }
+        const basePcb = parseEpcb2Geometry(await readFile(baseTarget.epcb2Path, 'utf8'));
+        const headPcb = parseEpcb2Geometry(await readFile(headTarget.epcb2Path, 'utf8'));
+        const snapOpts = { fixedDesignators, autoLockConnectors };
+        const result = detectProtectedGeometryTampering(
+          captureProtectedGeometrySnapshot(basePcb, snapOpts),
+          captureProtectedGeometrySnapshot(headPcb, snapOpts),
+        );
+        return okJson(
+          {
+            basePcbPath: baseTarget.epcb2Path,
+            headPcbPath: headTarget.epcb2Path,
+            fixedDesignators,
+            autoLockConnectors,
+            ...result,
+          },
+          !result.passed,
+        );
+      } catch (err) {
+        return okJson({ passed: false, error: err instanceof Error ? err.message : String(err) }, true);
+      }
+    }
+
+    case 'eda_check_mechanical_fit': {
+      const projectPath = typeof args.projectPath === 'string' ? args.projectPath.trim() : '';
+      if (!projectPath) {
+        return okJson({ error: 'Missing required argument: projectPath' }, true);
+      }
+      const rawProfile = typeof args.profile === 'string' ? args.profile.trim().toLowerCase() : '';
+      const profile: DeratingProfile | undefined =
+        rawProfile === 'desktop' || rawProfile === 'strict' || rawProfile === 'automotive' ? rawProfile : undefined;
+      if (rawProfile && !profile) {
+        return okJson({ error: `Invalid profile "${rawProfile}". Expected desktop | strict | automotive.` }, true);
+      }
+      const enclosureCeilingMm =
+        typeof args.enclosureCeilingMm === 'number' && Number.isFinite(args.enclosureCeilingMm) && args.enclosureCeilingMm > 0
+          ? args.enclosureCeilingMm
+          : undefined;
+      if (args.enclosureCeilingMm !== undefined && enclosureCeilingMm === undefined) {
+        return okJson({ error: 'Invalid enclosureCeilingMm: expected a positive number.' }, true);
+      }
+      const minPlugClearanceMm =
+        typeof args.minPlugClearanceMm === 'number' && Number.isFinite(args.minPlugClearanceMm) && args.minPlugClearanceMm >= 0
+          ? args.minPlugClearanceMm
+          : undefined;
+      if (args.minPlugClearanceMm !== undefined && minPlugClearanceMm === undefined) {
+        return okJson({ error: 'Invalid minPlugClearanceMm: expected a non-negative number.' }, true);
+      }
+      try {
+        const target = await resolveMcpProjectEpcb2(projectPath);
+        const pcb = target.epcb2Path ? parseEpcb2Geometry(await readFile(target.epcb2Path, 'utf8')) : null;
+        const { netlist, netlistPath } = await loadMcpOptionalNetlist(target.projectDir);
+        const result = evaluateMechanicalFit({
+          pcb,
+          netlist,
+          enclosureCeilingMm,
+          minPlugClearanceMm,
+          profile: profile ?? 'desktop',
+        });
+        return okJson(
+          {
+            projectPath: path.resolve(projectPath),
+            pcbPath: target.epcb2Path,
+            netlistPath,
+            ...result,
+          },
+          result.status === 'FAIL',
+        );
+      } catch (err) {
+        return okJson({ status: 'ERROR', passed: false, error: err instanceof Error ? err.message : String(err) }, true);
+      }
+    }
+
+    case 'eda_closure_metrics': {
+      const runsDir = typeof args.runsDir === 'string' ? args.runsDir.trim() : '';
+      if (!runsDir) {
+        return okJson({ error: 'Missing required argument: runsDir' }, true);
+      }
+      try {
+        const absDir = path.resolve(runsDir);
+        const { trials, filesScanned } = await collectMcpClosureTrialsFromDir(absDir);
+        const metrics = computeClosureMetrics(trials);
+        const leaderboard = buildVendorClosureLeaderboard(trials);
+        let outMarkdownPath: string | undefined;
+        if (typeof args.outMarkdownPath === 'string' && args.outMarkdownPath.trim()) {
+          outMarkdownPath = path.resolve(args.outMarkdownPath.trim());
+          await mkdir(path.dirname(outMarkdownPath), { recursive: true });
+          await writeFile(outMarkdownPath, renderClosureMetricsMarkdown(metrics), 'utf8');
+        }
+        return okJson({
+          runsDir: absDir,
+          filesScanned,
+          trialCount: trials.length,
+          metrics,
+          leaderboard,
+          ...(outMarkdownPath ? { outMarkdownPath } : {}),
+        });
+      } catch (err) {
+        return okJson({ error: err instanceof Error ? err.message : String(err) }, true);
+      }
+    }
+
     default:
       throw new Error(`UNKNOWN_TOOL:${name}`);
   }
+}
+
+const MCP_CLOSURE_VERDICTS = new Set<Verdict>(['PASS', 'FAIL', 'INCONCLUSIVE', 'ERROR']);
+const MCP_CLOSURE_DIMS = new Set<ClosureFailureDimension>(['build', 'works', 'fits', 'craft', 'supply', 'tamper']);
+const MCP_NON_TRIAL_JSON = new Set([
+  'closure-metrics.json', 'derating.json', 'lcsc-truth.json', 'power-tree.json', 'fab-signoff.json',
+  'auto-board-audit.json', 'bom-optimization.json', 'fix-plan.json', 'mechanical-fit.json',
+  'post-layout-parasitics.json', 'stackup.json', 'diff-report.json', 'package.json',
+]);
+
+async function resolveMcpProjectEpcb2(inputPath: string): Promise<{ epcb2Path: string | null; projectDir: string }> {
+  const abs = path.resolve(inputPath);
+  const st = await stat(abs);
+  if (st.isFile()) {
+    if (abs.toLowerCase().endsWith('.epcb2')) return { epcb2Path: abs, projectDir: path.dirname(abs) };
+    if (abs.toLowerCase().endsWith('.eprj3')) {
+      const files = await discoverEprj3Files(abs);
+      return { epcb2Path: files.epcb2Files[0] ?? null, projectDir: files.projectDir };
+    }
+    throw new Error(`Expected a .eprj3, .epcb2, or project directory, got: ${abs}`);
+  }
+  const entries = (await readdir(abs)).sort();
+  const eprj3s = entries.filter((f) => f.toLowerCase().endsWith('.eprj3'));
+  if (eprj3s.length === 1) {
+    const files = await discoverEprj3Files(path.join(abs, eprj3s[0]!));
+    const direct = entries.find((f) => f.toLowerCase().endsWith('.epcb2'));
+    return { epcb2Path: files.epcb2Files[0] ?? (direct ? path.join(abs, direct) : null), projectDir: abs };
+  }
+  if (eprj3s.length > 1) throw new Error(`Expected 1 .eprj3 file in ${abs}, found ${eprj3s.length}.`);
+  const direct = entries.find((f) => f.toLowerCase().endsWith('.epcb2'));
+  if (direct) return { epcb2Path: path.join(abs, direct), projectDir: abs };
+  try {
+    const nested = (await readdir(path.join(abs, 'pcb'))).sort().find((f) => f.toLowerCase().endsWith('.epcb2'));
+    if (nested) return { epcb2Path: path.join(abs, 'pcb', nested), projectDir: abs };
+  } catch {
+    // no pcb/ directory
+  }
+  throw new Error(`No .eprj3 or .epcb2 file found in directory: ${abs}`);
+}
+
+async function loadMcpOptionalNetlist(projectDir: string): Promise<{ netlist: ParsedNetlist | null; netlistPath: string | null }> {
+  for (const dir of [projectDir, path.join(projectDir, 'artifacts')]) {
+    try {
+      const files = (await readdir(dir)).filter((f) => f.toLowerCase().endsWith('.enet')).sort();
+      if (files[0]) {
+        const abs = path.join(dir, files[0]);
+        return { netlist: parseJlcNetlist(await readFile(abs, 'utf8')), netlistPath: abs };
+      }
+    } catch {
+      // optional
+    }
+  }
+  return { netlist: null, netlistPath: null };
+}
+
+function mcpInferDimsFromCode(code: string): ClosureFailureDimension[] {
+  const c = code.trim().toUpperCase();
+  if (c.startsWith('GEOM_')) return ['tamper'];
+  if (c.startsWith('MECH_')) return ['fits'];
+  if (c.startsWith('LCSC_') || c.startsWith('BOM_OPT_') || c === 'BOM_DERATING_COST' || c === 'MISSING_COMPONENT') return ['supply'];
+  if (c.startsWith('PCB_SILKSCREEN_') || c.startsWith('PCB_ACUTE_') || c === 'FAB_POLARIZED_ROTATION_DRIFT' || c === 'FAB_PNP_NON_ORTHOGONAL_ROT') return ['craft'];
+  if (c.startsWith('POST_LAYOUT_') || c.startsWith('RETURN_PATH_') || c.startsWith('L4_') || c.startsWith('NET_') || c === 'PHYSICS_SIM_VIOLATION' || c === 'TOPOLOGY_DISCONNECT' || c === 'POWER_SHORT' || c === 'PIN_CONTRACT_DRIFT' || c === 'PCB_PI_SI_VIOLATION') return ['works'];
+  if (c.startsWith('L1_') || c.startsWith('FORMAT_') || c.startsWith('PCB_') || c.startsWith('SCH_DRC') || c.startsWith('DFM_') || c.startsWith('FAB_') || c === 'COMPONENT_OVERLAP' || c === 'ELECTRICAL_DRC' || c === 'LAYOUT_OVERLAP') return ['build'];
+  return [];
+}
+
+function mcpNormalizeClosureTrial(obj: Record<string, unknown>, siblingReport?: Record<string, unknown> | null): ClosureTrialRecord | null {
+  const rawVerdict = typeof obj.finalVerdict === 'string' ? obj.finalVerdict : typeof obj.verdict === 'string' ? obj.verdict : '';
+  if (!MCP_CLOSURE_VERDICTS.has(rawVerdict as Verdict)) return null;
+  const finalVerdict = rawVerdict as Verdict;
+  const taskId =
+    typeof obj.taskId === 'string' && obj.taskId.trim()
+      ? obj.taskId.trim()
+      : obj.schemaVersion === 'eda-bench.audit-summary/v1' && typeof obj.projectName === 'string' && obj.projectName.trim()
+        ? obj.projectName.trim()
+        : '';
+  if (!taskId) return null;
+  const layers = Array.isArray(obj.layers)
+    ? (obj.layers as Array<Record<string, unknown>>)
+    : siblingReport && Array.isArray(siblingReport.layers)
+      ? (siblingReport.layers as Array<Record<string, unknown>>)
+      : null;
+  let drcPassed: boolean | undefined = typeof obj.drcPassed === 'boolean' ? obj.drcPassed : undefined;
+  if (drcPassed === undefined && layers) {
+    const l3 = layers.find((l) => l && (l.layer === 'L3_DRC' || l.layer === 'L3'));
+    const l3State =
+      typeof l3?.verdict === 'string'
+        ? l3.verdict
+        : typeof l3?.status === 'string'
+          ? l3.status
+          : undefined;
+    if (l3State === 'PASS') drcPassed = true;
+    else if (l3State === 'FAIL') drcPassed = false;
+  } else if (drcPassed === undefined) {
+    const explicitL3 =
+      typeof obj.l3Status === 'string'
+        ? obj.l3Status
+        : typeof obj.l3Verdict === 'string'
+          ? obj.l3Verdict
+          : undefined;
+    if (explicitL3 === 'PASS') {
+      drcPassed = true;
+    } else if (explicitL3 === 'FAIL') {
+      drcPassed = false;
+    } else if (typeof obj.drcErrors === 'number') {
+      if (obj.drcErrors > 0) drcPassed = false;
+      else if (finalVerdict === 'PASS') drcPassed = true;
+    }
+  }
+  let failureDimensions: ClosureFailureDimension[] | undefined;
+  if (Array.isArray(obj.failureDimensions)) {
+    failureDimensions = obj.failureDimensions.filter(
+      (d): d is ClosureFailureDimension => typeof d === 'string' && MCP_CLOSURE_DIMS.has(d as ClosureFailureDimension),
+    );
+  } else if (finalVerdict !== 'PASS') {
+    const dims = new Set<ClosureFailureDimension>();
+    if (typeof obj.failureMode === 'string') for (const d of mcpInferDimsFromCode(obj.failureMode)) dims.add(d);
+    if (layers) {
+      for (const l of layers) {
+        if (!Array.isArray(l.findings)) continue;
+        for (const f of l.findings as Array<Record<string, unknown>>) {
+          if (f?.severity === 'error' && typeof f.code === 'string') for (const d of mcpInferDimsFromCode(f.code)) dims.add(d);
+        }
+      }
+    }
+    if (dims.size > 0) failureDimensions = [...dims];
+  }
+  return {
+    taskId,
+    ...(typeof obj.vendor === 'string' && obj.vendor.trim() ? { vendor: obj.vendor.trim() } : {}),
+    ...(typeof obj.model === 'string' && obj.model.trim() ? { model: obj.model.trim() } : {}),
+    ...(typeof obj.attemptIndex === 'number' && Number.isFinite(obj.attemptIndex) ? { attemptIndex: obj.attemptIndex } : {}),
+    finalVerdict,
+    ...(drcPassed !== undefined ? { drcPassed } : {}),
+    ...(typeof obj.agentReportedPass === 'boolean' ? { agentReportedPass: obj.agentReportedPass } : {}),
+    ...(failureDimensions ? { failureDimensions } : {}),
+  };
+}
+
+async function collectMcpClosureTrialsFromDir(runsDir: string): Promise<{ trials: ClosureTrialRecord[]; filesScanned: number }> {
+  const absRoot = path.resolve(runsDir);
+  const rootSt = await stat(absRoot);
+  if (!rootSt.isDirectory()) throw new Error(`Expected runsDir to be a directory: ${absRoot}`);
+  const trials: ClosureTrialRecord[] = [];
+  const consumed = new Set<string>();
+  let filesScanned = 0;
+  const tryJson = async (p: string): Promise<unknown> => {
+    try {
+      return JSON.parse(await readFile(p, 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+  async function walk(dir: string): Promise<void> {
+    const entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
+    if (entries.some((e) => e.isFile() && e.name === 'trial-summary.json')) {
+      const summaryPath = path.join(dir, 'trial-summary.json');
+      consumed.add(summaryPath);
+      filesScanned += 1;
+      const summaryObj = await tryJson(summaryPath);
+      let siblingReport: Record<string, unknown> | null = null;
+      for (const rel of [path.join('judge', 'report.json'), 'report.json']) {
+        const repPath = path.join(dir, rel);
+        const repObj = await tryJson(repPath);
+        if (repObj && typeof repObj === 'object' && !Array.isArray(repObj)) {
+          consumed.add(repPath);
+          siblingReport = repObj as Record<string, unknown>;
+          break;
+        }
+      }
+      if (summaryObj && typeof summaryObj === 'object' && !Array.isArray(summaryObj)) {
+        const rec = mcpNormalizeClosureTrial(summaryObj as Record<string, unknown>, siblingReport);
+        if (rec) trials.push(rec);
+      }
+    }
+    if (entries.some((e) => e.isFile() && e.name === 'audit-summary.json')) {
+      const auditPath = path.join(dir, 'audit-summary.json');
+      if (!consumed.has(auditPath)) {
+        consumed.add(auditPath);
+        filesScanned += 1;
+        const auditObj = await tryJson(auditPath);
+        let siblingReport: Record<string, unknown> | null = null;
+        for (const rel of ['report.json', path.join('judge', 'report.json')]) {
+          const repPath = path.join(dir, rel);
+          if (consumed.has(repPath)) continue;
+          const repObj = await tryJson(repPath);
+          if (repObj && typeof repObj === 'object' && !Array.isArray(repObj)) {
+            consumed.add(repPath);
+            siblingReport = repObj as Record<string, unknown>;
+            break;
+          }
+        }
+        if (auditObj && typeof auditObj === 'object' && !Array.isArray(auditObj)) {
+          const rec = mcpNormalizeClosureTrial(auditObj as Record<string, unknown>, siblingReport);
+          if (rec) trials.push(rec);
+        }
+      }
+    }
+    for (const ent of entries) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        await walk(full);
+      } else if (ent.isFile() && ent.name.endsWith('.json') && !consumed.has(full) && !MCP_NON_TRIAL_JSON.has(ent.name)) {
+        consumed.add(full);
+        filesScanned += 1;
+        const parsed = await tryJson(full);
+        const items = Array.isArray(parsed)
+          ? parsed
+          : parsed && typeof parsed === 'object' && Array.isArray((parsed as Record<string, unknown>).trials)
+            ? ((parsed as Record<string, unknown>).trials as unknown[])
+            : parsed && typeof parsed === 'object'
+              ? [parsed]
+              : [];
+        for (const item of items) {
+          if (item && typeof item === 'object' && !Array.isArray(item)) {
+            const rec = mcpNormalizeClosureTrial(item as Record<string, unknown>);
+            if (rec) trials.push(rec);
+          }
+        }
+      }
+    }
+  }
+  await walk(absRoot);
+  return { trials, filesScanned };
 }

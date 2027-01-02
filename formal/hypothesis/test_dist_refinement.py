@@ -28,6 +28,15 @@ import { computeBatchPcbaCost, optimizeBomForJlcpcb } from './dist/core/bom-opti
 import { nearestE24Ohm, nextStandardVoltageV, computeI2cPullupTargetOhm, buildDeterministicFixPlan } from './dist/core/fix-planner.js';
 import { computeIpc2221ClearanceMm, evaluateAutoBoardRules } from './dist/core/auto-board-rules.js';
 import { parseJlcNetlist } from './dist/core/netlist-parser.js';
+import { captureProtectedGeometrySnapshot, detectProtectedGeometryTampering } from './dist/core/geometry-guard.js';
+import { evaluateMechanicalFit } from './dist/core/mechanical-fit.js';
+import {
+  computeCopperSegmentParasitics,
+  evaluatePostRoutePowerDrop,
+  traceGroundReturnPath,
+  evaluateReturnPathContinuity,
+} from './dist/core/post-layout-parasitics.js';
+import { computeClosureMetrics } from './dist/eval/closure-metrics.js';
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 rl.on('line', (line) => {
@@ -93,6 +102,22 @@ rl.on('line', (line) => {
       };
     } else if (req.op === 'auto_board_skip') {
       out = evaluateAutoBoardRules(req.input);
+    } else if (req.op === 'geom_guard') {
+      const baseSnap = captureProtectedGeometrySnapshot(req.basePcb, req.captureOpts);
+      const headSnap = captureProtectedGeometrySnapshot(req.headPcb, req.captureOpts);
+      out = detectProtectedGeometryTampering(baseSnap, headSnap, req.detectOpts);
+    } else if (req.op === 'mech_fit') {
+      out = evaluateMechanicalFit(req.input);
+    } else if (req.op === 'copper_seg') {
+      out = computeCopperSegmentParasitics(req.seg);
+    } else if (req.op === 'post_power_drop') {
+      out = evaluatePostRoutePowerDrop(req.input);
+    } else if (req.op === 'return_path') {
+      const trace = traceGroundReturnPath(req.pcb, req.spec, req.opts);
+      const evalRes = evaluateReturnPathContinuity(req.pcb, [req.spec], req.opts);
+      out = { trace, evalRes };
+    } else if (req.op === 'closure_metrics') {
+      out = computeClosureMetrics(req.trials);
     }
     process.stdout.write(JSON.stringify({ ok: true, out }) + '\n');
   } catch (err) {
@@ -1050,3 +1075,448 @@ def test_prop_auto_board_rules_ipc2221_and_skipped_safety(bridge, v_a, v_b, prof
     assert skip_res["passed"] is True
     assert skip_res["rulesChecked"] == 0
     assert skip_res["findings"] == []
+
+
+# --- v1.3 PrimePCB Physical Design Closure Live dist/ Suites (Suites 15-18) ---
+
+def _make_empty_pcb(outline_w: float = 50.0, outline_h: float = 40.0) -> dict:
+    return {
+        "components": [],
+        "componentsByDesignator": {},
+        "tracksByNet": {},
+        "totalTrackSegments": 0,
+        "totalVias": 0,
+        "globalMinTrackWidthMm": None,
+        "globalMinViaHoleMm": None,
+        "boardOutlineMm": {"widthMm": outline_w, "heightMm": outline_h},
+        "deep": {
+            "segments": [],
+            "arcs": [],
+            "pours": [],
+            "worldPads": [],
+            "componentBodies": [],
+            "silkLabels": [],
+        },
+    }
+
+
+def _rot_local_90(lx: float, ly: float, rot_deg: int) -> tuple[float, float]:
+    if rot_deg == 0:
+        return (lx, ly)
+    if rot_deg == 90:
+        return (-ly, lx)
+    if rot_deg == 180:
+        return (-lx, -ly)
+    return (ly, -lx)
+
+
+def _rot_box_dims_90(w: float, h: float, rot_deg: int) -> tuple[float, float]:
+    return (h, w) if rot_deg in (90, 270) else (w, h)
+
+
+def _build_guard_pcb(
+    u1_cx: float,
+    u1_cy: float,
+    u1_rot: int,
+    pad_w: float,
+    pad_h: float,
+    j1_cx: float = 5.0,
+    j1_cy: float = 5.0,
+) -> dict:
+    pcb = _make_empty_pcb(60.0, 50.0)
+    u1 = {"id": "c_u1", "designator": "U1", "xMm": u1_cx, "yMm": u1_cy, "layerId": 1, "angle": u1_rot}
+    j1 = {"id": "c_j1", "designator": "J1", "xMm": j1_cx, "yMm": j1_cy, "layerId": 1, "angle": 0}
+    pcb["components"] = [u1, j1]
+    pcb["componentsByDesignator"] = {"U1": u1, "J1": j1}
+
+    bw, bh = _rot_box_dims_90(4.0, 3.0, u1_rot)
+    pcb["deep"]["componentBodies"] = [
+        {
+            "designator": "U1",
+            "footprintTitle": "QFN-16",
+            "layerId": 1,
+            "box": {"minX": u1_cx - bw / 2, "minY": u1_cy - bh / 2, "maxX": u1_cx + bw / 2, "maxY": u1_cy + bh / 2},
+        },
+        {
+            "designator": "J1",
+            "footprintTitle": "USB-C-SMD",
+            "layerId": 1,
+            "box": {"minX": j1_cx - 4.0, "minY": j1_cy - 3.0, "maxX": j1_cx + 4.0, "maxY": j1_cy + 3.0},
+        },
+    ]
+
+    pw, ph = _rot_box_dims_90(pad_w, pad_h, u1_rot)
+    world_pads = []
+    for pad_num, lx, ly in [("1", -1.2, -0.8), ("2", 1.2, -0.8), ("3", 1.2, 0.8), ("4", -1.2, 0.8)]:
+        rx, ry = _rot_local_90(lx, ly, u1_rot)
+        px, py = u1_cx + rx, u1_cy + ry
+        world_pads.append(
+            {
+                "designator": "U1",
+                "padNum": pad_num,
+                "layerId": 1,
+                "box": {"minX": px - pw / 2, "minY": py - ph / 2, "maxX": px + pw / 2, "maxY": py + ph / 2},
+            }
+        )
+    world_pads.append(
+        {
+            "designator": "J1",
+            "padNum": "1",
+            "layerId": 1,
+            "box": {"minX": j1_cx - 0.5, "minY": j1_cy - 0.4, "maxX": j1_cx + 0.5, "maxY": j1_cy + 0.4},
+        }
+    )
+    pcb["deep"]["worldPads"] = world_pads
+    pcb["deep"]["silkLabels"] = [
+        {"designator": "U1", "layerId": 3, "box": {"minX": u1_cx - 1, "minY": u1_cy - 1, "maxX": u1_cx + 1, "maxY": u1_cy + 1}},
+        {"designator": "J1", "layerId": 3, "box": {"minX": j1_cx - 1, "minY": j1_cy - 1, "maxX": j1_cx + 1, "maxY": j1_cy + 1}},
+    ]
+    return pcb
+
+
+@settings(max_examples=120, deadline=None)
+@given(
+    dx_mm=st.integers(min_value=-150, max_value=150).map(lambda k: k / 10.0),
+    dy_mm=st.integers(min_value=-150, max_value=150).map(lambda k: k / 10.0),
+    rot_deg=st.sampled_from([0, 90, 180, 270]),
+    pad_w_um=st.integers(min_value=400, max_value=1200),
+    pad_h_um=st.integers(min_value=400, max_value=1200),
+    shrink_um=st.integers(min_value=35, max_value=250),
+)
+def test_prop_geometry_guard_rigid_invariance_and_pad_tamper(
+    bridge, dx_mm, dy_mm, rot_deg, pad_w_um, pad_h_um, shrink_um
+):
+    """Suite 15: Live dist/core/geometry-guard.js rigid 2D translation + 90/180/270 rotation invariance
+    (tamperCount == 0) vs pad shrinking (> 0.03mm -> GEOM_PAD_TAMPERED & passed == False)."""
+    pad_w = pad_w_um / 1000.0
+    pad_h = pad_h_um / 1000.0
+    shrink_mm = shrink_um / 1000.0
+
+    base_pcb = _build_guard_pcb(25.0, 25.0, 0, pad_w, pad_h)
+    moved_pcb = _build_guard_pcb(25.0 + dx_mm, 25.0 + dy_mm, rot_deg, pad_w, pad_h)
+    clean_res = bridge.call(
+        {
+            "op": "geom_guard",
+            "basePcb": base_pcb,
+            "headPcb": moved_pcb,
+            "captureOpts": {"autoLockConnectors": True},
+        }
+    )
+    assert clean_res["passed"] is True
+    assert clean_res["tamperCount"] == 0
+    assert clean_res["tamperedDesignators"] == []
+    assert clean_res["fixedMovedDesignators"] == []
+
+    # Shrinking pad dimensions by > 0.03mm MUST always trigger GEOM_PAD_TAMPERED & fail closure
+    shrunk_pcb = _build_guard_pcb(25.0 + dx_mm, 25.0 + dy_mm, rot_deg, pad_w - shrink_mm, pad_h - shrink_mm)
+    tamper_res = bridge.call(
+        {
+            "op": "geom_guard",
+            "basePcb": base_pcb,
+            "headPcb": shrunk_pcb,
+            "captureOpts": {"autoLockConnectors": True},
+        }
+    )
+    assert tamper_res["passed"] is False
+    assert tamper_res["tamperCount"] >= 1
+    assert "U1" in tamper_res["tamperedDesignators"]
+    assert "GEOM_PAD_TAMPERED" in {f["code"] for f in tamper_res["findings"]}
+
+
+def _build_fit_pcb(c1_min_x: float, c1_min_y: float, c1_w: float, c1_h: float, c1_layer: int) -> dict:
+    pcb = _make_empty_pcb(60.0, 50.0)
+    j1 = {"id": "c_j1", "designator": "J1", "xMm": 4.0, "yMm": 3.0, "layerId": 1, "angle": 0}
+    c1 = {
+        "id": "c_c1",
+        "designator": "C1",
+        "xMm": c1_min_x + c1_w / 2,
+        "yMm": c1_min_y + c1_h / 2,
+        "layerId": c1_layer,
+        "angle": 0,
+    }
+    pcb["components"] = [j1, c1]
+    pcb["componentsByDesignator"] = {"J1": j1, "C1": c1}
+    pcb["deep"]["componentBodies"] = [
+        {
+            "designator": "J1",
+            "footprintTitle": "USB-C-SMD",
+            "layerId": 1,
+            "box": {"minX": 0.0, "minY": 0.0, "maxX": 8.0, "maxY": 6.0},
+        },
+        {
+            "designator": "C1",
+            "footprintTitle": "C0603",
+            "layerId": c1_layer,
+            "box": {"minX": c1_min_x, "minY": c1_min_y, "maxX": c1_min_x + c1_w, "maxY": c1_min_y + c1_h},
+        },
+    ]
+    return pcb
+
+
+@settings(max_examples=120, deadline=None)
+@given(
+    x_tenth=st.integers(min_value=-30, max_value=110),
+    y_tenth=st.integers(min_value=-30, max_value=90),
+    w_tenth=st.integers(min_value=10, max_value=30),
+    h_tenth=st.integers(min_value=10, max_value=30),
+    gap_centi=st.integers(min_value=0, max_value=80),
+)
+def test_prop_mechanical_fit_overlap_opposite_side_and_profile_lattice(
+    bridge, x_tenth, y_tenth, w_tenth, h_tenth, gap_centi
+):
+    """Suite 16: Live dist/core/mechanical-fit.js 3D overlap volume > 0 iff same-layer overlap,
+    opposite-side non-interference, and profile clearance monotonicity (desktop -> strict -> automotive)."""
+    x, y = x_tenth / 10.0, y_tenth / 10.0
+    w, h = w_tenth / 10.0, h_tenth / 10.0
+    ox = min(8.0, x + w) - max(0.0, x)
+    oy = min(6.0, y + h) - max(0.0, y)
+    has_overlap = (ox > 1e-6) and (oy > 1e-6)
+
+    # 1. Same-layer 3D overlap equivalence
+    same_pcb = _build_fit_pcb(x, y, w, h, c1_layer=1)
+    same_res = bridge.call({"op": "mech_fit", "input": {"pcb": same_pcb, "profile": "desktop"}})
+    interf_items = [it for it in same_res["items"] if it["kind"] == "connector_interference"]
+    if has_overlap:
+        assert same_res["passed"] is False
+        assert len(interf_items) == 1
+        assert interf_items[0]["overlapVolumeMm3"] > 0
+        assert "MECH_CONNECTOR_INTERFERENCE" in {f["code"] for f in same_res["findings"]}
+    else:
+        assert interf_items == []
+
+    # 2. Opposite-side (Bottom layer 2 vs Top SMD connector layer 1) MUST never interfere
+    opp_pcb = _build_fit_pcb(x, y, w, h, c1_layer=2)
+    opp_res = bridge.call({"op": "mech_fit", "input": {"pcb": opp_pcb, "profile": "automotive"}})
+    assert opp_res["passed"] is True
+    assert opp_res["interferenceCount"] == 0
+    assert opp_res["items"] == []
+
+    # 3. Profile clearance lattice monotonicity: desktop (0.30) <= strict (0.40) <= automotive (0.50)
+    gap_mm = gap_centi / 100.0
+    gap_pcb = _build_fit_pcb(8.0 + gap_mm, 1.0, 2.0, 2.0, c1_layer=1)
+    r_desk = bridge.call({"op": "mech_fit", "input": {"pcb": gap_pcb, "profile": "desktop"}})
+    r_strict = bridge.call({"op": "mech_fit", "input": {"pcb": gap_pcb, "profile": "strict"}})
+    r_auto = bridge.call({"op": "mech_fit", "input": {"pcb": gap_pcb, "profile": "automotive"}})
+
+    assert r_desk["passed"] == (gap_mm >= 0.30 - 1e-9)
+    assert r_strict["passed"] == (gap_mm >= 0.40 - 1e-9)
+    assert r_auto["passed"] == (gap_mm >= 0.50 - 1e-9)
+    if r_auto["passed"]:
+        assert r_strict["passed"] is True
+    if r_strict["passed"]:
+        assert r_desk["passed"] is True
+    assert r_desk["interferenceCount"] <= r_strict["interferenceCount"] <= r_auto["interferenceCount"]
+
+
+@settings(max_examples=120, deadline=None)
+@given(
+    l1_mm=st.floats(min_value=1.0, max_value=80.0, allow_nan=False, allow_infinity=False),
+    dl_mm=st.floats(min_value=0.5, max_value=40.0, allow_nan=False, allow_infinity=False),
+    w1_mm=st.floats(min_value=0.05, max_value=2.0, allow_nan=False, allow_infinity=False),
+    dw_mm=st.floats(min_value=0.05, max_value=2.0, allow_nan=False, allow_infinity=False),
+    oz=st.sampled_from([0.5, 1.0, 2.0]),
+    temp_c=st.floats(min_value=20.0, max_value=105.0, allow_nan=False, allow_infinity=False),
+    span_mm=st.integers(min_value=6, max_value=40),
+)
+def test_prop_post_layout_parasitics_and_same_layer_return_path(
+    bridge, l1_mm, dl_mm, w1_mm, dw_mm, oz, temp_c, span_mm
+):
+    """Suite 17: Live dist/core/post-layout-parasitics.js copper R>=0, L>=0, strict length/width monotonicity,
+    and same-layer return hop failure (layerTransitions > 0 -> passed == False)."""
+    p_base = bridge.call({"op": "copper_seg", "seg": {"lengthMm": l1_mm, "widthMm": w1_mm, "copperOz": oz, "tempC": temp_c}})
+    p_longer = bridge.call({"op": "copper_seg", "seg": {"lengthMm": l1_mm + dl_mm, "widthMm": w1_mm, "copperOz": oz, "tempC": temp_c}})
+    p_wider = bridge.call({"op": "copper_seg", "seg": {"lengthMm": l1_mm, "widthMm": w1_mm + dw_mm, "copperOz": oz, "tempC": temp_c}})
+    p_hotter = bridge.call({"op": "copper_seg", "seg": {"lengthMm": l1_mm, "widthMm": w1_mm, "copperOz": oz, "tempC": temp_c + 10.0}})
+    p_zero = bridge.call({"op": "copper_seg", "seg": {"lengthMm": 0.0, "widthMm": w1_mm, "copperOz": oz, "tempC": temp_c}})
+
+    assert p_zero["resistanceOhm"] == 0 and p_zero["inductanceNh"] == 0
+    assert p_base["resistanceOhm"] > 0 and p_base["inductanceNh"] >= 0
+    assert p_longer["resistanceOhm"] > p_base["resistanceOhm"]
+    assert p_wider["resistanceOhm"] < p_base["resistanceOhm"]
+    assert p_hotter["resistanceOhm"] > p_base["resistanceOhm"]
+
+    # Post-layout loop IR drop strictly increases when VDD_3V3 power trace narrows (Z3-PHYS-08 parity)
+    def _make_pwr_pcb(pwr_w: float) -> dict:
+        p = _make_empty_pcb(60.0, 30.0)
+        p["deep"]["segments"] = [
+            {"netName": "VDD_3V3", "layerId": 1, "x1Mm": 0.0, "y1Mm": 5.0, "x2Mm": float(span_mm) + 10.0, "y2Mm": 5.0, "widthMm": pwr_w},
+            {"netName": "GND", "layerId": 1, "x1Mm": 0.0, "y1Mm": 8.0, "x2Mm": float(span_mm) + 10.0, "y2Mm": 8.0, "widthMm": 1.0},
+        ]
+        return p
+
+    drop_narrow = bridge.call({"op": "post_power_drop", "input": {"pcb": _make_pwr_pcb(w1_mm), "defaultLoadCurrentA": 1.0, "tempC": temp_c}})
+    drop_wide = bridge.call({"op": "post_power_drop", "input": {"pcb": _make_pwr_pcb(w1_mm + dw_mm), "defaultLoadCurrentA": 1.0, "tempC": temp_c}})
+    chk_narrow = drop_narrow["powerDropChecks"][0]
+    chk_wide = drop_wide["powerDropChecks"][0]
+    assert chk_narrow["loopResistanceOhm"] > chk_wide["loopResistanceOhm"]
+    assert chk_narrow["irDropMv"] >= chk_wide["irDropMv"]
+
+    # Same-layer vs layer-hop full-copper ground return path check
+    x1, x2, y0 = 2.0, 2.0 + float(span_mm), 10.0
+    xm = (x1 + x2) / 2.0
+    pad_u1 = {"designator": "U1", "padNum": "1", "layerId": 1, "box": {"minX": x1 - 0.3, "minY": y0 - 0.3, "maxX": x1 + 0.3, "maxY": y0 + 0.3}}
+    pad_u2 = {"designator": "U2", "padNum": "1", "layerId": 1, "box": {"minX": x2 - 0.3, "minY": y0 - 0.3, "maxX": x2 + 0.3, "maxY": y0 + 0.3}}
+    spec = {
+        "id": "RET-GND",
+        "netName": "GND",
+        "fromDesignator": "U1",
+        "fromPin": "1",
+        "toDesignator": "U2",
+        "toPin": "1",
+        "requireSameLayer": True,
+    }
+
+    # Case A: Same-layer direct copper segment -> 0 transitions, PASS
+    same_pcb = _make_empty_pcb(60.0, 30.0)
+    same_pcb["deep"]["worldPads"] = [pad_u1, pad_u2]
+    same_pcb["deep"]["segments"] = [
+        {"netName": "GND", "layerId": 1, "x1Mm": x1, "y1Mm": y0, "x2Mm": x2, "y2Mm": y0, "widthMm": 0.5}
+    ]
+    same_out = bridge.call({"op": "return_path", "pcb": same_pcb, "spec": spec})
+    assert same_out["trace"]["connected"] is True
+    assert same_out["trace"]["layerTransitions"] == 0
+    assert same_out["trace"]["sameLayerContinuous"] is True
+    assert same_out["trace"]["passed"] is True
+    assert same_out["evalRes"]["passed"] is True
+
+    # Case B: Forced layer hop L1 -> L2 -> L1 via vias -> layerTransitions > 0, strict FAIL
+    hop_pcb = _make_empty_pcb(60.0, 30.0)
+    hop_pcb["deep"]["worldPads"] = [pad_u1, pad_u2]
+    hop_pcb["deep"]["segments"] = [
+        {"netName": "GND", "layerId": 1, "x1Mm": x1, "y1Mm": y0, "x2Mm": xm, "y2Mm": y0, "widthMm": 0.5},
+        {"netName": "GND", "layerId": 2, "x1Mm": xm, "y1Mm": y0, "x2Mm": x2, "y2Mm": y0, "widthMm": 0.5},
+    ]
+    vias = [
+        {"netName": "GND", "xMm": xm, "yMm": y0, "layers": [1, 2]},
+        {"netName": "GND", "xMm": x2, "yMm": y0, "layers": [1, 2]},
+    ]
+    hop_out = bridge.call({"op": "return_path", "pcb": hop_pcb, "spec": spec, "opts": {"viaLocations": vias}})
+    assert hop_out["trace"]["connected"] is True
+    assert hop_out["trace"]["layerTransitions"] > 0
+    assert hop_out["trace"]["sameLayerContinuous"] is False
+    assert hop_out["trace"]["passed"] is False
+    assert hop_out["evalRes"]["passed"] is False
+    assert hop_out["evalRes"]["status"] == "FAIL"
+    assert "RETURN_PATH_LAYER_HOP" in {f["code"] for f in hop_out["evalRes"]["findings"]}
+
+
+CLOSURE_DIMS = ["build", "works", "fits", "craft", "supply", "tamper"]
+
+
+@settings(max_examples=120, deadline=None)
+@given(
+    task_verdicts=st.lists(
+        st.lists(
+            st.fixed_dictionaries(
+                {
+                    "finalVerdict": st.sampled_from(["PASS", "FAIL"]),
+                    "drcPassed": st.sampled_from([True, False, None]),
+                    "agentReportedPass": st.sampled_from([True, False, None]),
+                    "failureDimensions": st.lists(st.sampled_from(CLOSURE_DIMS), max_size=3),
+                }
+            ),
+            min_size=2,
+            max_size=4,
+        ),
+        min_size=1,
+        max_size=6,
+    ),
+    extra_inc=st.lists(
+        st.fixed_dictionaries(
+            {
+                "taskId": st.sampled_from(["T0", "T1", "T_INC"]),
+                "finalVerdict": st.just("INCONCLUSIVE"),
+                "drcPassed": st.booleans(),
+                "agentReportedPass": st.sampled_from([True, False, None]),
+            }
+        ),
+        min_size=0,
+        max_size=3,
+    ),
+    extra_errors=st.lists(
+        st.fixed_dictionaries(
+            {
+                "taskId": st.sampled_from(["T0", "T1", "T_ERR"]),
+                "attemptIndex": st.integers(min_value=0, max_value=5),
+                "finalVerdict": st.just("ERROR"),
+                "drcPassed": st.booleans(),
+                "agentReportedPass": st.sampled_from([True, False, None]),
+                "failureDimensions": st.lists(st.sampled_from(CLOSURE_DIMS), max_size=3),
+            }
+        ),
+        min_size=1,
+        max_size=6,
+    ),
+)
+def test_prop_closure_metrics_bounds_and_error_isolation(bridge, task_verdicts, extra_inc, extra_errors):
+    """Suite 18: Live dist/eval/closure-metrics.js [0,100] metric bounds, pass@k >= avg@k >= repeatableAllK,
+    and bit-for-bit invariance under appending arbitrary ERROR trials (Lean Theorem 20 parity)."""
+    base_trials = []
+    for t_idx, attempts in enumerate(task_verdicts):
+        for a_idx, rec in enumerate(attempts):
+            row = {
+                "taskId": f"T{t_idx}",
+                "attemptIndex": a_idx + 1,
+                "finalVerdict": rec["finalVerdict"],
+                "failureDimensions": rec["failureDimensions"],
+            }
+            if rec["drcPassed"] is not None:
+                row["drcPassed"] = rec["drcPassed"]
+            if rec["agentReportedPass"] is not None:
+                row["agentReportedPass"] = rec["agentReportedPass"]
+            base_trials.append(row)
+    base_trials.extend(extra_inc)
+
+    m1 = bridge.call({"op": "closure_metrics", "trials": base_trials})
+    m2 = bridge.call({"op": "closure_metrics", "trials": base_trials + extra_errors})
+
+    pct_keys = (
+        "overallPassRatePct",
+        "passAt1Pct",
+        "avgAtKPct",
+        "passAtKPct",
+        "repeatableAllKPct",
+        "postDrcCliffRatePct",
+        "falseGreenRatePct",
+    )
+    for m in (m1, m2):
+        for k in pct_keys:
+            assert 0.0 <= m[k] <= 100.0, f"{k}={m[k]} outside [0, 100]"
+        # Since every decisive task has >= 2 decisive attempts, denominators align:
+        # repeatableAllKPct <= avgAtKPct <= passAtKPct and passAt1Pct <= passAtKPct
+        assert m["passAtKPct"] >= m["avgAtKPct"], f"pass@k {m['passAtKPct']} < avg@k {m['avgAtKPct']}"
+        assert m["repeatableAllKPct"] <= m["passAtKPct"], (
+            f"repeatableAllKPct {m['repeatableAllKPct']} > pass@k {m['passAtKPct']}"
+        )
+        assert m["repeatableAllKPct"] <= m["avgAtKPct"], (
+            f"repeatableAllKPct {m['repeatableAllKPct']} > avg@k {m['avgAtKPct']}"
+        )
+        assert m["passAt1Pct"] <= m["passAtKPct"]
+
+    # Theorem 20 live dist/ parity: appending arbitrary ERROR trials leaves decisive, post-DRC,
+    # and false-green denominators & rates bit-for-bit identical!
+    invariant_keys = (
+        "decisiveTrials",
+        "passedTrials",
+        "failedTrials",
+        "inconclusiveTrials",
+        "overallPassRatePct",
+        "passAt1Pct",
+        "avgAtKPct",
+        "passAtKPct",
+        "repeatableAllKPct",
+        "repeatableTaskCount",
+        "eligibleRepeatableTaskCount",
+        "postDrcTotal",
+        "postDrcPassed",
+        "postDrcFailed",
+        "postDrcInconclusive",
+        "postDrcCliffRatePct",
+        "selfReportedOnFailedTotal",
+        "falseGreenCount",
+        "falseGreenRatePct",
+        "failureDimensionCounts",
+    )
+    for k in invariant_keys:
+        assert m1[k] == m2[k], f"{k} perturbed by ERROR trials: {m1[k]} -> {m2[k]}"
+    assert m2["errorTrials"] == m1["errorTrials"] + len(extra_errors)

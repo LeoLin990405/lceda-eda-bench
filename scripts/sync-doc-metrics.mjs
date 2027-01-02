@@ -272,8 +272,8 @@ export function checkDocText(docLabel, text, metrics, options = {}) {
   checkMcpTriple('mcpCapabilities (compact)', /\b(\d+)T\+(\d+)R\+(\d+)P\b/g);
 
   const expectedDualTools = metrics.dualMcpToolsCount ?? metrics.mcpToolsCount + OFFICIAL_LCEDA_MCP_TOOLS_COUNT;
-  checkNumericPattern('dualMcpToolsCount', /Dual-MCP\s*(?:共|合计|总计)?\s*(\d+)\s*(?:个)?(?:工具|Tools)/gi, expectedDualTools);
-  checkNumericPattern('dualMcpToolsCount', /(\d+)\s*(?:个)?工具(?:零冲突)?\s*(?:双\s*MCP|Dual-MCP)/gi, expectedDualTools);
+  checkNumericPattern('dualMcpToolsCount', /Dual-MCP\s*(?:共|合计|总计)?\s*\(?(\d+)\s*(?:个)?(?:工具|Tools)\)?/gi, expectedDualTools);
+  checkNumericPattern('dualMcpToolsCount', /(\d+)\s*(?:个)?工具(?:(?:零|0)\s*冲突)?\s*(?:双\s*MCP|Dual-MCP)/gi, expectedDualTools);
 
   checkNumericPattern('formalTheoremsCount', /Lean\s*4[^\n]{0,200}?(\d+)\s*(?:条)?(?:定理|theorems?)/gi, metrics.formalTheoremsCount);
   if (Number.isFinite(metrics.formalZ3ProofsCount) && metrics.formalZ3ProofsCount > 0) {
@@ -321,7 +321,7 @@ async function main() {
       console.log(JSON.stringify({ ok: allErrors.length === 0, metrics, checkedFiles: targetFiles, errors: allErrors }, null, 2));
     } else if (allErrors.length === 0) {
       console.log(
-        `[OK] Doc metrics & privacy checks passed for ${targetFiles.join(', ')} (tasks=${metrics.tasksCount}, boards=${metrics.boardsCount}, mcp=${metrics.mcpToolsCount}T/${metrics.mcpResourcesCount}R/${metrics.mcpPromptsCount}P, dualMcp=${metrics.dualMcpToolsCount}, formalTheorems=${metrics.formalTheoremsCount}, crossOsTrials=${metrics.crossOsTrialsCount}, realWorldBoards=${metrics.realWorldBoardsCount}).`,
+        `[OK] Doc metrics & privacy checks passed for ${targetFiles.join(', ')} (tasks=${metrics.tasksCount}, boards=${metrics.boardsCount}, mcp=${metrics.mcpToolsCount}T/${metrics.mcpResourcesCount}R/${metrics.mcpPromptsCount}P, dualMcp=${metrics.dualMcpToolsCount}, formalTheorems=${metrics.formalTheoremsCount}, formalZ3=${metrics.formalZ3ProofsCount}, formalHypothesis=${metrics.formalHypothesisSuitesCount}, crossOsTrials=${metrics.crossOsTrialsCount}, realWorldBoards=${metrics.realWorldBoardsCount}).`,
       );
     } else {
       for (const err of allErrors) console.error(`[FAIL] ${err}`);

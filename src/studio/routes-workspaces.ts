@@ -21,9 +21,11 @@ import {
   type DeterministicFixPlan,
   type FixPlanFindingInput,
 } from '../core/fix-planner.js';
+import { evaluateMechanicalFit, type MechanicalFitResult } from '../core/mechanical-fit.js';
 import { parseBomCsv, parseJlcNetlist, type BomRow, type ParsedNetlist } from '../core/netlist-parser.js';
 import { parseEpcb2Geometry, type ParsedPcbGeometry } from '../core/pcb-layout-quality.js';
 import { parseEpcb2StackupSummary, type PcbStackupSummary } from '../core/pcb-stackup.js';
+import { evaluatePostRoutePowerDrop, type PostLayoutPowerDropResult } from '../core/post-layout-parasitics.js';
 import {
   evaluatePcbaReleaseGate,
   evaluateSignOffAgainstFabGate,
@@ -268,6 +270,8 @@ function buildAuditSummaryFromWorkspace(ws: BoardWorkspaceRecord, certPath?: str
     reproCommand: '',
     ...(la.boardFingerprint ? { boardFingerprint: la.boardFingerprint } : {}),
     ...(la.signOffEvaluation ? { signOffEvaluation: la.signOffEvaluation } : {}),
+    ...(la.mechanicalFit ? { mechanicalFit: la.mechanicalFit } : {}),
+    ...(la.postLayoutParasitics ? { postLayoutParasitics: la.postLayoutParasitics } : {}),
     fabSignOff: fabGate
       ? {
           profile: fabGate.profile,
@@ -355,6 +359,8 @@ function parseStudioBomCsvText(text: string): BomRow[] {
 async function computeWorkspaceIntelligence(runsDir: string, ws: BoardWorkspaceRecord): Promise<{
   autoBoardAudit: AutoBoardAuditResult;
   bomOptimization: BomOptimizationReport | null;
+  mechanicalFit: MechanicalFitResult;
+  postLayoutParasitics: PostLayoutPowerDropResult;
   fixPlan: DeterministicFixPlan;
 }> {
   const la = ws.latestAudit;
@@ -376,7 +382,7 @@ async function computeWorkspaceIntelligence(runsDir: string, ws: BoardWorkspaceR
   }
   let pcb: ParsedPcbGeometry | null = null;
   let stackup: PcbStackupSummary | null = null;
-  if (!la?.autoBoardAudit) {
+  if (!la?.autoBoardAudit || !la?.mechanicalFit || !la?.postLayoutParasitics) {
     const epcb2Text = await loadFirstEpcb2InProject(ws.eprj3Path);
     if (epcb2Text) {
       try { pcb = parseEpcb2Geometry(epcb2Text); stackup = parseEpcb2StackupSummary(epcb2Text); } catch { pcb = null; }
@@ -385,6 +391,8 @@ async function computeWorkspaceIntelligence(runsDir: string, ws: BoardWorkspaceR
 
   const autoBoardAudit = la?.autoBoardAudit ?? evaluateAutoBoardRules({ netlist, pcb, stackup, profile });
   const bomOptimization = la?.bomOptimization ?? (netlist || bom ? optimizeBomForJlcpcb({ netlist, bom }) : null);
+  const mechanicalFit = la?.mechanicalFit ?? evaluateMechanicalFit({ pcb, netlist, profile });
+  const postLayoutParasitics = la?.postLayoutParasitics ?? evaluatePostRoutePowerDrop({ pcb, stackup });
   let fixPlan = la?.fixPlan;
   if (!fixPlan) {
     const findings: FixPlanFindingInput[] = [];
@@ -412,6 +420,29 @@ async function computeWorkspaceIntelligence(runsDir: string, ws: BoardWorkspaceR
         ...(f.yMm !== undefined ? { yMm: f.yMm } : {}),
       });
     }
+    for (let i = 0; i < mechanicalFit.findings.length; i++) {
+      const f = mechanicalFit.findings[i]!;
+      const item = mechanicalFit.items[i];
+      findings.push({
+        layer: 'MECHANICAL_FIT',
+        severity: f.severity,
+        code: f.code,
+        message: f.message,
+        ...(f.location ? { location: f.location } : {}),
+        ...(item?.designator ? { designator: item.designator } : {}),
+        ...(item?.measuredMm !== undefined ? { measuredMm: item.measuredMm } : {}),
+        ...(item?.limitMm !== undefined ? { limitMm: item.limitMm } : {}),
+      });
+    }
+    for (const f of postLayoutParasitics.findings) {
+      findings.push({
+        layer: 'POST_LAYOUT_PI',
+        severity: f.severity,
+        code: f.code,
+        message: f.message,
+        ...(f.location ? { location: f.location, net: f.location } : {}),
+      });
+    }
     fixPlan = buildDeterministicFixPlan({
       findings,
       profile,
@@ -428,7 +459,7 @@ async function computeWorkspaceIntelligence(runsDir: string, ws: BoardWorkspaceR
       })),
     });
   }
-  return { autoBoardAudit, bomOptimization, fixPlan };
+  return { autoBoardAudit, bomOptimization, mechanicalFit, postLayoutParasitics, fixPlan };
 }
 
 async function fileExists(p: string): Promise<boolean> {
@@ -765,6 +796,8 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           signOffEvaluation,
           autoBoardAudit: auditExtras.autoBoardAudit,
           bomOptimization: auditExtras.bomOptimization,
+          mechanicalFit: auditExtras.mechanicalFit,
+          postLayoutParasitics: auditExtras.postLayoutParasitics,
           fixPlan: auditExtras.fixPlan,
           artifactDirRel: path.relative(deps.runsDir, artDir).split(path.sep).join('/'),
           certificateUrl: certUrl,
@@ -1287,13 +1320,30 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
               : updated.latestAudit.verdict),
         )
       : 'INCONCLUSIVE';
-    const pcbaReleaseEligibility = evaluatePcbaReleaseGate({
+    const baseEligibility = evaluatePcbaReleaseGate({
       judgeVerdict,
       signOff: signOffEvaluation,
       hasGerber: Boolean(arts.gerberZipPath),
       hasBom: Boolean(arts.bomCsvPath),
       hasPnp: Boolean(arts.pnpCsvPath),
     });
+    const auditFp = updated.latestAudit?.boardFingerprint;
+    const auditStale = Boolean(auditFp && boardFingerprint && auditFp !== boardFingerprint);
+    const pcbaReleaseEligibility = auditStale
+      ? {
+          allowed: false,
+          status:
+            baseEligibility.status === 'BLOCKED_ERROR'
+              ? 'BLOCKED_ERROR'
+              : baseEligibility.status === 'NEEDS_SIGN_OFF'
+                ? 'NEEDS_SIGN_OFF'
+                : 'BLOCKED_FAIL',
+          blockingReasons: [
+            ...baseEligibility.blockingReasons,
+            `Board files changed since last audit (${auditFp?.slice(0, 12)} -> ${boardFingerprint.slice(0, 12)}); re-run design verification before release.`,
+          ],
+        }
+      : baseEligibility;
     return c.json(
       {
         ok: true,

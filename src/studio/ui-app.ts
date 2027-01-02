@@ -1,7 +1,7 @@
 import { buildClientErrorExplainerJs } from '../core/error-explainer.js';
 
 /**
- * Unified Board Workspace client application for EDA-Bench Studio v4.5.
+ * Unified Board Workspace client application for EDA-Bench Studio v4.6.
  * Precision hardware instrumentation UX + plain-Chinese error translation with hidden raw logs.
  */
 export const STUDIO_APP_JS = `
@@ -51,13 +51,14 @@ ${buildClientErrorExplainerJs()}
       kbBundleLink: '下载已验证工程',
       kbCertLink: '验收证书',
       kbExportPcba: '导出已验签 PCBA 投板包',
-      kbFoldSummary: '展开详情（五阶段 · 电源树 · 制板签核 · 成本优化 · 修复建议与日志）',
+      kbFoldSummary: '展开详情（五阶段 · 电源树 · 制板签核 · 物理闭环 · 成本优化与修复建议）',
       kbFoldStages: '验证阶段',
       kbFoldPowerTree: '电源树与模拟 RC 仿真',
       kbFoldFabSignOff: '制板检查与人工签核',
       kbFoldFixPlan: '确定性修复建议（含物理公式）',
       kbFoldBomOpt: '嘉立创 BOM 成本与基础库优化',
       kbFoldAutoBoard: '自动 PCB EMC/PI 体检',
+      kbFoldClosure: '物理闭环体检（3D 装配与后仿真寄生）',
       kbFoldHistory: '多原生 Agent 同板对比',
       kbFoldAgentLog: '运行日志解读',
       kbFoldPrompt: '查看封装给 AI 的提示词（drop-and-run）',
@@ -104,13 +105,14 @@ ${buildClientErrorExplainerJs()}
       kbBundleLink: 'Download Verified .zip',
       kbCertLink: 'Certificate',
       kbExportPcba: 'Export Verified PCBA Pack',
-      kbFoldSummary: 'Details (5 Stages · Power Tree · Fab Sign-Off · BOM Cost · Fix Plan)',
+      kbFoldSummary: 'Details (5 Stages · Power Tree · Fab Sign-Off · Physical Closure · BOM Cost · Fix Plan)',
       kbFoldStages: '5-Stage Verification',
       kbFoldPowerTree: 'Power Tree & Analog RC SPICE',
       kbFoldFabSignOff: 'Fab Sign-Off Gate & Human Checklist',
       kbFoldFixPlan: 'Deterministic Fix Plan (Physics Formulas)',
       kbFoldBomOpt: 'JLCPCB BOM Cost & Basic-Swap Optimizer',
       kbFoldAutoBoard: 'Automatic PCB EMC / PI Audit',
+      kbFoldClosure: 'Physical Closure (3D Mechanical Fit & Post-Layout Parasitics)',
       kbFoldHistory: 'Native Agent Same-Board Comparison',
       kbFoldAgentLog: 'Native Agent Output Summary',
       kbFoldPrompt: 'Encapsulated AI Run Prompt (drop-and-run)',
@@ -815,7 +817,7 @@ ${buildClientErrorExplainerJs()}
 
     var decCount = state.decisionsSnap && state.decisionsSnap.activeDecisions ? state.decisionsSnap.activeDecisions.length : 0;
     var ledgerOk = !state.decisionsSnap || state.decisionsSnap.ok !== false;
-    var mcpToolsCnt = (state.ecosystem && state.ecosystem.mcpCapabilities && state.ecosystem.mcpCapabilities.counts && state.ecosystem.mcpCapabilities.counts.tools) || 21;
+    var mcpToolsCnt = (state.ecosystem && state.ecosystem.mcpCapabilities && state.ecosystem.mcpCapabilities.counts && state.ecosystem.mcpCapabilities.counts.tools) || 24;
     var dualMcpCnt = mcpToolsCnt + 3;
     $('kbFoldMeta').textContent = isEn
       ? ('Locks: ' + decCount + '  |  SHA-256 Ledger: ' + (ledgerOk ? 'OK' : 'Alert') + '  |  Dual-MCP: ' + dualMcpCnt + ' tools')
@@ -1138,7 +1140,7 @@ ${buildClientErrorExplainerJs()}
     var key = wsCacheKey(ws);
     if (state.inflightExtra[key]) return;
     var needSignOff = !state.signOffCache[key] && Boolean(ws.eprj3Path || (ws.latestAudit && ws.latestAudit.fabSignOff));
-    var needIntel = !state.intelCache[key] && Boolean(ws.latestAudit || (ws.truth && ws.truth.bom && ws.truth.bom.length));
+    var needIntel = !state.intelCache[key] && Boolean(ws.latestAudit || ws.eprj3Path || (ws.truth && ws.truth.bom && ws.truth.bom.length));
     if (!needSignOff && !needIntel) return;
     state.inflightExtra[key] = true;
     var tasks = [];
@@ -1277,7 +1279,7 @@ ${buildClientErrorExplainerJs()}
           delete state.signOffCache[key];
           var nextWs = j.workspace || ws;
           state.signOffCache[wsCacheKey(nextWs)] = j;
-          renderKanbanSignOffAndPcba(nextWs, isEn);
+          renderKanbanSignOffAndPcba(nextWs, j.scorecard, isEn);
           showToast(isEn ? ('Signed off ' + itemId) : ('已完成人工签核：' + itemId));
           await refreshAll(ws.id);
         } catch (err) {
@@ -1361,6 +1363,89 @@ ${buildClientErrorExplainerJs()}
         abBox.innerHTML = '<div class="kb-spec-strip">' + mStrip + '</div>' + fHtml;
       } else {
         abFold.classList.add('hidden');
+      }
+    }
+
+    var mechFit = (intel && intel.mechanicalFit) || (la && la.mechanicalFit) || null;
+    var postPi = (intel && intel.postLayoutParasitics) || (la && la.postLayoutParasitics) || null;
+    var hasMech = Boolean(mechFit && mechFit.status !== 'SKIPPED');
+    var hasPostPi = Boolean(postPi && postPi.status !== 'SKIPPED');
+    var clFold = $('kbClosureFold'), clBox = $('kbClosureBox');
+    if (clFold && clBox) {
+      if (hasMech || hasPostPi) {
+        clFold.classList.remove('hidden');
+        var clParts = [];
+        var stCls = function(st) {
+          return st === 'FAIL' ? 'fail' : (st === 'WARN' ? 'warn' : (st === 'PASS' ? 'ok' : ''));
+        };
+        var cells = [];
+        if (hasMech) {
+          var mechIssues = Number(mechFit.interferenceCount || 0) + Number(mechFit.heightViolations || 0);
+          cells.push('<div class="kb-spec-cell">' + (isEn ? '3D Fit' : '3D 装配') + '<strong class="' + stCls(mechFit.status) + '">' + esc(mechFit.status) + '</strong></div>');
+          cells.push('<div class="kb-spec-cell">' + (isEn ? 'Connectors' : '核检接插件') + '<strong>' + Number(mechFit.connectorsChecked || 0) + '</strong></div>');
+          cells.push('<div class="kb-spec-cell">' + (isEn ? 'Interf / Height' : '干涉 / 限高') + '<strong class="' + (mechIssues > 0 ? 'fail' : 'ok') + '">' + Number(mechFit.interferenceCount || 0) + ' / ' + Number(mechFit.heightViolations || 0) + '</strong></div>');
+        }
+        if (hasPostPi) {
+          var piChecks = Array.isArray(postPi.powerDropChecks) ? postPi.powerDropChecks : [];
+          var maxIr = piChecks.length ? Math.max.apply(null, piChecks.map(function(c) { return Number(c.irDropMv || 0); })) : 0;
+          var maxInd = piChecks.length ? Math.max.apply(null, piChecks.map(function(c) { return Number(c.loopInductanceNh || 0); })) : 0;
+          cells.push('<div class="kb-spec-cell">' + (isEn ? 'Post-Layout PI' : '后仿真 PI') + '<strong class="' + stCls(postPi.status) + '">' + esc(postPi.status) + '</strong></div>');
+          cells.push('<div class="kb-spec-cell">' + (isEn ? 'Max IR Drop' : '最大 IR 压降') + '<strong class="' + stCls(postPi.status) + '">' + (piChecks.length ? (maxIr.toFixed(1) + ' mV') : '—') + '</strong></div>');
+          cells.push('<div class="kb-spec-cell">' + (isEn ? 'Loop Induct.' : '环路电感') + '<strong>' + (piChecks.length ? (maxInd.toFixed(1) + ' nH') : '—') + '</strong></div>');
+        }
+        clParts.push('<div class="kb-spec-strip">' + cells.join('') + '</div>');
+
+        if (hasPostPi && Array.isArray(postPi.powerDropChecks) && postPi.powerDropChecks.length > 0) {
+          var piRows = postPi.powerDropChecks.slice(0, 6).map(function(c) {
+            return '<tr>'
+              + '<td><code>' + esc(c.powerNet) + '</code> <span class="sub">/' + esc(c.returnNet) + '</span></td>'
+              + '<td>' + Number(c.irDropMv || 0).toFixed(2) + ' mV' + (c.irDropPct != null ? (' (' + Number(c.irDropPct).toFixed(2) + '%)') : '') + '</td>'
+              + '<td>' + Number(c.loopInductanceNh || 0).toFixed(1) + ' nH</td>'
+              + '<td>' + badge(c.status) + '</td>'
+              + '</tr>';
+          }).join('');
+          clParts.push('<div class="table-scroll" style="margin-bottom:8px;"><table class="kb-history-table"><thead><tr>'
+            + '<th>' + (isEn ? 'Rail / Return' : '电源轨 / 回流') + '</th>'
+            + '<th>' + (isEn ? 'IR Drop' : 'IR 压降') + '</th>'
+            + '<th>' + (isEn ? 'Loop L' : '环路电感') + '</th>'
+            + '<th>' + (isEn ? 'Gate' : '状态') + '</th>'
+            + '</tr></thead><tbody>' + piRows + '</tbody></table></div>');
+        }
+
+        var clFindings = [];
+        if (hasMech && Array.isArray(mechFit.findings)) {
+          mechFit.findings.forEach(function(f) { clFindings.push(f); });
+        }
+        if (hasPostPi && Array.isArray(postPi.findings)) {
+          postPi.findings.forEach(function(f) { clFindings.push(f); });
+        }
+        if (clFindings.length > 0) {
+          clParts.push('<div class="kb-signoff-list">' + clFindings.slice(0, 6).map(function(f) {
+            var ex = __edaExplainDiag(f, isEn);
+            return '<div class="kb-signoff-item">'
+              + '<div class="kb-signoff-head"><span class="kb-signoff-title">' + esc(ex.title) + (ex.loc ? (' · ' + esc(ex.loc)) : '') + '</span>' + badge(f.severity || 'WARN') + '</div>'
+              + (ex.action ? ('<div class="diag-action">' + (isEn ? 'Next: ' : '处理建议：') + esc(ex.action) + '</div>') : '')
+              + '<div class="kb-signoff-desc">' + esc(ex.desc) + '</div>'
+              + __edaRenderDiagFold(ex, isEn)
+              + '</div>';
+          }).join('') + '</div>');
+        } else {
+          clParts.push('<div class="sub">' + (isEn
+            ? 'All 3D mechanical fit, connector clearance, and post-layout power IR/inductance checks passed.'
+            : '3D 限高、接插件插拔净空与布板后铜皮 IR 压降/环路电感体检全部通过。') + '</div>');
+        }
+
+        var rawSummaries = [
+          hasMech && mechFit.summary ? mechFit.summary : '',
+          hasPostPi && postPi.summary ? postPi.summary : '',
+        ].filter(Boolean).join('\\n');
+        if (rawSummaries) {
+          clParts.push(__edaRenderLogFold(rawSummaries, isEn, '查看原始闭环体检摘要', 'View raw closure summary'));
+        }
+        clBox.innerHTML = clParts.join('');
+      } else {
+        clFold.classList.add('hidden');
+        clBox.innerHTML = '';
       }
     }
   }
@@ -1605,6 +1690,16 @@ ${buildClientErrorExplainerJs()}
       { name: 'eda_list_gui_sessions', description: '原生发现 JLCEDA Pro 桌面活跃 GUI 窗口' },
       { name: 'eda_search_jlc_library', description: '检索嘉立创官方系统库（eda.lib_Device）与立创实时库存' },
       { name: 'eda_export_manufacture_pack', description: '全 .eprj3/.epan2/.ecfg 校验并导出 Gerber/ODB++/3D STEP/PDF 制造包' },
+      { name: 'eda_manage_extension', description: '构建、安装或卸载 JLCEDA Pro 原生伴侣扩展（.eext）' },
+      { name: 'eda_compare_agent_runs', description: '横向对比两组 Agent 运行目录或模型评测结果与回归门禁' },
+      { name: 'eda_locate_in_editor', description: 'JLCEDA Pro 桌面画布双向联动定位、高亮网络与标注告警圈' },
+      { name: 'eda_eval_skill', description: 'Skill 评测与 Verifier 驱动的 SKILL.md 自动化补丁演化（Trace2Skill）' },
+      { name: 'eda_export_pcba_pack', description: '门禁校验并导出 SHA-256 验签 PCBA 投板包（或离线验包）' },
+      { name: 'eda_optimize_bom', description: '立创 PCBA 批量成本摊销与 Basic 基础库无降级替代优化' },
+      { name: 'eda_suggest_fixes', description: '基于物理公式的确定性硬件修复计划与结构化 Agent 补丁指令' },
+      { name: 'eda_check_geometry_tamper', description: '防作弊受保护几何守卫：拦截焊盘/封装/板框/接插件静默篡改' },
+      { name: 'eda_check_mechanical_fit', description: '2.5D/3D 机械装配高度与接插件插拔净空干涉检查' },
+      { name: 'eda_closure_metrics', description: '物理闭环科学指标汇总（pass@1/avg@K/pass@K/all@K/后DRC悬崖率/假绿率）' },
     ];
     var defaultResources = [
       { uri: 'eda-bench://tasks', description: '全量真实 .eprj3 基准题库与能力维度 JSON' },
@@ -1617,6 +1712,8 @@ ${buildClientErrorExplainerJs()}
       { name: 'pr-hardware-review', description: '硬件 PR 改版结构化回归审查工作流' },
       { name: 'real-board-aoi', description: '单反实板光学 BOM 核销与立创替代核验工作流' },
       { name: 'dual-mcp-build-and-verify', description: '双 MCP 协同闭环：lceda-pro 画板 + eda-bench 护栏与制造导出' },
+      { name: 'drop-and-run', description: '零配置万能投喂工作流：自动路由 .eprj3 / Gerber / KiCad / 实板照片闭环体检' },
+      { name: 'locate-and-fix-in-editor', description: '桌面画布交叉定位与决策锁护栏闭环修复工作流' },
     ];
 
     function normList(raw, fallback, isResource) {

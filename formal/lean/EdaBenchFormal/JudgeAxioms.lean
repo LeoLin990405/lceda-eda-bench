@@ -7,6 +7,7 @@
     4. Calibration Gate Soundness (INV-EDD-4)
     5. Deduplicated Worst-Case Deterministic Score Bounds [0, 100] & Exact Weights/Half-Up Rounding (BUG-FV-01 / BUG-AUD-30)
     6. v1.2 Release Gate & Hash-Bound Human Sign-Off Axioms (`src/core/signoff-ack.ts` / `src/core/fab-verify.ts`)
+    7. v1.3 PrimePCB-Inspired Physical Design Closure Axioms (`geometry-guard`, `mechanical-fit`, `post-layout-parasitics`, `closure-metrics`)
   Zero external dependencies, zero admitted/unproven goals.
 -/
 
@@ -508,5 +509,182 @@ theorem infra_error_maps_to_exit_code_2
     (hErr : judgeVerdict = Verdict.ERROR ∨ effectiveGate = EffectiveFabGateStatus.ERROR ∨ ledgerValid = false) :
     cliExitCode judgeVerdict effectiveGate ledgerValid = 2 := by
   rcases hErr with rfl | rfl | rfl <;> simp [cliExitCode]
+
+/-! ## v1.3 PrimePCB-Inspired Physical Design Closure Axioms (`geometry-guard`, `mechanical-fit`, `post-layout-parasitics`, `closure-metrics`) -/
+
+/-- Exact specification of `src/core/geometry-guard.ts::detectProtectedGeometryTampering` pass gate (`passed = tamperCount === 0`). -/
+def geometryGuardPassed (tamperCount : Nat) : Bool :=
+  tamperCount == 0
+
+def geometryGuardVerdict (tamperCount : Nat) : Verdict :=
+  if geometryGuardPassed tamperCount then Verdict.PASS else Verdict.FAIL
+
+/-- Physical design closure verdict combining 2D DRC, electrical connectivity,
+    protected geometry guard, and any remaining physical closure layers
+    through `aggregateVerdict` (`ERROR > FAIL > INCONCLUSIVE > PASS`). -/
+def physicalClosureVerdict
+    (drc2dVerdict connectivityVerdict : Verdict)
+    (tamperCount : Nat)
+    (otherLayers : List Verdict) : Verdict :=
+  aggregateVerdict (drc2dVerdict :: connectivityVerdict :: geometryGuardVerdict tamperCount :: otherLayers)
+
+/-- Theorem 17: If `tamperCount > 0`, the physical closure verdict is NEVER `PASS`,
+    even when 2D DRC and connectivity both return `PASS`. -/
+theorem geometry_tamper_always_fails_closure
+    (drc2dVerdict connectivityVerdict : Verdict)
+    (tamperCount : Nat)
+    (otherLayers : List Verdict)
+    (hTamper : tamperCount > 0) :
+    physicalClosureVerdict drc2dVerdict connectivityVerdict tamperCount otherLayers ≠ Verdict.PASS := by
+  intro hPass
+  unfold physicalClosureVerdict at hPass
+  have hall := (verdict_all_pass_iff _).mp hPass
+  have hmem : geometryGuardVerdict tamperCount ∈
+      drc2dVerdict :: connectivityVerdict :: geometryGuardVerdict tamperCount :: otherLayers := by
+    simp
+  have hGeomPass := hall _ hmem
+  have hNeZero : (tamperCount == 0) = false := by
+    cases tamperCount with
+    | zero => omega
+    | succ _ => rfl
+  simp [geometryGuardVerdict, geometryGuardPassed, hNeZero] at hGeomPass
+
+/-- Profile minimum connector plug clearance in micrometers (`desktop=300um`, `strict=400um`, `automotive=500um`),
+    matching `PROFILE_MIN_PLUG_CLEARANCE_MM` in `src/core/mechanical-fit.ts`. -/
+def profileMinClearanceUm : DeratingProfile → Nat
+  | DeratingProfile.desktop    => 300
+  | DeratingProfile.strict     => 400
+  | DeratingProfile.automotive => 500
+
+/-- Exact discrete model of `src/core/mechanical-fit.ts::evaluateMechanicalFit` pass gate
+    over scaled micrometer / cubic-micrometer quantities: any positive 3D overlap volume,
+    connector gap below `minClearance`, or enclosure height violation fails mechanical fit. -/
+def fitPassed
+    (overlapVolume measuredGap minClearance heightViolations : Nat) : Bool :=
+  (overlapVolume == 0) && decide (measuredGap ≥ minClearance) && (heightViolations == 0)
+
+/-- Theorem 18: Whenever 3D overlap volume `> 0` OR measured connector gap `< minClearance`,
+    mechanical fit evaluation strictly fails (`fitPassed = false`). -/
+theorem mechanical_interference_blocks_fit
+    (overlapVolume measuredGap minClearance heightViolations : Nat)
+    (hFail : overlapVolume > 0 ∨ measuredGap < minClearance) :
+    fitPassed overlapVolume measuredGap minClearance heightViolations = false := by
+  unfold fitPassed
+  rcases hFail with hVol | hGap
+  · have hVolNe : (overlapVolume == 0) = false := by
+      cases overlapVolume with
+      | zero => omega
+      | succ _ => rfl
+    simp [hVolNe]
+  · have hNotGe : ¬ (measuredGap ≥ minClearance) := by omega
+    simp [hNotGe]
+
+/-- Exact specification of `src/core/post-layout-parasitics.ts::traceGroundReturnPath` pass gate. -/
+def returnPathPassed
+    (connected : Bool)
+    (requireSameLayer : Bool)
+    (layerTransitions : Nat)
+    (lengthExceeded : Bool) : Bool :=
+  connected && !(requireSameLayer && decide (layerTransitions > 0)) && !lengthExceeded
+
+/-- Theorem 19: Whenever `requireSameLayer = true` and full-copper trace finds
+    `layerTransitions > 0`, return path continuity strictly fails (`returnPathPassed = false`). -/
+theorem same_layer_return_forbids_layer_hop
+    (connected : Bool)
+    (layerTransitions : Nat)
+    (lengthExceeded : Bool)
+    (hHop : layerTransitions > 0) :
+    returnPathPassed connected true layerTransitions lengthExceeded = false := by
+  unfold returnPathPassed
+  simp [hHop]
+
+structure ClosureTrial where
+  actualVerdict     : Verdict
+  drcPassed         : Bool
+  agentReportedPass : Option Bool
+  deriving DecidableEq, Repr
+
+structure ClosureCounters where
+  decisiveTrials      : Nat := 0
+  passedTrials        : Nat := 0
+  failedTrials        : Nat := 0
+  errorTrials         : Nat := 0
+  inconclusiveTrials  : Nat := 0
+  postDrcTotal        : Nat := 0
+  postDrcPassed       : Nat := 0
+  postDrcFailed       : Nat := 0
+  postDrcInconclusive : Nat := 0
+  falseGreenDenom     : Nat := 0
+  falseGreenCount     : Nat := 0
+  deriving DecidableEq, Repr
+
+/-- Exact specification of `src/eval/closure-metrics.ts::computeClosureMetrics` counter fold
+    (INV-EDD-1..3 denominator isolation for decisive, post-DRC, and false-green metrics). -/
+def stepClosureMetrics (c : ClosureCounters) (t : ClosureTrial) : ClosureCounters :=
+  match t.actualVerdict with
+  | Verdict.ERROR =>
+    { c with errorTrials := c.errorTrials + 1 }
+  | Verdict.PASS =>
+    { c with
+      decisiveTrials := c.decisiveTrials + 1
+      passedTrials := c.passedTrials + 1
+      postDrcTotal := if t.drcPassed then c.postDrcTotal + 1 else c.postDrcTotal
+      postDrcPassed := if t.drcPassed then c.postDrcPassed + 1 else c.postDrcPassed }
+  | Verdict.FAIL =>
+    { c with
+      decisiveTrials := c.decisiveTrials + 1
+      failedTrials := c.failedTrials + 1
+      postDrcTotal := if t.drcPassed then c.postDrcTotal + 1 else c.postDrcTotal
+      postDrcFailed := if t.drcPassed then c.postDrcFailed + 1 else c.postDrcFailed
+      falseGreenDenom := match t.agentReportedPass with
+        | some _ => c.falseGreenDenom + 1
+        | none => c.falseGreenDenom
+      falseGreenCount := match t.agentReportedPass with
+        | some true => c.falseGreenCount + 1
+        | _ => c.falseGreenCount }
+  | Verdict.INCONCLUSIVE =>
+    { c with
+      inconclusiveTrials := c.inconclusiveTrials + 1
+      postDrcTotal := if t.drcPassed then c.postDrcTotal + 1 else c.postDrcTotal
+      postDrcInconclusive := if t.drcPassed then c.postDrcInconclusive + 1 else c.postDrcInconclusive }
+
+def computeClosureCounters (ts : List ClosureTrial) : ClosureCounters :=
+  ts.foldl stepClosureMetrics {}
+
+def closureDenominators (c : ClosureCounters) : Nat × Nat × Nat :=
+  (c.decisiveTrials, c.postDrcTotal, c.falseGreenDenom)
+
+/-- Theorem 20 (INV-EDD-1..3 Closure Extension): Any trial with `actualVerdict = ERROR`
+    inserted at any position in the trial stream leaves `decisiveTrials`, `postDrcTotal`,
+    and `falseGreenDenom` strictly unchanged. -/
+theorem error_excluded_from_closure_denominators
+    (pre post : List ClosureTrial)
+    (t : ClosureTrial)
+    (hErr : t.actualVerdict = Verdict.ERROR) :
+    closureDenominators (computeClosureCounters (pre ++ t :: post))
+      = closureDenominators (computeClosureCounters (pre ++ post)) := by
+  have hStepCong : ∀ (c1 c2 : ClosureCounters) (x : ClosureTrial),
+      closureDenominators c1 = closureDenominators c2 →
+      closureDenominators (stepClosureMetrics c1 x) = closureDenominators (stepClosureMetrics c2 x) := by
+    intro c1 c2 x hEq
+    unfold closureDenominators at hEq ⊢
+    rcases Prod.mk.inj hEq with ⟨hDec, hRest⟩
+    rcases Prod.mk.inj hRest with ⟨hDrc, hFg⟩
+    cases hx : x.actualVerdict <;> simp [stepClosureMetrics, hx, hDec, hDrc, hFg]
+  have hFoldCong : ∀ (xs : List ClosureTrial) (c1 c2 : ClosureCounters),
+      closureDenominators c1 = closureDenominators c2 →
+      closureDenominators (xs.foldl stepClosureMetrics c1) =
+        closureDenominators (xs.foldl stepClosureMetrics c2) := by
+    intro xs
+    induction xs with
+    | nil => intro c1 c2 hEq; exact hEq
+    | cons x xs ih =>
+      intro c1 c2 hEq
+      exact ih _ _ (hStepCong c1 c2 x hEq)
+  unfold computeClosureCounters
+  rw [List.foldl_append, List.foldl_append, List.foldl_cons]
+  apply hFoldCong
+  unfold closureDenominators
+  simp [stepClosureMetrics, hErr]
 
 end EdaBenchFormal

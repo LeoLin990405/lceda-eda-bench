@@ -8,9 +8,9 @@ import {
 } from '../report/brand-assets.js';
 
 /**
- * Semantic HTML shell for EDA-Bench Studio v4.5 — Minimal Drop-to-AI Hardware Board.
+ * Semantic HTML shell for EDA-Bench Studio v4.6 — Minimal Drop-to-AI Hardware Board.
  * Clean default surface (Drop-to-AI + Visual Preview + Minimal Verdict + Inline Sign-Off & PCBA Export)
- * with detailed fix plan, BOM cost optimization, and auto-board EMC panels folded by default.
+ * with detailed fix plan, BOM cost optimization, auto-board EMC, and 3D mechanical/post-layout closure folded by default.
  */
 export function renderStudioHtml(): string {
   const mcpToolCount = MCP_TOOLS.length;
@@ -124,7 +124,7 @@ export function renderStudioHtml(): string {
 
         <!-- Secondary Details Folded by Default -->
         <details class="kb-fold" id="kbDetailsFold">
-          <summary data-i18n="kbFoldSummary">展开详情（5 阶段 · 电源树 · 制板签核 · 成本优化 · 修复建议与日志）</summary>
+          <summary data-i18n="kbFoldSummary">展开详情（5 阶段 · 电源树 · 制板签核 · 物理闭环 · 成本优化与修复建议）</summary>
           <div class="kb-fold-inner">
             <div class="kb-fold-sec-title" data-i18n="kbFoldStages">5 阶段验证状态</div>
             <div class="kb-stepper-compact" id="kbStepper"></div>
@@ -144,6 +144,10 @@ export function renderStudioHtml(): string {
             <details class="kb-subfold hidden" id="kbAutoBoardFold">
               <summary data-i18n="kbFoldAutoBoard">自动 PCB EMC/PI 体检</summary>
               <div id="kbAutoBoardBox" class="kb-subfold-body"></div>
+            </details>
+            <details class="kb-subfold hidden" id="kbClosureFold">
+              <summary data-i18n="kbFoldClosure">物理闭环体检（3D 装配与后仿真寄生）</summary>
+              <div id="kbClosureBox" class="kb-subfold-body"></div>
             </details>
             <div class="kb-fold-sec-title hidden" id="kbAgentHistoryTitle" style="margin-top:12px;" data-i18n="kbFoldHistory">多原生 Agent 同板横向对比</div>
             <div id="kbAgentHistoryBox" class="kb-history-box hidden"></div>

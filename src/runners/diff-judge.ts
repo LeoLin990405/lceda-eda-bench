@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   computeGerberDiffSummary,
@@ -8,7 +8,9 @@ import {
 } from '../core/gerber-primitives.js';
 import { computeHardwareDiff, type HardwareDiffReport } from '../core/hardware-diff.js';
 import { parseJlcNetlist, type ParsedNetlist } from '../core/netlist-parser.js';
+import { parseEpcb2Geometry, type ParsedPcbGeometry } from '../core/pcb-layout-quality.js';
 import type { EdaDriverPort } from '../core/types.js';
+import { discoverEprj3Files } from '../drivers/eprj3-fs.js';
 import { renderHardwareDiffHtml, renderHardwareDiffMarkdown } from '../report/diff-report.js';
 import { auditProject, type AuditProjectResult } from './project-auditor.js';
 
@@ -64,6 +66,33 @@ async function loadOptionalBase64(filePath?: string): Promise<string | undefined
   }
 }
 
+async function loadOptionalPcbGeometry(projectPath: string): Promise<ParsedPcbGeometry | null> {
+  try {
+    const abs = path.resolve(projectPath);
+    const st = await stat(abs);
+    let epcb2Path: string | null = null;
+    if (st.isFile() && abs.toLowerCase().endsWith('.epcb2')) {
+      epcb2Path = abs;
+    } else if (st.isFile() && abs.toLowerCase().endsWith('.eprj3')) {
+      epcb2Path = (await discoverEprj3Files(abs)).epcb2Files[0] ?? null;
+    } else if (st.isDirectory()) {
+      const entries = (await readdir(abs)).sort();
+      const eprj3 = entries.find((f) => f.toLowerCase().endsWith('.eprj3'));
+      if (eprj3) {
+        epcb2Path = (await discoverEprj3Files(path.join(abs, eprj3))).epcb2Files[0] ?? null;
+      }
+      if (!epcb2Path) {
+        const direct = entries.find((f) => f.toLowerCase().endsWith('.epcb2'));
+        if (direct) epcb2Path = path.join(abs, direct);
+      }
+    }
+    if (!epcb2Path) return null;
+    return parseEpcb2Geometry(await readFile(epcb2Path, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Dual-version hardware PR regression diff judge (`eda-bench diff-judge --base <v1> --head <v2>`).
  * Audits base and head sequentially inside isolated sandboxes (zero source mutation, zero bridge race),
@@ -97,6 +126,8 @@ export async function runDiffJudge(opts: DiffJudgeOptions): Promise<DiffJudgeRes
 
   const baseNetlist = await loadOptionalNetlist(base.report.artifacts.netlistPath);
   const headNetlist = await loadOptionalNetlist(head.report.artifacts.netlistPath);
+  const basePcb = base.pcbGeometry ?? (await loadOptionalPcbGeometry(opts.baseProjectPath));
+  const headPcb = head.pcbGeometry ?? (await loadOptionalPcbGeometry(opts.headProjectPath));
 
   const baseLabel = opts.baseLabel ?? `${base.summary.projectName} (base)`;
   const headLabel = opts.headLabel ?? `${head.summary.projectName} (head)`;
@@ -110,6 +141,7 @@ export async function runDiffJudge(opts: DiffJudgeOptions): Promise<DiffJudgeRes
     headNetlist,
     immutableDesignators: opts.immutableDesignators,
     includePcb: opts.includePcb,
+    ...(basePcb && headPcb ? { basePcb, headPcb, lockFixedConnectors: true } : {}),
   });
 
   const immFlag =

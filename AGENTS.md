@@ -5,18 +5,18 @@ Read this file first before modifying any code in this repository.
 ## 1. Architecture & Layer Rules (Enforced by `src/test/sdd-architecture.test.ts`)
 
 ```text
-src/core/      -> PURE deterministic domain (ZERO node:fs, node:child_process, drivers/, providers/)
-src/eval/      -> PURE EDD metrics & scorecard (ZERO I/O; INV-EDD-1..4)
+src/core/      -> PURE deterministic domain (ZERO node:fs, node:child_process, drivers/, providers/; includes v1.3 geometry-guard, mechanical-fit, post-layout-parasitics)
+src/eval/      -> PURE EDD & PrimePCB-aligned physical closure metrics (ZERO I/O; INV-EDD-1..4; closure-metrics)
 src/ledger/    -> SHA-256 hash-linked EventLedger, memfw decision ledger & hash-bound human sign-off ledger
 src/drivers/   -> Nondeterministic EDA / NGspice / LCSC edge (implements EdaDriverPort / SpiceEnginePort)
 src/providers/ -> Nondeterministic LLM / VLM HTTP edge (implements LlmProviderPort)
 src/judge/     -> 5-layer judge orchestrator (accepts injected EdaDriverPort for NDD testing)
-src/mcp/       -> @modelcontextprotocol/sdk stdio MCP server (21 Tools + 4 Resources + 6 Prompts; Dual-MCP 24 Tools)
+src/mcp/       -> @modelcontextprotocol/sdk stdio MCP server (24 Tools + 4 Resources + 6 Prompts; Dual-MCP 27 Tools)
 src/runners/   -> Reference Harness (raw/managed ablation), Skill A/B, Verified PCBA Packager, Studio & BYO-Agent runners
 src/tasks/     -> Modular board specs (src/tasks/boards/*.ts) + 60-task registry across 7 boards
 src/report/    -> Run collector + Precision Paper HTML/MD leaderboard, audit certificates & bilingual Cloud Portal v9
-src/studio/    -> Local Studio v4.5 Hono/SSE Native Agent, Sign-Off & Board Workbench server/UI
-src/cli/       -> Thin argument parser & command dispatcher
+src/studio/    -> Local Studio v4.6 Hono/SSE Native Agent, Physical Closure, Sign-Off & Board Workbench server/UI
+src/cli/       -> Thin argument parser & command dispatcher (incl. check-geometry, check-fit, closure-metrics)
 ```
 
 - **Specs are source of truth**: Always check `docs/specs/SPEC-01..04.md` before changing exports, verdict semantics, or layer boundaries.

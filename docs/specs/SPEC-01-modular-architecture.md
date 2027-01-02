@@ -45,8 +45,12 @@
 | `src/core/pcb-deep-rules.ts` | `evaluateDeepPcbRules` | Pure industrial PCB rule evaluator (IPC-2221B ampacity, copper pour plane, differential pair symmetry, body collision, silk-on-pad) |
 | `src/core/pcb-spatial-si.ts` | `computeMicrostripImpedanceOhm`, `computeDiffPairImpedanceOhm`, `detectBodyCollisionsIndexed`, `detectSilkscreenOnPadsIndexed`, `detectRefPlaneSplitCrossings`, `detectAcuteAngleTraps` | Pure `rbush`/`polygon-clipping` spatial SI/EMC engine (IPC-2141 impedance, reference plane split crossings, acute acid traps) |
 | `src/core/pcb-stackup.ts` | `parseEpcb2StackupSummary` | Pure `.epcb2` layer stackup parser and 4-layer `JLC04161H-7628` dielectric resolver |
+| `src/core/geometry-guard.ts` | `captureProtectedGeometrySnapshot`, `detectProtectedGeometryTampering` | Pure rotation-invariant protected geometry baseline snapshot & anti-tamper detector (pads, courtyards, board outline, fixed connectors, silkscreen) |
+| `src/core/mechanical-fit.ts` | `boxEdgeDistanceMm`, `inferComponentHeightMm`, `detectConnectorMatingZones`, `evaluateMechanicalFit` | Pure 2.5D/3D mechanical assembly, enclosure height ceiling/rib zones, connector plug mating-envelope interference/clearance & board-edge overhang auditor |
+| `src/core/post-layout-parasitics.ts` | `computeCopperSegmentParasitics`, `extractNetTraceParasitics`, `evaluatePostRoutePowerDrop`, `injectParasiticsIntoActivePowerDeck`, `traceGroundReturnPath`, `evaluateReturnPathContinuity` | Pure post-layout copper trace R/L extractor, IR-drop & loop-inductance evaluator, NGspice parasitic deck injector & 3D full-copper return-path layer-hop tracer |
 | `src/core/kicad-bridge.ts` | `normalizeConvertedEpcb2`, `normalizeConvertedEsch2` | Pure KiCad-to-`.eprj3` schema normalizer for converted `.epcb2` and `.esch2` records (`BUG-RW-02`/`BUG-RW-03`) |
 | `src/core/error-catalog.ts` | `DIAGNOSTIC_CODE_CATALOG`, `LAYER_ZH_NAMES` | Canonical Chinese diagnostic catalog and layer display name registry |
+| `src/core/error-catalog-closure.ts` | `CLOSURE_DIAGNOSTIC_CATALOG` | Pure v1.3 physical closure, anti-tamper, mechanical 3D, post-layout SI/PI & return-path bilingual diagnostic catalog |
 | `src/core/error-explainer.ts` | `explainDiagnosticEntry`, `translateLayerLabel`, `translateRawLogToZh`, `renderExplainedDiagnosticHtml`, `buildClientErrorExplainerJs` | Pure diagnostic explainer rendering human-readable Chinese summaries with folded raw logs |
 | `src/core/tracespace-render.ts` | `renderGerberStackupSvgs` | Pure `@tracespace/core` Gerber top/bottom photorealistic stackup SVG renderer |
 | `src/core/board-vision.ts` | `VisionComponentSchema`, `VisionDefectSchema`, `BoardVisionAnalysisSchema`, `planHighResTileGrid`, `computeHomography3x3`, `applyHomography`, `normalizeSilkscreenQuery`, `buildBoardVisionPrompt`, `parseBoardVisionJson`, `mapTileBboxToBoard`, `mergeMultiTileVisionAnalyses` | Pure high-resolution real-board AOI tile planner, 8-DOF homography mapper & Zod-validated VLM output merger |
@@ -86,6 +90,7 @@
 | `src/core/context-policy.ts` | `buildConstraintLedgerBlock`, `summarizeToolResultForManagedMode`, `compactManagedMessages` | Pure FreeHand `raw` vs `managed` context decoupling & pinned `[CONSTRAINT_LEDGER]` |
 | `src/core/decision-guard.ts` | `resolveActiveDecisions`, `buildDecisionsFromTaskSpec`, `evaluatePreWriteGate`, `evaluateDecisionsAgainstNetlist`, `formatDecisionsForPrompt` | Pure `memfw`-inspired `.eprj3` object-level decision provenance & Pre-Write Intercept Gate |
 | `src/eval/edd-metrics.ts` | `computeEddConfusionMetrics`, `computeLatencyPercentiles`, `buildVendorLeaderboard` | INV-EDD-1..3 confusion metrics (FPR/FNR/Precision/Recall/Abstention/ErrorRate), dual pass rates, P50/P95, Jev Cost-to-Outcome |
+| `src/eval/closure-metrics.ts` | `computeClosureMetrics`, `buildVendorClosureLeaderboard`, `renderClosureMetricsMarkdown` | Pure PrimePCB-aligned physical closure metrics (`pass@1`, `avg@K`, `pass@K`, repeatable `all@K`, Post-DRC Cliff, False-Green rate, 6 failure dimensions) with 4-state `ERROR`/`INCONCLUSIVE` denominator isolation |
 | `src/eval/scorecard.ts` | `renderEddScorecardMarkdown` | Calibration readiness scorecard renderer |
 | `src/eval/suite-profiles.ts` | `SUITE_PROFILES`, `listSuiteProfiles`, `resolveSuiteProfile`, `extractCategoryCode`, `buildVendorCategoryHeatmap` | Named benchmark suite profiles (`smoke-3` .. `full-60`) and `T1`–`T10` vendor capability heatmap builder |
 | `src/eval/run-comparator.ts` | `compareAgentRuns`, `renderAgentComparisonMarkdown`, `renderEvaluationBadgeSvg` | Dual-run A/B regression comparator, Markdown report renderer & SVG badge generator |
@@ -108,7 +113,7 @@
 | `src/judge/powertree-sim.ts` | `runAutoPowerTreeAndAnalogAudit` | Runs automatic power-tree extraction and NGspice/fallback `.ac` RC filter verification |
 | `src/judge/sim-runner.ts` | `runL4SimAndDerating`, `buildAutoAuditEnhancements` | Orchestrates NGspice `.tran`/`.ac` + pure-TS fallback, SVG waveform output & BOM derating/SMT cost gate |
 | `src/judge/active-lcsc-runner.ts` | `runActivePowerSimChecks`, `runLcscTruthCheck`, `buildAutoActivePowerWaveform` | Orchestrates active-device SPICE checks and LCSC catalog truth verification inside L4 |
-| `src/mcp/tools.ts` | `MCP_TOOLS`, `executeMcpTool` | 21 MCP tool schemas & handlers (`eda_doctor` .. `eda_suggest_fixes`) |
+| `src/mcp/tools.ts` | `MCP_TOOLS`, `executeMcpTool` | 24 MCP tool schemas & handlers (`eda_doctor` .. `eda_closure_metrics`) |
 | `src/mcp/resources-prompts.ts` | `MCP_RESOURCES`, `MCP_PROMPTS`, `readMcpResource`, `getMcpPrompt` | 4 read-only MCP Resources (`eda-bench://*`) and 6 workflow Prompts |
 | `src/mcp/stdio-server.ts` | `MCP_SUPPORTED_PROTOCOL_VERSIONS`, `MCP_SERVER_INFO`, `createSdkMcpServer`, `handleMcpRequest`, `createMcpStdioServer` | `@modelcontextprotocol/sdk` JSON-RPC 2.0 stdio MCP server supporting NDJSON and `Content-Length` framing |
 | `src/providers/presets.ts` | `VENDOR_PRESETS`, `resolveProviderConfig`, `ProviderInfraError` | 26 global vendor configurations (24+ independent model families) and Jev token pricing |
@@ -146,10 +151,10 @@
 | `src/report/portal-builder.ts` | `buildPortalSite` | Multi-page bilingual static portal generator (`/` and `/en/`) reading live scorecards, certificates and task registry |
 | `src/report/portal-styles.ts` | `PORTAL_BRAND_MARK_SVG`, `PORTAL_ENV_BADGE_HTML`, `renderPortalBrandLockup`, `buildPortalNavPills`, `buildPortalLangSwitch`, `renderPortalFooter`, `PORTAL_BASE_CSS`, `PORTAL_THEME_SYNC_JS` | Shared bilingual Cloud Portal v9 chrome, navigation, CSS tokens and theme-sync runtime |
 | `src/report/workbench-script.ts` | `WORKBENCH_DRAWER_CSS`, `WORKBENCH_CLIENT_JS` | Client-side interactive table filter, sort and L1–L5 evidence drawer bundle for HTML leaderboards |
-| `src/studio/server.ts` | `createStudioApp`, `createStudioHandler`, `startStudioServer` | Loopback (`127.0.0.1`) Hono + `@hono/node-server` + SSE server for `eda-bench studio` (v4.4) |
-| `src/studio/studio-ui.ts` | `renderStudioHtml` | Self-contained Studio v4.4 interactive Native Agent & Board Workbench SPA HTML |
-| `src/studio/ui-app.ts` | `STUDIO_APP_JS` | Client-side Studio v4.4 Kanban, Native Agent sandbox, live watch & diagnostic drawer controller |
-| `src/studio/ui-styles.ts` | `STUDIO_CSS` | Studio v4.4 industrial instrument stylesheet (dark/light themes, responsive grid) |
+| `src/studio/server.ts` | `createStudioApp`, `createStudioHandler`, `startStudioServer` | Loopback (`127.0.0.1`) Hono + `@hono/node-server` + SSE server for `eda-bench studio` (v4.6) |
+| `src/studio/studio-ui.ts` | `renderStudioHtml` | Self-contained Studio v4.6 interactive Native Agent & Board Workbench SPA HTML |
+| `src/studio/ui-app.ts` | `STUDIO_APP_JS` | Client-side Studio v4.6 Kanban, Native Agent sandbox, live watch & diagnostic drawer controller |
+| `src/studio/ui-styles.ts` | `STUDIO_CSS` | Studio v4.6 industrial instrument stylesheet (dark/light themes, responsive grid) |
 | `src/studio/ui-vision-canvas.ts` | `VISION_CANVAS_JS` | Interactive real-board photo pan/zoom, ROI crop and BOM-to-silkscreen overlay canvas script |
 | `src/studio/job-bus.ts` | `StudioJobBus` | In-memory job lifecycle state and replayable SSE event stream bus for Studio long-running operations |
 | `src/studio/upload-store.ts` | `getStudioUploadsRoot`, `saveUploadedProjectZip`, `listUploadedProjects`, `saveUploadedBoardPhoto`, `listUploadedBoardPhotos`, `findUploadedBoardPhoto` | Safe upload persistence for user `.eprj3` ZIP archives and real-board AOI photos |

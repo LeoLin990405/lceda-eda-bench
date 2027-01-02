@@ -551,8 +551,8 @@ test('v1.2 CLI commands (signoff, export-pcba-pack, verify-pcba-pack, optimize-b
   }
 });
 
-test('MCP tools #19 eda_export_pcba_pack, #20 eda_optimize_bom, #21 eda_suggest_fixes work end-to-end (21 tools total)', async () => {
-  assert.equal(MCP_TOOLS.length, 21);
+test('MCP tools #19 eda_export_pcba_pack, #20 eda_optimize_bom, #21 eda_suggest_fixes work end-to-end (24 tools total)', async () => {
+  assert.equal(MCP_TOOLS.length, 24);
   assert.ok(MCP_TOOLS.some((t) => t.name === 'eda_export_pcba_pack'));
   assert.ok(MCP_TOOLS.some((t) => t.name === 'eda_optimize_bom'));
   assert.ok(MCP_TOOLS.some((t) => t.name === 'eda_suggest_fixes'));

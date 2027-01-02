@@ -1,18 +1,18 @@
 {
   "schemaVersion": "eda-bench.formal-certificate/v1",
-  "generatedAt": "2027-01-01T20:43:27Z",
+  "generatedAt": "2027-01-02T04:17:32Z",
   "allPassed": true,
   "summary": {
     "enginesPassed": 5,
     "enginesTotal": 5,
-    "leanTheoremsProved": 16,
+    "leanTheoremsProved": 20,
     "leanSorryCount": 0,
-    "z3ProofsProved": 7,
+    "z3ProofsProved": 9,
     "quintSamplesChecked": 2000,
     "tlcStatesGenerated": 1285,
     "tlcDistinctStates": 141,
     "tlcSearchDepth": 7,
-    "hypothesisSuitesPassed": 14,
+    "hypothesisSuitesPassed": 18,
     "realBugsCaughtAndFixed": 4
   },
   "engines": [
@@ -22,7 +22,7 @@
       "version": "Lean 4.37.1",
       "target": "formal/lean/EdaBenchFormal/JudgeAxioms.lean",
       "status": "PASSED",
-      "metric": "16 theorems proved · 0 sorry",
+      "metric": "20 theorems proved · 0 sorry",
       "invariants": [
         "verdict_error_absorbs (ERROR > FAIL > INCONCLUSIVE > PASS)",
         "verdict_fail_dominates_pass & verdict_all_pass_iff",
@@ -37,7 +37,11 @@
         "unsigned_signoff_blocks_ready (v1.2 NEEDS_SIGN_OFF completeness)",
         "board_hash_change_invalidates_signoff (v1.2 SHA-256 fingerprint binding)",
         "signoff_cannot_waive_hard_fail (v1.2 non-waivable hard FAIL/ERROR)",
-        "infra_error_maps_to_exit_code_2 (v1.2 INV-AIDD-1 exit code 2)"
+        "infra_error_maps_to_exit_code_2 (v1.2 INV-AIDD-1 exit code 2)",
+        "geometry_tamper_always_fails_closure (v1.3 PrimePCB geometry tamper -> never PASS)",
+        "mechanical_interference_blocks_fit (v1.3 3D overlap or gap < minClearance -> fitPassed = false)",
+        "same_layer_return_forbids_layer_hop (v1.3 requireSameLayer && layerTransitions > 0 -> returnPathPassed = false)",
+        "error_excluded_from_closure_denominators (v1.3 INV-EDD-1..3 closure denominator isolation)"
       ]
     },
     {
@@ -46,7 +50,7 @@
       "version": "Z3 5.5.0",
       "target": "formal/z3/verify_eda_physics_and_guard.py",
       "status": "PASSED",
-      "metric": "7/7 SMT theorems + UNSAT core",
+      "metric": "9/9 SMT theorems + UNSAT core",
       "invariants": [
         "Z3-PHYS-01: I2C 400kHz Pull-Up Feasible Window (Sink Current & Rise Time)",
         "Z3-PHYS-02: T8 LED Current-Limiting Window & Overcurrent Fix Synthesis",
@@ -54,7 +58,9 @@
         "Z3-GUARD-04: memfw Multi-Turn Decision Ledger Conflict Detection (UNSAT Core)",
         "Z3-PHYS-05: Buck Converter Dissipation Monotonicity & Junction Thermal Safety (TJ <= Tmax)",
         "Z3-PHYS-06: Derating Profile Lattice Monotonicity (automotive => strict => desktop)",
-        "Z3-COST-07: Batch PCBA Cost Conservation, Monotonic Amortization & Basic-Swap Savings"
+        "Z3-COST-07: Batch PCBA Cost Conservation, Monotonic Amortization & Basic-Swap Savings",
+        "Z3-PHYS-08: Copper Trace Resistance R=rho(T)*L/(W*t) Monotonicity & Post-Layout Loop IR Drop",
+        "Z3-FIT-09: 3D Overlap Volume Equivalence & Connector Clearance Lattice Monotonicity"
       ]
     },
     {
@@ -97,7 +103,7 @@
       "version": "Hypothesis + pytest on compiled Node.js dist/",
       "target": "formal/hypothesis/test_dist_refinement.py",
       "status": "PASSED",
-      "metric": "14/14 property & parity suites (~1,440+ generated cases)",
+      "metric": "18/18 property & parity suites (~1,920+ generated cases)",
       "invariants": [
         "aggregateVerdict & computeDeterministicScore [0, 100] + Lean weight/half-up parity",
         "computeEddConfusionMetrics 4-state isolation + Lean FF/PF/PP/FP cell parity",
@@ -107,7 +113,11 @@
         "evaluateSignOffAgainstFabGate & evaluatePcbaReleaseGate Lean Theorems 12-16 parity",
         "computeBatchPcbaCost & optimizeBomForJlcpcb cost conservation, amortization & safety rejections",
         "nearestE24Ohm, nextStandardVoltageV, computeI2cPullupTargetOhm & buildDeterministicFixPlan determinism",
-        "computeIpc2221ClearanceMm monotonicity/layer ordering & evaluateAutoBoardRules SKIPPED safety"
+        "computeIpc2221ClearanceMm monotonicity/layer ordering & evaluateAutoBoardRules SKIPPED safety",
+        "captureProtectedGeometrySnapshot & detectProtectedGeometryTampering rigid 2D/90-deg invariance vs pad shrinking",
+        "evaluateMechanicalFit 3D overlap volume, opposite-side non-interference & profile clearance lattice",
+        "computeCopperSegmentParasitics & evaluateReturnPathContinuity monotonicity and same-layer hop rejection",
+        "computeClosureMetrics [0, 100] bounds, pass@k >= avg@k >= repeatableAllK & ERROR denominator isolation"
       ]
     }
   ],

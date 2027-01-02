@@ -8,7 +8,9 @@ import vm from 'node:vm';
 import type { AutoBoardAuditResult } from '../core/auto-board-rules.js';
 import { optimizeBomForJlcpcb } from '../core/bom-optimizer.js';
 import { buildDeterministicFixPlan } from '../core/fix-planner.js';
+import type { MechanicalFitResult } from '../core/mechanical-fit.js';
 import { parseBomCsv, parseJlcNetlist } from '../core/netlist-parser.js';
+import type { PostLayoutPowerDropResult } from '../core/post-layout-parasitics.js';
 import type { SignOffEvaluationResult } from '../core/signoff-ack.js';
 import type { JudgeReport } from '../core/types.js';
 import { parseFormalCertificateJson } from '../eval/scorecard-parser.js';
@@ -16,6 +18,7 @@ import { MCP_PROMPTS, MCP_RESOURCES } from '../mcp/resources-prompts.js';
 import { MCP_TOOLS } from '../mcp/tools.js';
 import { VENDOR_PRESETS } from '../providers/presets.js';
 import { renderAuditCertificateHtml } from '../report/audit-certificate.js';
+import { renderHtmlLeaderboard } from '../report/html-editorial.js';
 import { renderCalibrationPortalHtml, renderTaskCatalogHtml } from '../report/portal-pages.js';
 import { verifyPcbaPackZip } from '../runners/pcba-packager.js';
 import { startStudioServer } from '../studio/server.js';
@@ -212,7 +215,35 @@ test('v1.2 workspace-store honors signOffEvaluation (ERROR/FAIL/NEEDS_SIGN_OFF/P
   assert.equal(emptyExtras.signOffEvaluation, undefined);
   assert.equal(emptyExtras.autoBoardAudit, undefined);
   assert.equal(emptyExtras.bomOptimization, undefined);
+  assert.equal(emptyExtras.mechanicalFit, undefined);
+  assert.equal(emptyExtras.postLayoutParasitics, undefined);
   assert.equal(emptyExtras.fixPlan, undefined);
+
+  const closureExtras = extractOptionalAuditExtras({
+    mechanicalFit: {
+      status: 'PASS',
+      passed: true,
+      profile: 'strict',
+      componentsAnalyzed: 4,
+      connectorsChecked: 1,
+      heightViolations: 0,
+      interferenceCount: 0,
+      items: [],
+      findings: [],
+      summary: 'Mechanical fit audit PASS.',
+    },
+    postLayoutParasitics: {
+      status: 'PASS',
+      passed: true,
+      netParasitics: {},
+      powerDropChecks: [],
+      findings: [],
+      summary: 'Post-layout PI PASS.',
+    },
+  });
+  assert.equal(closureExtras.mechanicalFit?.status, 'PASS');
+  assert.equal(closureExtras.mechanicalFit?.connectorsChecked, 1);
+  assert.equal(closureExtras.postLayoutParasitics?.status, 'PASS');
 
   const fp = 'a'.repeat(64);
   const baseEval: SignOffEvaluationResult = {
@@ -313,10 +344,15 @@ test('v1.2 Studio HTTP sign-off, PCBA release pack, 1-byte mutation invalidation
   await writeFile(
     epcbPath,
     [
-      '["DOCTYPE","PCB","1.0"]',
-      '["COMPONENT","c1",1,0,0,1500,1500,0,0,{"Designator":"U1"}]',
-      '["COMPONENT","c2",1,0,0,2200,1500,90,0,{"Designator":"R1"}]',
-      '["COMPONENT","c3",1,0,0,2800,1800,45,0,{"Designator":"Q1"}]',
+      '{"type":"DOCHEAD","id":"doc1"}||{"docType":"PCB"}|',
+      '{"type":"COMPONENT","id":"c1"}||{"x":600,"y":600,"layerId":1,"angle":0}|',
+      '{"type":"ATTR","id":"a1"}||{"parentId":"c1","key":"Designator","value":"U1"}|',
+      '{"type":"COMPONENT","id":"c2"}||{"x":1000,"y":600,"layerId":1,"angle":90}|',
+      '{"type":"ATTR","id":"a2"}||{"parentId":"c2","key":"Designator","value":"R1"}|',
+      '{"type":"COMPONENT","id":"c3"}||{"x":1400,"y":700,"layerId":1,"angle":45}|',
+      '{"type":"ATTR","id":"a3"}||{"parentId":"c3","key":"Designator","value":"Q1"}|',
+      '{"type":"LINE","id":"l1"}||{"netName":"VDD_3V3","layerId":1,"width":12,"startX":600,"startY":600,"endX":1400,"endY":600}|',
+      '{"type":"LINE","id":"l2"}||{"netName":"GND","layerId":2,"width":20,"startX":600,"startY":600,"endX":1400,"endY":600}|',
     ].join('\n'),
     'utf8',
   );
@@ -456,19 +492,29 @@ test('v1.2 Studio HTTP sign-off, PCBA release pack, 1-byte mutation invalidation
     assert.equal(verified.dnpLeakedInPnp.length, 0);
     assert.equal(verified.dnpLeakedInBom.length, 0);
 
-    // 7. GET /intelligence computes deterministic autoBoardAudit, bomOptimization & fixPlan from artifacts
+    // 7. GET /intelligence computes deterministic autoBoardAudit, bomOptimization, mechanicalFit, postLayoutParasitics & fixPlan from artifacts
     const intelRes = await fetch(`${base}/api/workspaces/ws-signoff-e2e/intelligence`);
     assert.equal(intelRes.status, 200);
     const intelJson = (await intelRes.json()) as {
       ok: boolean;
       autoBoardAudit: AutoBoardAuditResult | null;
       bomOptimization: { basicSubstitutions: unknown[]; activeComponentCount: number } | null;
+      mechanicalFit: MechanicalFitResult | null;
+      postLayoutParasitics: PostLayoutPowerDropResult | null;
       fixPlan: { totalActions: number; actions: unknown[] } | null;
     };
     assert.equal(intelJson.ok, true);
     assert.ok(intelJson.autoBoardAudit, 'autoBoardAudit should be computed from .enet + .epcb2');
     assert.ok(intelJson.bomOptimization, 'bomOptimization should be computed from .enet + bom.csv');
     assert.ok(intelJson.bomOptimization.basicSubstitutions.length >= 1, 'R1 10k 0603 extended C999999 should get Basic drop-in');
+    assert.ok(intelJson.mechanicalFit, 'mechanicalFit should be computed from .epcb2 + .enet');
+    assert.equal(intelJson.mechanicalFit.status, 'PASS');
+    assert.ok(intelJson.mechanicalFit.componentsAnalyzed >= 3, 'mechanicalFit should analyze U1/R1/Q1 from board.epcb2');
+    assert.ok(intelJson.postLayoutParasitics, 'postLayoutParasitics should be computed from .epcb2');
+    assert.equal(intelJson.postLayoutParasitics.status, 'PASS');
+    assert.ok(intelJson.postLayoutParasitics.powerDropChecks.length >= 1, 'postLayoutParasitics should evaluate VDD_3V3 + GND loop');
+    assert.ok(intelJson.postLayoutParasitics.powerDropChecks[0]!.irDropMv > 0, 'computed IR drop should be positive');
+    assert.ok(intelJson.postLayoutParasitics.powerDropChecks[0]!.loopInductanceNh > 0, 'computed loop inductance should be positive');
     assert.ok(intelJson.fixPlan, 'fixPlan should be computed');
 
     // 8. 1-byte mutation to board.epcb2 invalidates sign-off and re-blocks PCBA export
@@ -558,6 +604,41 @@ test('v1.2 Studio HTTP sign-off, PCBA release pack, 1-byte mutation invalidation
     const postMutExport2 = await fetch(`${base}/api/workspaces/ws-post-signoff-mut/export-pcba-pack`, { method: 'POST' });
     assert.equal(postMutExport2.status, 409, 'Second export call after 1-byte mutation must STILL stay blocked');
 
+    // Regression (Wave 3): POST /signoff after 1-byte board mutation (stale audit fingerprint) must NEVER transiently
+    // return pcbaReleaseEligibility.allowed === true before design verification is re-run on the mutated board!
+    const postMutSign = await fetch(`${base}/api/workspaces/ws-post-signoff-mut/signoff`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        itemId: 'SIGN_OFF_ROTATION_Q1',
+        signedBy: 'Engineer-B',
+        rationale: 'Re-signed after 1-byte edit without re-running 5-layer audit',
+      }),
+    });
+    assert.equal(postMutSign.status, 201);
+    const postMutSignJson = (await postMutSign.json()) as {
+      ok: boolean;
+      boardFingerprint: string;
+      signOffEvaluation: SignOffEvaluationResult;
+      pcbaReleaseEligibility: { allowed: boolean; status: string; blockingReasons: string[] };
+    };
+    assert.equal(postMutSignJson.ok, true);
+    assert.equal(postMutSignJson.boardFingerprint, mutatedFp);
+    assert.equal(postMutSignJson.signOffEvaluation.effectiveGateStatus, 'PASS');
+    assert.equal(
+      postMutSignJson.pcbaReleaseEligibility.allowed,
+      false,
+      'POST /signoff after 1-byte board edit must keep pcbaReleaseEligibility.allowed === false until audit is re-run',
+    );
+    assert.equal(postMutSignJson.pcbaReleaseEligibility.status, 'BLOCKED_FAIL');
+    assert.ok(
+      postMutSignJson.pcbaReleaseEligibility.blockingReasons.some((r) =>
+        r.includes('Board files changed since last audit'),
+      ),
+    );
+    const postMutExport3 = await fetch(`${base}/api/workspaces/ws-post-signoff-mut/export-pcba-pack`, { method: 'POST' });
+    assert.equal(postMutExport3.status, 409);
+
     // Clean 0-anomaly PASS workspace with stale boardFingerprint H1 must also stay blocked across repeated calls
     const wsCleanStale = makeWorkspaceFixture({
       id: 'ws-clean-stale',
@@ -631,7 +712,7 @@ test('v1.2 Studio HTTP sign-off, PCBA release pack, 1-byte mutation invalidation
   }
 });
 
-test('v1.2 Studio v4.5 UI HTML/CSS/JS includes sign-off, PCBA export, folded intelligence panels, and compiles cleanly', () => {
+test('v1.2 Studio v4.6 UI HTML/CSS/JS includes sign-off, PCBA export, folded intelligence + physical closure panels, and compiles cleanly', () => {
   const html = renderStudioHtml();
   assert.doesNotThrow(() => new vm.Script(STUDIO_APP_JS), 'STUDIO_APP_JS must compile via node:vm');
   assert.equal((html.match(/<script>[\s\S]*?<\/script>/g) ?? []).length, 1, 'Studio HTML must keep single inline <script>');
@@ -646,21 +727,33 @@ test('v1.2 Studio v4.5 UI HTML/CSS/JS includes sign-off, PCBA export, folded int
     'kbBomOptBox',
     'kbAutoBoardFold',
     'kbAutoBoardBox',
+    'kbClosureFold',
+    'kbClosureBox',
   ]) {
     assert.ok(html.includes(`id="${id}"`), `Studio HTML must expose #${id}`);
   }
   assert.ok(html.includes(`${MCP_TOOLS.length} Tools`), `Studio HTML must render dynamic MCP count (${MCP_TOOLS.length} Tools)`);
+  assert.ok(html.includes('物理闭环体检（3D 装配与后仿真寄生）'), 'Studio HTML must label #kbClosureFold in Chinese');
   assert.ok(!html.includes('<details class="kb-subfold hidden" id="kbFixPlanFold" open'), 'Fix plan fold must be closed by default');
   assert.ok(!html.includes('<details class="kb-subfold hidden" id="kbBomOptFold" open'), 'BOM opt fold must be closed by default');
   assert.ok(!html.includes('<details class="kb-subfold hidden" id="kbAutoBoardFold" open'), 'Auto-board fold must be closed by default');
+  assert.ok(!html.includes('<details class="kb-subfold hidden" id="kbClosureFold" open'), 'Physical closure fold must be closed by default');
 
   for (const forbidden of ['☁', '⚙', '✅', '❌', '🚀']) {
     assert.ok(!html.includes(forbidden), `Studio HTML must stay free of AI-slop emoji: ${forbidden}`);
   }
   assert.ok(STUDIO_CSS.includes('.kb-info-box { padding: 10px 12px; overflow-x: hidden; }'));
+  assert.ok(
+    /\.kb-subfold\s*>\s*summary\s*\{[^}]*justify-content:\s*flex-start;/s.test(STUDIO_CSS),
+    '.kb-subfold > summary must left-align caret and title with justify-content: flex-start',
+  );
   assert.ok(STUDIO_CSS.includes('@media (max-width: 680px)'));
+  assert.ok(STUDIO_APP_JS.includes('kbFoldClosure'), 'Studio client JS must localize kbFoldClosure in ZH & EN');
+  assert.ok(STUDIO_APP_JS.includes('Physical Closure (3D Mechanical Fit & Post-Layout Parasitics)'));
   assert.ok(STUDIO_APP_JS.includes('state.signOffCache[wsCacheKey(nextWs)] = j'), 'POST /signoff must seed signOffCache immediately');
   assert.ok(STUDIO_APP_JS.includes("panel.innerHTML = '';"), 'Hiding #kbSignOffPanel must clear stale DOM');
+  assert.ok(STUDIO_APP_JS.includes("name: 'eda_closure_metrics'"), 'Offline fallback defaultTools must include v1.3 tools');
+  assert.ok(STUDIO_APP_JS.includes("name: 'locate-and-fix-in-editor'"), 'Offline fallback defaultPrompts must include all 6 prompts');
 });
 
 test('v1.2 Audit Certificate renders boardFingerprint, sign-off ledger, EMC rules, BOM optimizer & fix plan with 390px/print guards', () => {
@@ -739,6 +832,95 @@ test('v1.2 Audit Certificate renders boardFingerprint, sign-off ledger, EMC rule
     summary: 'All required sign-offs verified against current board SHA-256.',
   };
 
+  const mechanicalFitSample: MechanicalFitResult = {
+    status: 'FAIL',
+    passed: false,
+    profile: 'strict',
+    componentsAnalyzed: 24,
+    connectorsChecked: 2,
+    heightViolations: 1,
+    interferenceCount: 1,
+    items: [
+      {
+        kind: 'height',
+        designator: 'C9',
+        zoneId: 'rib_<script>alert(1)</script>',
+        measuredMm: 6.5,
+        limitMm: 4.0,
+        layerId: 1,
+      },
+      {
+        kind: 'connector_interference',
+        designator: 'J1',
+        neighborDesignator: 'R4',
+        measuredMm: 0,
+        limitMm: 0.4,
+        overlapVolumeMm3: 1.25,
+        layerId: 1,
+      },
+    ],
+    findings: [
+      {
+        severity: 'error',
+        code: 'MECH_HEIGHT_EXCEEDED',
+        location: 'C9 (rib_zone)',
+        message: 'Component C9 height 6.500 mm exceeds enclosure height zone ceiling 4.000 mm on layer 1.',
+      },
+      {
+        severity: 'error',
+        code: 'MECH_CONNECTOR_INTERFERENCE',
+        location: 'J1 <-> R4',
+        message: 'Connector J1 mating envelope interferes with R4 on layer 1: overlap volume 1.250 mm3.',
+      },
+    ],
+    summary: 'Mechanical fit audit FAIL (strict; components=24, connectors=2, heightViolations=1, interferences=1).',
+  };
+  const postLayoutSample: PostLayoutPowerDropResult = {
+    status: 'WARN',
+    passed: true,
+    netParasitics: {
+      VDD_3V3: {
+        netName: 'VDD_3V3',
+        segmentCount: 12,
+        totalLengthMm: 42.5,
+        minWidthMm: 0.25,
+        viaCount: 3,
+        seriesResistanceOhm: 0.095,
+        seriesInductanceNh: 54.2,
+        copperThicknessUm: 35,
+        tempC: 25,
+      },
+    },
+    powerDropChecks: [
+      {
+        powerNet: 'VDD_3V3<img src=x onerror=alert(2)>',
+        returnNet: 'GND',
+        loadCurrentA: 0.8,
+        loopResistanceOhm: 0.115,
+        loopInductanceNh: 88.4,
+        irDropMv: 92.0,
+        railVoltageV: 3.3,
+        irDropPct: 2.788,
+        status: 'WARN',
+      },
+    ],
+    findings: [
+      {
+        severity: 'warn',
+        code: 'POST_LAYOUT_IR_DROP',
+        location: 'VDD_3V3',
+        message: 'Rail "VDD_3V3" (+GND) IR drop 92mV (2.788%) @ 0.8A exceeds warn 50mV.',
+      },
+      {
+        severity: 'warn',
+        code: 'POST_LAYOUT_LOOP_INDUCTANCE',
+        location: 'VDD_3V3',
+        message: 'Rail "VDD_3V3" (+GND) loop inductance 88.4nH exceeds 80nH.',
+      },
+    ],
+    summary: 'Post-layout PI (1 rail(s), status=WARN, findings=2).',
+  };
+
   const certHtml = renderAuditCertificateHtml({
     projectName: 'V12_Sensor_Hub',
     sourceProjectPath: '/Users/example/private/V12_Sensor_Hub.eprj3',
@@ -762,6 +944,8 @@ test('v1.2 Audit Certificate renders boardFingerprint, sign-off ledger, EMC rule
     signOffEvaluation: signOffEval,
     autoBoardAudit: autoBoard,
     bomOptimization: bomOpt,
+    mechanicalFit: mechanicalFitSample,
+    postLayoutParasitics: postLayoutSample,
     fixPlan,
     reproCommand: 'node dist/cli.js audit --project /Users/example/private/V12_Sensor_Hub.eprj3 --out /Users/example/private/out',
   });
@@ -774,6 +958,15 @@ test('v1.2 Audit Certificate renders boardFingerprint, sign-off ledger, EMC rule
   assert.ok(certHtml.includes('BOARD_HASH_MISMATCH'), 'Certificate must surface stale/rejected sign-offs');
   assert.ok(certHtml.includes('AUTO_DECAP_DISTANCE'), 'Certificate must render auto-board findings');
   assert.ok(certHtml.includes('11.4mm'), 'Certificate must include measuredMm telemetry');
+  assert.ok(certHtml.includes('3D 机械装配与接插件净空体检'), 'Certificate must render Mechanical Fit section');
+  assert.ok(certHtml.includes('MECH_CONNECTOR_INTERFERENCE'), 'Certificate must render mechanical interference diagnostics');
+  assert.ok(certHtml.includes('1.250 mm&sup3;'), 'Certificate must render 3D overlap volume');
+  assert.ok(certHtml.includes('布板后铜皮寄生参数与电源 IR 压降审计'), 'Certificate must render Post-Layout Parasitics section');
+  assert.ok(certHtml.includes('92.00 mV'), 'Certificate must render loop IR drop in mV');
+  assert.ok(certHtml.includes('88.40 nH'), 'Certificate must render loop inductance in nH');
+  assert.ok(certHtml.includes('POST_LAYOUT_IR_DROP'), 'Certificate must render post-layout IR drop diagnostic');
+  assert.ok(!certHtml.includes('<script>alert(1)</script>'), 'XSS in mechanicalFit zoneId must be escaped');
+  assert.ok(!certHtml.includes('<img src=x onerror=alert(2)>'), 'XSS in postLayoutParasitics powerNet must be escaped');
   assert.ok(certHtml.includes('BOM Optimizer'), 'Certificate must render BOM Optimizer section');
   assert.ok(certHtml.includes('Deterministic Fix Planner'), 'Certificate must render Fix Planner section');
   assert.ok(certHtml.includes('@media print'), 'Certificate must include print-friendly CSS');
@@ -783,7 +976,7 @@ test('v1.2 Audit Certificate renders boardFingerprint, sign-off ledger, EMC rule
   // Strict BUG-AUD-39 & privacy invariants
   const totalTables = (certHtml.match(/<table\b/g) ?? []).length;
   const wrappedTables = (certHtml.match(/<div class="table-wrap">\s*<table\b/g) ?? []).length;
-  assert.ok(totalTables >= 5, `Expected >= 5 tables in full v1.2 certificate, got ${totalTables}`);
+  assert.ok(totalTables >= 7, `Expected >= 7 tables in full v1.3 certificate, got ${totalTables}`);
   assert.equal(wrappedTables, totalTables, `Every <table> (${totalTables}) must be wrapped in .table-wrap (${wrappedTables})`);
   assert.ok(!certHtml.includes('minmax(320px'));
   assert.ok(!certHtml.includes('minmax(360px'));
@@ -805,13 +998,21 @@ test('v1.2 Audit Certificate renders boardFingerprint, sign-off ledger, EMC rule
   assert.ok(errCert.includes('ERROR · 100/100'), 'Tampered sign-off ledger must escalate verdict to ERROR');
 });
 
-test('v1.2 Portal pages render dynamic MCP tool counts, Studio v4.5, and live formal theorem counts cleanly in ZH & EN', async () => {
+test('v1.2 Portal pages render dynamic MCP tool counts, Studio v4.6, and live formal theorem counts cleanly in ZH & EN', async () => {
   const formalRaw = await readFile(path.join(REPO_ROOT, 'reports', 'formal-verification-certificate.json'), 'utf8');
   const formalCert = parseFormalCertificateJson(formalRaw);
   assert.ok(formalCert, 'reports/formal-verification-certificate.json must parse cleanly');
 
   const dualTotal = MCP_TOOLS.length + 3;
+  assert.equal(MCP_TOOLS.length, 24);
+  assert.equal(dualTotal, 27);
   for (const lang of ['zh', 'en'] as const) {
+    const lbHtml = renderHtmlLeaderboard([], [], undefined, lang);
+    assert.ok(
+      lbHtml.includes(`Dual-MCP · ${dualTotal} Tools · ${MCP_PROMPTS.length} Prompts`),
+      `Leaderboard (${lang}) must render dynamic Dual-MCP · ${dualTotal} Tools · ${MCP_PROMPTS.length} Prompts`,
+    );
+    assert.ok(!lbHtml.includes('Dual-MCP · 21 Tools'), `Leaderboard (${lang}) must not contain stale 21 Tools`);
     const calHtml = renderCalibrationPortalHtml([], TASK_REGISTRY, Object.values(VENDOR_PRESETS), [], formalCert, lang);
     const taskHtml = renderTaskCatalogHtml(TASK_REGISTRY, lang);
 
@@ -820,12 +1021,21 @@ test('v1.2 Portal pages render dynamic MCP tool counts, Studio v4.5, and live fo
     assert.ok(calHtml.includes(`${MCP_TOOLS.length}`), `Calibration (${lang}) must show dynamic MCP tool count`);
     assert.ok(calHtml.includes(`${MCP_RESOURCES.length}`), `Calibration (${lang}) must show dynamic MCP resource count`);
     assert.ok(calHtml.includes(`${MCP_PROMPTS.length}`), `Calibration (${lang}) must show dynamic MCP prompt count`);
-    assert.ok(calHtml.includes('Studio v4.5'), `Calibration (${lang}) must reference Studio v4.5`);
+    assert.ok(calHtml.includes('Studio v4.6'), `Calibration (${lang}) must reference Studio v4.6`);
+    assert.ok(!calHtml.includes('Studio v4.5'), `Calibration (${lang}) must not contain stale Studio v4.5`);
     assert.ok(!calHtml.includes('Studio v4.3'), `Calibration (${lang}) must not contain stale Studio v4.3`);
     assert.ok(
-      calHtml.includes(`${formalCert.summary.leanTheoremsProved} Theorems`) ||
+      calHtml.includes(`Lean 4: ${formalCert.summary.leanTheoremsProved} Theorems`) &&
         calHtml.includes(`Lean4 ${formalCert.summary.leanTheoremsProved} Thm`),
       `Calibration (${lang}) must reflect live Lean theorem count (${formalCert.summary.leanTheoremsProved})`,
+    );
+    assert.ok(
+      calHtml.includes(`Z3: ${formalCert.summary.z3ProofsProved} SMT Proofs`),
+      `Calibration (${lang}) must reflect live Z3 proof count (${formalCert.summary.z3ProofsProved})`,
+    );
+    assert.ok(
+      calHtml.includes(`Hypothesis: ${formalCert.summary.hypothesisSuitesPassed} Suites`),
+      `Calibration (${lang}) must reflect live Hypothesis suite count (${formalCert.summary.hypothesisSuitesPassed})`,
     );
     assert.ok(!calHtml.includes('✅') && !calHtml.includes('❌') && !calHtml.includes('STAGE 0'));
 

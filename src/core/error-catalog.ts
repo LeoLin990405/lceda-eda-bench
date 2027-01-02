@@ -1,6 +1,7 @@
 /**
  * Canonical bilingual catalog of EDA-Bench diagnostic codes & sign-off IDs (INV-SDD-1 pure).
  */
+import { CLOSURE_DIAGNOSTIC_CATALOG } from './error-catalog-closure.js';
 
 export interface DiagnosticRuleTemplate {
   zhTitle: string;
@@ -401,4 +402,5 @@ export const DIAGNOSTIC_CODE_CATALOG: Record<string, DiagnosticRuleTemplate> = {
     zhAction: '结合 3D STEP 装配图核对接口悬伸与外壳净空无干涉后签核。',
     enTitle: 'Mechanical & enclosure clearance sign-off',
   },
+  ...CLOSURE_DIAGNOSTIC_CATALOG,
 };

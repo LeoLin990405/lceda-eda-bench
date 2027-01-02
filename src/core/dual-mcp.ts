@@ -90,7 +90,7 @@ export function buildDualMcpConfigs(opts: {
     '2. [eda-bench] Call `eda_search_jlc_library` to select official JLCEDA Basic Parts with verified 3D models & datasheets.',
     '3. [eda-bench] Call `eda_check_decisions` (`proposedMutation`) BEFORE editing to enforce memfw SHA-256 hardware locks.',
     '4. [lceda-pro] Call `LCEDA-Pro.help` -> `LCEDA-Pro.discover` -> `LCEDA-Pro.call` to perform schematic/PCB edits in JLCEDA Pro.',
-    '5. [eda-bench] Call `eda_verify_board` + `eda_suggest_fixes` + `eda_optimize_bom` + `eda_diff_judge` for L1-L5 judge, physics fix plans, BOM cost savings & regression gate.',
+    '5. [eda-bench] Call `eda_verify_board` + `eda_suggest_fixes` + `eda_optimize_bom` + `eda_check_mechanical_fit` + `eda_check_geometry_tamper` + `eda_diff_judge` for L1-L5 judge, mechanical fit, anti-tamper guard, physics fix plans, BOM savings & regression gate.',
     '6. [eda-bench] Call `eda_export_pcba_pack` / `eda_export_manufacture_pack` to verify sign-off hashes, strip DNP parts, and emit verified JLCPCB release packs.',
   ];
 
@@ -171,7 +171,7 @@ export function buildDualMcpClosedLoopPrompt(projectPath: string, goal: string):
     '',
     'You have TWO complementary MCP servers mounted:',
     '- **Builder (`lceda-pro`)**: `LCEDA-Pro.help`, `LCEDA-Pro.discover`, `LCEDA-Pro.call` for mutating schematics/PCBs.',
-    '- **Deterministic Judge & Guardrail (`eda-bench`)**: 21 verification, library, decision-lock, diff, AOI, BOM optimization, deterministic fix-planning, sign-off & PCBA release tools.',
+    '- **Deterministic Judge & Guardrail (`eda-bench`)**: 24 verification, library, decision-lock, diff, anti-tamper geometry, mechanical fit, closure metrics, AOI, BOM optimization, deterministic fix-planning, sign-off & PCBA release tools (27 combined Dual-MCP tools with `lceda-pro`).',
     '',
     'Mandatory Dual-MCP Execution Protocol:',
     '1. **Baseline & Discovery**: Call `eda_doctor` and `eda_verify_board` (`includePcb: true`, `verifyLcsc: true`) to establish baseline scorecard & BOM.',

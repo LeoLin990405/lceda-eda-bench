@@ -12,7 +12,9 @@ import {
 } from '../core/bom-reconcile.js';
 import type { BoardVisionAnalysis } from '../core/board-vision.js';
 import type { DeterministicFixPlan } from '../core/fix-planner.js';
+import type { MechanicalFitResult } from '../core/mechanical-fit.js';
 import { parseBomCsv, parseJlcNetlist } from '../core/netlist-parser.js';
+import type { PostLayoutPowerDropResult } from '../core/post-layout-parasitics.js';
 import type { SignOffEvaluationResult } from '../core/signoff-ack.js';
 import type { SilkscreenLcscMatch } from '../runners/board-photo-runner.js';
 
@@ -101,6 +103,8 @@ export function extractOptionalAuditExtras(source: unknown): {
   signOffEvaluation?: SignOffEvaluationResult;
   autoBoardAudit?: AutoBoardAuditResult;
   bomOptimization?: BomOptimizationReport;
+  mechanicalFit?: MechanicalFitResult;
+  postLayoutParasitics?: PostLayoutPowerDropResult;
   fixPlan?: DeterministicFixPlan;
 } {
   if (!source || typeof source !== 'object') return {};
@@ -239,13 +243,37 @@ export function extractOptionalAuditExtras(source: unknown): {
     Array.isArray((rec.bomOptimization as Record<string, unknown>).basicSubstitutions)
       ? (rec.bomOptimization as BomOptimizationReport)
       : undefined;
+  const mechanicalFit =
+    rec.mechanicalFit &&
+    typeof rec.mechanicalFit === 'object' &&
+    typeof (rec.mechanicalFit as Record<string, unknown>).status === 'string' &&
+    Array.isArray((rec.mechanicalFit as Record<string, unknown>).items)
+      ? (rec.mechanicalFit as MechanicalFitResult)
+      : undefined;
+  const postLayoutParasitics =
+    rec.postLayoutParasitics &&
+    typeof rec.postLayoutParasitics === 'object' &&
+    typeof (rec.postLayoutParasitics as Record<string, unknown>).status === 'string' &&
+    Array.isArray((rec.postLayoutParasitics as Record<string, unknown>).powerDropChecks)
+      ? (rec.postLayoutParasitics as PostLayoutPowerDropResult)
+      : undefined;
   const fixPlan =
     rec.fixPlan &&
     typeof rec.fixPlan === 'object' &&
     Array.isArray((rec.fixPlan as Record<string, unknown>).actions)
       ? (rec.fixPlan as DeterministicFixPlan)
       : undefined;
-  return { powerTree, fabSignOff, boardFingerprint, signOffEvaluation, autoBoardAudit, bomOptimization, fixPlan };
+  return {
+    powerTree,
+    fabSignOff,
+    boardFingerprint,
+    signOffEvaluation,
+    autoBoardAudit,
+    bomOptimization,
+    mechanicalFit,
+    postLayoutParasitics,
+    fixPlan,
+  };
 }
 
 export interface BoardWorkspaceRecord {
@@ -294,6 +322,8 @@ export interface BoardWorkspaceRecord {
     signOffEvaluation?: SignOffEvaluationResult;
     autoBoardAudit?: AutoBoardAuditResult;
     bomOptimization?: BomOptimizationReport;
+    mechanicalFit?: MechanicalFitResult;
+    postLayoutParasitics?: PostLayoutPowerDropResult;
     fixPlan?: DeterministicFixPlan;
     artifactDirRel?: string;
     certificateUrl: string;
@@ -774,6 +804,8 @@ export async function syncVerifyBoardToStudioWorkspace(
       signOffEvaluation?: SignOffEvaluationResult;
       autoBoardAudit?: AutoBoardAuditResult;
       bomOptimization?: BomOptimizationReport;
+      mechanicalFit?: MechanicalFitResult;
+      postLayoutParasitics?: PostLayoutPowerDropResult;
       fixPlan?: DeterministicFixPlan;
       decisionCheck?: { blocked: boolean; activeRules: number; violationMessages: string[] };
     };
@@ -891,6 +923,8 @@ export async function syncVerifyBoardToStudioWorkspace(
         signOffEvaluation: detail.signOffEvaluation ?? extras.signOffEvaluation,
         autoBoardAudit: detail.autoBoardAudit ?? extras.autoBoardAudit,
         bomOptimization: detail.bomOptimization ?? extras.bomOptimization,
+        mechanicalFit: detail.mechanicalFit ?? extras.mechanicalFit,
+        postLayoutParasitics: detail.postLayoutParasitics ?? extras.postLayoutParasitics,
         fixPlan: detail.fixPlan ?? extras.fixPlan,
         certificateUrl: certUrl,
         ranAt: now,

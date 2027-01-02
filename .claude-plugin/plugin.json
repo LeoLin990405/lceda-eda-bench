@@ -1,7 +1,7 @@
 {
   "name": "eda-bench",
   "version": "1.0.0-rc1",
-  "description": "Deterministic 5-layer 4-state hardware verification (21 MCP tools + 4 resources + 6 prompts), Dual-MCP Synergy (24 tools with lceda-pro), hash-bound human sign-off ledger, verified PCBA release packager, zero-config PCB EMC/PI audit, JLCPCB BOM cost optimizer, physics-grounded fix planner, memfw pre-write decision locks, live LCSC truth, Gerber/DFM/SI/SPICE auditing, and Sim-to-Real AOI for JLCEDA Pro / EasyEDA Pro (.eprj3).",
+  "description": "Deterministic 5-layer 4-state hardware verification (24 MCP tools + 4 resources + 6 prompts), Dual-MCP Synergy (27 tools with lceda-pro), PrimePCB-aligned physical closure (anti-tamper geometry guard, 2.5D/3D mechanical fit, post-layout copper R/L parasitics & return-path continuity, closure metrics), hash-bound human sign-off ledger, verified PCBA release packager, zero-config PCB EMC/PI audit, JLCPCB BOM cost optimizer, physics-grounded fix planner, memfw pre-write decision locks, live LCSC truth, Gerber/DFM/SI/SPICE auditing, and Sim-to-Real AOI for JLCEDA Pro / EasyEDA Pro (.eprj3).",
   "author": {
     "name": "LeoLin990405",
     "url": "https://github.com/LeoLin990405/lceda-eda-bench"

@@ -20,6 +20,7 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
   ['byo-name', 'External BYO agent display name for eval-suite'],
   ['cache', 'Disk cache JSON path for LCSC catalog lookups'],
   ['candidate', 'Candidate run directory or vendor/model selector for compare-runs'],
+  ['ceiling-mm', 'Global enclosure Z-height ceiling in millimetres for check-fit'],
   ['certificate', 'Audit certificate HTML path for PCBA release pack'],
   ['cmd', 'External BYO agent shell command'],
   ['context-mode', 'Context management mode (raw|managed)'],
@@ -31,6 +32,7 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
   ['designator', 'Comma-separated component designators for locate (e.g. R3,U1)'],
   ['doc-kind', 'Target canvas kind for locate (auto|sch|pcb)'],
   ['family', 'Fuzz fault family (auto|value|format|pcb)'],
+  ['fixed', 'Comma-separated mechanically fixed designators for check-geometry (e.g. J1,USB1)'],
   ['from-report', 'Path to report.json to auto-extract findings & markers for locate'],
   ['gerber', 'Gerber ZIP archive path'],
   ['head', 'Head project path for diff-judge'],
@@ -42,6 +44,7 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
   ['limit', 'Maximum number of search results to return'],
   ['max-attempts', 'Maximum repair-loop attempts'],
   ['message', 'Optional toast banner message for locate'],
+  ['min-clearance-mm', 'Minimum connector plug clearance in millimetres for check-fit'],
   ['model', 'Model identifier override'],
   ['net', 'Comma-separated net names for locate (e.g. VDD_3V3,I2C_SDA)'],
   ['netlist', 'Netlist .enet JSON file path for offline BOM optimization'],
@@ -88,6 +91,7 @@ const VALUE_OPTIONS: ReadonlyArray<[string, string]> = [
 
 const BOOLEAN_OPTIONS: ReadonlyArray<[string, string]> = [
   ['audit', 'Run 5-layer hardware audit immediately after KiCad import'],
+  ['auto-lock-connectors', 'Automatically lock connectors and mounting holes (J*/USB*/CN*/CON*/MH*/H*) in check-geometry'],
   ['clear-markers', 'Clear canvas indicator markers, selection, and net highlights in locate'],
   ['fail-on-regression', 'Return non-zero exit code when compare-runs detects a regression'],
   ['headless-probe', 'Allow temporary isolated headless session probe in locate when no GUI window is open'],

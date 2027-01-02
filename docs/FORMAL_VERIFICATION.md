@@ -35,11 +35,11 @@ bash formal/run_formal.sh
 
 | 引擎 | 版本与位置 | 验证对象 | 实测结果 |
 |---|---|---|---|
-| **Lean 4** | `v4.37.1` · [`formal/lean/EdaBenchFormal/JudgeAxioms.lean`](../formal/lean/EdaBenchFormal/JudgeAxioms.lean) | `SPEC-02` 裁判公理（4 态优先级、`INV-EDD-1..4`、去重分数上界 `<= 100`）+ v1.2 哈希绑定签核与 PCBA 放行门禁 5 条安全定理（硬 `FAIL` 永不可豁免、未签核阻断、改板指纹失效、基础设施故障强制退出码 `2`） | **16 条定理全通过 · 0 `sorry` · 零 Mathlib 离线编译** |
-| **Z3 SMT** | `Z3 5.5.0` · [`formal/z3/verify_eda_physics_and_guard.py`](../formal/z3/verify_eda_physics_and_guard.py) | I2C 400kHz 上拉电阻可行域、`T8` LED 过流安全窗口、BOM 降额边界、`memfw` 冲突决策 `UNSAT Core`、Buck 热耗单调性与 $T_J$ 安全界、降额严格度格（`desktop <= strict <= automotive`）单调性、批量 PCBA 成本守恒与摊薄单调性 | **7/7 SMT 证明 PROVED + 精确 UNSAT Core** |
+| **Lean 4** | `v4.37.1` · [`formal/lean/EdaBenchFormal/JudgeAxioms.lean`](../formal/lean/EdaBenchFormal/JudgeAxioms.lean) | `SPEC-02` 裁判公理（4 态优先级、`INV-EDD-1..4`、去重分数上界 `<= 100`）+ v1.2 哈希绑定签核与 PCBA 放行门禁安全公理（硬 `FAIL` 永不可豁免、未签核阻断、改板指纹失效、基础设施故障强制退出码 `2`）+ **v1.3 物理设计闭环安全公理**（受保护几何篡改永不 `PASS`、3D 干涉或净空不足必阻断 `fitPassed`、同层回流禁跨层跃迁、闭环指标 `ERROR` 分母隔离） | **20 条定理全通过 · 0 `sorry` · 零 Mathlib 离线编译** |
+| **Z3 SMT** | `Z3 5.5.0` · [`formal/z3/verify_eda_physics_and_guard.py`](../formal/z3/verify_eda_physics_and_guard.py) | I2C 400kHz 上拉电阻可行域、`T8` LED 过流安全窗口、BOM 降额边界、`memfw` 冲突决策 `UNSAT Core`、Buck 热耗单调性与 $T_J$ 安全界、降额严格度格（`desktop <= strict <= automotive`）单调性、批量 PCBA 成本守恒与摊薄单调性 + **v1.3 `Z3-PHYS-08` 铜皮走线电阻 $R=\rho(T)L/(W\cdot t)$ 单调性与布板后回路压降 + `Z3-FIT-09` 3D 干涉体积等价与接插件净空档位格单调性** | **9/9 SMT 证明 PROVED + 精确 UNSAT Core** |
 | **Quint** | `v0.35.1` · [`formal/quint/conductor_repair.qnt`](../formal/quint/conductor_repair.qnt) | Conductor 自动回滚修复循环 + 无头 CLI 会话池 + `eval-suite --resume` 断点缓存协议 | **2,000 条随机轨迹 × 12 步 · 0 违规（~55ms）** |
 | **TLA+ TLC** | `TLC2` · [`formal/tla/ConductorRepair.tla`](../formal/tla/ConductorRepair.tla) | 对上述状态机的全状态空间穷举 BFS 模型检验（7 条安全不变量，含 `NoRegressionPromotion`） | **1,285 状态生成 / 141 去重状态 / 深度 7 · 0 错误** |
-| **Hypothesis** | `v6.179.0` · [`formal/hypothesis/test_dist_refinement.py`](../formal/hypothesis/test_dist_refinement.py) | 针对真实编译产物 `dist/`（Node.js 子进程桥接）的规范-代码精化性质检验（含 `signoff-ack` / `bom-optimizer` / `fix-planner` / `auto-board-rules` 实测模糊校验） | **14/14 性质套件 PASS** |
+| **Hypothesis** | `v6.179.0` · [`formal/hypothesis/test_dist_refinement.py`](../formal/hypothesis/test_dist_refinement.py) | 针对真实编译产物 `dist/`（Node.js 子进程桥接）的规范-代码精化性质检验（含 `signoff-ack` / `bom-optimizer` / `fix-planner` / `auto-board-rules` 与 **v1.3 `geometry-guard` / `mechanical-fit` / `post-layout-parasitics` / `closure-metrics`** 实测模糊校验） | **18/18 性质套件 PASS（~1,920+ 自动生成对抗用例）** |
 
 ---
 

@@ -1,4 +1,6 @@
+import { captureProtectedGeometrySnapshot, detectProtectedGeometryTampering, type GeometryTamperResult } from './geometry-guard.js';
 import type { ParsedNetlist } from './netlist-parser.js';
+import type { ParsedPcbGeometry } from './pcb-layout-quality.js';
 import type { JudgeReport, LayerId, Verdict } from './types.js';
 
 export type DiffGateVerdict = 'IMPROVED' | 'PASS_UNCHANGED' | 'REGRESSION' | 'ERROR';
@@ -69,6 +71,9 @@ export interface HardwareDiffInput {
   headNetlist?: ParsedNetlist | null;
   immutableDesignators?: string[];
   includePcb?: boolean;
+  basePcb?: ParsedPcbGeometry | null;
+  headPcb?: ParsedPcbGeometry | null;
+  lockFixedConnectors?: boolean;
   timestamp?: string;
 }
 
@@ -96,6 +101,7 @@ export interface HardwareDiffReport {
   modifiedNets: NetModification[];
   immutableViolations: ImmutableDriftViolation[];
   pcbDelta: PcbDiffDelta;
+  geometryTamper?: GeometryTamperResult;
 }
 
 const VERDICT_RANK: Record<Verdict, number> = {
@@ -320,6 +326,12 @@ export function computeHardwareDiff(input: HardwareDiffInput): HardwareDiffRepor
     headPnpBytes: numMetric(headReport, 'L4_TOPOLOGY_BOM', 'pcbPickAndPlaceBytes'),
   };
 
+  const snapOpts = { fixedDesignators: input.immutableDesignators, autoLockConnectors: input.lockFixedConnectors };
+  const geometryTamper =
+    input.basePcb && input.headPcb
+      ? detectProtectedGeometryTampering(captureProtectedGeometrySnapshot(input.basePcb, snapOpts), captureProtectedGeometrySnapshot(input.headPcb, snapOpts))
+      : undefined;
+
   // Gate Verdict (4-state: ERROR > REGRESSION > IMPROVED > PASS_UNCHANGED)
   const scoreDelta = headReport.score - baseReport.score;
   const newErrors = newFindings.filter((f) => f.severity === 'error');
@@ -348,6 +360,9 @@ export function computeHardwareDiff(input: HardwareDiffInput): HardwareDiffRepor
       gateReasons.push(
         `PCB quality regressed (DRC delta=${pcbDelta.pcbDrcDelta}, ratlines delta=${pcbDelta.ratlineDelta}, missing footprints delta=${pcbDelta.missingFootprintDelta}).`,
       );
+    }
+    if (geometryTamper && geometryTamper.tamperCount > 0) {
+      gateReasons.push(`Protected geometry tampered: ${geometryTamper.summary}`);
     }
 
     if (gateReasons.length > 0) {
@@ -397,5 +412,6 @@ export function computeHardwareDiff(input: HardwareDiffInput): HardwareDiffRepor
     modifiedNets,
     immutableViolations,
     pcbDelta,
+    ...(geometryTamper ? { geometryTamper } : {}),
   };
 }

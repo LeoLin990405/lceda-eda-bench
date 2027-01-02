@@ -186,6 +186,12 @@ node dist/cli.js import-kicad \
   node dist/cli.js optimize-bom --project <board.eprj3|dir> --qty 5,20,100
   node dist/cli.js suggest-fixes --report runs/audit-check/audit-summary.json --profile strict
   ```
+- **PrimePCB-Aligned Physical Closure, Anti-Tamper Geometry Guard & Mechanical Fit**:
+  ```bash
+  node dist/cli.js check-geometry --base <v1.eprj3|dir> --head <v2.eprj3|dir> --fixed J1,USB1 --auto-lock-connectors
+  node dist/cli.js check-fit --project <board.eprj3|dir> --ceiling-mm 8.0 --profile strict
+  node dist/cli.js closure-metrics --runs-dir runs/m3a --out reports/closure-metrics.md
+  ```
 - **Firmware `pins.h` ↔ Schematic Netlist Pin Check**:
   ```bash
   node dist/cli.js check-pins --project <board.eprj3|dir> --contract <pins.h|pin-contract.json> --out runs/check-pins

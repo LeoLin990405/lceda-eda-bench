@@ -22,8 +22,13 @@ import {
   type GerberScene,
 } from '../core/gerber-primitives.js';
 import { evaluateLcscPartTruth, normalizeLcscCode, type LcscTruthResult } from '../core/lcsc-truth.js';
-import { parseEpcb2Geometry } from '../core/pcb-layout-quality.js';
+import { evaluateMechanicalFit, type MechanicalFitResult } from '../core/mechanical-fit.js';
+import { parseEpcb2Geometry, type ParsedPcbGeometry } from '../core/pcb-layout-quality.js';
 import { parseEpcb2StackupSummary, type PcbStackupSummary } from '../core/pcb-stackup.js';
+import {
+  evaluatePostRoutePowerDrop,
+  type PostLayoutPowerDropResult,
+} from '../core/post-layout-parasitics.js';
 import type { PowerTreeNode } from '../core/power-tree.js';
 import {
   evaluateSignOffAgainstFabGate,
@@ -140,6 +145,8 @@ export interface AuditSummaryRecord {
   signOffEvaluation?: SignOffEvaluationResult;
   autoBoardAudit?: AutoBoardAuditResult;
   bomOptimization?: BomOptimizationReport;
+  mechanicalFit?: MechanicalFitResult;
+  postLayoutParasitics?: PostLayoutPowerDropResult;
   fixPlan?: DeterministicFixPlan;
 }
 
@@ -154,6 +161,9 @@ export interface AuditProjectResult {
   signOffEvaluation?: SignOffEvaluationResult | null;
   autoBoardAudit?: AutoBoardAuditResult | null;
   bomOptimization?: BomOptimizationReport | null;
+  mechanicalFit?: MechanicalFitResult | null;
+  postLayoutParasitics?: PostLayoutPowerDropResult | null;
+  pcbGeometry?: ParsedPcbGeometry | null;
   fixPlan?: DeterministicFixPlan | null;
 }
 
@@ -490,10 +500,18 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     if (!ledgerVer.valid) signOffLedgerTampered = true;
   }
 
-  let autoBoardAudit: AutoBoardAuditResult | null = null;
-  if (sandboxEpcbText !== null && parsedNetlist) {
+  let pcbGeometry: ParsedPcbGeometry | null = null;
+  if (sandboxEpcbText !== null) {
     try {
-      const pcbGeometry = parseEpcb2Geometry(sandboxEpcbText);
+      pcbGeometry = parseEpcb2Geometry(sandboxEpcbText);
+    } catch {
+      pcbGeometry = null;
+    }
+  }
+
+  let autoBoardAudit: AutoBoardAuditResult | null = null;
+  if (pcbGeometry && parsedNetlist) {
+    try {
       autoBoardAudit = evaluateAutoBoardRules({
         netlist: parsedNetlist,
         pcb: pcbGeometry,
@@ -508,6 +526,40 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
       );
     } catch {
       autoBoardAudit = null;
+    }
+  }
+
+  let mechanicalFit: MechanicalFitResult | null = null;
+  let postLayoutParasitics: PostLayoutPowerDropResult | null = null;
+  if (pcbGeometry) {
+    try {
+      mechanicalFit = evaluateMechanicalFit({
+        pcb: pcbGeometry,
+        netlist: parsedNetlist,
+        profile: activeProfile,
+      });
+      await mkdir(path.join(outDir, 'artifacts'), { recursive: true });
+      await writeFile(
+        path.join(outDir, 'artifacts', 'mechanical-fit.json'),
+        `${JSON.stringify(mechanicalFit, null, 2)}\n`,
+        'utf8',
+      );
+    } catch {
+      mechanicalFit = null;
+    }
+    try {
+      postLayoutParasitics = evaluatePostRoutePowerDrop({
+        pcb: pcbGeometry,
+        stackup: pcbStackup,
+      });
+      await mkdir(path.join(outDir, 'artifacts'), { recursive: true });
+      await writeFile(
+        path.join(outDir, 'artifacts', 'post-layout-parasitics.json'),
+        `${JSON.stringify(postLayoutParasitics, null, 2)}\n`,
+        'utf8',
+      );
+    } catch {
+      postLayoutParasitics = null;
     }
   }
 
@@ -564,6 +616,30 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
   for (const f of bomOptimization?.findings ?? []) {
     if (f.code === 'BOM_OPT_BASIC_DROPIN' || f.code === 'BOM_OPT_CONSOLIDATE') continue;
     pushFixFinding({ layer: 'BOM_OPTIMIZER', severity: f.severity, code: f.code, message: f.message, location: f.location });
+  }
+  for (let i = 0; i < (mechanicalFit?.findings.length ?? 0); i++) {
+    const f = mechanicalFit!.findings[i]!;
+    const item = mechanicalFit!.items[i];
+    pushFixFinding({
+      layer: 'MECHANICAL_FIT',
+      severity: f.severity,
+      code: f.code,
+      message: f.message,
+      location: f.location,
+      designator: item?.designator,
+      measuredMm: item?.measuredMm,
+      limitMm: item?.limitMm,
+    });
+  }
+  for (const f of postLayoutParasitics?.findings ?? []) {
+    pushFixFinding({
+      layer: 'POST_LAYOUT_PI',
+      severity: f.severity,
+      code: f.code,
+      message: f.message,
+      location: f.location,
+      net: f.location,
+    });
   }
   const fixPlan: DeterministicFixPlan = buildDeterministicFixPlan({
     findings: fixFindings,
@@ -637,6 +713,8 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     signOffEvaluation,
     autoBoardAudit,
     bomOptimization,
+    mechanicalFit,
+    postLayoutParasitics,
     fixPlan,
     gerberScene,
     gerberStackup,
@@ -688,6 +766,8 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     ...(signOffEvaluation ? { signOffEvaluation } : {}),
     ...(autoBoardAudit ? { autoBoardAudit } : {}),
     ...(bomOptimization ? { bomOptimization } : {}),
+    ...(mechanicalFit ? { mechanicalFit } : {}),
+    ...(postLayoutParasitics ? { postLayoutParasitics } : {}),
     fixPlan,
   };
 
@@ -709,6 +789,9 @@ export async function auditProject(opts: AuditProjectOptions): Promise<AuditProj
     signOffEvaluation,
     autoBoardAudit,
     bomOptimization,
+    mechanicalFit,
+    postLayoutParasitics,
+    pcbGeometry,
     fixPlan,
   };
 }

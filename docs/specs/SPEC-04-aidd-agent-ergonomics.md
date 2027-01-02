@@ -8,7 +8,7 @@
 ## 1. AIDD Invariants (`INV-AIDD`)
 
 - **INV-AIDD-1 (Machine-Readable CLI Contract)**:
-  - Every data-returning CLI subcommand (`doctor`, `list-tasks`, `list-vendors`, `judge`, `verify-oracle`, `verify-ledger`, `edd-eval`, `run-model`, `run-byo`, `report`, `signoff`, `export-pcba-pack`, `verify-pcba-pack`, `optimize-bom`, `suggest-fixes`) MUST write clean UTF-8 JSON to `stdout` with zero ANSI escape sequences and zero interactive prompts.
+  - Every data-returning CLI subcommand (`doctor`, `list-tasks`, `list-vendors`, `judge`, `verify-oracle`, `verify-ledger`, `edd-eval`, `run-model`, `run-byo`, `report`, `signoff`, `export-pcba-pack`, `verify-pcba-pack`, `optimize-bom`, `suggest-fixes`, `check-geometry`, `check-fit`, `closure-metrics`) MUST write clean UTF-8 JSON to `stdout` with zero ANSI escape sequences and zero interactive prompts.
   - Exit codes are strictly standardized: `0 = PASS / OK`, `1 = FAIL / calibration failed / NEEDS_SIGN_OFF blocked`, `2 = ERROR / INCONCLUSIVE / tampered ledger / invalid args`.
 - **INV-AIDD-2 (Bounded Modular Cognitive Load & Audited Dependencies)**:
   - No single domain module under `src/core/`, `src/eval/`, `src/ledger/`, `src/drivers/`, or `src/judge/` may exceed **420 LOC** (enforced mechanically by `src/test/sdd-architecture.test.ts` to prevent god-file drift).

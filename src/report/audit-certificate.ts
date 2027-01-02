@@ -12,7 +12,9 @@ import type { DeratingProfile, FabSignOffGateResult } from '../core/fab-verify.j
 import type { DeterministicFixPlan } from '../core/fix-planner.js';
 import type { BoardViolationMarker, GerberScene } from '../core/gerber-primitives.js';
 import type { LcscTruthResult } from '../core/lcsc-truth.js';
+import type { MechanicalFitResult } from '../core/mechanical-fit.js';
 import type { PcbStackupSummary } from '../core/pcb-stackup.js';
+import type { PostLayoutPowerDropResult } from '../core/post-layout-parasitics.js';
 import type { PowerTreeNode } from '../core/power-tree.js';
 import type { SignOffEvaluationResult } from '../core/signoff-ack.js';
 import type { TracespaceStackupResult } from '../core/tracespace-render.js';
@@ -120,6 +122,8 @@ export interface AuditCertificateInput {
   signOffEvaluation?: SignOffEvaluationResult | null;
   autoBoardAudit?: AutoBoardAuditResult | null;
   bomOptimization?: BomOptimizationReport | null;
+  mechanicalFit?: MechanicalFitResult | null;
+  postLayoutParasitics?: PostLayoutPowerDropResult | null;
   fixPlan?: DeterministicFixPlan | null;
   gerberScene?: GerberScene | null;
   gerberStackup?: TracespaceStackupResult | null;
@@ -149,6 +153,8 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
     signOffEvaluation,
     autoBoardAudit,
     bomOptimization,
+    mechanicalFit,
+    postLayoutParasitics,
     fixPlan,
     gerberScene,
     gerberStackup,
@@ -478,6 +484,128 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
       </section>`
     : '';
 
+  const mechKindLabel = (kind: string): string => {
+    switch (kind) {
+      case 'height':
+        return '高度超限';
+      case 'connector_interference':
+        return '接插件干涉';
+      case 'connector_clearance':
+        return '接插件净空不足';
+      case 'board_edge_overhang':
+        return '板边悬伸';
+      default:
+        return kind;
+    }
+  };
+  const mechanicalFitSection =
+    mechanicalFit && mechanicalFit.status !== 'SKIPPED'
+      ? `<section class="panel">
+        <h2>3D 机械装配与接插件净空体检（Mechanical Fit · ${esc(mechanicalFit.profile)}）</h2>
+        <p class="sub">已校验 <strong>${mechanicalFit.componentsAnalyzed}</strong> 颗器件与 <strong>${mechanicalFit.connectorsChecked}</strong> 个接插件插拔通道，限高违规 ${mechanicalFit.heightViolations} 处、干涉/净空不足 ${mechanicalFit.interferenceCount} 处（${esc(mechanicalFit.profile)} 档位）。</p>
+        ${mechanicalFit.summary ? `<details class="raw-log-fold"><summary>查看原始机械体检摘要</summary><pre class="raw-log-pre">${esc(mechanicalFit.summary)}</pre></details>` : ''}
+        <div class="kpis" style="margin:12px 0 14px;">
+          <div class="kpi"><div class="lbl">3D 装配裁决</div><div class="val">${esc(mechanicalFit.status)}</div></div>
+          <div class="kpi"><div class="lbl">核检器件 / 接插件</div><div class="val">${mechanicalFit.componentsAnalyzed} / ${mechanicalFit.connectorsChecked}</div></div>
+          <div class="kpi"><div class="lbl">限高违规</div><div class="val">${mechanicalFit.heightViolations}</div></div>
+          <div class="kpi"><div class="lbl">干涉 / 净空不足</div><div class="val">${mechanicalFit.interferenceCount}</div></div>
+        </div>
+        ${
+          mechanicalFit.items.length > 0
+            ? `<div class="table-wrap"><table><thead><tr><th>类型</th><th>位号</th><th>区域 / 相邻件</th><th>层</th><th>实测</th><th>限值</th><th>干涉体积</th></tr></thead>
+               <tbody>${mechanicalFit.items
+                 .slice(0, 24)
+                 .map(
+                   (it) =>
+                     `<tr><td><span class="badge ${it.kind === 'board_edge_overhang' ? 'badge-warn' : 'badge-fail'}">${esc(mechKindLabel(it.kind))}</span></td><td><strong>${esc(it.designator)}</strong></td><td class="sub">${esc(it.neighborDesignator ?? it.zoneId ?? '—')}</td><td><code>L${it.layerId}</code></td><td>${it.measuredMm.toFixed(3)} mm</td><td>${it.limitMm.toFixed(3)} mm</td><td>${typeof it.overlapVolumeMm3 === 'number' ? `${it.overlapVolumeMm3.toFixed(3)} mm&sup3;` : '—'}</td></tr>`,
+                 )
+                 .join('')}</tbody></table></div>`
+            : ''
+        }
+        ${
+          mechanicalFit.findings.length > 0
+            ? `<h3 style="margin:14px 0 6px;font-size:14.5px;">机械装配检出明细（${mechanicalFit.findings.length}）</h3>
+               <div class="diag-list">${mechanicalFit.findings
+                 .slice(0, 16)
+                 .map((f) =>
+                   renderExplainedDiagnosticHtml(
+                     {
+                       code: f.code,
+                       layer: 'MECHANICAL_FIT',
+                       severity: f.severity,
+                       location: f.location,
+                       message: f.message,
+                     },
+                     'zh',
+                   ),
+                 )
+                 .join('')}</div>`
+            : '<p class="sub" style="margin-top:8px;">3D 限高包络、接插件插拔净空与板边悬伸体检全部通过。</p>'
+        }
+      </section>`
+      : '';
+
+  const postLayoutSection = (() => {
+    if (!postLayoutParasitics || postLayoutParasitics.status === 'SKIPPED') return '';
+    const checks = postLayoutParasitics.powerDropChecks;
+    const netList = Object.values(postLayoutParasitics.netParasitics);
+    const maxIrMv = checks.length > 0 ? Math.max(...checks.map((c) => c.irDropMv)) : 0;
+    const maxIndNh = checks.length > 0 ? Math.max(...checks.map((c) => c.loopInductanceNh)) : 0;
+    const topNets = [...netList]
+      .sort((a, b) => b.seriesResistanceOhm - a.seriesResistanceOhm)
+      .slice(0, 12);
+    return `<section class="panel">
+        <h2>布板后铜皮寄生参数与电源 IR 压降审计（Post-Layout Parasitics &amp; PI）</h2>
+        <p class="sub">已提取 <strong>${netList.length}</strong> 条网络铜皮/过孔寄生 R/L，评估 <strong>${checks.length}</strong> 条电源回路，最大环路压降 ${checks.length > 0 ? `${maxIrMv.toFixed(2)} mV` : '—'}，最大环路寄生电感 ${checks.length > 0 ? `${maxIndNh.toFixed(2)} nH` : '—'}。</p>
+        ${postLayoutParasitics.summary ? `<details class="raw-log-fold"><summary>查看原始后仿真摘要</summary><pre class="raw-log-pre">${esc(postLayoutParasitics.summary)}</pre></details>` : ''}
+        <div class="kpis" style="margin:12px 0 14px;">
+          <div class="kpi"><div class="lbl">后仿真 PI 裁决</div><div class="val">${esc(postLayoutParasitics.status)}</div></div>
+          <div class="kpi"><div class="lbl">电源回路 / 提取网络</div><div class="val">${checks.length} / ${netList.length}</div></div>
+          <div class="kpi"><div class="lbl">最大环路 IR 压降</div><div class="val">${checks.length > 0 ? `${maxIrMv.toFixed(2)} mV` : '—'}</div></div>
+          <div class="kpi"><div class="lbl">最大环路电感</div><div class="val">${checks.length > 0 ? `${maxIndNh.toFixed(2)} nH` : '—'}</div></div>
+        </div>
+        ${
+          checks.length > 0
+            ? `<div class="table-wrap"><table><thead><tr><th>电源轨</th><th>回流地</th><th>负载电流</th><th>环路电阻</th><th>环路电感</th><th>IR 压降</th><th>压降占比</th><th>状态</th></tr></thead>
+               <tbody>${checks
+                 .map(
+                   (c) =>
+                     `<tr><td><strong>${esc(c.powerNet)}</strong></td><td class="sub"><code>${esc(c.returnNet)}</code></td><td>${c.loadCurrentA.toFixed(2)} A</td><td>${(c.loopResistanceOhm * 1000).toFixed(2)} m&Omega;</td><td>${c.loopInductanceNh.toFixed(2)} nH</td><td><strong>${c.irDropMv.toFixed(2)} mV</strong></td><td>${c.irDropPct !== null ? `${c.irDropPct.toFixed(2)}%` : '—'}</td><td><span class="badge ${c.status === 'PASS' ? 'badge-pass' : c.status === 'FAIL' ? 'badge-fail' : 'badge-warn'}">${esc(c.status)}</span></td></tr>`,
+                 )
+                 .join('')}</tbody></table></div>`
+            : topNets.length > 0
+              ? `<div class="table-wrap"><table><thead><tr><th>提取网络</th><th>铜线段</th><th>总长度</th><th>最窄线宽</th><th>过孔数</th><th>串联电阻</th><th>串联电感</th><th>铜厚</th></tr></thead>
+                 <tbody>${topNets
+                   .map(
+                     (n) =>
+                       `<tr><td><code>${esc(n.netName)}</code></td><td>${n.segmentCount}</td><td>${n.totalLengthMm.toFixed(2)} mm</td><td>${n.minWidthMm.toFixed(3)} mm</td><td>${n.viaCount}</td><td>${(n.seriesResistanceOhm * 1000).toFixed(2)} m&Omega;</td><td>${n.seriesInductanceNh.toFixed(2)} nH</td><td>${n.copperThicknessUm} &mu;m</td></tr>`,
+                   )
+                   .join('')}</tbody></table></div>`
+              : ''
+        }
+        ${
+          postLayoutParasitics.findings.length > 0
+            ? `<h3 style="margin:14px 0 6px;font-size:14.5px;">后仿真寄生检出明细（${postLayoutParasitics.findings.length}）</h3>
+               <div class="diag-list">${postLayoutParasitics.findings
+                 .slice(0, 16)
+                 .map((f) =>
+                   renderExplainedDiagnosticHtml(
+                     {
+                       code: f.code,
+                       layer: 'POST_LAYOUT_PI',
+                       severity: f.severity,
+                       location: f.location,
+                       message: f.message,
+                     },
+                     'zh',
+                   ),
+                 )
+                 .join('')}</div>`
+            : '<p class="sub" style="margin-top:8px;">全部电源回路直流 IR 压降与寄生环路电感均在安全预算内。</p>'
+        }
+      </section>`;
+  })();
+
   const bomOptSection = bomOptimization
     ? `<section class="panel">
         <h2>嘉立创 SMT 换料降本与供应链优化（BOM Optimizer）</h2>
@@ -770,6 +898,10 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
   ${fabSignOffSection}
 
   ${autoBoardSection}
+
+  ${mechanicalFitSection}
+
+  ${postLayoutSection}
 
   ${bomOptSection}
 

@@ -75,13 +75,15 @@ cert = {
     "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "allPassed": bool(
         int(sorry_count) == 0
-        and int(theorem_count) >= 16
+        and int(theorem_count) >= 20
         and z3_data.get("allProved")
-        and int(z3_data.get("provedCount", 0)) >= 7
+        and int(z3_data.get("provedCount", 0)) >= 9
         and quint_ok
         and tlc_ok
+        and tlc_m is not None
+        and int(tlc_m.group(1)) >= 1285
         and hyp_m is not None
-        and hyp_passed >= 14
+        and hyp_passed >= 18
         and hyp_passed == hyp_total
     ),
     "summary": {
@@ -120,6 +122,10 @@ cert = {
                 "board_hash_change_invalidates_signoff (v1.2 SHA-256 fingerprint binding)",
                 "signoff_cannot_waive_hard_fail (v1.2 non-waivable hard FAIL/ERROR)",
                 "infra_error_maps_to_exit_code_2 (v1.2 INV-AIDD-1 exit code 2)",
+                "geometry_tamper_always_fails_closure (v1.3 PrimePCB geometry tamper -> never PASS)",
+                "mechanical_interference_blocks_fit (v1.3 3D overlap or gap < minClearance -> fitPassed = false)",
+                "same_layer_return_forbids_layer_hop (v1.3 requireSameLayer && layerTransitions > 0 -> returnPathPassed = false)",
+                "error_excluded_from_closure_denominators (v1.3 INV-EDD-1..3 closure denominator isolation)",
             ],
         },
         {
@@ -171,7 +177,7 @@ cert = {
             "version": "Hypothesis + pytest on compiled Node.js dist/",
             "target": "formal/hypothesis/test_dist_refinement.py",
             "status": "PASSED" if hyp_m and hyp_passed == hyp_total else "FAILED",
-            "metric": f"{hyp_passed}/{hyp_total} property & parity suites (~1,440+ generated cases)",
+            "metric": f"{hyp_passed}/{hyp_total} property & parity suites (~1,920+ generated cases)",
             "invariants": [
                 "aggregateVerdict & computeDeterministicScore [0, 100] + Lean weight/half-up parity",
                 "computeEddConfusionMetrics 4-state isolation + Lean FF/PF/PP/FP cell parity",
@@ -182,6 +188,10 @@ cert = {
                 "computeBatchPcbaCost & optimizeBomForJlcpcb cost conservation, amortization & safety rejections",
                 "nearestE24Ohm, nextStandardVoltageV, computeI2cPullupTargetOhm & buildDeterministicFixPlan determinism",
                 "computeIpc2221ClearanceMm monotonicity/layer ordering & evaluateAutoBoardRules SKIPPED safety",
+                "captureProtectedGeometrySnapshot & detectProtectedGeometryTampering rigid 2D/90-deg invariance vs pad shrinking",
+                "evaluateMechanicalFit 3D overlap volume, opposite-side non-interference & profile clearance lattice",
+                "computeCopperSegmentParasitics & evaluateReturnPathContinuity monotonicity and same-layer hop rejection",
+                "computeClosureMetrics [0, 100] bounds, pass@k >= avg@k >= repeatableAllK & ERROR denominator isolation",
             ],
         },
     ],

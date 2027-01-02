@@ -118,8 +118,25 @@ test('INV-SDD-3: bidirectional 1:1 export contract parity between SPEC-01, expec
       ],
     ],
     ['../core/pcb-stackup.js', ['parseEpcb2StackupSummary']],
+    ['../core/geometry-guard.js', ['captureProtectedGeometrySnapshot', 'detectProtectedGeometryTampering']],
+    [
+      '../core/mechanical-fit.js',
+      ['boxEdgeDistanceMm', 'inferComponentHeightMm', 'detectConnectorMatingZones', 'evaluateMechanicalFit'],
+    ],
+    [
+      '../core/post-layout-parasitics.js',
+      [
+        'computeCopperSegmentParasitics',
+        'extractNetTraceParasitics',
+        'evaluatePostRoutePowerDrop',
+        'injectParasiticsIntoActivePowerDeck',
+        'traceGroundReturnPath',
+        'evaluateReturnPathContinuity',
+      ],
+    ],
     ['../core/kicad-bridge.js', ['normalizeConvertedEpcb2', 'normalizeConvertedEsch2']],
     ['../core/error-catalog.js', ['DIAGNOSTIC_CODE_CATALOG', 'LAYER_ZH_NAMES']],
+    ['../core/error-catalog-closure.js', ['CLOSURE_DIAGNOSTIC_CATALOG']],
     [
       '../core/error-explainer.js',
       [
@@ -359,6 +376,10 @@ test('INV-SDD-3: bidirectional 1:1 export contract parity between SPEC-01, expec
       ],
     ],
     ['../eval/edd-metrics.js', ['computeEddConfusionMetrics', 'computeLatencyPercentiles', 'buildVendorLeaderboard']],
+    [
+      '../eval/closure-metrics.js',
+      ['computeClosureMetrics', 'buildVendorClosureLeaderboard', 'renderClosureMetricsMarkdown'],
+    ],
     ['../eval/scorecard.js', ['renderEddScorecardMarkdown']],
     [
       '../eval/suite-profiles.js',

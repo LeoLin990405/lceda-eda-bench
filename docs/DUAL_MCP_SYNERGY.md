@@ -9,9 +9,9 @@
 | MCP Server | 角色定位 | 暴露能力 | 核心职责 |
 |---|---|---|---|
 | **`lceda-pro --mcp stdio`**（官方） | **Builder / 动手执行器** | 3 Tools：`LCEDA-Pro.help`、`LCEDA-Pro.discover`、`LCEDA-Pro.call` | 放器件、改原理图/PCB、调用编辑器底层命令 |
-| **`eda-bench mcp`**（本项目） | **Judge / 确定性裁判与护栏** | **21 Tools + 4 Resources + 6 Prompts** | 五层四态审计、SHA-256 防篡改账本、`memfw` 改前防误改拦截、PR Diff 门禁、双源官方器件库检索、全套 9 类制造包导出、哈希绑定人工签核与已验签 PCBA 投板包（`#19 eda_export_pcba_pack`）、嘉立创批量 BOM 优化（`#20 eda_optimize_bom`）、确定性物理修复规划（`#21 eda_suggest_fixes`）、单反实板光学 BOM 核销、原生 `.eext` 扩展管理、双模型对比、画布交叉探针定位与 Skill A/B 实测（`#18 eda_eval_skill`） |
+| **`eda-bench mcp`**（本项目） | **Judge / 确定性裁判与护栏** | **24 Tools + 4 Resources + 6 Prompts** | 五层四态审计、SHA-256 防篡改账本、`memfw` 改前防误改拦截、PR Diff 门禁、双源官方器件库检索、全套 9 类制造包导出、哈希绑定人工签核与已验签 PCBA 投板包（`#19 eda_export_pcba_pack`）、嘉立创批量 BOM 优化（`#20 eda_optimize_bom`）、确定性物理修复规划（`#21 eda_suggest_fixes`）、PrimePCB 对齐物理闭环三工具（`#22 eda_check_geometry_tamper` 防篡改几何守卫、`#23 eda_check_mechanical_fit` 2.5D/3D 限高与接插件装配、`#24 eda_closure_metrics` 物理闭环指标与排行榜）、单反实板光学 BOM 核销、原生 `.eext` 扩展管理、双模型对比、画布交叉探针定位与 Skill A/B 实测（`#18 eda_eval_skill`） |
 
-两者**命名空间零冲突**（`LCEDA-Pro.*` vs `eda_*`，**Dual-MCP 共 24 工具**），挂载在同一个 Claude Code / Cursor / Codex / OpenCode / Antigravity 会话里，天然形成**「选料与 BOM 优化 → 改前锁校验 → 官方 MCP 动手 → 五层确定性裁判与物理修复计划 → 哈希签核与已验签 PCBA 投板包交付」**的闭环。
+两者**命名空间零冲突**（`LCEDA-Pro.*` vs `eda_*`，**Dual-MCP 共 27 工具**），挂载在同一个 Claude Code / Cursor / Codex / OpenCode / Antigravity 会话里，天然形成**「选料与 BOM 优化 → 改前锁校验 → 官方 MCP 动手 → 防篡改与五层物理闭环裁判/修复计划 → 哈希签核与已验签 PCBA 投板包交付」**的闭环。
 
 ## 2. 一键挂载配置与实机自检命令
 

@@ -1,4 +1,4 @@
-# EDA-Bench MCP Server Reference (21 Tools · 4 Resources · 6 Prompts)
+# EDA-Bench MCP Server Reference (24 Tools · 4 Resources · 6 Prompts)
 
 EDA-Bench ships an official `@modelcontextprotocol/sdk` stdio server (`node dist/cli.js mcp`) supporting both **NDJSON** (standard MCP) and **Content-Length** (LSP-style) JSON-RPC 2.0 framing.
 
@@ -34,7 +34,7 @@ args = ["/abs/path/to/lceda-eda-bench/dist/cli.js", "mcp"]
 
 ---
 
-## Tools Reference (21 Tools)
+## Tools Reference (24 Tools)
 
 ### 1. `eda_doctor`
 Detects local `lceda-pro` / `easyeda-pro`, CLI version, bridge mode (`HALF_OFFLINE` / `ONLINE`), and leaked headless CLI sessions.
@@ -56,7 +56,7 @@ Task-agnostic L1–L5 audit in an isolated sandbox (never mutates source files).
   - `profile?: "desktop" | "strict" | "automotive"` — optional reliability derating profile for Fab Sign-Off Gate (default: `"desktop"`)
   - `signOffStorePath?: string` — optional SHA-256 hash-chained `.eda-bench/signoffs.jsonl` ledger path
   - `outDir?: string` — directory for `report.json`, `events.jsonl`, `artifacts/`, `audit-certificate.html`
-- **Key Output Fields**: `summary` (`verdict`, `score`, `boardFingerprint`, `signOffEvaluation`, `autoBoardAudit`, `bomOptimization`, `fixPlan`, `ledgerVerified`, `certificateHtmlPath`), `layers[]`, `health`, `powerTree`, `fabSignOff`, `artifacts`.
+- **Key Output Fields**: `summary` (`verdict`, `score`, `boardFingerprint`, `signOffEvaluation`, `autoBoardAudit`, `bomOptimization`, `fixPlan`, `ledgerVerified`, `certificateHtmlPath`), `layers[]`, `health`, `powerTree`, `fabSignOff`, `mechanicalFit`, `postLayoutParasitics`, `artifacts`.
 
 ### 4. `eda_judge_task`
 Judges a `.eprj3` against a specific benchmark task spec (`PASS | FAIL | INCONCLUSIVE | ERROR`).
@@ -226,12 +226,37 @@ Runs the JLCPCB batch PCBA cost & Basic-library optimizer (`[5, 20, 100]` batch 
 - **Key Output Fields**: `dnpExcludedCount`, `beforeBatchCosts`, `afterBatchCosts`, `maxEstimatedSavingsUsd`, `basicSubstitutions[]`, `consolidations[]`, `supplyRisks[]`, `riskLevel`, `findings[]`, `summary`.
 
 ### 21. `eda_suggest_fixes`
-Runs the deterministic physics-grounded Hardware Fix Planner (`buildDeterministicFixPlan`), converting L1–L5 Judge, Fab Sign-Off, Auto-Board EMC/PI, and BOM Optimizer findings into exact numerical fixes (IPC-2221B copper width, E24 I2C pull-ups, standard capacitor voltage & SMD resistor power tiers) with plain Chinese steps and structured Agent patch intents.
+Runs the deterministic physics-grounded Hardware Fix Planner (`buildDeterministicFixPlan`), converting L1–L5 Judge, Fab Sign-Off, Auto-Board EMC/PI, Mechanical Fit, Post-Layout PI, Geometry Guard, and BOM Optimizer findings into exact numerical fixes (IPC-2221B copper width, E24 I2C pull-ups, standard capacitor voltage & SMD resistor power tiers) with plain Chinese steps and structured Agent patch intents.
 - **Arguments**:
   - `reportPath?: string` — path to `report.json` or `audit-summary.json`
   - `findings?: Array<{ severity, code, message, location?, designator?, net?, measuredMm?, limitMm?, xMm?, yMm? }>` — optional inline findings array
   - `profile?: "desktop" | "strict" | "automotive"` — derating profile (default `"desktop"`)
 - **Key Output Fields**: `profile`, `totalActions`, `countsByPriority`, `autoApplicableCount`, `summaryZh`, `actions[]` (`id`, `priority`, `sourceCode`, `targetKind`, `targetRef`, `titleZh`, `stepsZh[]`, `formula?`, `recommendedValue?`, `locateTarget?`, `agentPatchIntent`).
+
+### 22. `eda_check_geometry_tamper`
+Anti-Tampering Protected Geometry Guard: compares baseline vs head `.epcb2` PCB snapshots (rotation-invariant pads, courtyards, board outline, fixed connectors, and silkscreen) to catch silent footprint/outline tampering ("False-Green Illusion").
+- **Arguments**:
+  - `baseProjectPath: string` (**required**) — baseline `.eprj3`, `.epcb2`, or project directory
+  - `headProjectPath: string` (**required**) — candidate (head) `.eprj3`, `.epcb2`, or project directory
+  - `fixedDesignators?: string[]` — mechanically fixed component designators whose coordinates/angles must not move (e.g. `["J1", "USB1"]`)
+  - `autoLockConnectors?: boolean` — automatically lock connectors and mounting holes (`J*`/`USB*`/`CN*`/`CON*`/`MH*`/`H*`)
+- **Key Output Fields**: `basePcbPath`, `headPcbPath`, `passed`, `tamperCount`, `outlineChanged`, `tamperedDesignators[]`, `fixedMovedDesignators[]`, `silkDeletedDesignators[]`, `findings[]`, `summary`. Sets `isError: true` when `passed === false`.
+
+### 23. `eda_check_mechanical_fit`
+Pure 2.5D/3D Mechanical Assembly & Connector Keepout Auditor: evaluates PCB component Z-heights against enclosure ceilings, connector plug mating-envelope interference/clearance, and board-edge overhang.
+- **Arguments**:
+  - `projectPath: string` (**required**) — `.eprj3`, `.epcb2`, or project directory
+  - `enclosureCeilingMm?: number` — optional global mechanical enclosure Z-height ceiling in millimetres
+  - `minPlugClearanceMm?: number` — optional minimum connector plug edge-to-edge clearance in millimetres
+  - `profile?: "desktop" | "strict" | "automotive"` — reliability profile controlling default plug clearances (default `"desktop"`)
+- **Key Output Fields**: `projectPath`, `pcbPath`, `netlistPath`, `status` (`"PASS" | "WARN" | "FAIL" | "SKIPPED"`), `passed`, `profile`, `componentsAnalyzed`, `connectorsChecked`, `heightViolations`, `interferenceCount`, `items[]`, `findings[]`, `summary`. Sets `isError: true` when `status === "FAIL"`.
+
+### 24. `eda_closure_metrics`
+Computes PrimePCB-aligned Physical Closure Metrics (`pass@1`, `avg@K`, `pass@K`, repeatable `all@K`, Post-DRC Cliff rate, False-Green self-report rate, 6 failure dimensions) and vendor leaderboard across trial JSON reports under `runsDir` with strict 4-state `ERROR`/`INCONCLUSIVE` denominator isolation.
+- **Arguments**:
+  - `runsDir: string` (**required**) — directory containing trial JSON reports (`trial-summary.json`, `report.json`, or `ClosureTrialRecord` JSON files)
+  - `outMarkdownPath?: string` — optional output file path to write the rendered Closure Metrics Markdown report
+- **Key Output Fields**: `runsDir`, `filesScanned`, `trialCount`, `metrics` (`totalTrials`, `decisiveTrials`, `overallPassRatePct`, `passAt1Pct`, `avgAtKPct`, `passAtKPct`, `repeatableAllKPct`, `postDrcCliffRatePct`, `falseGreenRatePct`, `failureDimensionCounts`), `leaderboard[]`, `outMarkdownPath?`.
 
 ---
 

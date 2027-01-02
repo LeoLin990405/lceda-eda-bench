@@ -1,7 +1,7 @@
 """
 EDA-Bench Z3 SMT Formal Verifier (Physics Boundaries + Guardrail Conflict Synthesis + PCBA Cost).
 
-Proves 7 machine-checked SMT theorems directly anchored to EDA-Bench tasks, memfw guard, & v1.2 engines:
+Proves 9 machine-checked SMT theorems directly anchored to EDA-Bench tasks, memfw guard, v1.2, & v1.3 physical closure engines:
   1. I2C 400 kHz Fast-Mode Pull-Up Feasible Window (R_min sink current vs R_max rise time)
   2. LED Overcurrent Safety Window & Counterexample/Fix Synthesis (T8-sim-i2c-led-overcurrent)
   3. BOM Component Derating Boundary Soundness (Cap V_rated >= 1.5*V_work, Res P_diss <= 0.5*P_rated)
@@ -9,6 +9,8 @@ Proves 7 machine-checked SMT theorems directly anchored to EDA-Bench tasks, memf
   5. Buck Converter Dissipation Pdiss = Pout*(1/eta - 1) Monotonicity & Junction Thermal Safety
   6. Derating Profile Lattice Monotonicity (desktop <= strict <= automotive)
   7. Batch PCBA Cost Conservation, Strict Per-Board Amortization & Non-Negative Basic-Swap Savings
+  8. Copper Trace Resistance R = rho(T)*L/(W*t) Monotonicity & Post-Layout Loop IR Drop
+  9. 3D Mechanical Overlap Volume Equivalence & Connector Clearance Lattice Monotonicity
 """
 import json
 import sys
@@ -349,6 +351,188 @@ def proof_7_batch_pcba_cost_conservation_and_amortization() -> dict:
     }
 
 
+def proof_8_copper_trace_resistance_and_ir_drop() -> dict:
+    # Matches computeCopperSegmentParasitics & evaluatePostRoutePowerDrop in src/core/post-layout-parasitics.ts:
+    #   rho(T) = 1.68e-8 * (1 + 0.00393 * (T - 20))
+    #   (W * t) * R = rho(T) * L  for L > 0, W > 0, t > 0, T >= 20
+    #   dV = I * (R_pwr + R_gnd)
+    rho_20 = z3.Q(168, 10**10)
+    alpha = z3.Q(393, 10**5)
+
+    def rho_of(temp):
+        return rho_20 * (1 + alpha * (temp - 20))
+
+    L, L1, L2 = z3.Reals("L L1 L2")
+    W, W1, W2 = z3.Reals("W W1 W2")
+    t, t1, t2 = z3.Reals("t t1 t2")
+    T, T1, T2 = z3.Reals("T T1 T2")
+    R, R1, R2 = z3.Reals("R R1 R2")
+    I, R_gnd = z3.Reals("I_load R_gnd")
+
+    # 8a. Strict positivity: L > 0, W > 0, t > 0, T >= 20 => R > 0
+    s_pos = z3.Solver()
+    s_pos.add(L > 0, W > 0, t > 0, T >= 20, (W * t) * R == rho_of(T) * L, z3.Not(R > 0))
+    assert s_pos.check() == z3.unsat, "Copper trace resistance must be strictly positive"
+
+    # 8b. Strict monotonicity in length L (0 < L1 < L2 => R(L2) > R(L1))
+    s_len = z3.Solver()
+    s_len.add(
+        L1 > 0, L2 > L1, W > 0, t > 0, T >= 20,
+        (W * t) * R1 == rho_of(T) * L1,
+        (W * t) * R2 == rho_of(T) * L2,
+        z3.Not(R2 > R1),
+    )
+    assert s_len.check() == z3.unsat, "Copper resistance must strictly increase with length L"
+
+    # 8c. Strict monotonicity in temperature T >= 20 (20 <= T1 < T2 => R(T2) > R(T1))
+    s_temp = z3.Solver()
+    s_temp.add(
+        L > 0, W > 0, t > 0, T1 >= 20, T2 > T1,
+        (W * t) * R1 == rho_of(T1) * L,
+        (W * t) * R2 == rho_of(T2) * L,
+        z3.Not(R2 > R1),
+    )
+    assert s_temp.check() == z3.unsat, "Copper resistance must strictly increase with temperature T"
+
+    # 8d. Strict monotonicity in inverse width 1/W (0 < W1 < W2 => R(W1) > R(W2))
+    s_width = z3.Solver()
+    s_width.add(
+        L > 0, W1 > 0, W2 > W1, t > 0, T >= 20,
+        (W1 * t) * R1 == rho_of(T) * L,
+        (W2 * t) * R2 == rho_of(T) * L,
+        z3.Not(R1 > R2),
+    )
+    assert s_width.check() == z3.unsat, "Narrower trace width must strictly increase resistance"
+
+    # 8e. Strict monotonicity in inverse thickness 1/t (0 < t1 < t2 => R(t1) > R(t2))
+    s_thick = z3.Solver()
+    s_thick.add(
+        L > 0, W > 0, t1 > 0, t2 > t1, T >= 20,
+        (W * t1) * R1 == rho_of(T) * L,
+        (W * t2) * R2 == rho_of(T) * L,
+        z3.Not(R1 > R2),
+    )
+    assert s_thick.check() == z3.unsat, "Thinner copper must strictly increase resistance"
+
+    # 8f. Post-layout loop IR drop dV = I * (R_pwr + R_gnd) strictly increases when trace narrows
+    dv_narrow = I * (R1 + R_gnd)
+    dv_wide = I * (R2 + R_gnd)
+    s_ir = z3.Solver()
+    s_ir.add(
+        I > 0, R_gnd >= 0, L > 0, W1 > 0, W2 > W1, t > 0, T >= 20,
+        (W1 * t) * R1 == rho_of(T) * L,
+        (W2 * t) * R2 == rho_of(T) * L,
+        z3.Not(dv_narrow > dv_wide),
+    )
+    assert s_ir.check() == z3.unsat, "Post-layout loop IR drop must strictly increase when trace narrows"
+
+    # 8g. Concrete engineering witness vs narrow-trace IR-drop violation (L=100mm, 1oz=35um, T=25C, I=1A, limit=150mV)
+    l_100mm = z3.Q(100, 1000)
+    t_1oz = z3.Q(35, 10**6)
+    max_dv = z3.Q(150, 1000)
+    s_wide_ok = z3.Solver()
+    s_wide_ok.add(
+        W == z3.Q(1, 1000),  # 1.0 mm trace -> ~48.9 mV <= 150 mV
+        (W * t_1oz) * R == rho_of(25) * l_100mm,
+        R <= max_dv,
+    )
+    assert s_wide_ok.check() == z3.sat, "1.0mm 1oz 100mm trace @ 1A must satisfy 150mV IR drop limit"
+
+    s_narrow_bad = z3.Solver()
+    s_narrow_bad.add(
+        W == z3.Q(15, 10**5),  # 0.15 mm trace -> ~326.3 mV > 150 mV
+        (W * t_1oz) * R == rho_of(25) * l_100mm,
+        R <= max_dv,
+    )
+    assert s_narrow_bad.check() == z3.unsat, "0.15mm 1oz 100mm trace @ 1A must violate 150mV IR drop limit"
+
+    return {
+        "id": "Z3-PHYS-08",
+        "name": "Copper Trace Resistance R=rho(T)*L/(W*t) Monotonicity & Post-Layout Loop IR Drop",
+        "status": "PROVED",
+        "rho20COhmM": 1.68e-8,
+        "tempcoPerC": 0.00393,
+        "verifiedMonotonicAxes": ["length_L", "temperature_T", "inv_width_1/W", "inv_thickness_1/t", "loop_ir_drop_dV"],
+        "concreteWitness100mm1Oz1A": {"safeWidthMm": 1.0, "rejectedNarrowWidthMm": 0.15, "limitMv": 150.0},
+    }
+
+
+def proof_9_mechanical_fit_overlap_and_clearance_lattice() -> dict:
+    # Matches src/core/mechanical-fit.ts:
+    #   V = dx * dy * min(hA, hB) > 0  <=>  dx > 0 && dy > 0 && hA > 0 && hB > 0 (on non-negative extents)
+    #   PROFILE_MIN_PLUG_CLEARANCE_MM: desktop 0.30 <= strict 0.40 <= automotive 0.50
+    dx, dy, hA, hB = z3.Reals("dx dy hA hB")
+    min_h = z3.If(hA <= hB, hA, hB)
+    vol = dx * dy * min_h
+
+    # 9a. Exact iff for 3D overlap volume V = dx * dy * min(hA, hB) > 0
+    s_vol = z3.Solver()
+    s_vol.add(
+        dx >= 0, dy >= 0, hA >= 0, hB >= 0,
+        z3.Not((vol > 0) == z3.And(dx > 0, dy > 0, hA > 0, hB > 0)),
+    )
+    assert s_vol.check() == z3.unsat, "3D overlap volume > 0 iff dx>0, dy>0, hA>0, hB>0 failed"
+
+    # 9b. Box-coordinate overlap equivalence: positive 2D box overlap & positive heights <=> V_box > 0
+    ax1, ax2, ay1, ay2 = z3.Reals("ax1 ax2 ay1 ay2")
+    bx1, bx2, by1, by2 = z3.Reals("bx1 bx2 by1 by2")
+    ox_raw = z3.If(ax2 <= bx2, ax2, bx2) - z3.If(ax1 >= bx1, ax1, bx1)
+    oy_raw = z3.If(ay2 <= by2, ay2, by2) - z3.If(ay1 >= by1, ay1, by1)
+    ox = z3.If(ox_raw > 0, ox_raw, z3.Q(0, 1))
+    oy = z3.If(oy_raw > 0, oy_raw, z3.Q(0, 1))
+    vol_box = ox * oy * min_h
+    s_box = z3.Solver()
+    s_box.add(
+        ax1 < ax2, ay1 < ay2, bx1 < bx2, by1 < by2,
+        hA > 0, hB > 0,
+        z3.Not((vol_box > 0) == z3.And(ox_raw > 0, oy_raw > 0)),
+    )
+    assert s_box.check() == z3.unsat, "Box-coordinate 3D overlap volume equivalence failed"
+
+    # 9c. Connector clearance lattice monotonicity: automotive (0.50) => strict (0.40) => desktop (0.30)
+    gap, h_comp, h_ceil = z3.Reals("gap_mm h_comp_mm h_ceil_mm")
+    c_desktop = z3.Q(30, 100)
+    c_strict = z3.Q(40, 100)
+    c_auto = z3.Q(50, 100)
+    fit_domain = z3.And(dx >= 0, dy >= 0, hA >= 0, hB >= 0, gap >= 0, h_comp >= 0, h_ceil >= 0)
+
+    fit_desktop = z3.And(vol == 0, gap >= c_desktop, h_comp <= h_ceil)
+    fit_strict = z3.And(vol == 0, gap >= c_strict, h_comp <= h_ceil)
+    fit_auto = z3.And(vol == 0, gap >= c_auto, h_comp <= h_ceil)
+
+    s_auto_impl = z3.Solver()
+    s_auto_impl.add(fit_domain, fit_auto, z3.Not(z3.And(fit_strict, fit_desktop)))
+    assert s_auto_impl.check() == z3.unsat, "automotive fit must imply strict and desktop fit"
+
+    s_strict_impl = z3.Solver()
+    s_strict_impl.add(fit_domain, fit_strict, z3.Not(fit_desktop))
+    assert s_strict_impl.check() == z3.unsat, "strict fit must imply desktop fit"
+
+    # 9d. Strict separation witnesses: 0.35mm passes desktop/fails strict; 0.45mm passes strict/fails automotive
+    s_sep1 = z3.Solver()
+    s_sep1.add(
+        fit_domain, dx == 0, dy == 0, hA == 1, hB == 1, h_comp == 1, h_ceil == 5,
+        gap == z3.Q(35, 100), fit_desktop, z3.Not(fit_strict),
+    )
+    assert s_sep1.check() == z3.sat, "Must witness desktop-pass / strict-fail at 0.35mm gap"
+
+    s_sep2 = z3.Solver()
+    s_sep2.add(
+        fit_domain, dx == 0, dy == 0, hA == 1, hB == 1, h_comp == 1, h_ceil == 5,
+        gap == z3.Q(45, 100), fit_strict, z3.Not(fit_auto),
+    )
+    assert s_sep2.check() == z3.sat, "Must witness strict-pass / automotive-fail at 0.45mm gap"
+
+    return {
+        "id": "Z3-FIT-09",
+        "name": "3D Overlap Volume Equivalence & Connector Clearance Lattice Monotonicity",
+        "status": "PROVED",
+        "connectorClearanceMm": {"desktop": 0.3, "strict": 0.4, "automotive": 0.5},
+        "overlapVolumeIffProved": True,
+        "strictSeparationWitnessedMm": [0.35, 0.45],
+    }
+
+
 def main() -> int:
     proofs = [
         proof_1_i2c_pullup_window(),
@@ -358,6 +542,8 @@ def main() -> int:
         proof_5_buck_dissipation_and_thermal_safety(),
         proof_6_derating_profile_lattice_monotonicity(),
         proof_7_batch_pcba_cost_conservation_and_amortization(),
+        proof_8_copper_trace_resistance_and_ir_drop(),
+        proof_9_mechanical_fit_overlap_and_clearance_lattice(),
     ]
     out = {
         "engine": "z3-smt",
