@@ -83,7 +83,7 @@ function parseFastTestCommand(scriptCmd) {
   if (!tokens.includes('--test')) {
     throw new Error(`Expected scripts["test:fast"] to invoke "node --test ...", got: ${scriptCmd}`);
   }
-  const testFiles = tokens.filter((t) => !t.startsWith('-') && t.endsWith('.js'));
+  const testFiles = tokens.filter((t) => !t.startsWith('-') && (t.endsWith('.js') || t.endsWith('.mjs')));
   if (testFiles.length === 0) {
     throw new Error(`No compiled test files found in scripts["test:fast"]: ${scriptCmd}`);
   }
@@ -148,7 +148,11 @@ async function main() {
   const { nodeArgs, testFiles } = parseFastTestCommand(pkg.scripts?.['test:fast']);
 
   // Verify build artifacts exist before timing
-  for (const rel of testFiles) {
+  const { FAST_GATE_TEST_FILES } = await import('./fast-suite.mjs').catch(() => ({ FAST_GATE_TEST_FILES: [] }));
+  const filesToCheck = testFiles.includes('scripts/fast-suite.mjs') && FAST_GATE_TEST_FILES.length > 0
+    ? FAST_GATE_TEST_FILES
+    : testFiles;
+  for (const rel of filesToCheck) {
     try {
       await access(path.join(REPO_ROOT, rel));
     } catch {
@@ -172,7 +176,7 @@ async function main() {
     mode: reportOnly ? 'report-only' : 'enforced',
     platform: process.platform,
     nodeVersion: process.version,
-    fileCount: testFiles.length,
+    fileCount: filesToCheck.length,
     tests: stats.total,
     pass: stats.pass,
     fail: stats.fail,
@@ -201,7 +205,7 @@ async function main() {
       : 'PASS';
 
   console.log(
-    `[fast-gate] ${statusTag} | wall=${run.elapsedMs.toFixed(1)} ms (${elapsedSec.toFixed(3)} s)${runnerLabel} | ${modeLabel} | ${countLabel} | files=${testFiles.length} | platform=${process.platform}`,
+    `[fast-gate] ${statusTag} | wall=${run.elapsedMs.toFixed(1)} ms (${elapsedSec.toFixed(3)} s)${runnerLabel} | ${modeLabel} | ${countLabel} | files=${filesToCheck.length} | platform=${process.platform}`,
   );
 
   if (emitJson) {
