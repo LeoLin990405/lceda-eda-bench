@@ -1,4 +1,4 @@
-import { access, copyFile, mkdir, readdir, readFile } from 'node:fs/promises';
+import { access, copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { Hono } from 'hono';
 import { z } from 'zod';
@@ -325,6 +325,10 @@ function buildAuditSummaryFromWorkspace(
     ...(physReasons?.length ? { physicalBlockingReasons: physReasons } : {}),
     ...(la.returnPathStatus ? { returnPathStatus: la.returnPathStatus } : {}),
     ...(la.artifactWriteErrors?.length ? { artifactWriteErrors: la.artifactWriteErrors } : {}),
+    ...(la.waveformAvailable !== undefined ? { waveformAvailable: la.waveformAvailable } : {}),
+    ...(la.autoSimEngine ? { autoSimEngine: la.autoSimEngine } : {}),
+    ...(la.autoSimInfraError !== undefined ? { autoSimInfraError: la.autoSimInfraError } : {}),
+    ...(la.autoSimCleanupWarning ? { autoSimCleanupWarning: la.autoSimCleanupWarning } : {}),
     score: la.score,
     failureMode: 'NONE',
     totalDurationMs: 0,
@@ -821,7 +825,18 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
         const extractedBom = await extractBoardTruthBomFromArtifacts(artDir);
         const topSvg = (await fileExists(path.join(artDir, 'pcb-top.svg'))) ? toRunUrl(path.join(artDir, 'pcb-top.svg')) : ws.truth.topSvgUrl;
         const botSvg = (await fileExists(path.join(artDir, 'pcb-bottom.svg'))) ? toRunUrl(path.join(artDir, 'pcb-bottom.svg')) : ws.truth.bottomSvgUrl;
-        const waveSvg = (await fileExists(path.join(artDir, 'waveform.svg'))) ? toRunUrl(path.join(artDir, 'waveform.svg')) : undefined;
+        const hasFreshWave = Boolean(
+          resAudit.summary.waveformAvailable || resAudit.report.artifacts.waveformSvgPath,
+        );
+        const waveSvg =
+          hasFreshWave && (await fileExists(path.join(artDir, 'waveform.svg')))
+            ? toRunUrl(path.join(artDir, 'waveform.svg'))
+            : undefined;
+        if (!waveSvg && (resAudit.summary.waveformAvailable === false || resAudit.summary.autoSimInfraError === true)) {
+          await rm(path.join(deps.runsDir, 'studio-workspaces', 'artifacts', ws.id, 'waveform.svg'), {
+            force: true,
+          }).catch(() => {});
+        }
         const certUrl = toRunUrl(resAudit.summary.certificateHtmlPath);
 
         const lcscRaw = (await fileExists(path.join(artDir, 'lcsc-truth.json')))
@@ -878,6 +893,10 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           physicalGateStatus: auditExtras.physicalGateStatus,
           physicalBlockingReasons: auditExtras.physicalBlockingReasons,
           artifactWriteErrors: auditExtras.artifactWriteErrors,
+          waveformAvailable: resAudit.summary.waveformAvailable ?? auditExtras.waveformAvailable,
+          autoSimEngine: resAudit.summary.autoSimEngine ?? auditExtras.autoSimEngine,
+          autoSimInfraError: resAudit.summary.autoSimInfraError ?? auditExtras.autoSimInfraError,
+          autoSimCleanupWarning: resAudit.summary.autoSimCleanupWarning ?? auditExtras.autoSimCleanupWarning,
           fixPlan: auditExtras.fixPlan,
           artifactDirRel: path.relative(deps.runsDir, artDir).split(path.sep).join('/'),
           certificateUrl: certUrl,

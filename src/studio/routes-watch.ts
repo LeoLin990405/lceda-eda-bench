@@ -1,4 +1,4 @@
-import { access, readFile } from 'node:fs/promises';
+import { access, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
@@ -204,10 +204,24 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
               const botSvg = (await fileExists(path.join(artDir, 'pcb-bottom.svg')))
                 ? toRunUrl(path.join(artDir, 'pcb-bottom.svg'))
                 : fresh.truth.bottomSvgUrl;
-              const waveSvg = (await fileExists(path.join(artDir, 'waveform.svg')))
-                ? toRunUrl(path.join(artDir, 'waveform.svg'))
-                : fresh.truth.waveformSvgUrl;
-              const certUrl = toRunUrl(ev.result.audit.summary.certificateHtmlPath);
+              const auditSummary = ev.result.audit.summary;
+              const hasFreshWave = Boolean(
+                auditSummary.waveformAvailable || ev.result.audit.report.artifacts.waveformSvgPath,
+              );
+              const explicitlyNoWave =
+                auditSummary.waveformAvailable === false || auditSummary.autoSimInfraError === true;
+              const waveSvg =
+                hasFreshWave && (await fileExists(path.join(artDir, 'waveform.svg')))
+                  ? toRunUrl(path.join(artDir, 'waveform.svg'))
+                  : explicitlyNoWave
+                    ? undefined
+                    : fresh.truth.waveformSvgUrl;
+              if (explicitlyNoWave && !waveSvg) {
+                await rm(path.join(deps.runsDir, 'studio-workspaces', 'artifacts', fresh.id, 'waveform.svg'), {
+                  force: true,
+                }).catch(() => {});
+              }
+              const certUrl = toRunUrl(auditSummary.certificateHtmlPath);
               const lcscRaw = (await fileExists(path.join(artDir, 'lcsc-truth.json')))
                 ? (JSON.parse(await readFile(path.join(artDir, 'lcsc-truth.json'), 'utf8').catch(() => 'null')) as Record<string, unknown> | null)
                 : null;
@@ -221,11 +235,11 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
                 extractedAt: now,
               };
               fresh.latestAudit = {
-                verdict: ev.result.audit.summary.verdict,
-                score: ev.result.audit.summary.score,
-                componentCount: ev.result.audit.summary.componentCount,
-                netCount: ev.result.audit.summary.netCount,
-                ledgerVerified: ev.result.audit.summary.ledgerVerified,
+                verdict: auditSummary.verdict,
+                score: auditSummary.score,
+                componentCount: auditSummary.componentCount,
+                netCount: auditSummary.netCount,
+                ledgerVerified: auditSummary.ledgerVerified,
                 failingLayers: ev.result.snapshot.failingLayers,
                 layers: ev.result.audit.report.layers.map((l) => ({
                   layer: l.layer,
@@ -239,6 +253,10 @@ export function registerWatchRoutes(app: Hono, deps: WatchRouteDeps): StudioWatc
                   })),
                 })),
                 lcscSummary: lcscRaw,
+                waveformAvailable: auditSummary.waveformAvailable,
+                autoSimEngine: auditSummary.autoSimEngine,
+                autoSimInfraError: auditSummary.autoSimInfraError,
+                autoSimCleanupWarning: auditSummary.autoSimCleanupWarning,
                 certificateUrl: certUrl,
                 ranAt: now,
               };

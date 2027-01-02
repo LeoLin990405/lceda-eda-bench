@@ -13,21 +13,9 @@ export interface DeratingProfileConfig {
 }
 
 export const DERATING_PROFILES: Record<DeratingProfile, DeratingProfileConfig> = {
-  desktop: {
-    profile: 'desktop', label: 'Desktop / Commercial',
-    capVoltageMultiplier: 1.5, resistorPowerLimitRatio: 0.5, resistorPowerLimitPct: 50,
-    maxJunctionTempC: 105, requireMlccDcBiasSignOff: false,
-  },
-  strict: {
-    profile: 'strict', label: 'Industrial / Strict',
-    capVoltageMultiplier: 2.0, resistorPowerLimitRatio: 0.4, resistorPowerLimitPct: 40,
-    maxJunctionTempC: 85, requireMlccDcBiasSignOff: true,
-  },
-  automotive: {
-    profile: 'automotive', label: 'Automotive / High-Rel',
-    capVoltageMultiplier: 2.5, resistorPowerLimitRatio: 0.3, resistorPowerLimitPct: 30,
-    maxJunctionTempC: 75, requireMlccDcBiasSignOff: true,
-  },
+  desktop: { profile: 'desktop', label: 'Desktop / Commercial', capVoltageMultiplier: 1.5, resistorPowerLimitRatio: 0.5, resistorPowerLimitPct: 50, maxJunctionTempC: 105, requireMlccDcBiasSignOff: false },
+  strict: { profile: 'strict', label: 'Industrial / Strict', capVoltageMultiplier: 2.0, resistorPowerLimitRatio: 0.4, resistorPowerLimitPct: 40, maxJunctionTempC: 85, requireMlccDcBiasSignOff: true },
+  automotive: { profile: 'automotive', label: 'Automotive / High-Rel', capVoltageMultiplier: 2.5, resistorPowerLimitRatio: 0.3, resistorPowerLimitPct: 30, maxJunctionTempC: 75, requireMlccDcBiasSignOff: true },
 };
 
 export interface FabChecklistItem { item: string; status: 'PASS' | 'WARN' | 'FAIL' | 'SIGN_OFF'; detail: string; }
@@ -51,6 +39,12 @@ export interface FabSignOffGateResult {
   nonOrthogonalRotations: NonOrthogonalRotationItem[]; polarizedRotationDrifts: PolarizedRotationDriftGroup[];
   checklist: FabChecklistItem[]; humanSignOffItems: HumanSignOffItem[];
   findings: DfmFinding[]; summary: string;
+}
+
+export interface BomPnpCoverageResult {
+  ok: boolean; mountableBomDesignators: string[]; mountablePnpDesignators: string[];
+  uncoveredPnpDesignators: string[]; duplicateBomDesignators: string[]; duplicatePnpDesignators: string[];
+  invalidBomDesignators: string[]; invalidPnpDesignators: string[]; blankBomRowCount: number; errors: string[];
 }
 
 export interface ModelPhysicsPrediction { metric: string; designator?: string; claimedValue: number; unit: string; }
@@ -80,6 +74,7 @@ const SI_SCALE: Record<string, number> = { p: 1e-12, n: 1e-9, u: 1e-6, µ: 1e-6,
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 const normDes = (d: string): string => d.trim().toUpperCase();
+const cmpAscii = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const normAngle = (deg: number): number => (((Math.round(deg * 100) / 100) % 360) + 360) % 360;
 const isNonOrthogonal = (deg: number): boolean => { const r = normAngle(deg) % 90; return Math.min(r, 90 - r) > 0.5; };
 const isPolarizedPart = (des: string, fp: string, val: string, desc: string): boolean =>
@@ -117,44 +112,75 @@ function parseUnit(raw: string): { scale: number; base: string } {
   return m ? { scale: SI_SCALE[m[1] ?? ''] ?? 1, base: m[2]!.toLowerCase() } : { scale: 1, base: t.toLowerCase() };
 }
 
-/**
- * Pure Zero-Failure Fabrication & Explicit Human Sign-Off Gate (SPEC-01 / INV-SDD-1).
- * Evaluates DNP isolation, SMT rotation & polarity drift, Excellon G85 slots,
- * JLCPCB free-prototype eligibility, derating profile ceilings, and human sign-off ledger.
- */
+/** Pure mountable BOM-vs-PnP designator coverage & conflict validator (DNP/grouped-BOM/hand-solder aware). */
+export function validateMountableBomPnpCoverage(
+  bomRows: BomRow[], pnpRows: Array<{ designator: string }>, dnpDesignators?: Iterable<string>,
+): BomPnpCoverageResult {
+  const dnpSet = new Set([...(dnpDesignators ?? [])].map((d) => normDes(d)).filter(Boolean));
+  const seenBom = new Set<string>(), mountBom = new Set<string>(), dupBom = new Set<string>(), invalidBom = new Set<string>();
+  const seenPnp = new Set<string>(), mountPnp: string[] = [], dupPnp = new Set<string>(), invalidPnp = new Set<string>();
+  let blankBomRowCount = 0;
+  for (const row of bomRows) {
+    const nonEmpty = row.designators.map((d) => d.trim()).filter(Boolean);
+    if (nonEmpty.length === 0) { blankBomRowCount++; continue; }
+    for (const t of nonEmpty) {
+      if (!VALID_DES_RE.test(t)) { invalidBom.add(t); continue; }
+      const k = normDes(t);
+      if (seenBom.has(k)) dupBom.add(t); else { seenBom.add(k); if (!dnpSet.has(k)) mountBom.add(k); }
+    }
+  }
+  for (const row of pnpRows) {
+    const t = row.designator.trim();
+    if (!t) { invalidPnp.add('<blank>'); continue; }
+    if (!VALID_DES_RE.test(t)) { invalidPnp.add(t); continue; }
+    const k = normDes(t);
+    if (dnpSet.has(k)) continue;
+    if (seenPnp.has(k)) dupPnp.add(t); else { seenPnp.add(k); mountPnp.push(k); }
+  }
+  const mountableBomDesignators = [...mountBom].sort(cmpAscii), mountablePnpDesignators = [...mountPnp].sort(cmpAscii);
+  const uncoveredPnpDesignators = mountablePnpDesignators.filter((k) => !mountBom.has(k));
+  const duplicateBomDesignators = [...dupBom].sort(cmpAscii), duplicatePnpDesignators = [...dupPnp].sort(cmpAscii);
+  const invalidBomDesignators = [...invalidBom].sort(cmpAscii), invalidPnpDesignators = [...invalidPnp].sort(cmpAscii);
+  const errors: string[] = [];
+  if (invalidBomDesignators.length) errors.push(`BOM contains malformed designator(s): ${invalidBomDesignators.join(', ')}.`);
+  if (invalidPnpDesignators.length) errors.push(`Pick&Place contains malformed/blank designator(s): ${invalidPnpDesignators.join(', ')}.`);
+  if (uncoveredPnpDesignators.length) errors.push(`Mountable Pick&Place designator(s) missing from mountable BOM: ${uncoveredPnpDesignators.join(', ')}.`);
+  if (duplicateBomDesignators.length) errors.push(`Duplicate/conflicting BOM designator(s): ${duplicateBomDesignators.join(', ')}.`);
+  if (duplicatePnpDesignators.length) errors.push(`Duplicate Pick&Place designator(s): ${duplicatePnpDesignators.join(', ')}.`);
+  return {
+    ok: errors.length === 0, mountableBomDesignators, mountablePnpDesignators, uncoveredPnpDesignators,
+    duplicateBomDesignators, duplicatePnpDesignators, invalidBomDesignators, invalidPnpDesignators, blankBomRowCount, errors,
+  };
+}
+
+/** Pure Zero-Failure Fabrication & Explicit Human Sign-Off Gate (SPEC-01 / INV-SDD-1). */
 export function evaluateFabSignOffGate(input: FabSignOffGateInput): FabSignOffGateResult {
   const profile: DeratingProfile = input.profile ?? 'desktop';
   const profileConfig = DERATING_PROFILES[profile];
-  const findings: DfmFinding[] = [];
-  const checklist: FabChecklistItem[] = [];
-  const humanSignOffItems: HumanSignOffItem[] = [];
+  const findings: DfmFinding[] = [], checklist: FabChecklistItem[] = [], humanSignOffItems: HumanSignOffItem[] = [];
   const compMap = new Map<string, ParsedComponent>();
   for (const c of input.netlist?.componentsByDesignator.values() ?? []) compMap.set(normDes(c.designator), c);
 
   const dnpSet = collectDnpDesignators(input.netlist, input.bom);
 
-  // 0. Required PCBA BOM Artifact Presence & Mountable Consistency (FAB_BOM_MISSING)
+  // 0. Required PCBA BOM Presence & Mountable Coverage Gate (FAB_BOM_MISSING / FAB_BOM_PNP_MISMATCH)
   if (input.requireBom === true) {
-    const bomRawDes = (input.bom ?? []).flatMap((r) => r.designators.map((d) => d.trim()).filter(Boolean));
-    const invalidBomDes = bomRawDes.filter((d) => !VALID_DES_RE.test(d));
-    const mountableBomDes = bomRawDes.filter((d) => VALID_DES_RE.test(d) && !dnpSet.has(normDes(d)));
-    const mountablePnpDes = (input.pickAndPlace?.rows ?? []).map((r) => r.designator.trim()).filter((d) => d && !dnpSet.has(normDes(d)));
+    const cov = validateMountableBomPnpCoverage(input.bom ?? [], input.pickAndPlace?.rows ?? [], dnpSet);
+    const bomRawCount = (input.bom ?? []).reduce((n, r) => n + r.designators.filter((d) => d.trim()).length, 0);
     let bomErr: string | null = null;
-    if (!input.bom || input.bom.length === 0 || bomRawDes.length === 0) {
-      bomErr = 'Required PCBA BOM CSV artifact is missing, empty, or has 0 valid component designators.';
-    } else if (invalidBomDes.length > 0) {
-      bomErr = `Required PCBA BOM CSV contains malformed designator(s): ${invalidBomDes.slice(0, 5).join(', ')}.`;
-    } else if (mountablePnpDes.length > 0 && mountableBomDes.length === 0) {
-      bomErr = `Post-DNP mountable BOM has 0 designators while Pick&Place contains ${mountablePnpDes.length} mountable part(s).`;
-    }
+    if (!input.bom || input.bom.length === 0 || bomRawCount === 0) bomErr = 'Required PCBA BOM CSV artifact is missing, empty, or has 0 valid component designators.';
+    else if (cov.invalidBomDesignators.length > 0) bomErr = `Required PCBA BOM CSV contains malformed designator(s): ${cov.invalidBomDesignators.slice(0, 5).join(', ')}.`;
+    else if (cov.mountablePnpDesignators.length > 0 && cov.mountableBomDesignators.length === 0) bomErr = `Post-DNP mountable BOM has 0 designators while Pick&Place contains ${cov.mountablePnpDesignators.length} mountable part(s).`;
     if (bomErr) {
       findings.push({ severity: 'error', code: 'FAB_BOM_MISSING', location: 'bom.csv', message: bomErr });
       checklist.push({ item: 'PCBA BOM Artifact Presence', status: 'FAIL', detail: bomErr });
+    } else if (!cov.ok) {
+      const loc = [...cov.uncoveredPnpDesignators, ...cov.duplicateBomDesignators, ...cov.duplicatePnpDesignators, ...cov.invalidPnpDesignators].slice(0, 8).join(', ') || 'bom.csv';
+      const msg = cov.errors.join(' ');
+      findings.push({ severity: 'error', code: 'FAB_BOM_PNP_MISMATCH', location: loc, message: msg });
+      checklist.push({ item: 'PCBA BOM Artifact Presence', status: 'FAIL', detail: msg });
     } else {
-      checklist.push({
-        item: 'PCBA BOM Artifact Presence', status: 'PASS',
-        detail: `${input.bom!.length} BOM row(s) (${mountableBomDes.length} mountable designator(s)) parsed for PCBA release`,
-      });
+      checklist.push({ item: 'PCBA BOM Artifact Presence', status: 'PASS', detail: `${input.bom!.length} BOM row(s) (${cov.mountableBomDesignators.length} mountable designator(s)) parsed for PCBA release` });
     }
   }
 
@@ -164,18 +190,10 @@ export function evaluateFabSignOffGate(input: FabSignOffGateInput): FabSignOffGa
   for (const row of input.pickAndPlace?.rows ?? []) if (dnpSet.has(normDes(row.designator))) leaked.add(row.designator.trim());
   const dnpLeakedInPnp = [...leaked].sort();
   if (dnpLeakedInPnp.length > 0) {
-    findings.push({
-      severity: 'error', code: 'FAB_DNP_IN_PNP', location: dnpLeakedInPnp.join(', '),
-      message: `DNP/NC component(s) erroneously present in Pick&Place: ${dnpLeakedInPnp.join(', ')}.`,
-    });
+    findings.push({ severity: 'error', code: 'FAB_DNP_IN_PNP', location: dnpLeakedInPnp.join(', '), message: `DNP/NC component(s) erroneously present in Pick&Place: ${dnpLeakedInPnp.join(', ')}.` });
     checklist.push({ item: 'DNP / Assembly Isolation', status: 'FAIL', detail: `${dnpLeakedInPnp.length} DNP part(s) leaked into PnP (${dnpLeakedInPnp.join(', ')})` });
   } else {
-    checklist.push({
-      item: 'DNP / Assembly Isolation', status: input.pickAndPlace ? 'PASS' : 'WARN',
-      detail: input.pickAndPlace
-        ? `${dnpDesignators.length} DNP part(s) cleanly excluded from ${input.pickAndPlace.rows.length} PnP rows`
-        : 'Pick&Place data not provided; DNP exclusion not verified',
-    });
+    checklist.push({ item: 'DNP / Assembly Isolation', status: input.pickAndPlace ? 'PASS' : 'WARN', detail: input.pickAndPlace ? `${dnpDesignators.length} DNP part(s) cleanly excluded from ${input.pickAndPlace.rows.length} PnP rows` : 'Pick&Place data not provided; DNP exclusion not verified' });
   }
 
   // 2. SMT Rotation & Polarity Audit (FAB_PNP_NON_ORTHOGONAL_ROT, FAB_POLARIZED_ROTATION_DRIFT)
@@ -217,44 +235,25 @@ export function evaluateFabSignOffGate(input: FabSignOffGateInput): FabSignOffGa
 
   // 3. Excellon G85 Slot-Hole & JLCPCB Free-Proto Gate
   const slotHoleCount = Math.max(countG85Slots(input.rawExcellonText), input.gerber?.slots?.length ?? 0);
-  if (slotHoleCount > 0) {
-    findings.push({
-      severity: 'warn', code: 'FAB_SLOT_HOLE_DETECTED', location: 'Drill_PTH_Through.DRL',
-      message: `Detected ${slotHoleCount} Excellon G85 routed slot(s); verify plated (>=0.5mm) / NPTH (>=1.0mm) slot width in JLCPCB CAM preview.`,
-    });
-  }
-  checklist.push({
-    item: 'Excellon G85 Routed Slots', status: slotHoleCount > 0 ? 'SIGN_OFF' : 'PASS',
-    detail: slotHoleCount > 0 ? `${slotHoleCount} G85 routed slot(s) detected; verify CAM preview` : 'No G85 routed slots detected',
-  });
+  if (slotHoleCount > 0) findings.push({ severity: 'warn', code: 'FAB_SLOT_HOLE_DETECTED', location: 'Drill_PTH_Through.DRL', message: `Detected ${slotHoleCount} Excellon G85 routed slot(s); verify plated (>=0.5mm) / NPTH (>=1.0mm) slot width in JLCPCB CAM preview.` });
+  checklist.push({ item: 'Excellon G85 Routed Slots', status: slotHoleCount > 0 ? 'SIGN_OFF' : 'PASS', detail: slotHoleCount > 0 ? `${slotHoleCount} G85 routed slot(s) detected; verify CAM preview` : 'No G85 routed slots detected' });
 
   const inferredCopperLayers = inferCopperLayers(input.gerber);
   let jlcFreeProtoEligible = false;
   if (input.gerber?.outline) {
-    const { widthMm, heightMm } = input.gerber.outline;
-    const minDrill = input.gerber.minDrillMm;
-    const reasons: string[] = [];
+    const { widthMm, heightMm } = input.gerber.outline, minDrill = input.gerber.minDrillMm, reasons: string[] = [];
     if (input.gerber.missingRequiredLayers.length > 0) reasons.push(`missing layers: ${input.gerber.missingRequiredLayers.join(', ')}`);
     if (widthMm > 100 || heightMm > 100) reasons.push(`board ${widthMm}x${heightMm}mm > 100x100mm`);
     if (minDrill !== null && minDrill < 0.2) reasons.push(`minDrill ${minDrill}mm < 0.2mm`);
     if (inferredCopperLayers !== null && inferredCopperLayers > 4) reasons.push(`${inferredCopperLayers} copper layers > 4`);
     jlcFreeProtoEligible = reasons.length === 0;
-    const layerNote = inferredCopperLayers !== null && inferredCopperLayers > 2
-      ? `${inferredCopperLayers}-layer coupon eligible (verify JLCPCB 4-layer coupon terms)`
-      : `${inferredCopperLayers ?? 2}-layer standard free-proto eligible`;
+    const layerNote = inferredCopperLayers !== null && inferredCopperLayers > 2 ? `${inferredCopperLayers}-layer coupon eligible (verify JLCPCB 4-layer coupon terms)` : `${inferredCopperLayers ?? 2}-layer standard free-proto eligible`;
     findings.push({
       severity: jlcFreeProtoEligible ? 'info' : 'warn', code: 'FAB_FREE_PROTO_ELIGIBLE', location: 'Gerber_BoardOutlineLayer.GKO',
-      message: jlcFreeProtoEligible
-        ? `JLCPCB free-prototype eligible (${widthMm}x${heightMm}mm, minDrill=${minDrill ?? 'N/A'}mm, ${layerNote}).`
-        : `Not eligible for JLCPCB free prototype: ${reasons.join('; ')}.`,
+      message: jlcFreeProtoEligible ? `JLCPCB free-prototype eligible (${widthMm}x${heightMm}mm, minDrill=${minDrill ?? 'N/A'}mm, ${layerNote}).` : `Not eligible for JLCPCB free prototype: ${reasons.join('; ')}.`,
     });
-    checklist.push({
-      item: 'JLCPCB Free-Proto Gate (<=100x100mm, >=0.2mm drill)', status: jlcFreeProtoEligible ? 'PASS' : 'WARN',
-      detail: jlcFreeProtoEligible ? `${widthMm}x${heightMm}mm · ${layerNote}` : reasons.join('; '),
-    });
-  } else {
-    checklist.push({ item: 'JLCPCB Free-Proto Gate (<=100x100mm, >=0.2mm drill)', status: 'WARN', detail: 'Gerber outline unavailable' });
-  }
+    checklist.push({ item: 'JLCPCB Free-Proto Gate (<=100x100mm, >=0.2mm drill)', status: jlcFreeProtoEligible ? 'PASS' : 'WARN', detail: jlcFreeProtoEligible ? `${widthMm}x${heightMm}mm · ${layerNote}` : reasons.join('; ') });
+  } else checklist.push({ item: 'JLCPCB Free-Proto Gate (<=100x100mm, >=0.2mm drill)', status: 'WARN', detail: 'Gerber outline unavailable' });
 
   // 4. Derating Profile Enforcement
   if (input.netlist) {
@@ -272,10 +271,7 @@ export function evaluateFabSignOffGate(input: FabSignOffGateInput): FabSignOffGa
   }
 
   // 5. Explicit Human Sign-Off Ledger
-  const thermalPadDes = new Set<string>();
-  const mechDes = new Set<string>();
-  const pin1Des = new Set<string>();
-  const mlccDes = new Set<string>();
+  const thermalPadDes = new Set<string>(), mechDes = new Set<string>(), pin1Des = new Set<string>(), mlccDes = new Set<string>();
   const scanSignOff = (des: string, fp: string, val: string, desc: string): void => {
     const clean = des.trim();
     if (!clean || dnpSet.has(normDes(clean))) return;
@@ -288,55 +284,13 @@ export function evaluateFabSignOffGate(input: FabSignOffGateInput): FabSignOffGa
   for (const c of compMap.values()) scanSignOff(c.designator, c.footprintName, c.value || c.comment, c.description);
   for (const r of input.pickAndPlace?.rows ?? []) scanSignOff(r.designator, r.footprint, r.value, '');
 
-  if (thermalPadDes.size > 0) {
-    humanSignOffItems.push({
-      id: 'SIGNOFF-THERMAL-PAD', category: 'exposed-thermal-pad-stencil', designators: [...thermalPadDes].sort(),
-      reason: 'Exposed thermal pads require window-pane paste apertures (50–70%) to prevent solder voiding and floating.',
-      requiredAction: 'Review GTP/GBP paste stencil windowing and thermal via tenting/plugging before fab release.',
-    });
-  }
-  if (mechDes.size > 0) {
-    humanSignOffItems.push({
-      id: 'SIGNOFF-MECH-CLEARANCE', category: 'mechanical-enclosure-clearance', designators: [...mechDes].sort(),
-      reason: 'Connectors, switches, and mounting hardware require 3D enclosure/cable clearance beyond 2D electrical DRC.',
-      requiredAction: 'Verify connector overhang, mating access, and STEP 3D housing clearance against mechanical drawings.',
-    });
-  }
-  if (pin1Des.size > 0) {
-    humanSignOffItems.push({
-      id: 'SIGNOFF-PIN1-ORIENTATION', category: 'pin1-datasheet-orientation', designators: [...pin1Des].sort(),
-      reason: polarizedRotationDrifts.length > 0
-        ? `Detected ${polarizedRotationDrifts.length} polarized drift group(s); tape-and-reel zero angle needs datasheet check.`
-        : 'Silkscreen Pin-1 / cathode marks and reel zero-angle conventions must be verified against official datasheets.',
-      requiredAction: 'Cross-check Pin-1 dot / cathode bar on JLCPCB 3D SMT preview against each component datasheet.',
-    });
-  }
-  if (profileConfig.requireMlccDcBiasSignOff && mlccDes.size > 0) {
-    humanSignOffItems.push({
-      id: 'SIGNOFF-MLCC-DC-BIAS', category: 'mlcc-dc-bias-derating', designators: [...mlccDes].sort(),
-      reason: `Under ${profile} profile (${profileConfig.capVoltageMultiplier}x V / max Tj ${profileConfig.maxJunctionTempC}°C), Class-II MLCCs lose 30–70% capacitance under DC bias.`,
-      requiredAction: 'Verify manufacturer DC-bias C(V) derating curves at operating rail voltage and worst-case temperature.',
-    });
-  }
-  if (nonOrthogonalRotations.length > 0) {
-    humanSignOffItems.push({
-      id: 'SIGNOFF-NON-ORTHOGONAL-ROT', category: 'non-orthogonal-smt-rotation',
-      designators: nonOrthogonalRotations.map((r) => r.designator).sort(),
-      reason: `${nonOrthogonalRotations.length} rectangular SMT part(s) have non-90° rotation(s) requiring pick-and-place verification.`,
-      requiredAction: 'Confirm non-orthogonal SMT rotations on JLCPCB 3D SMT preview before releasing pick-and-place.',
-    });
-  }
-  if (slotHoleCount > 0) {
-    humanSignOffItems.push({
-      id: 'SIGNOFF-ROUTED-SLOTS', category: 'excellon-routed-slots', designators: [],
-      reason: `${slotHoleCount} Excellon G85 routed slot(s) require fab CAM confirmation of plating and milling bit width.`,
-      requiredAction: 'Inspect JLCPCB Gerber/Drill online preview to confirm plated vs NPTH slot geometry.',
-    });
-  }
-  checklist.push({
-    item: 'Explicit Human Sign-Off Ledger', status: humanSignOffItems.length > 0 ? 'SIGN_OFF' : 'PASS',
-    detail: humanSignOffItems.length > 0 ? `${humanSignOffItems.length} item(s) deferred to human engineer sign-off` : 'No human sign-off items triggered',
-  });
+  if (thermalPadDes.size > 0) humanSignOffItems.push({ id: 'SIGNOFF-THERMAL-PAD', category: 'exposed-thermal-pad-stencil', designators: [...thermalPadDes].sort(), reason: 'Exposed thermal pads require window-pane paste apertures (50–70%) to prevent solder voiding and floating.', requiredAction: 'Review GTP/GBP paste stencil windowing and thermal via tenting/plugging before fab release.' });
+  if (mechDes.size > 0) humanSignOffItems.push({ id: 'SIGNOFF-MECH-CLEARANCE', category: 'mechanical-enclosure-clearance', designators: [...mechDes].sort(), reason: 'Connectors, switches, and mounting hardware require 3D enclosure/cable clearance beyond 2D electrical DRC.', requiredAction: 'Verify connector overhang, mating access, and STEP 3D housing clearance against mechanical drawings.' });
+  if (pin1Des.size > 0) humanSignOffItems.push({ id: 'SIGNOFF-PIN1-ORIENTATION', category: 'pin1-datasheet-orientation', designators: [...pin1Des].sort(), reason: polarizedRotationDrifts.length > 0 ? `Detected ${polarizedRotationDrifts.length} polarized drift group(s); tape-and-reel zero angle needs datasheet check.` : 'Silkscreen Pin-1 / cathode marks and reel zero-angle conventions must be verified against official datasheets.', requiredAction: 'Cross-check Pin-1 dot / cathode bar on JLCPCB 3D SMT preview against each component datasheet.' });
+  if (profileConfig.requireMlccDcBiasSignOff && mlccDes.size > 0) humanSignOffItems.push({ id: 'SIGNOFF-MLCC-DC-BIAS', category: 'mlcc-dc-bias-derating', designators: [...mlccDes].sort(), reason: `Under ${profile} profile (${profileConfig.capVoltageMultiplier}x V / max Tj ${profileConfig.maxJunctionTempC}°C), Class-II MLCCs lose 30–70% capacitance under DC bias.`, requiredAction: 'Verify manufacturer DC-bias C(V) derating curves at operating rail voltage and worst-case temperature.' });
+  if (nonOrthogonalRotations.length > 0) humanSignOffItems.push({ id: 'SIGNOFF-NON-ORTHOGONAL-ROT', category: 'non-orthogonal-smt-rotation', designators: nonOrthogonalRotations.map((r) => r.designator).sort(), reason: `${nonOrthogonalRotations.length} rectangular SMT part(s) have non-90° rotation(s) requiring pick-and-place verification.`, requiredAction: 'Confirm non-orthogonal SMT rotations on JLCPCB 3D SMT preview before releasing pick-and-place.' });
+  if (slotHoleCount > 0) humanSignOffItems.push({ id: 'SIGNOFF-ROUTED-SLOTS', category: 'excellon-routed-slots', designators: [], reason: `${slotHoleCount} Excellon G85 routed slot(s) require fab CAM confirmation of plating and milling bit width.`, requiredAction: 'Inspect JLCPCB Gerber/Drill online preview to confirm plated vs NPTH slot geometry.' });
+  checklist.push({ item: 'Explicit Human Sign-Off Ledger', status: humanSignOffItems.length > 0 ? 'SIGN_OFF' : 'PASS', detail: humanSignOffItems.length > 0 ? `${humanSignOffItems.length} item(s) deferred to human engineer sign-off` : 'No human sign-off items triggered' });
 
   const hasHardErrors = findings.some((f) => f.severity === 'error');
   const hasManufacturingAnomalies =

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { decodePickAndPlaceText, parsePickAndPlaceBuffer, type PickAndPlaceAnalysis } from '../core/dfm-parser.js';
-import { DERATING_PROFILES, evaluateFabSignOffGate, type DeratingProfile, type FabGateStatus, type FabSignOffGateResult } from '../core/fab-verify.js';
+import { DERATING_PROFILES, evaluateFabSignOffGate, validateMountableBomPnpCoverage, type DeratingProfile, type FabGateStatus, type FabSignOffGateResult } from '../core/fab-verify.js';
 import { parseGerberArchive, type GerberArchiveAnalysis } from '../core/gerber-parser.js';
 import { parseBomCsv, type BomRow } from '../core/netlist-parser.js';
 import {
@@ -181,8 +181,10 @@ export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOpti
     const dnpDesignators = [...new Set([...fabGate.dnpDesignators, ...bomDnp].map((d) => d.trim().toUpperCase()).filter(Boolean))].sort(cmpAscii);
     const cleanPnp = buildCleanPnpCsv(parsedPnp!, dnpDesignators);
     const cleanBom = buildJlcBomCsv(parsedBom!, dnpDesignators);
-    if (cleanPnp.includedCount > 0 && cleanBom.lineCount === 0) {
-      return blocked({ allowed: false, status: 'BLOCKED_FAIL', blockingReasons: [...blockingReasons, `Post-DNP jlcpcb-bom.csv has 0 mountable rows while jlcpcb-pnp.csv has ${cleanPnp.includedCount} mountable row(s).`] });
+    const cov = validateMountableBomPnpCoverage(parsedBom!, parsedPnp!.rows, dnpDesignators);
+    if ((cleanPnp.includedCount > 0 && cleanBom.lineCount === 0) || !cov.ok) {
+      const reasons = [...blockingReasons, ...(cleanPnp.includedCount > 0 && cleanBom.lineCount === 0 ? [`Post-DNP jlcpcb-bom.csv has 0 mountable rows while jlcpcb-pnp.csv has ${cleanPnp.includedCount} mountable row(s).`] : []), ...cov.errors];
+      return blocked({ allowed: false, status: 'BLOCKED_FAIL', blockingReasons: reasons });
     }
     const mapItem = (i: { id: string; category: string; designators: string[] }) => ({ id: i.id, category: i.category, designators: [...i.designators] });
     const receipt: PcbaSignOffReceipt = {
@@ -299,13 +301,12 @@ export async function verifyPcbaPackZip(zipPath: string): Promise<VerifyPcbaPack
   }
 
   const dnpSet = new Set([...(receipt?.dnpDesignators ?? []), ...(manifest.dnpDesignators ?? [])].map((d) => d.trim().toUpperCase()).filter(Boolean));
-  let pnpRowCount = 0;
+  let parsedPnpRows: Array<{ designator: string }> = [];
   const pnpEntry = entries.get('jlcpcb-pnp.csv');
   if (pnpEntry) {
-    const parsedPnp = parsePickAndPlaceBuffer(pnpEntry.data);
-    pnpRowCount = parsedPnp.rows.length;
-    if (pnpRowCount !== manifest.pnpIncludedCount) errors.push(`jlcpcb-pnp.csv row count mismatch: manifest=${manifest.pnpIncludedCount}, actual=${pnpRowCount}.`);
-    for (const r of parsedPnp.rows) if (dnpSet.has(r.designator.trim().toUpperCase())) dnpLeakedInPnp.push(r.designator.trim());
+    parsedPnpRows = parsePickAndPlaceBuffer(pnpEntry.data).rows;
+    if (parsedPnpRows.length !== manifest.pnpIncludedCount) errors.push(`jlcpcb-pnp.csv row count mismatch: manifest=${manifest.pnpIncludedCount}, actual=${parsedPnpRows.length}.`);
+    for (const r of parsedPnpRows) if (dnpSet.has(r.designator.trim().toUpperCase())) dnpLeakedInPnp.push(r.designator.trim());
     if (dnpLeakedInPnp.length > 0) errors.push(`DNP designator(s) leaked into jlcpcb-pnp.csv: ${dnpLeakedInPnp.join(', ')}`);
   }
   const bomEntry = entries.get('jlcpcb-bom.csv');
@@ -315,8 +316,10 @@ export async function verifyPcbaPackZip(zipPath: string): Promise<VerifyPcbaPack
       errors.push('Malformed CSV quotes in jlcpcb-bom.csv.');
     } else {
       if (parsedBom.length !== manifest.bomLineCount) errors.push(`jlcpcb-bom.csv line count mismatch: manifest=${manifest.bomLineCount}, actual=${parsedBom.length}.`);
-      if (parsedBom.some((r) => r.designators.length === 0 || r.designators.some((d) => !VALID_DES_RE.test(d.trim())))) errors.push('Malformed or empty designator in jlcpcb-bom.csv.');
-      if (pnpEntry && pnpRowCount > 0 && parsedBom.length === 0) errors.push(`Inconsistent PCBA pack: jlcpcb-bom.csv has 0 mountable rows while jlcpcb-pnp.csv has ${pnpRowCount} row(s).`);
+      const cov = validateMountableBomPnpCoverage(parsedBom, pnpEntry ? parsedPnpRows : [], dnpSet);
+      if (cov.blankBomRowCount > 0 || cov.invalidBomDesignators.length > 0) errors.push('Malformed or empty designator in jlcpcb-bom.csv.');
+      if (pnpEntry && parsedPnpRows.length > 0 && parsedBom.length === 0) errors.push(`Inconsistent PCBA pack: jlcpcb-bom.csv has 0 mountable rows while jlcpcb-pnp.csv has ${parsedPnpRows.length} row(s).`);
+      if (!cov.ok) errors.push(...cov.errors);
       for (const r of parsedBom) for (const d of r.designators) if (dnpSet.has(d.trim().toUpperCase())) dnpLeakedInBom.push(d.trim());
       if (dnpLeakedInBom.length > 0) errors.push(`DNP designator(s) leaked into jlcpcb-bom.csv: ${dnpLeakedInBom.join(', ')}`);
     }

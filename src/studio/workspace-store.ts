@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { AutoBoardAuditResult } from '../core/auto-board-rules.js';
 import type { BomOptimizationReport } from '../core/bom-optimizer.js';
@@ -111,6 +111,10 @@ export function extractOptionalAuditExtras(source: unknown): {
   physicalGateStatus?: PhysicalGateStatus;
   physicalBlockingReasons?: string[];
   artifactWriteErrors?: string[];
+  waveformAvailable?: boolean;
+  autoSimEngine?: string;
+  autoSimInfraError?: boolean;
+  autoSimCleanupWarning?: string;
   fixPlan?: DeterministicFixPlan;
 } {
   if (!source || typeof source !== 'object') return {};
@@ -297,6 +301,16 @@ export function extractOptionalAuditExtras(source: unknown): {
     Array.isArray(rec.artifactWriteErrors) && rec.artifactWriteErrors.length > 0
       ? rec.artifactWriteErrors.map(String)
       : undefined;
+  const waveformAvailable = typeof rec.waveformAvailable === 'boolean' ? rec.waveformAvailable : undefined;
+  const autoSimEngine =
+    typeof rec.autoSimEngine === 'string' && rec.autoSimEngine.trim().length > 0
+      ? rec.autoSimEngine.trim()
+      : undefined;
+  const autoSimInfraError = typeof rec.autoSimInfraError === 'boolean' ? rec.autoSimInfraError : undefined;
+  const autoSimCleanupWarning =
+    typeof rec.autoSimCleanupWarning === 'string' && rec.autoSimCleanupWarning.trim().length > 0
+      ? rec.autoSimCleanupWarning.trim()
+      : undefined;
   const fixPlan =
     rec.fixPlan &&
     typeof rec.fixPlan === 'object' &&
@@ -304,20 +318,24 @@ export function extractOptionalAuditExtras(source: unknown): {
       ? (rec.fixPlan as DeterministicFixPlan)
       : undefined;
   return {
-    powerTree,
-    fabSignOff,
-    boardFingerprint,
-    signOffEvaluation,
-    autoBoardAudit,
-    bomOptimization,
-    mechanicalFit,
-    postLayoutParasitics,
-    returnPathAudit,
-    returnPathStatus,
-    physicalGateStatus,
-    physicalBlockingReasons,
-    artifactWriteErrors,
-    fixPlan,
+    ...(powerTree !== undefined ? { powerTree } : {}),
+    ...(fabSignOff !== undefined ? { fabSignOff } : {}),
+    ...(boardFingerprint !== undefined ? { boardFingerprint } : {}),
+    ...(signOffEvaluation !== undefined ? { signOffEvaluation } : {}),
+    ...(autoBoardAudit !== undefined ? { autoBoardAudit } : {}),
+    ...(bomOptimization !== undefined ? { bomOptimization } : {}),
+    ...(mechanicalFit !== undefined ? { mechanicalFit } : {}),
+    ...(postLayoutParasitics !== undefined ? { postLayoutParasitics } : {}),
+    ...(returnPathAudit !== undefined ? { returnPathAudit } : {}),
+    ...(returnPathStatus !== undefined ? { returnPathStatus } : {}),
+    ...(physicalGateStatus !== undefined ? { physicalGateStatus } : {}),
+    ...(physicalBlockingReasons !== undefined ? { physicalBlockingReasons } : {}),
+    ...(artifactWriteErrors !== undefined ? { artifactWriteErrors } : {}),
+    ...(waveformAvailable !== undefined ? { waveformAvailable } : {}),
+    ...(autoSimEngine !== undefined ? { autoSimEngine } : {}),
+    ...(autoSimInfraError !== undefined ? { autoSimInfraError } : {}),
+    ...(autoSimCleanupWarning !== undefined ? { autoSimCleanupWarning } : {}),
+    ...(fixPlan !== undefined ? { fixPlan } : {}),
   };
 }
 
@@ -374,6 +392,10 @@ export interface BoardWorkspaceRecord {
     physicalGateStatus?: PhysicalGateStatus;
     physicalBlockingReasons?: string[];
     artifactWriteErrors?: string[];
+    waveformAvailable?: boolean;
+    autoSimEngine?: string;
+    autoSimInfraError?: boolean;
+    autoSimCleanupWarning?: string;
     fixPlan?: DeterministicFixPlan;
     artifactDirRel?: string;
     certificateUrl: string;
@@ -900,6 +922,10 @@ export async function syncVerifyBoardToStudioWorkspace(
       physicalGateStatus?: PhysicalGateStatus;
       physicalBlockingReasons?: string[];
       artifactWriteErrors?: string[];
+      waveformAvailable?: boolean;
+      autoSimEngine?: string;
+      autoSimInfraError?: boolean;
+      autoSimCleanupWarning?: string;
       fixPlan?: DeterministicFixPlan;
       decisionCheck?: { blocked: boolean; activeRules: number; violationMessages: string[] };
     };
@@ -975,8 +1001,17 @@ export async function syncVerifyBoardToStudioWorkspace(
   const detail = input.designAuditDetail;
   const mirroredTopUrl = detail ? await mirrorArtifact(detail.topSvgPath, 'pcb-top.svg') : undefined;
   const mirroredBotUrl = detail ? await mirrorArtifact(detail.bottomSvgPath, 'pcb-bottom.svg') : undefined;
-  const mirroredWaveUrl = detail ? await mirrorArtifact(detail.waveformSvgPath, 'waveform.svg') : undefined;
+  const mirroredWaveUrl =
+    detail && detail.waveformAvailable !== false
+      ? await mirrorArtifact(detail.waveformSvgPath, 'waveform.svg')
+      : undefined;
   const mirroredCertUrl = detail ? await mirrorArtifact(detail.certificateHtmlPath, 'audit-certificate.html') : undefined;
+  const explicitlyNoWaveform = Boolean(
+    detail && (detail.waveformAvailable === false || detail.autoSimInfraError === true) && !mirroredWaveUrl,
+  );
+  if (explicitlyNoWaveform) {
+    await rm(path.join(dir, 'artifacts', targetWsId, 'waveform.svg'), { force: true }).catch(() => {});
+  }
 
   const applySyncMutation = (target: BoardWorkspaceRecord): void => {
     if (
@@ -989,7 +1024,11 @@ export async function syncVerifyBoardToStudioWorkspace(
     if (detail) {
       const topUrl = mirroredTopUrl ?? target.truth.topSvgUrl;
       const botUrl = mirroredBotUrl ?? target.truth.bottomSvgUrl;
-      const waveUrl = mirroredWaveUrl ?? target.truth.waveformSvgUrl;
+      const waveUrl = mirroredWaveUrl
+        ? mirroredWaveUrl
+        : explicitlyNoWaveform
+          ? undefined
+          : target.truth.waveformSvgUrl;
       const certUrl = mirroredCertUrl ?? target.truth.certificateUrl ?? '';
 
       target.truth = {
@@ -1024,6 +1063,10 @@ export async function syncVerifyBoardToStudioWorkspace(
         physicalGateStatus: detail.physicalGateStatus ?? extras.physicalGateStatus,
         physicalBlockingReasons: detail.physicalBlockingReasons ?? extras.physicalBlockingReasons,
         artifactWriteErrors: detail.artifactWriteErrors ?? extras.artifactWriteErrors,
+        waveformAvailable: detail.waveformAvailable ?? extras.waveformAvailable,
+        autoSimEngine: detail.autoSimEngine ?? extras.autoSimEngine,
+        autoSimInfraError: detail.autoSimInfraError ?? extras.autoSimInfraError,
+        autoSimCleanupWarning: detail.autoSimCleanupWarning ?? extras.autoSimCleanupWarning,
         fixPlan: detail.fixPlan ?? extras.fixPlan,
         certificateUrl: certUrl,
         ranAt: now,

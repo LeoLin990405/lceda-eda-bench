@@ -216,7 +216,7 @@ test('INV-SDD-3: bidirectional 1:1 export contract parity between SPEC-01, expec
     ],
     [
       '../core/fab-verify.js',
-      ['DERATING_PROFILES', 'evaluateFabSignOffGate', 'compareModelPredictionsToPhysics'],
+      ['DERATING_PROFILES', 'validateMountableBomPnpCoverage', 'evaluateFabSignOffGate', 'compareModelPredictionsToPhysics'],
     ],
     [
       '../core/signoff-ack.js',

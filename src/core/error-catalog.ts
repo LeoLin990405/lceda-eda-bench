@@ -181,6 +181,12 @@ export const DIAGNOSTIC_CODE_CATALOG: Record<string, DiagnosticRuleTemplate> = {
     zhAction: '在嘉立创 EDA 中重新导出完整 BOM CSV（含位号、封装与立创编号列）后重跑审计。',
     enTitle: 'Required PCBA BOM CSV artifact missing or empty',
   },
+  FAB_BOM_PNP_MISMATCH: {
+    zhTitle: 'BOM 与贴片坐标（Pick&Place）可贴装位号不一致或存在重复冲突',
+    zhExplain: '贴片坐标中存在 BOM 未覆盖的可贴装位号，或 BOM/贴片表存在重复位号冲突，直接投板会导致漏料、错料或重复贴片。',
+    zhAction: '核对 BOM 与 Pick&Place 位号清单，补齐缺失物料并消除重复冲突位号后重跑审计。',
+    enTitle: 'Mountable BOM and Pick&Place designator coverage mismatch or duplicate conflict',
+  },
   DECISION_VIOLATION: {
     zhTitle: '触碰已锁定的硬件设计决策',
     zhExplain: '修改尝试违反了人工在 memfw 账本中锁定的器件参数或网络约束。',
