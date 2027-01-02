@@ -75,7 +75,7 @@ cert = {
     "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     "allPassed": bool(
         int(sorry_count) == 0
-        and int(theorem_count) >= 21
+        and int(theorem_count) >= 23
         and z3_data.get("allProved")
         and int(z3_data.get("provedCount", 0)) >= 9
         and quint_ok
@@ -83,7 +83,7 @@ cert = {
         and tlc_m is not None
         and int(tlc_m.group(1)) >= 1285
         and hyp_m is not None
-        and hyp_passed >= 20
+        and hyp_passed >= 21
         and hyp_passed == hyp_total
     ),
     "summary": {
@@ -127,6 +127,8 @@ cert = {
                 "same_layer_return_forbids_layer_hop (v1.3 requireSameLayer && layerTransitions > 0 -> returnPathPassed = false)",
                 "error_excluded_from_closure_denominators (v1.3 INV-EDD-1..3 closure denominator isolation)",
                 "inconclusive_maps_to_exit_code_2 (BUG-R2-07 / Codex P6.1: INCONCLUSIVE + non-FAIL/ERROR fab + artifacts -> BLOCKED_INCONCLUSIVE & exit code 2)",
+                "physError_implies_blocked_error (R3-01: physicalGateStatus=ERROR -> BLOCKED_ERROR & exit code 2)",
+                "unified_release_precedence_total_order (SPEC-02 / R3-01 / R3-05: 5-state ERROR > Hard FAIL > INCONCLUSIVE > NEEDS_SIGN_OFF > READY precedence total order)",
             ],
         },
         {
@@ -178,14 +180,14 @@ cert = {
             "version": "Hypothesis + pytest on compiled Node.js dist/",
             "target": "formal/hypothesis/test_dist_refinement.py",
             "status": "PASSED" if hyp_m and hyp_passed == hyp_total else "FAILED",
-            "metric": f"{hyp_passed}/{hyp_total} property & parity suites (~2,080+ generated cases)",
+            "metric": f"{hyp_passed}/{hyp_total} property & parity suites (~3,100+ generated & exhaustive cases)",
             "invariants": [
                 "aggregateVerdict & computeDeterministicScore [0, 100] + Lean weight/half-up parity",
                 "computeEddConfusionMetrics 4-state isolation + Lean FF/PF/PP/FP cell parity",
                 "buildVendorLeaderboard dual-denominator monotonicity",
                 "evaluatePreWriteGate case/whitespace/JSON bypass resistance",
                 "decideRepairLoopStep & computeHardwareDiff NoRegressionPromotion parity",
-                "evaluateSignOffAgainstFabGate & evaluatePcbaReleaseGate Lean Theorems 12-16 & 21 parity (exhaustive 32-cell + physical gate overrides)",
+                "evaluateSignOffAgainstFabGate, evaluatePcbaReleaseGate & resolveUnifiedReleaseOutcome Lean Theorems 12-16 & 21-23 parity (exhaustive 32-cell + physError + 960-cell unified precedence)",
                 "computeBatchPcbaCost & optimizeBomForJlcpcb cost conservation, amortization & safety rejections",
                 "nearestE24Ohm, nextStandardVoltageV, computeI2cPullupTargetOhm & buildDeterministicFixPlan determinism",
                 "computeIpc2221ClearanceMm monotonicity/layer ordering & evaluateAutoBoardRules SKIPPED safety",
@@ -193,6 +195,7 @@ cert = {
                 "evaluateMechanicalFit 3D overlap volume, opposite-side non-interference & profile clearance lattice",
                 "computeCopperSegmentParasitics & evaluateReturnPathContinuity monotonicity and same-layer hop rejection",
                 "solveNetEffectiveDcResistanceOhm KCL parallel resistance reduction (1/(1/R1+1/R2) < min(R1,R2)) & dangling open-stub invariance",
+                "R3-02/R3-04 copper graph & post-layout PI invariants: fragmented power trace blocks solved_network/PASS, remote GND (>30mm) -> remote_unverified, plated THT pad (L12) L1<->L2 continuity, unpoured outline (hasPouredResult=false) never connected",
                 "computeClosureMetrics [0, 100] bounds, pass@k >= avg@k >= repeatableAllK, ERROR isolation & PrimePCB fixed-K comparison parity",
             ],
         },

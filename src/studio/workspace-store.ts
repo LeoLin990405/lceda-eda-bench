@@ -107,8 +107,10 @@ export function extractOptionalAuditExtras(source: unknown): {
   mechanicalFit?: MechanicalFitResult;
   postLayoutParasitics?: PostLayoutPowerDropResult;
   returnPathAudit?: ReturnPathEvaluationResult;
+  returnPathStatus?: 'PASS' | 'FAIL' | 'ERROR' | 'SKIPPED' | 'skipped_no_return_spec';
   physicalGateStatus?: PhysicalGateStatus;
   physicalBlockingReasons?: string[];
+  artifactWriteErrors?: string[];
   fixPlan?: DeterministicFixPlan;
 } {
   if (!source || typeof source !== 'object') return {};
@@ -274,12 +276,26 @@ export function extractOptionalAuditExtras(source: unknown): {
     rawPhysGate === 'WARN' ||
     rawPhysGate === 'NEEDS_SIGN_OFF' ||
     rawPhysGate === 'FAIL' ||
+    rawPhysGate === 'ERROR' ||
     rawPhysGate === 'SKIPPED'
       ? rawPhysGate
       : undefined;
   const physicalBlockingReasons =
     Array.isArray(rec.physicalBlockingReasons) && rec.physicalBlockingReasons.length > 0
       ? rec.physicalBlockingReasons.map(String)
+      : undefined;
+  const rawRpStatus = rec.returnPathStatus;
+  const returnPathStatus: 'PASS' | 'FAIL' | 'ERROR' | 'SKIPPED' | 'skipped_no_return_spec' | undefined =
+    rawRpStatus === 'PASS' ||
+    rawRpStatus === 'FAIL' ||
+    rawRpStatus === 'ERROR' ||
+    rawRpStatus === 'SKIPPED' ||
+    rawRpStatus === 'skipped_no_return_spec'
+      ? rawRpStatus
+      : undefined;
+  const artifactWriteErrors =
+    Array.isArray(rec.artifactWriteErrors) && rec.artifactWriteErrors.length > 0
+      ? rec.artifactWriteErrors.map(String)
       : undefined;
   const fixPlan =
     rec.fixPlan &&
@@ -297,8 +313,10 @@ export function extractOptionalAuditExtras(source: unknown): {
     mechanicalFit,
     postLayoutParasitics,
     returnPathAudit,
+    returnPathStatus,
     physicalGateStatus,
     physicalBlockingReasons,
+    artifactWriteErrors,
     fixPlan,
   };
 }
@@ -352,8 +370,10 @@ export interface BoardWorkspaceRecord {
     mechanicalFit?: MechanicalFitResult;
     postLayoutParasitics?: PostLayoutPowerDropResult;
     returnPathAudit?: ReturnPathEvaluationResult;
+    returnPathStatus?: 'PASS' | 'FAIL' | 'ERROR' | 'SKIPPED' | 'skipped_no_return_spec';
     physicalGateStatus?: PhysicalGateStatus;
     physicalBlockingReasons?: string[];
+    artifactWriteErrors?: string[];
     fixPlan?: DeterministicFixPlan;
     artifactDirRel?: string;
     certificateUrl: string;
@@ -439,16 +459,19 @@ export function computeWorkspaceScorecard(ws: BoardWorkspaceRecord): UnifiedBoar
         mechanicalFit: ws.latestAudit.mechanicalFit,
         postLayoutParasitics: ws.latestAudit.postLayoutParasitics,
         returnPathAudit: ws.latestAudit.returnPathAudit,
+        returnPathStatus: ws.latestAudit.returnPathStatus,
         physicalGateStatus: ws.latestAudit.physicalGateStatus,
         physicalBlockingReasons: ws.latestAudit.physicalBlockingReasons,
+        artifactWriteErrors: ws.latestAudit.artifactWriteErrors,
       })
     : null;
+  const physicalError = phys?.physicalGateStatus === 'ERROR';
   const physicalBlocked = Boolean(
     phys && (phys.physicalGateStatus === 'FAIL' || phys.physicalGateStatus === 'NEEDS_SIGN_OFF'),
   );
 
   const effectiveDesignVerdict = ws.latestAudit
-    ? signOffError
+    ? signOffError || physicalError
       ? 'ERROR'
       : signOffCleared && !physicalBlocked && ws.latestAudit.verdict === 'FAIL' && ws.latestAudit.failingLayers.length === 0
         ? (ws.latestAudit.fiveLayerVerdict ?? 'PASS')
@@ -523,6 +546,15 @@ export function computeWorkspaceScorecard(ws: BoardWorkspaceRecord): UnifiedBoar
     scorecard.blockingIssues.unshift(
       `[签核账本异常] ${so?.ledgerError ?? so?.summary ?? 'Sign-off ledger verification failed.'}`,
     );
+  }
+  if (physicalError && phys) {
+    const detail = phys.physicalBlockingReasons.join('; ') || 'physicalGateStatus=ERROR';
+    scorecard.blockingIssues.unshift(`[物理闭环异常] ERROR: ${detail}`);
+    scorecard.overallGate = 'INFRA_ERROR';
+    scorecard.compositeScore = null;
+    if (scorecard.stages[0]?.stage === 'design_audit') {
+      scorecard.stages[0].status = 'ERROR';
+    }
   } else if (physicalBlocked && phys && scorecard.overallGate !== 'INFRA_ERROR') {
     const detail = phys.physicalBlockingReasons.join('; ') || `physicalGateStatus=${phys.physicalGateStatus}`;
     scorecard.blockingIssues.push(`[物理闭环阻断] ${phys.physicalGateStatus}: ${detail}`);
@@ -861,8 +893,10 @@ export async function syncVerifyBoardToStudioWorkspace(
       mechanicalFit?: MechanicalFitResult;
       postLayoutParasitics?: PostLayoutPowerDropResult;
       returnPathAudit?: ReturnPathEvaluationResult;
+      returnPathStatus?: 'PASS' | 'FAIL' | 'ERROR' | 'SKIPPED' | 'skipped_no_return_spec';
       physicalGateStatus?: PhysicalGateStatus;
       physicalBlockingReasons?: string[];
+      artifactWriteErrors?: string[];
       fixPlan?: DeterministicFixPlan;
       decisionCheck?: { blocked: boolean; activeRules: number; violationMessages: string[] };
     };
@@ -983,8 +1017,10 @@ export async function syncVerifyBoardToStudioWorkspace(
         mechanicalFit: detail.mechanicalFit ?? extras.mechanicalFit,
         postLayoutParasitics: detail.postLayoutParasitics ?? extras.postLayoutParasitics,
         returnPathAudit: detail.returnPathAudit ?? extras.returnPathAudit,
+        returnPathStatus: detail.returnPathStatus ?? extras.returnPathStatus,
         physicalGateStatus: detail.physicalGateStatus ?? extras.physicalGateStatus,
         physicalBlockingReasons: detail.physicalBlockingReasons ?? extras.physicalBlockingReasons,
+        artifactWriteErrors: detail.artifactWriteErrors ?? extras.artifactWriteErrors,
         fixPlan: detail.fixPlan ?? extras.fixPlan,
         certificateUrl: certUrl,
         ranAt: now,

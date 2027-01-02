@@ -324,7 +324,7 @@ test('Empty input, all-ERROR zero-division safety, and markdown renderer', () =>
   assert.doesNotMatch(md, /NaN|Infinity/);
 });
 
-test('CLOSURE_DIAGNOSTIC_CATALOG covers all 14 v1.3 codes with non-empty Chinese explanations', () => {
+test('CLOSURE_DIAGNOSTIC_CATALOG covers all 18 v1.3 codes with non-empty Chinese explanations', () => {
   const expectedCodes = [
     'GEOM_OUTLINE_TAMPERED',
     'GEOM_PAD_TAMPERED',
@@ -340,6 +340,10 @@ test('CLOSURE_DIAGNOSTIC_CATALOG covers all 14 v1.3 codes with non-empty Chinese
     'RETURN_PATH_LAYER_HOP',
     'RETURN_PATH_DISCONNECTED',
     'RETURN_PATH_TOO_LONG',
+    'PHYSICAL_ARTIFACT_WRITE_ERROR',
+    'POST_LAYOUT_NET_FRAGMENTED',
+    'POST_LAYOUT_OPEN_CIRCUIT',
+    'POST_LAYOUT_UNPOURED_OUTLINE',
   ];
 
   assert.deepEqual(

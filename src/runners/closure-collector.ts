@@ -33,7 +33,7 @@ const VALID_CLOSURE_DIMS = new Set<ClosureFailureDimension>(['build', 'works', '
 const NON_TRIAL_JSON_NAMES = new Set([
   'closure-metrics.json', 'derating.json', 'lcsc-truth.json', 'power-tree.json', 'fab-signoff.json',
   'auto-board-audit.json', 'bom-optimization.json', 'fix-plan.json', 'mechanical-fit.json',
-  'post-layout-parasitics.json', 'stackup.json', 'diff-report.json', 'package.json',
+  'post-layout-parasitics.json', 'return-path.json', 'stackup.json', 'diff-report.json', 'package.json',
 ]);
 
 const isPlainObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -76,9 +76,43 @@ function normalizeClosureTrialObject(
 
   const mechFit = isPlainObj(obj.mechanicalFit) ? obj.mechanicalFit : null;
   const postPi = isPlainObj(obj.postLayoutParasitics) ? obj.postLayoutParasitics : null;
-  const mechFailed = mechFit?.status === 'FAIL';
-  const postPiFailed = postPi?.status === 'FAIL';
-  const finalVerdict: Verdict = rawFinalVerdict === 'PASS' && (mechFailed || postPiFailed) ? 'FAIL' : rawFinalVerdict;
+  const returnPathAudit = isPlainObj(obj.returnPathAudit) ? obj.returnPathAudit : null;
+  const physGate = typeof obj.physicalGateStatus === 'string' ? obj.physicalGateStatus : undefined;
+  const hasWriteErr = Array.isArray(obj.artifactWriteErrors) && obj.artifactWriteErrors.length > 0;
+  const returnPathErrored = obj.returnPathStatus === 'ERROR' || returnPathAudit?.status === 'ERROR';
+
+  const mechConfirmedFail = Boolean(
+    mechFit &&
+      (mechFit.physicalGateStatus === 'FAIL' ||
+        (typeof mechFit.confirmedErrorCount === 'number' && mechFit.confirmedErrorCount > 0) ||
+        (mechFit.status === 'FAIL' &&
+          mechFit.physicalGateStatus !== 'NEEDS_SIGN_OFF' &&
+          !(typeof mechFit.unconfirmedFallbackCount === 'number' &&
+            mechFit.unconfirmedFallbackCount > 0 &&
+            (typeof mechFit.confirmedErrorCount !== 'number' || mechFit.confirmedErrorCount === 0)))),
+  );
+  const mechFallbackFail = Boolean(
+    mechFit &&
+      !mechConfirmedFail &&
+      (mechFit.physicalGateStatus === 'NEEDS_SIGN_OFF' ||
+        (typeof mechFit.unconfirmedFallbackCount === 'number' && mechFit.unconfirmedFallbackCount > 0)),
+  );
+  const postPiChecks = postPi && Array.isArray(postPi.powerDropChecks) ? postPi.powerDropChecks : [];
+  const postPiConfirmedFail = Boolean(
+    postPi &&
+      postPi.status === 'FAIL' &&
+      (postPi.evidenceLevel === undefined ||
+        postPi.evidenceLevel === 'solved_network' ||
+        postPiChecks.some((c) => isPlainObj(c) && c.status === 'FAIL' && c.evidenceLevel === 'solved_network')),
+  );
+  const returnPathFailed = returnPathAudit?.status === 'FAIL' || obj.returnPathStatus === 'FAIL';
+
+  const finalVerdict: Verdict =
+    rawFinalVerdict === 'ERROR' || hasWriteErr || physGate === 'ERROR' || returnPathErrored
+      ? 'ERROR'
+      : rawFinalVerdict === 'FAIL' || mechConfirmedFail || postPiConfirmedFail || returnPathFailed || physGate === 'FAIL'
+        ? 'FAIL'
+        : rawFinalVerdict;
 
   const layers = Array.isArray(obj.layers)
     ? (obj.layers as Array<Record<string, unknown>>)
@@ -110,8 +144,8 @@ function normalizeClosureTrialObject(
     }
   }
   if (finalVerdict !== 'PASS') {
-    if (mechFailed) dims.add('fits');
-    if (postPiFailed) dims.add('works');
+    if (mechConfirmedFail || mechFallbackFail) dims.add('fits');
+    if (postPiConfirmedFail || returnPathFailed) dims.add('works');
     if (!hasExplicitDims) {
       if (typeof obj.failureMode === 'string') for (const d of inferDimsFromCode(obj.failureMode)) dims.add(d);
       const addFindings = (arr: unknown): void => {
@@ -125,6 +159,7 @@ function normalizeClosureTrialObject(
       if (layers) for (const l of layers) addFindings(l.findings);
       addFindings(mechFit?.findings);
       addFindings(postPi?.findings);
+      addFindings(returnPathAudit?.findings);
       if (isPlainObj(obj.fabSignOff)) addFindings(obj.fabSignOff.findings);
       if (isPlainObj(obj.autoBoardAudit)) addFindings(obj.autoBoardAudit.findings);
       if (isPlainObj(obj.geometryTamper)) addFindings(obj.geometryTamper.findings);

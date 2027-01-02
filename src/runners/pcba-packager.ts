@@ -118,7 +118,7 @@ async function loadArtifacts(gerberPath?: string, bomPath?: string, pnpPath?: st
  */
 export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOptions): Promise<ExportVerifiedPcbaPackResult> {
   const boardFp = await computeBoardFingerprintFromDir(options.projectPath);
-  const projectName = path.basename(boardFp.eprj3Path, '.eprj3');
+  const projectName = path.basename(boardFp.eprj3Path).replace(/\.eprj3$/i, '');
   const signOffStorePath = options.signOffStorePath
     ? path.resolve(options.signOffStorePath)
     : path.join(boardFp.projectDir, '.eda-bench', 'signoffs.jsonl');
@@ -158,8 +158,9 @@ export async function exportVerifiedPcbaPack(options: ExportVerifiedPcbaPackOpti
     });
     const phys = derivePhysicalGate({
       mechanicalFit: auditSummary.mechanicalFit, postLayoutParasitics: auditSummary.postLayoutParasitics,
-      returnPathAudit: auditSummary.returnPathAudit, physicalGateStatus: auditSummary.physicalGateStatus,
-      physicalBlockingReasons: auditSummary.physicalBlockingReasons,
+      returnPathAudit: auditSummary.returnPathAudit, returnPathStatus: auditSummary.returnPathStatus,
+      physicalGateStatus: auditSummary.physicalGateStatus, physicalBlockingReasons: auditSummary.physicalBlockingReasons,
+      artifactWriteErrors: auditSummary.artifactWriteErrors,
     });
     const baseGate = evaluatePcbaReleaseGate({
       judgeVerdict, signOff, hasGerber: gerberBuf !== null, hasBom: parsedBom !== null, hasPnp: parsedPnp !== null,

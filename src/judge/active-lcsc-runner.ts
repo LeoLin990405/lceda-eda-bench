@@ -10,8 +10,8 @@ import {
 } from '../core/active-spice.js';
 import { evaluateLcscPartTruth, normalizeLcscCode, type LcscTruthResult } from '../core/lcsc-truth.js';
 import type { ParsedNetlist } from '../core/netlist-parser.js';
-import type { ParsedPcbGeometry } from '../core/pcb-layout-quality.js';
-import type { PcbStackupSummary } from '../core/pcb-stackup.js';
+import { parseEpcb2Geometry, type ParsedPcbGeometry } from '../core/pcb-layout-quality.js';
+import { parseEpcb2StackupSummary, type PcbStackupSummary, type RawLiveStackup } from '../core/pcb-stackup.js';
 import {
   evaluatePostRoutePowerDrop,
   injectParasiticsIntoActivePowerDeck,
@@ -41,6 +41,23 @@ export interface ActivePowerRunSummary {
   parasiticInjected: boolean;
   injectedLoopResistanceOhm: number | null;
   injectedLoopInductanceNh: number | null;
+}
+
+export interface RawPcbSimContext { epcb2Text?: string; liveStackup?: RawLiveStackup | null; liveStackupJson?: string; }
+
+function resolvePcbContextForSim(
+  pcbGeometry: ParsedPcbGeometry | null | undefined, stackup: PcbStackupSummary | null | undefined, rawPcb?: RawPcbSimContext,
+): { pcbGeometry: ParsedPcbGeometry | null; stackup: PcbStackupSummary | null } {
+  const epcb2Text = rawPcb?.epcb2Text;
+  let effPcb = pcbGeometry ?? null;
+  let effStackup = stackup ?? null;
+  if (!effPcb && epcb2Text) try { effPcb = parseEpcb2Geometry(epcb2Text); } catch { effPcb = null; }
+  if (!effStackup && epcb2Text) {
+    let live: RawLiveStackup | null = rawPcb?.liveStackup ?? null;
+    if (!live && rawPcb?.liveStackupJson) try { live = JSON.parse(rawPcb.liveStackupJson) as RawLiveStackup; } catch { live = null; }
+    try { effStackup = parseEpcb2StackupSummary(epcb2Text, live); } catch { effStackup = null; }
+  }
+  return { pcbGeometry: effPcb, stackup: effStackup };
 }
 
 function resolveActivePowerLoopParasitics(
@@ -123,7 +140,10 @@ export async function runActivePowerSimChecks(
   pcbGeometry?: ParsedPcbGeometry | null,
   stackup?: PcbStackupSummary | null,
   artDir?: string,
+  rawPcb?: RawPcbSimContext,
 ): Promise<ActivePowerRunSummary> {
+  const { pcbGeometry: effPcbGeometry, stackup: effStackup } =
+    checks.length > 0 ? resolvePcbContextForSim(pcbGeometry, stackup, rawPcb) : { pcbGeometry: pcbGeometry ?? null, stackup: stackup ?? null };
   const findings: Finding[] = [];
   const metrics: Record<string, number | string | boolean | null> = {};
   const notes: string[] = [];
@@ -196,7 +216,7 @@ export async function runActivePowerSimChecks(
     };
 
     const baseDeck = buildActivePowerChainDeck(deckOpts);
-    const loop = resolveActivePowerLoopParasitics(pcbGeometry, stackup, netlist, chk);
+    const loop = resolveActivePowerLoopParasitics(effPcbGeometry, effStackup, netlist, chk);
     const useParasitics = loop.loopResistanceOhm > 0;
     const deck = useParasitics
       ? injectParasiticsIntoActivePowerDeck(

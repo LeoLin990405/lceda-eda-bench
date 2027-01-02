@@ -1286,8 +1286,8 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         // Best-effort Studio live sync
       }
       console.log(JSON.stringify(res, null, 2));
-      if (res.scorecard.overallGate === 'INFRA_ERROR') return 2;
-      if (res.scorecard.overallGate === 'ACTION_REQUIRED') return 1;
+      if (res.releaseStatus === 'INFRA_ERROR' || res.releaseStatus === 'INCONCLUSIVE' || res.scorecard.overallGate === 'INFRA_ERROR') return 2;
+      if (res.releaseStatus === 'NOT_READY' || res.releaseStatus === 'NEEDS_SIGN_OFF' || res.scorecard.overallGate === 'ACTION_REQUIRED') return 1;
       return 0;
     }
     case 'inspect-photo': {
@@ -1321,8 +1321,8 @@ export async function dispatchCommand(parsed: ParsedCliArgs, repoRoot: string): 
         // Best-effort Studio live sync
       }
       console.log(JSON.stringify(res, null, 2));
-      if (res.scorecard.overallGate === 'INFRA_ERROR') return 2;
-      if (res.scorecard.overallGate === 'ACTION_REQUIRED') return 1;
+      if (res.releaseStatus === 'INFRA_ERROR' || res.releaseStatus === 'INCONCLUSIVE' || res.scorecard.overallGate === 'INFRA_ERROR') return 2;
+      if (res.releaseStatus === 'NOT_READY' || res.releaseStatus === 'NEEDS_SIGN_OFF' || res.scorecard.overallGate === 'ACTION_REQUIRED') return 1;
       return 0;
     }
     case 'watch': {

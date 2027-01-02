@@ -273,8 +273,10 @@ async function resolveWorkspacePhysicalGate(
     mechanicalFit,
     postLayoutParasitics,
     returnPathAudit: la?.returnPathAudit,
+    returnPathStatus: la?.returnPathStatus,
     physicalGateStatus: la?.physicalGateStatus,
     physicalBlockingReasons: la?.physicalBlockingReasons,
+    artifactWriteErrors: la?.artifactWriteErrors,
   });
   return {
     physicalGateStatus: phys.physicalGateStatus,
@@ -299,6 +301,7 @@ function buildAuditSummaryFromWorkspace(
   const fabGate = la.fabSignOff ? workspaceFabToGateResult(la.fabSignOff, la.signOffEvaluation?.rawGateStatus) : null;
   const physStatus = physOverride?.physicalGateStatus ?? la.physicalGateStatus;
   const physReasons = physOverride?.physicalBlockingReasons ?? la.physicalBlockingReasons;
+  const physError = physStatus === 'ERROR';
   const physBlocked = physStatus === 'FAIL' || physStatus === 'NEEDS_SIGN_OFF';
   const fiveLayerVerdict = normVerdict(
     la.fiveLayerVerdict ??
@@ -315,11 +318,13 @@ function buildAuditSummaryFromWorkspace(
     projectName: ws.name,
     sourceProjectPath: ws.relPath ?? ws.name,
     cliVersion: 'studio',
-    verdict: normVerdict(la.verdict),
+    verdict: physError ? 'ERROR' : normVerdict(la.verdict),
     fiveLayerVerdict,
     fabGateStatus: fabGate ? fabGate.gateStatus : 'NOT_RUN',
     ...(physStatus ? { physicalGateStatus: physStatus } : {}),
     ...(physReasons?.length ? { physicalBlockingReasons: physReasons } : {}),
+    ...(la.returnPathStatus ? { returnPathStatus: la.returnPathStatus } : {}),
+    ...(la.artifactWriteErrors?.length ? { artifactWriteErrors: la.artifactWriteErrors } : {}),
     score: la.score,
     failureMode: 'NONE',
     totalDurationMs: 0,
@@ -869,8 +874,10 @@ export function registerWorkspaceRoutes(app: Hono, deps: WorkspaceRouteDeps): vo
           mechanicalFit: auditExtras.mechanicalFit,
           postLayoutParasitics: auditExtras.postLayoutParasitics,
           returnPathAudit: auditExtras.returnPathAudit,
+          returnPathStatus: auditExtras.returnPathStatus,
           physicalGateStatus: auditExtras.physicalGateStatus,
           physicalBlockingReasons: auditExtras.physicalBlockingReasons,
+          artifactWriteErrors: auditExtras.artifactWriteErrors,
           fixPlan: auditExtras.fixPlan,
           artifactDirRel: path.relative(deps.runsDir, artDir).split(path.sep).join('/'),
           certificateUrl: certUrl,

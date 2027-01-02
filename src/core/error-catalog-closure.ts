@@ -89,4 +89,28 @@ export const CLOSURE_DIAGNOSTIC_CATALOG: Record<string, DiagnosticRuleTemplate> 
     zhAction: '优化地平面连通性并增补缝合过孔，使信号线与参考回流紧密耦合且路径长度落入限值内。',
     enTitle: 'Signal return path detour length exceeds limit',
   },
+  POST_LAYOUT_NET_FRAGMENTED: {
+    zhTitle: '布板后电源或地网络铜皮割裂为多块孤岛',
+    zhExplain: '同一电源轨或参考地网络存在多个互不连通的铜皮分支，无法形成完整低阻回路，节点 KCL 压降结果不能采信为已验证网络。',
+    zhAction: '核查未连飞线与铜皮断口，补全跨层过孔或走线桥接使全网合并为单一连通铜箔后再复测压降。',
+    enTitle: 'Post-layout power or return net fragmented into disconnected copper islands',
+  },
+  POST_LAYOUT_OPEN_CIRCUIT: {
+    zhTitle: '布板后电源源端与负载端铜皮开路断开',
+    zhExplain: '指定的电源输入端与负载端节点位于互不连通的铜箔分量或未接入铜皮，存在物理开路风险。',
+    zhAction: '补齐源端到负载端的完整铜箔走线、铺铜与过孔连接，消除开路后再重新评估 IR Drop。',
+    enTitle: 'Post-layout power net open circuit between source and load terminals',
+  },
+  POST_LAYOUT_UNPOURED_OUTLINE: {
+    zhTitle: '布板后铜皮轮廓尚未执行灌铜生成实体铜箔',
+    zhExplain: 'PCB 中仅绘制了铺铜外框但缺少有效灌铜结果（hasPouredResult=false），实际打样并无该处铜箔连接与回流平面。',
+    zhAction: '在嘉立创 EDA 中执行“重建所有铺铜”（Shift+B）生成实体铜箔并重新保存工程后再运行审计。',
+    enTitle: 'Post-layout copper pour outline has not been poured into copper',
+  },
+  PHYSICAL_ARTIFACT_WRITE_ERROR: {
+    zhTitle: '物理审计或制板产物写入磁盘失败',
+    zhExplain: '输出目录权限不足、路径非法或磁盘 I/O 异常导致审计报告、Gerber 或校验产物未能完整落盘。',
+    zhAction: '检查目标目录写权限、磁盘空间与文件占用状态，清理损坏的临时产物后重试生成。',
+    enTitle: 'Failed to write physical verification or manufacturing artifact to disk',
+  },
 };

@@ -40,7 +40,7 @@
 - **演示视频**：已有 `v0.8` 26 题历史基线演示片 `demo/eda-bench-demo.mp4` 与分镜脚本 [docs/DEMO_VIDEO_SCRIPT.md](./DEMO_VIDEO_SCRIPT.md)，将在最终封板前按 `v1.0.0` Studio v4.6 完整界面重录 1080p 高清版本（不伪造未重录镜头）。
 
 ### 2.4 专家评审维度（工程深度与严谨度）
-- **四态裁判与 EDD 零误差校准**：不把基础设施报错伪装成模型失败；macOS/Ubuntu/Windows 三端统一 `JLCEDA Pro v4.1.148.7025a4ca` × 60 题 = **360/360** 全量实机校准均达到 **`FPR = 0%, FNR = 0%, ERROR = 0%, calibrationReady = true, activeSessionsRemaining = 0`**，严格遵循冻结的 **Wave 0 放行门禁与退出码真值表**（`BLOCKED_ERROR`/`BLOCKED_INCONCLUSIVE`→`2`、`BLOCKED_FAIL`/`NEEDS_SIGN_OFF`→`1`、`READY`→`0`），并配 **5 引擎形式化验证证书**（Lean 4 · 21 定理 0 `sorry` / Z3 · 9 证明 / Quint · 2,000 traces / TLA+ TLC · 1,285 states / Hypothesis · 20 套件）与 **5 块真实 MIT 开源多层板压测**（`1,104 → 0` L1 修复）。
+- **四态裁判与 EDD 零误差校准**：不把基础设施报错伪装成模型失败；macOS/Ubuntu/Windows 三端统一 `JLCEDA Pro v4.1.148.7025a4ca` × 60 题 = **360/360** 全量实机校准均达到 **`FPR = 0%, FNR = 0%, ERROR = 0%, calibrationReady = true, activeSessionsRemaining = 0`**，严格遵循冻结的 **Wave 0 放行门禁与退出码真值表**（`BLOCKED_ERROR`/`BLOCKED_INCONCLUSIVE`→`2`、`BLOCKED_FAIL`/`NEEDS_SIGN_OFF`→`1`、`READY`→`0`），并配 **5 引擎形式化验证证书**（Lean 4 · 23 定理 0 `sorry` / Z3 · 9 证明 / Quint · 2,000 traces / TLA+ TLC · 1,285 states / Hypothesis · 21 套件）与 **5 块真实 MIT 开源多层板压测**（`1,104 → 0` L1 修复）。
 - **高判别力工业级覆盖（60 题 `T1`–`T10` + `v1.3` PrimePCB 对齐物理闭环）**：涵盖 4 层 `JLC04161H-7628` 内电层跨分割与自动叠层 90Ω 差分阻抗、`rbush` `<45°` 酸蚀陷阱、IPC-2221B 载流温升、有源 NGspice-47 闭环 LDO 纹波/欠压/SOT-223 结温热失控、LCSC 幻觉/缺货/封装失配/目录耐压降额、多页跨页电源与地平面孤岛、固件 `pins.h` 引脚契约、DFM 丝印压焊盘，以及 `v1.3` 新增的 `.epcb2` 防篡改几何守卫、2.5D/3D 限高与接插件装配净空、基于 3D 铜皮图精确 KCL 节点电导矩阵（`pcb-copper-graph.ts`）的布板后寄生与全铜地回流路径跨层跃迁追踪、fail-closed `closure-collector.ts` 与并排四态/Fixed-K `Post-DRC Cliff / False-Green` 闭环评测指标（精确分母披露见 [docs/BENCHMARK_COMPARISON.md](./BENCHMARK_COMPARISON.md)）。
 
 ### 2.5 多模型兼容性加分项核验

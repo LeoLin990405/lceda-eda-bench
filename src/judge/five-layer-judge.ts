@@ -341,7 +341,8 @@ export async function judgeProject(options: JudgeOptions): Promise<JudgeReport> 
               files.esch2Files.map(async (f) => ({ name: path.basename(f), text: await readFile(f, 'utf8').catch(() => '') })),
             )
           : undefined;
-        l4 = await runL4SimAndDerating(l4, parsedNetlist, a, artDir, artifacts, options.spiceDriver, sheets);
+        const rawPcb = epcb2Text ? { epcb2Text, liveStackup: p.pcb?.stackup ?? null } : undefined;
+        l4 = await runL4SimAndDerating(l4, parsedNetlist, a, artDir, artifacts, options.spiceDriver, sheets, undefined, undefined, rawPcb);
         if (preSimVerdict === 'ERROR' && l4.verdict !== 'ERROR') l4 = { ...l4, verdict: 'ERROR' };
       }
       layers.push(l4);

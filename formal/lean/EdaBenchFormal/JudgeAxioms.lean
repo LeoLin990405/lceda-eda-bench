@@ -327,6 +327,14 @@ inductive PcbaReleaseStatus where
   | BLOCKED_ERROR
   deriving DecidableEq, Repr
 
+inductive UnifiedBoardReleaseStatus where
+  | READY
+  | NEEDS_SIGN_OFF
+  | INCONCLUSIVE
+  | NOT_READY
+  | INFRA_ERROR
+  deriving DecidableEq, Repr
+
 def profileRank : DeratingProfile → Nat
   | DeratingProfile.desktop    => 1
   | DeratingProfile.strict     => 2
@@ -398,8 +406,9 @@ def evaluatePcbaReleaseStatus
     (ledgerValid : Bool)
     (hasGerber hasBom hasPnp : Bool)
     (physicalGateFail : Bool := false)
-    (physicalGateNeedsSignOff : Bool := false) : PcbaReleaseStatus :=
-  let hasError := (judgeVerdict == Verdict.ERROR) || (!ledgerValid) || (effectiveGate == EffectiveFabGateStatus.ERROR)
+    (physicalGateNeedsSignOff : Bool := false)
+    (physError : Bool := false) : PcbaReleaseStatus :=
+  let hasError := (judgeVerdict == Verdict.ERROR) || (!ledgerValid) || (effectiveGate == EffectiveFabGateStatus.ERROR) || physError
   let hasFail := (judgeVerdict == Verdict.FAIL) ||
                  (effectiveGate == EffectiveFabGateStatus.FAIL) ||
                  physicalGateFail ||
@@ -420,11 +429,12 @@ def pcbaReleaseStatus
     (hasArtifacts : Bool)
     (ledgerValid : Bool := true)
     (physicalGateFail : Bool := false)
-    (physicalGateNeedsSignOff : Bool := false) : PcbaReleaseStatus :=
+    (physicalGateNeedsSignOff : Bool := false)
+    (physError : Bool := false) : PcbaReleaseStatus :=
   evaluatePcbaReleaseStatus
     judgeVerdict effectiveGate ledgerValid
     hasArtifacts hasArtifacts hasArtifacts
-    physicalGateFail physicalGateNeedsSignOff
+    physicalGateFail physicalGateNeedsSignOff physError
 
 def releaseReady (st : PcbaReleaseStatus) : Bool :=
   st == PcbaReleaseStatus.READY
@@ -438,7 +448,7 @@ def releaseStatusExitCode : PcbaReleaseStatus → Nat
   | PcbaReleaseStatus.BLOCKED_INCONCLUSIVE => 2
   | PcbaReleaseStatus.BLOCKED_ERROR        => 2
 
-/-- Exact CLI exit-code semantics (`src/runners/pcba-packager.ts` + INV-AIDD-1 / BUG-R2-07):
+/-- Exact CLI exit-code semantics (`src/runners/pcba-packager.ts` + INV-AIDD-1 / BUG-R2-07 / R3-01):
     BLOCKED_ERROR / BLOCKED_INCONCLUSIVE -> 2, BLOCKED_FAIL / NEEDS_SIGN_OFF -> 1, READY -> 0. -/
 def cliExitCode
     (judgeVerdict : Verdict)
@@ -446,9 +456,33 @@ def cliExitCode
     (ledgerValid : Bool)
     (hasArtifacts : Bool := true)
     (physicalGateFail : Bool := false)
-    (physicalGateNeedsSignOff : Bool := false) : Nat :=
+    (physicalGateNeedsSignOff : Bool := false)
+    (physError : Bool := false) : Nat :=
   releaseStatusExitCode
-    (pcbaReleaseStatus judgeVerdict effectiveGate hasArtifacts ledgerValid physicalGateFail physicalGateNeedsSignOff)
+    (pcbaReleaseStatus judgeVerdict effectiveGate hasArtifacts ledgerValid physicalGateFail physicalGateNeedsSignOff physError)
+
+/-- Exact specification of `src/core/signoff-ack.ts::resolveUnifiedReleaseOutcome` (SPEC-02 / R3-01 / R3-05):
+    ERROR (INFRA_ERROR, ERROR, 2) > Hard FAIL (NOT_READY, FAIL, 1) > INCONCLUSIVE (INCONCLUSIVE, INCONCLUSIVE, 2)
+    > NEEDS_SIGN_OFF (NEEDS_SIGN_OFF, FAIL, 1) > overallReady=false (NOT_READY, FAIL, 1) > READY (READY, PASS, 0). -/
+def unifiedReleaseOutcome
+    (fiveLayerVerdict : Verdict)
+    (fab : EffectiveFabGateStatus)
+    (physError physFail physSignOff : Bool)
+    (hasInfraError : Bool := false)
+    (hasOtherHardFail : Bool := false)
+    (overallReady : Bool := true) : UnifiedBoardReleaseStatus × Verdict × Nat :=
+  if (fiveLayerVerdict == Verdict.ERROR) || (fab == EffectiveFabGateStatus.ERROR) || physError || hasInfraError then
+    (UnifiedBoardReleaseStatus.INFRA_ERROR, Verdict.ERROR, 2)
+  else if (fiveLayerVerdict == Verdict.FAIL) || (fab == EffectiveFabGateStatus.FAIL) || physFail || hasOtherHardFail then
+    (UnifiedBoardReleaseStatus.NOT_READY, Verdict.FAIL, 1)
+  else if fiveLayerVerdict == Verdict.INCONCLUSIVE then
+    (UnifiedBoardReleaseStatus.INCONCLUSIVE, Verdict.INCONCLUSIVE, 2)
+  else if (fab == EffectiveFabGateStatus.NEEDS_SIGN_OFF) || physSignOff then
+    (UnifiedBoardReleaseStatus.NEEDS_SIGN_OFF, Verdict.FAIL, 1)
+  else if !overallReady then
+    (UnifiedBoardReleaseStatus.NOT_READY, Verdict.FAIL, 1)
+  else
+    (UnifiedBoardReleaseStatus.READY, Verdict.PASS, 0)
 
 /-- Theorem 12: When fab gate status is FAIL, release eligibility is NEVER READY
     regardless of judge verdict (even PASS) or any human sign-offs. -/
@@ -744,5 +778,74 @@ theorem inconclusive_maps_to_exit_code_2
   | NEEDS_SIGN_OFF => decide
   | FAIL => exact absurd rfl hNotFail
   | ERROR => exact absurd rfl hNotErr
+
+/-- Theorem 22 (R3-01): Whenever `physError = true`, PCBA release status is strictly
+    `BLOCKED_ERROR` and CLI exit code is strictly `2`, regardless of `judge`, `fab`,
+    `hasArtifacts`, `ledgerValid`, `physFail`, or `physSignOff`. -/
+theorem physError_implies_blocked_error
+    (judge : Verdict)
+    (fab : EffectiveFabGateStatus)
+    (hasArtifacts ledgerValid physFail physSignOff physError : Bool)
+    (hPhysErr : physError = true) :
+    pcbaReleaseStatus judge fab hasArtifacts ledgerValid physFail physSignOff physError =
+      PcbaReleaseStatus.BLOCKED_ERROR ∧
+    cliExitCode judge fab ledgerValid hasArtifacts physFail physSignOff physError = 2 := by
+  subst hPhysErr
+  simp [cliExitCode, pcbaReleaseStatus, evaluatePcbaReleaseStatus, releaseStatusExitCode]
+
+/-- Theorem 23 (SPEC-02 / R3-01 / R3-05): Exact 5-state precedence total order for
+    `unifiedReleaseOutcome`:
+    (a) Any error -> (INFRA_ERROR, ERROR, 2);
+    (b) No error + any hard fail -> (NOT_READY, FAIL, 1) (dominates INCONCLUSIVE);
+    (c) No error + no hard fail + INCONCLUSIVE -> (INCONCLUSIVE, INCONCLUSIVE, 2) (dominates NEEDS_SIGN_OFF);
+    (d) No error + no hard fail + not INCONCLUSIVE + sign-off needed -> (NEEDS_SIGN_OFF, FAIL, 1);
+    (e) Clean + overallReady = true -> (READY, PASS, 0);
+    (f) Clean + overallReady = false -> (NOT_READY, FAIL, 1). -/
+theorem unified_release_precedence_total_order
+    (fiveLayerVerdict : Verdict)
+    (fab : EffectiveFabGateStatus)
+    (physError physFail physSignOff hasInfraError hasOtherHardFail overallReady : Bool) :
+    ((fiveLayerVerdict = Verdict.ERROR ∨ fab = EffectiveFabGateStatus.ERROR ∨ physError = true ∨ hasInfraError = true) →
+      unifiedReleaseOutcome fiveLayerVerdict fab physError physFail physSignOff hasInfraError hasOtherHardFail overallReady =
+        (UnifiedBoardReleaseStatus.INFRA_ERROR, Verdict.ERROR, 2)) ∧
+    ((fiveLayerVerdict ≠ Verdict.ERROR ∧ fab ≠ EffectiveFabGateStatus.ERROR ∧ physError = false ∧ hasInfraError = false) →
+      (fiveLayerVerdict = Verdict.FAIL ∨ fab = EffectiveFabGateStatus.FAIL ∨ physFail = true ∨ hasOtherHardFail = true) →
+      unifiedReleaseOutcome fiveLayerVerdict fab physError physFail physSignOff hasInfraError hasOtherHardFail overallReady =
+        (UnifiedBoardReleaseStatus.NOT_READY, Verdict.FAIL, 1)) ∧
+    ((fiveLayerVerdict ≠ Verdict.ERROR ∧ fab ≠ EffectiveFabGateStatus.ERROR ∧ physError = false ∧ hasInfraError = false) →
+      (fiveLayerVerdict ≠ Verdict.FAIL ∧ fab ≠ EffectiveFabGateStatus.FAIL ∧ physFail = false ∧ hasOtherHardFail = false) →
+      fiveLayerVerdict = Verdict.INCONCLUSIVE →
+      unifiedReleaseOutcome fiveLayerVerdict fab physError physFail physSignOff hasInfraError hasOtherHardFail overallReady =
+        (UnifiedBoardReleaseStatus.INCONCLUSIVE, Verdict.INCONCLUSIVE, 2)) ∧
+    ((fiveLayerVerdict ≠ Verdict.ERROR ∧ fab ≠ EffectiveFabGateStatus.ERROR ∧ physError = false ∧ hasInfraError = false) →
+      (fiveLayerVerdict ≠ Verdict.FAIL ∧ fab ≠ EffectiveFabGateStatus.FAIL ∧ physFail = false ∧ hasOtherHardFail = false) →
+      fiveLayerVerdict ≠ Verdict.INCONCLUSIVE →
+      (fab = EffectiveFabGateStatus.NEEDS_SIGN_OFF ∨ physSignOff = true) →
+      unifiedReleaseOutcome fiveLayerVerdict fab physError physFail physSignOff hasInfraError hasOtherHardFail overallReady =
+        (UnifiedBoardReleaseStatus.NEEDS_SIGN_OFF, Verdict.FAIL, 1)) ∧
+    ((fiveLayerVerdict = Verdict.PASS ∧ fab = EffectiveFabGateStatus.PASS ∧
+      physError = false ∧ physFail = false ∧ physSignOff = false ∧
+      hasInfraError = false ∧ hasOtherHardFail = false ∧ overallReady = true) →
+      unifiedReleaseOutcome fiveLayerVerdict fab physError physFail physSignOff hasInfraError hasOtherHardFail overallReady =
+        (UnifiedBoardReleaseStatus.READY, Verdict.PASS, 0)) ∧
+    ((fiveLayerVerdict = Verdict.PASS ∧ fab = EffectiveFabGateStatus.PASS ∧
+      physError = false ∧ physFail = false ∧ physSignOff = false ∧
+      hasInfraError = false ∧ hasOtherHardFail = false ∧ overallReady = false) →
+      unifiedReleaseOutcome fiveLayerVerdict fab physError physFail physSignOff hasInfraError hasOtherHardFail overallReady =
+        (UnifiedBoardReleaseStatus.NOT_READY, Verdict.FAIL, 1)) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro hErr
+    rcases hErr with rfl | rfl | rfl | rfl <;> simp [unifiedReleaseOutcome]
+  · intro ⟨h1, h2, h3, h4⟩ hFail
+    cases fiveLayerVerdict <;> cases fab <;> simp_all [unifiedReleaseOutcome]
+  · intro ⟨h1, h2, h3, h4⟩ ⟨h5, h6, h7, h8⟩ hInc
+    subst hInc
+    cases fab <;> simp_all [unifiedReleaseOutcome]
+  · intro ⟨h1, h2, h3, h4⟩ ⟨h5, h6, h7, h8⟩ hNotInc hSo
+    cases fiveLayerVerdict <;> cases fab <;> cases physSignOff <;> simp_all [unifiedReleaseOutcome]
+  · rintro ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    decide
+  · rintro ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    decide
 
 end EdaBenchFormal

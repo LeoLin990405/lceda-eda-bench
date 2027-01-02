@@ -12,11 +12,12 @@ export interface CopperConductanceSolution {
   solved: boolean; resistanceOhm: number | null; seriesSumResistanceOhm: number;
   estimationMethod: 'nodal_solved' | 'series_upper_bound'; evidenceLevel: 'solved_network' | 'heuristic_estimate';
   componentCount: number; nodeCount: number; hasPour: boolean;
+  fragmented?: boolean; disconnectedExplicitTerminals?: boolean; hasUnpouredOutline?: boolean; boundsMm?: Box2DMm | null;
 }
 export interface NetCopperGraph {
   netName: string; nodes: PcbCopperNode[]; edges: PcbCopperEdge[]; adj: Array<Array<{ to: number; edgeIdx: number }>>;
   padNodeIds: Set<number>; viaNodeIds: Set<number>; segEndpointIds: Set<number>;
-  padIdGroups: Map<WorldPadMm, number[]>; seriesSumResistanceOhm: number; hasPour: boolean;
+  padIdGroups: Map<WorldPadMm, number[]>; seriesSumResistanceOhm: number; hasPour: boolean; hasUnpouredOutline: boolean;
 }
 
 const round3 = (n: number): number => Number(n.toFixed(3));
@@ -122,7 +123,8 @@ export function buildNetCopperGraph(
   const [eps, tempC] = [opts?.contactEpsMm ?? DEFAULT_CONTACT_EPS_MM, opts?.tempC ?? 25];
   const ozOf = (l: number) => resolveCopperOz(l, opts?.stackup, opts?.copperOzOuter, opts?.copperOzInner);
   const netSegs = pcb.deep.segments.filter((s) => s.netName === netName && [s.x1Mm, s.y1Mm, s.x2Mm, s.y2Mm].every(Number.isFinite));
-  const netPours = pcb.deep.pours.filter((p) => p.netName === netName && p.polygonMm.length >= 3);
+  const netPours = pcb.deep.pours.filter((p) => p.netName === netName && p.polygonMm.length >= 3 && p.hasPouredResult !== false);
+  const hasUnpouredOutline = pcb.deep.pours.some((p) => p.netName === netName && p.polygonMm.length >= 3 && p.hasPouredResult === false);
   const viaMap = new Map<string, { xMm: number; yMm: number; outerMm: number; layers?: number[] }>();
   for (const v of pcb.vias ?? []) if (v.netName === netName && Number.isFinite(v.xMm) && Number.isFinite(v.yMm)) viaMap.set(`${round3(v.xMm)}:${round3(v.yMm)}`, { xMm: v.xMm, yMm: v.yMm, outerMm: v.outerMm > 0 ? v.outerMm : DEFAULT_VIA_OUTER_MM });
   for (const v of opts?.viaLocations ?? []) if (v.netName === netName && Number.isFinite(v.xMm) && Number.isFinite(v.yMm)) {
@@ -155,6 +157,29 @@ export function buildNetCopperGraph(
     const ids = (v.layers?.length ? [...new Set(v.layers)] : [...activeLayers]).map((l) => { const id = addNode(l, v.xMm, v.yMm, 'via', v.outerMm); viaNodeIds.add(id); layerNodes.set(l, id); return id; });
     linkClique(ids, 1, VIA_R_OHM, 'via'); return { xMm: v.xMm, yMm: v.yMm, radius: v.outerMm / 2, layerNodes };
   });
+  if (opts?.detectTouchingPads && (netSegs.length > 0 || netPours.length > 0)) {
+    const isExp = (p: WorldPadMm) => expPads.some((ep) => ep === p || (ep.designator === p.designator && ep.padNum === p.padNum && ep.layerId === p.layerId));
+    for (const pad of pcb.deep.worldPads) {
+      if (pad.layerId !== 12 || isExp(pad)) continue;
+      const segLayers = new Set<number>();
+      for (const s of netSegs) if (segToBoxContact(s, pad.box).dist <= s.widthMm / 2 + eps) segLayers.add(s.layerId);
+      const pourLayers = netPours.filter((p) => padNearPoly(pad, p.polygonMm, eps)).map((p) => p.layerId);
+      const expLayers = expPads.filter((ep) => boxDist(ep.box, pad.box) <= eps).flatMap((ep) => (padIdGroups.get(ep) ?? []).map((id) => nodes[id]!.layerId));
+      if (segLayers.size === 0 && pourLayers.length === 0 && expLayers.length === 0) continue;
+      if (segLayers.size === 0 && expLayers.length === 0) {
+        const otherNet = pcb.deep.segments.some((s) => s.netName !== netName && segToBoxContact(s, pad.box).dist <= s.widthMm / 2 + eps)
+          || (pcb.vias ?? []).some((v) => v.netName !== netName && distToBox(v.xMm, v.yMm, pad.box) <= (v.outerMm > 0 ? v.outerMm / 2 : DEFAULT_VIA_OUTER_MM / 2) + eps);
+        if (otherNet) continue;
+      }
+      const contactedLayers = new Set<number>([...segLayers, ...pourLayers, ...expLayers]);
+      for (const vr of viaRecs) if (distToBox(vr.xMm, vr.yMm, pad.box) <= vr.radius + eps) for (const l of vr.layerNodes.keys()) contactedLayers.add(l);
+      if (segLayers.size === 0 && expLayers.length === 0 && contactedLayers.size < 2) continue;
+      const [cx, cy, pw] = [(pad.box.minX + pad.box.maxX) / 2, (pad.box.minY + pad.box.maxY) / 2, Math.max(pad.box.maxX - pad.box.minX, pad.box.maxY - pad.box.minY)];
+      const ids = [...contactedLayers].map((l) => { const id = addNode(l, cx, cy, 'pad', pw); padNodeIds.add(id); padByNodeId.set(id, pad); return id; });
+      padIdGroups.set(pad, ids); linkClique(ids, 1, VIA_R_OHM, 'tht_pad');
+      for (const ep of expPads) if (boxDist(ep.box, pad.box) <= eps) for (const aId of ids) for (const bId of padIdGroups.get(ep) ?? []) if (nodes[aId]!.layerId === nodes[bId]!.layerId) addEdge(aId, bId, Math.hypot(nodes[aId]!.xMm - nodes[bId]!.xMm, nodes[aId]!.yMm - nodes[bId]!.yMm), 0, MIN_R_OHM, 'contact');
+    }
+  }
   const splits = netSegs.map((s) => [{ x: s.x1Mm, y: s.y1Mm, t: 0 }, { x: s.x2Mm, y: s.y2Mm, t: 1 }]);
   const contacts: Array<{ layerId: number; ax: number; ay: number; bx: number; by: number; dist: number; widthMm: number }> = [];
   for (let i = 0; i < netSegs.length; i++) {
@@ -199,12 +224,10 @@ export function buildNetCopperGraph(
     if (vid !== undefined && distToBox(vr.xMm, vr.yMm, pad.box) <= vr.radius + eps) { const d = Math.hypot(vr.xMm - nodes[nid]!.xMm, vr.yMm - nodes[nid]!.yMm); addEdge(vid, nid, d, 0, computeCopperResistanceOhm(d, Math.max(0.4, vr.radius * 2), ozOf(nodes[nid]!.layerId), tempC), 'contact'); }
   }
   if (opts?.detectTouchingPads && netSegs.length > 0) {
-    const thtHits = new Map<WorldPadMm, number[]>();
     for (const id of segEndpointIds) {
       const n = nodes[id]!;
-      for (const pad of pcb.deep.worldPads) if ((pad.layerId === n.layerId || pad.layerId === 12) && distToBox(n.xMm, n.yMm, pad.box) <= n.widthMm / 2 + eps) { padNodeIds.add(id); if (pad.layerId === 12) { const l = thtHits.get(pad) ?? []; l.push(id); thtHits.set(pad, l); } break; }
+      for (const pad of pcb.deep.worldPads) if ((pad.layerId === n.layerId || pad.layerId === 12) && distToBox(n.xMm, n.yMm, pad.box) <= n.widthMm / 2 + eps) { padNodeIds.add(id); break; }
     }
-    for (const ids of thtHits.values()) for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) if (nodes[ids[i]!]!.layerId !== nodes[ids[j]!]!.layerId) addEdge(ids[i]!, ids[j]!, 0, 1, VIA_R_OHM, 'tht_pad');
   }
   if (opts?.allowInferredVias === true) {
     const epsList = [...segEndpointIds];
@@ -226,7 +249,7 @@ export function buildNetCopperGraph(
     if (plist.length <= 80) { for (let i = 0; i < plist.length; i++) for (let j = i + 1; j < plist.length; j++) connectPair(plist[i]!, plist[j]!); }
     else for (const a of plist) { for (const vid of vertIds) connectPair(a, nodes[vid]!); for (const b of plist.filter((x) => x.id !== a.id).sort((x, y) => Math.hypot(x.xMm - a.xMm, x.yMm - a.yMm) - Math.hypot(y.xMm - a.xMm, y.yMm - a.yMm)).slice(0, 12)) connectPair(a, b); }
   }
-  return { netName, nodes, edges, adj, padNodeIds, viaNodeIds, segEndpointIds, padIdGroups, seriesSumResistanceOhm, hasPour: netPours.length > 0 };
+  return { netName, nodes, edges, adj, padNodeIds, viaNodeIds, segEndpointIds, padIdGroups, seriesSumResistanceOhm, hasPour: netPours.length > 0, hasUnpouredOutline };
 }
 
 function solveKclResistanceOhm(g: NetCopperGraph, compSet: Set<number>, srcId: number, loadId: number): number | null {
@@ -329,8 +352,18 @@ export function solveNetEffectiveDcResistanceOhm(
     while (st.length > 0) { const u = st.pop()!; comp.push(u); for (const a of g.adj[u]!) if (!seen.has(a.to)) { seen.add(a.to); st.push(a.to); } }
     comps.push(comp);
   }
-  const fail = (r: number | null): CopperConductanceSolution => ({ solved: false, resistanceOhm: r, seriesSumResistanceOhm, estimationMethod: 'series_upper_bound', evidenceLevel: 'heuristic_estimate', componentCount: comps.length, nodeCount: g.nodes.length, hasPour: g.hasPour });
-  if (g.nodes.length < 2) return fail(seriesSumResistanceOhm > 0 ? seriesSumResistanceOhm : null);
+  let boundsMm: Box2DMm | null = null;
+  if (g.nodes.length > 0) {
+    let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const n of g.nodes) { if (n.xMm < minX) minX = n.xMm; if (n.xMm > maxX) maxX = n.xMm; if (n.yMm < minY) minY = n.yMm; if (n.yMm > maxY) maxY = n.yMm; }
+    boundsMm = { minX, minY, maxX, maxY };
+  }
+  const fragmented = comps.length > 1;
+  const fail = (r: number | null, disconnectedExplicitTerminals?: boolean): CopperConductanceSolution => ({
+    solved: false, resistanceOhm: r, seriesSumResistanceOhm, estimationMethod: 'series_upper_bound',
+    evidenceLevel: 'heuristic_estimate', componentCount: comps.length, nodeCount: g.nodes.length, hasPour: g.hasPour,
+    fragmented, ...(disconnectedExplicitTerminals ? { disconnectedExplicitTerminals: true } : {}), hasUnpouredOutline: g.hasUnpouredOutline, boundsMm,
+  });
   const snap = (q: { xMm: number; yMm: number; layerId?: number }): number | null => {
     let [bestId, bestD] = [-1, Infinity];
     for (const n of g.nodes) if (q.layerId === undefined || n.layerId === q.layerId) {
@@ -342,17 +375,21 @@ export function solveNetEffectiveDcResistanceOhm(
   let [targetComp, pair]: [number[] | null, [number, number] | null] = [null, null];
   if (opts?.sourceNode && opts?.loadNode) {
     const [sId, lId] = [snap(opts.sourceNode), snap(opts.loadNode)];
-    if (sId === null || lId === null) return fail(null);
+    if (sId === null || lId === null) return fail(null, true);
     targetComp = comps.find((c) => c.includes(sId) && c.includes(lId)) ?? null;
-    if (!targetComp) return fail(null);
+    if (!targetComp) return fail(null, true);
     pair = [sId, lId];
   } else {
-    const score = (arr: number[]) => { const s = new Set(arr); return g.edges.reduce((acc, e) => (s.has(e.from) && s.has(e.to) ? acc + e.lengthMm : acc), 0) + arr.length * 1e-4; };
-    targetComp = comps.reduce((best, c) => (score(c) > score(best) ? c : best), comps[0]!);
+    if (g.nodes.length < 2 || fragmented) return fail(seriesSumResistanceOhm > 0 ? seriesSumResistanceOhm : null);
+    targetComp = comps[0]!;
     pair = pickTerminals(g, targetComp);
   }
   if (!targetComp || !pair) return fail(seriesSumResistanceOhm > 0 ? seriesSumResistanceOhm : null);
   const rEff = solveKclResistanceOhm(g, new Set(targetComp), pair[0], pair[1]);
   return rEff === null ? fail(seriesSumResistanceOhm > 0 ? seriesSumResistanceOhm : null)
-    : { solved: true, resistanceOhm: rEff, seriesSumResistanceOhm, estimationMethod: 'nodal_solved', evidenceLevel: 'solved_network', componentCount: comps.length, nodeCount: g.nodes.length, hasPour: g.hasPour };
+    : {
+      solved: true, resistanceOhm: rEff, seriesSumResistanceOhm, estimationMethod: 'nodal_solved',
+      evidenceLevel: 'solved_network', componentCount: comps.length, nodeCount: g.nodes.length, hasPour: g.hasPour,
+      fragmented, hasUnpouredOutline: g.hasUnpouredOutline, boundsMm,
+    };
 }

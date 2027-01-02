@@ -227,6 +227,7 @@ test('INV-SDD-3: bidirectional 1:1 export contract parity between SPEC-01, expec
         'evaluateSignOffAgainstFabGate',
         'buildCleanPnpCsv',
         'buildJlcBomCsv',
+        'resolveUnifiedReleaseOutcome',
         'evaluatePcbaReleaseGate',
       ],
     ],

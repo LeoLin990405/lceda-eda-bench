@@ -7,6 +7,14 @@ import type { Verdict } from './types.js';
 export type EffectiveFabGateStatus = 'PASS' | 'NEEDS_SIGN_OFF' | 'FAIL' | 'ERROR';
 export type InvalidSignOffAckReason = 'BOARD_HASH_MISMATCH' | 'PROFILE_TOO_WEAK' | 'MISSING_METADATA' | 'REVOKED';
 export type PcbaReleaseStatus = 'READY' | 'NEEDS_SIGN_OFF' | 'BLOCKED_FAIL' | 'BLOCKED_INCONCLUSIVE' | 'BLOCKED_ERROR';
+export type UnifiedBoardReleaseStatus = 'READY' | 'NEEDS_SIGN_OFF' | 'INCONCLUSIVE' | 'NOT_READY' | 'INFRA_ERROR';
+export interface UnifiedReleaseOutcomeInput {
+  fiveLayerVerdict?: Verdict | string;
+  fabGateStatus?: FabGateStatus | EffectiveFabGateStatus | 'NOT_RUN' | string;
+  physicalGateStatus?: PhysicalGateStatus;
+  hasInfraError?: boolean; hasOtherHardFail?: boolean; overallReady?: boolean;
+}
+export interface UnifiedReleaseOutcome { releaseStatus: UnifiedBoardReleaseStatus; auditVerdict: Verdict; exitCode: 0 | 1 | 2; }
 
 export interface SignOffAckRecord {
   id: string; itemId: string; boardFingerprint: string; profile: DeratingProfile;
@@ -158,13 +166,7 @@ export function evaluateSignOffAgainstFabGate(
   opts: { boardFingerprint: string; ledgerValid: boolean; ledgerError?: string },
 ): SignOffEvaluationResult {
   const boardFp = opts.boardFingerprint.trim();
-  const base = {
-    rawGateStatus: fabGate.gateStatus,
-    profile: fabGate.profile,
-    boardFingerprint: boardFp,
-    ledgerValid: opts.ledgerValid,
-  };
-
+  const base = { rawGateStatus: fabGate.gateStatus, profile: fabGate.profile, boardFingerprint: boardFp, ledgerValid: opts.ledgerValid };
   const isRawPass = fabGate.gateStatus === 'PASS' && fabGate.dnpLeakedInPnp.length === 0;
   const reqItems: HumanSignOffItem[] = isRawPass ? [] : [...fabGate.humanSignOffItems];
   const advItems: HumanSignOffItem[] = isRawPass ? [...fabGate.humanSignOffItems] : [];
@@ -181,7 +183,6 @@ export function evaluateSignOffAgainstFabGate(
 
   const activeByItemId = new Map<string, SignOffAckRecord>();
   const rejectedAcks: RejectedSignOffAck[] = [];
-
   for (const ack of acks) {
     const itemId = (ack.itemId ?? '').trim();
     const ackFp = (ack.boardFingerprint ?? '').trim();
@@ -198,7 +199,6 @@ export function evaluateSignOffAgainstFabGate(
       activeByItemId.set(itemId, ack);
     }
   }
-
   const acceptedAcks = [...activeByItemId.values()].sort((a, b) => cmpAscii(a.itemId, b.itemId));
 
   if (fabGate.gateStatus === 'FAIL' || fabGate.dnpLeakedInPnp.length > 0) {
@@ -210,7 +210,6 @@ export function evaluateSignOffAgainstFabGate(
       summary: `Sign-Off Gate FAIL (${fabGate.profile}): hard fab errors cannot be waived by human sign-off.`,
     };
   }
-
   if (isRawPass) {
     return {
       ...base, effectiveGateStatus: 'PASS', releaseReady: true,
@@ -224,16 +223,9 @@ export function evaluateSignOffAgainstFabGate(
   const signedOffCount = reqItems.length - pendingItems.length;
   const allSignedOff = reqItems.length > 0 && pendingItems.length === 0;
   return {
-    ...base,
-    effectiveGateStatus: allSignedOff ? 'PASS' : 'NEEDS_SIGN_OFF',
-    releaseReady: allSignedOff,
-    requiredCount: reqItems.length,
-    signedOffCount,
-    requiredItems: reqItems,
-    advisoryItems: advItems,
-    acceptedAcks,
-    rejectedAcks,
-    pendingItems,
+    ...base, effectiveGateStatus: allSignedOff ? 'PASS' : 'NEEDS_SIGN_OFF', releaseReady: allSignedOff,
+    requiredCount: reqItems.length, signedOffCount, requiredItems: reqItems, advisoryItems: advItems,
+    acceptedAcks, rejectedAcks, pendingItems,
     summary: allSignedOff
       ? `Sign-Off Gate PASS (${fabGate.profile}): all ${signedOffCount}/${reqItems.length} human sign-off item(s) verified.`
       : reqItems.length === 0
@@ -273,15 +265,11 @@ export function buildCleanPnpCsv(pickAndPlace: PickAndPlaceAnalysis, dnpDesignat
 
   const lines = ['Designator,Mid X,Mid Y,Layer,Rotation'];
   for (const r of kept) {
-    lines.push(
-      [
-        escapeCsvCell(r.designator.trim()),
-        escapeCsvCell(`${cleanZero(r.midXMm)}mm`),
-        escapeCsvCell(`${cleanZero(r.midYMm)}mm`),
-        escapeCsvCell(normalizePnpLayer(r.layer)),
-        escapeCsvCell(String(normRot(r.rotationDeg))),
-      ].join(','),
-    );
+    lines.push([
+      escapeCsvCell(r.designator.trim()), escapeCsvCell(`${cleanZero(r.midXMm)}mm`),
+      escapeCsvCell(`${cleanZero(r.midYMm)}mm`), escapeCsvCell(normalizePnpLayer(r.layer)),
+      escapeCsvCell(String(normRot(r.rotationDeg))),
+    ].join(','));
   }
   return { csv: `${lines.join('\n')}\n`, includedCount: kept.length, strippedDesignators: [...stripped].sort(cmpAscii) };
 }
@@ -291,7 +279,6 @@ export function buildJlcBomCsv(bom: BomRow[], dnpDesignators: string[]): JlcBomC
   const dnpSet = new Set(dnpDesignators.map((d) => d.trim().toUpperCase()).filter(Boolean));
   const stripped = new Set<string>();
   const rows: Array<{ comment: string; designator: string; footprint: string; lcsc: string }> = [];
-
   for (const row of bom) {
     const keptDes: string[] = [];
     for (const rawDes of row.designators) {
@@ -304,28 +291,45 @@ export function buildJlcBomCsv(bom: BomRow[], dnpDesignators: string[]): JlcBomC
     keptDes.sort(cmpAscii);
     rows.push({
       comment: (row.comment || row.value || row.manufacturerPart || '').trim(),
-      designator: keptDes.join(', '),
-      footprint: row.footprint.trim(),
-      lcsc: row.supplierPart.trim(),
+      designator: keptDes.join(', '), footprint: row.footprint.trim(), lcsc: row.supplierPart.trim(),
     });
   }
   rows.sort((a, b) => cmpAscii(a.designator, b.designator));
-
   const lines = ['Comment,Designator,Footprint,LCSC Part #'];
-  for (const r of rows) {
-    lines.push([escapeCsvCell(r.comment), escapeCsvCell(r.designator), escapeCsvCell(r.footprint), escapeCsvCell(r.lcsc)].join(','));
-  }
+  for (const r of rows) lines.push([escapeCsvCell(r.comment), escapeCsvCell(r.designator), escapeCsvCell(r.footprint), escapeCsvCell(r.lcsc)].join(','));
   return { csv: `${lines.join('\n')}\n`, lineCount: rows.length, strippedDesignators: [...stripped].sort(cmpAscii) };
 }
 
-/** Evaluates final PCBA release pack eligibility (strict 4-state precedence: ERROR > FAIL > INCONCLUSIVE > NEEDS_SIGN_OFF > READY). */
+/** Canonical SPEC-02 5-state release precedence: ERROR (2) > Hard FAIL (1) > INCONCLUSIVE (2) > NEEDS_SIGN_OFF (1) > READY (0). */
+export function resolveUnifiedReleaseOutcome(input: UnifiedReleaseOutcomeInput): UnifiedReleaseOutcome {
+  if (input.fiveLayerVerdict === 'ERROR' || input.fabGateStatus === 'ERROR' || input.physicalGateStatus === 'ERROR' || Boolean(input.hasInfraError)) {
+    return { releaseStatus: 'INFRA_ERROR', auditVerdict: 'ERROR', exitCode: 2 };
+  }
+  if (input.fiveLayerVerdict === 'FAIL' || input.fabGateStatus === 'FAIL' || input.physicalGateStatus === 'FAIL' || Boolean(input.hasOtherHardFail)) {
+    return { releaseStatus: 'NOT_READY', auditVerdict: 'FAIL', exitCode: 1 };
+  }
+  if (input.fiveLayerVerdict === 'INCONCLUSIVE') return { releaseStatus: 'INCONCLUSIVE', auditVerdict: 'INCONCLUSIVE', exitCode: 2 };
+  if (input.fabGateStatus === 'NEEDS_SIGN_OFF' || input.physicalGateStatus === 'NEEDS_SIGN_OFF') {
+    return { releaseStatus: 'NEEDS_SIGN_OFF', auditVerdict: 'FAIL', exitCode: 1 };
+  }
+  if (input.overallReady === false) return { releaseStatus: 'NOT_READY', auditVerdict: 'FAIL', exitCode: 1 };
+  return { releaseStatus: 'READY', auditVerdict: 'PASS', exitCode: 0 };
+}
+
+/** Evaluates final PCBA release pack eligibility (strict 5-state precedence: ERROR > FAIL > INCONCLUSIVE > NEEDS_SIGN_OFF > READY). */
 export function evaluatePcbaReleaseGate(input: PcbaReleaseGateInput): PcbaReleaseEligibility {
   const blockingReasons: string[] = [];
-  const hasError = input.judgeVerdict === 'ERROR' || !input.signOff.ledgerValid || input.signOff.effectiveGateStatus === 'ERROR';
+  const pushPhys = (fallback: string): void => {
+    if (input.physicalBlockingReasons?.length) blockingReasons.push(...input.physicalBlockingReasons);
+    else blockingReasons.push(fallback);
+  };
+  const physErr = input.physicalGateStatus === 'ERROR';
+  const hasError = input.judgeVerdict === 'ERROR' || !input.signOff.ledgerValid || input.signOff.effectiveGateStatus === 'ERROR' || physErr;
   if (input.judgeVerdict === 'ERROR') blockingReasons.push('Judge verdict is ERROR (harness/infrastructure failure).');
   if (!input.signOff.ledgerValid || input.signOff.effectiveGateStatus === 'ERROR') {
     blockingReasons.push(`Sign-off ledger error: ${input.signOff.ledgerError ?? 'corrupt or tampered sign-off ledger'}.`);
   }
+  if (physErr) pushPhys('Physical closure gate is ERROR (physical computation or required artifact persistence failed).');
 
   const physFail = input.physicalGateStatus === 'FAIL';
   const physSignOff = input.physicalGateStatus === 'NEEDS_SIGN_OFF';
@@ -334,38 +338,22 @@ export function evaluatePcbaReleaseGate(input: PcbaReleaseGateInput): PcbaReleas
     !input.hasGerber || !input.hasBom || !input.hasPnp;
   if (input.judgeVerdict === 'FAIL') blockingReasons.push('Judge verdict is FAIL (must be PASS for PCBA release).');
   if (input.signOff.effectiveGateStatus === 'FAIL') blockingReasons.push('Fab Sign-Off Gate is FAIL (hard manufacturing errors cannot be waived).');
-  if (physFail) {
-    if (input.physicalBlockingReasons?.length) blockingReasons.push(...input.physicalBlockingReasons);
-    else blockingReasons.push('Physical closure gate is FAIL (confirmed mechanical fit / post-layout PI / return-path error).');
-  }
+  if (physFail) pushPhys('Physical closure gate is FAIL (confirmed mechanical fit / post-layout PI / return-path error).');
   if (!input.hasGerber) blockingReasons.push('Missing required Gerber archive (gerber.zip).');
   if (!input.hasBom) blockingReasons.push('Missing required BOM CSV artifact.');
   if (!input.hasPnp) blockingReasons.push('Missing required Pick&Place CSV artifact.');
 
   const isInconclusive = input.judgeVerdict === 'INCONCLUSIVE';
   if (isInconclusive) blockingReasons.push('Judge verdict is INCONCLUSIVE (incomplete verification evidence; must be PASS for PCBA release).');
-
   const fabNeedsSignOff = input.signOff.effectiveGateStatus === 'NEEDS_SIGN_OFF' || (!hasError && !hasFail && !isInconclusive && !input.signOff.releaseReady);
   if (fabNeedsSignOff) {
     const pendingList = input.signOff.pendingItems.map((i) => i.id).join(', ');
-    blockingReasons.push(
-      pendingList ? `Pending human sign-off for ${input.signOff.pendingItems.length} item(s): ${pendingList}.` : 'Pending human sign-off before PCBA release.',
-    );
+    blockingReasons.push(pendingList ? `Pending human sign-off for ${input.signOff.pendingItems.length} item(s): ${pendingList}.` : 'Pending human sign-off before PCBA release.');
   }
-  if (physSignOff) {
-    if (input.physicalBlockingReasons?.length) blockingReasons.push(...input.physicalBlockingReasons);
-    else blockingReasons.push('Physical closure gate is NEEDS_SIGN_OFF (unconfirmed fallback-box clearance requires real footprint courtyard verification).');
-  }
+  if (physSignOff) pushPhys('Physical closure gate is NEEDS_SIGN_OFF (unconfirmed fallback-box clearance requires real footprint courtyard verification).');
   const needsSignOff = fabNeedsSignOff || physSignOff;
-
   const status: PcbaReleaseStatus = hasError
     ? 'BLOCKED_ERROR'
-    : hasFail
-      ? 'BLOCKED_FAIL'
-      : isInconclusive
-        ? 'BLOCKED_INCONCLUSIVE'
-        : needsSignOff
-          ? 'NEEDS_SIGN_OFF'
-          : 'READY';
+    : hasFail ? 'BLOCKED_FAIL' : isInconclusive ? 'BLOCKED_INCONCLUSIVE' : needsSignOff ? 'NEEDS_SIGN_OFF' : 'READY';
   return { allowed: status === 'READY' && blockingReasons.length === 0, status, blockingReasons };
 }

@@ -8,6 +8,7 @@ import {
   VIA_R_OHM,
   type ViaLocationHint,
 } from './pcb-copper-graph.js';
+import type { Box2DMm } from './pcb-geometry-deep.js';
 import type { ParsedPcbGeometry } from './pcb-layout-quality.js';
 import type { PcbStackupSummary } from './pcb-stackup.js';
 import { inferRailVoltageV } from './power-tree.js';
@@ -15,11 +16,13 @@ import type { LayerResult } from './types.js';
 
 export type { ViaLocationHint };
 export type PowerDropEvidenceLevel = 'solved_network' | 'heuristic_estimate';
-export type ReturnPathStatus = 'nodal_solved' | 'solid_pour_verified' | 'series_upper_bound' | 'missing_unverified';
+export type ReturnPathStatus = 'nodal_solved' | 'solid_pour_verified' | 'series_upper_bound' | 'missing_unverified' | 'fragmented_unverified' | 'remote_unverified';
 
 type Finding = LayerResult['findings'][number];
 const VIA_L_NH = 0.8;
+const MAX_LOCAL_RETURN_DIST_MM = 25;
 const GND_RETURN_RE = /^(?:GND|PGND|DGND|AGND)$/i;
+const boxDist = (a: Box2DMm, b: Box2DMm): number => Math.hypot(Math.max(0, a.minX - b.maxX, b.minX - a.maxX), Math.max(0, a.minY - b.maxY, b.minY - a.maxY));
 
 export interface NetParasiticSummary {
   netName: string; segmentCount: number; totalLengthMm: number; minWidthMm: number; viaCount: number;
@@ -158,16 +161,23 @@ export function evaluatePostRoutePowerDrop(input: {
     if ((railVoltageV === null || railVoltageV <= 0) && !hasExplicitNetLoad) continue;
 
     const pwrSol = solveNetEffectiveDcResistanceOhm(input.pcb, netName, { stackup: input.stackup, tempC, viaLocations: input.viaLocations });
-    const pwrSolved = pwrSol.solved && pwrSol.resistanceOhm !== null && pwrSol.estimationMethod === 'nodal_solved';
+    const pwrOpenCircuit = pwrSol.disconnectedExplicitTerminals === true;
+    const pwrFragmented = pwrSol.fragmented === true || pwrSol.componentCount > 1;
+    const pwrSolved = !pwrOpenCircuit && !pwrFragmented && pwrSol.solved && pwrSol.resistanceOhm !== null && pwrSol.estimationMethod === 'nodal_solved';
     const powerR = pwrSolved ? pwrSol.resistanceOhm! : pwr.seriesResistanceOhm;
 
     const returnNet = selectGroundReturnNet(netName, netParasitics, input.pcb);
     const gnd = netParasitics[returnNet];
     const gndSol = solveCached(returnNet);
     const gndHasCopper = gndSol.nodeCount > 0 || gndSol.hasPour || (gnd?.segmentCount ?? 0) > 0;
+    const gndFragmented = gndSol.fragmented === true || gndSol.componentCount > 1;
+    const gndDistMm = pwrSol.boundsMm && gndSol.boundsMm ? boxDist(pwrSol.boundsMm, gndSol.boundsMm) : null;
+    const gndRemote = gndDistMm !== null && gndDistMm > MAX_LOCAL_RETURN_DIST_MM;
     let returnR: number | null;
     let returnPathStatus: ReturnPathStatus;
     if (!gndHasCopper) { returnR = null; returnPathStatus = 'missing_unverified'; }
+    else if (gndFragmented) { returnR = gnd?.seriesResistanceOhm ?? gndSol.seriesSumResistanceOhm; returnPathStatus = 'fragmented_unverified'; }
+    else if (gndRemote) { returnR = gndSol.resistanceOhm ?? gnd?.seriesResistanceOhm ?? gndSol.seriesSumResistanceOhm; returnPathStatus = 'remote_unverified'; }
     else if (gndSol.solved && gndSol.resistanceOhm !== null) { returnR = gndSol.resistanceOhm; returnPathStatus = gndSol.hasPour && (gnd?.segmentCount ?? 0) === 0 ? 'solid_pour_verified' : 'nodal_solved'; }
     else if (gndSol.hasPour) { returnR = computeCopperResistanceOhm(1, 1, resolveCopperOz(2, input.stackup), tempC); returnPathStatus = 'solid_pour_verified'; }
     else { returnR = gnd?.seriesResistanceOhm ?? gndSol.seriesSumResistanceOhm; returnPathStatus = 'series_upper_bound'; }
@@ -182,18 +192,40 @@ export function evaluatePostRoutePowerDrop(input: {
     const irDropPct = effV !== null ? round3((irDropMv / (effV * 1000)) * 100) : null;
 
     let checkStatus: 'PASS' | 'WARN' | 'FAIL' = 'PASS';
+    if (pwrOpenCircuit) {
+      checkStatus = 'FAIL';
+      findings.push({ severity: 'error', code: 'POST_LAYOUT_OPEN_CIRCUIT', location: netName, message: `Rail "${netName}" has disconnected explicit source/load copper terminals (open circuit).` });
+    }
+    if (pwrFragmented) {
+      if (checkStatus === 'PASS') checkStatus = 'WARN';
+      findings.push({ severity: 'warn', code: 'POST_LAYOUT_NET_FRAGMENTED', location: netName, message: `Rail "${netName}" has ${pwrSol.componentCount} disconnected copper components; nodal KCL cannot be promoted to solved_network.` });
+    }
+    if (returnPathStatus === 'fragmented_unverified') {
+      if (checkStatus === 'PASS') checkStatus = 'WARN';
+      findings.push({ severity: 'warn', code: 'POST_LAYOUT_NET_FRAGMENTED', location: returnNet, message: `Return net "${returnNet}" for rail "${netName}" has ${gndSol.componentCount} disconnected copper components (fragmented_unverified); nodal KCL cannot be promoted to solved_network.` });
+    }
+    const unpouredNote = gndSol.hasUnpouredOutline ? ' (unpoured outline hasPouredResult=false ignored)' : '';
     const overFail = irDropMv > maxDropMv || (irDropPct !== null && irDropPct > maxDropPct);
     const overWarn = irDropMv > warnDropMv;
     if (overFail && evidenceLevel === 'solved_network') {
       checkStatus = 'FAIL';
       findings.push({ severity: 'error', code: 'POST_LAYOUT_IR_DROP', location: netName, message: `Rail "${netName}" (+${returnNet}) IR drop ${irDropMv}mV${irDropPct !== null ? ` (${irDropPct}%)` : ''} @ ${loadCurrentA}A exceeds ${maxDropMv}mV / ${maxDropPct}%.` });
     } else if (overFail || overWarn) {
-      checkStatus = 'WARN';
-      const note = returnPathStatus === 'missing_unverified' ? ` (return net "${returnNet}" missing/unverified)` : evidenceLevel === 'heuristic_estimate' ? ' (heuristic estimate)' : '';
+      if (checkStatus === 'PASS') checkStatus = 'WARN';
+      const note = returnPathStatus === 'missing_unverified'
+        ? ` (return net "${returnNet}" missing/unverified${unpouredNote})`
+        : returnPathStatus === 'remote_unverified'
+          ? ` (return net "${returnNet}" spatially remote ${round3(gndDistMm!)}mm > ${MAX_LOCAL_RETURN_DIST_MM}mm, unverified local return loop)`
+          : returnPathStatus === 'fragmented_unverified'
+            ? ` (return net "${returnNet}" fragmented_unverified)`
+            : evidenceLevel === 'heuristic_estimate' ? ' (heuristic estimate)' : '';
       findings.push({ severity: 'warn', code: 'POST_LAYOUT_IR_DROP', location: netName, message: `Rail "${netName}" (+${returnNet}) IR drop ${irDropMv}mV${irDropPct !== null ? ` (${irDropPct}%)` : ''} @ ${loadCurrentA}A exceeds warn ${warnDropMv}mV${note}.` });
     } else if (returnPathStatus === 'missing_unverified') {
-      checkStatus = 'WARN';
-      findings.push({ severity: 'warn', code: 'POST_LAYOUT_IR_DROP', location: netName, message: `Rail "${netName}" return path "${returnNet}" has 0 copper segments/pours (returnResistanceOhm=null, missing_unverified); power-only IR drop ${irDropMv}mV @ ${loadCurrentA}A.` });
+      if (checkStatus === 'PASS') checkStatus = 'WARN';
+      findings.push({ severity: 'warn', code: 'POST_LAYOUT_IR_DROP', location: netName, message: `Rail "${netName}" return path "${returnNet}" has 0 copper segments/pours (returnResistanceOhm=null, missing_unverified)${unpouredNote}; power-only IR drop ${irDropMv}mV @ ${loadCurrentA}A.` });
+    } else if (returnPathStatus === 'remote_unverified') {
+      if (checkStatus === 'PASS') checkStatus = 'WARN';
+      findings.push({ severity: 'warn', code: 'POST_LAYOUT_IR_DROP', location: netName, message: `Rail "${netName}" return path "${returnNet}" copper is spatially remote (${round3(gndDistMm!)}mm > ${MAX_LOCAL_RETURN_DIST_MM}mm) and unverified as a local return loop (remote_unverified); IR drop ${irDropMv}mV @ ${loadCurrentA}A.` });
     }
     if (loopL > 80) {
       if (checkStatus === 'PASS') checkStatus = 'WARN';
@@ -259,7 +291,7 @@ export function traceGroundReturnPath(
   }
   const g = buildNetCopperGraph(pcb, spec.netName, {
     viaLocations: opts?.viaLocations, contactEpsMm: opts?.contactEpsMm ?? opts?.snapTolMm ?? DEFAULT_CONTACT_EPS_MM,
-    allowInferredVias: opts?.allowInferredVias === true, explicitPads: [...fromPads, ...toPads],
+    allowInferredVias: opts?.allowInferredVias === true, explicitPads: [...fromPads, ...toPads], detectTouchingPads: true,
   });
   const [startIds, goalIds] = [new Set(fromPads.flatMap((p) => g.padIdGroups.get(p) ?? [])), new Set(toPads.flatMap((p) => g.padIdGroups.get(p) ?? []))];
   const n = g.nodes.length;
@@ -279,7 +311,10 @@ export function traceGroundReturnPath(
   }
   let bestGoal = -1;
   for (const gid of goalIds) if (Number.isFinite(dist[gid]!) && (bestGoal < 0 || isBetter(dist[gid]!, trans[gid]!, dist[bestGoal]!, trans[bestGoal]!))) bestGoal = gid;
-  if (bestGoal < 0) return fail(`No copper path on "${spec.netName}" from ${spec.fromDesignator}.${spec.fromPin} to ${spec.toDesignator}.${spec.toPin}.`);
+  if (bestGoal < 0) {
+    const unpouredNote = g.hasUnpouredOutline && !g.hasPour ? ' (unpoured copper outline with hasPouredResult=false ignored)' : '';
+    return fail(`No copper path on "${spec.netName}" from ${spec.fromDesignator}.${spec.fromPin} to ${spec.toDesignator}.${spec.toPin}${unpouredNote}.`);
+  }
   const chain: number[] = [];
   let usedInferredVia = false;
   for (let cur = bestGoal; cur >= 0; cur = prev[cur]!) {

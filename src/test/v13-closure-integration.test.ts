@@ -488,9 +488,9 @@ test('v1.3 integration: MCP tools #22-#24 (24 tools total; Dual-MCP 27 tools) wo
   }
 });
 
-test('v1.3 integration: error-explainer resolves all 14 CLOSURE_DIAGNOSTIC_CATALOG codes in Chinese', () => {
+test('v1.3 integration: error-explainer resolves all 18 CLOSURE_DIAGNOSTIC_CATALOG codes in Chinese', () => {
   const codes = Object.keys(CLOSURE_DIAGNOSTIC_CATALOG);
-  assert.equal(codes.length, 14);
+  assert.equal(codes.length, 18);
   for (const code of codes) {
     assert.ok(code in DIAGNOSTIC_CODE_CATALOG, `DIAGNOSTIC_CODE_CATALOG missing ${code}`);
     const explained = explainDiagnosticEntry({

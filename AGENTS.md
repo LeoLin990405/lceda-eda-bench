@@ -17,7 +17,7 @@ src/tasks/     -> Modular board specs (src/tasks/boards/*.ts) + 60-task registry
 src/report/    -> Run collector + Precision Paper HTML/MD leaderboard, audit certificates & bilingual Cloud Portal v9
 src/studio/    -> Local Studio v4.6 Hono/SSE Native Agent, Physical Closure, Sign-Off & Board Workbench server/UI
 src/cli/       -> Thin argument parser & command dispatcher (clean UTF-8 JSON stdout on both success & exit-2 arg errors; Wave 0 exit-code truth table)
-formal/        -> Isolated 5-engine formal verification (Lean 4 · 21 theorems 0 sorry / Z3 · 9 proofs / Quint · 2,000 traces / TLA+ TLC · 1,285 states / Hypothesis · 20 suites)
+formal/        -> Isolated 5-engine formal verification (Lean 4 · 23 theorems 0 sorry / Z3 · 9 proofs / Quint · 2,000 traces / TLA+ TLC · 1,285 states / Hypothesis · 21 suites)
 ```
 
 - **Specs are source of truth**: Always check `docs/specs/SPEC-01..04.md` before changing exports, verdict semantics, or layer boundaries.

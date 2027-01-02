@@ -1,7 +1,7 @@
-# EDA-Bench 形式化验证与对抗式加固报告（Day 10 · Round-2 扩展）
+# EDA-Bench 形式化验证与对抗式加固报告（Day 10 · Round-3 加固）
 
 > 话题标签：`#嘉立创EDA AI生态热身赛`  
-> **当前 5 引擎形式化验证基线**：**Lean 4 · 21 定理 0 `sorry`** / **Z3 · 9 证明 + UNSAT Core** / **Quint · 2,000 traces** / **TLA+ TLC · 1,285 states (141 distinct)** / **Hypothesis · 20 套件**（直测编译产物 `dist/`）
+> **当前 5 引擎形式化验证基线**：**Lean 4 · 23 定理 0 `sorry`** / **Z3 · 9 证明 + UNSAT Core** / **Quint · 2,000 traces** / **TLA+ TLC · 1,285 states (141 distinct)** / **Hypothesis · 21 套件**（直测编译产物 `dist/`）
 
 ## 1. 为什么要给硬件评测裁判器做「形式化验证」？
 
@@ -36,11 +36,11 @@ bash formal/run_formal.sh
 
 | 引擎 | 版本与位置 | 验证对象 | 实测结果 |
 |---|---|---|---|
-| **Lean 4** | `v4.37.1` · [`formal/lean/EdaBenchFormal/JudgeAxioms.lean`](../formal/lean/EdaBenchFormal/JudgeAxioms.lean) | `SPEC-02` 裁判公理（4 态优先级、`INV-EDD-1..4`、去重分数上界 `<= 100`）+ v1.2 哈希绑定签核与 PCBA 放行门禁安全公理（硬 `FAIL` 永不可豁免、未签核阻断、改板指纹失效、基础设施故障强制退出码 `2`）+ **v1.3 物理设计闭环安全公理**（受保护几何篡改永不 `PASS`、3D 干涉或净空不足必阻断 `fitPassed`、同层回流禁跨层跃迁、闭环指标 `ERROR` 分母隔离）+ **Round-2 定理 21（`inconclusive_maps_to_exit_code_2`：`INCONCLUSIVE` 无硬故障时强制映射至 `BLOCKED_INCONCLUSIVE` 与退出码 `2`）** | **21 条定理全通过 · 0 `sorry` · 零 Mathlib 离线编译** |
+| **Lean 4** | `v4.37.1` · [`formal/lean/EdaBenchFormal/JudgeAxioms.lean`](../formal/lean/EdaBenchFormal/JudgeAxioms.lean) | `SPEC-02` 裁判公理（4 态优先级、`INV-EDD-1..4`、去重分数上界 `<= 100`）+ v1.2 哈希绑定签核与 PCBA 放行门禁安全公理（硬 `FAIL` 永不可豁免、未签核阻断、改板指纹失效、基础设施故障强制退出码 `2`）+ **v1.3 物理设计闭环安全公理**（受保护几何篡改永不 `PASS`、3D 干涉或净空不足必阻断 `fitPassed`、同层回流禁跨层跃迁、闭环指标 `ERROR` 分母隔离）+ **Round-2 定理 21**（`inconclusive_maps_to_exit_code_2`：`INCONCLUSIVE` 无硬故障时强制映射至 `BLOCKED_INCONCLUSIVE` 与退出码 `2`）+ **Round-3 定理 22–23**（`physError_implies_blocked_error`：`physError = true` 无论其余门禁如何恒映射 `BLOCKED_ERROR` 与退出码 `2`；`unified_release_precedence_total_order`：全统一 5 态放行门禁严格全序 `ERROR > Hard FAIL > INCONCLUSIVE > NEEDS_SIGN_OFF > READY`） | **23 条定理全通过 · 0 `sorry` · 零 Mathlib 离线编译** |
 | **Z3 SMT** | `Z3 5.5.0` · [`formal/z3/verify_eda_physics_and_guard.py`](../formal/z3/verify_eda_physics_and_guard.py) | I2C 400kHz 上拉电阻可行域、`T8` LED 过流安全窗口、BOM 降额边界、`memfw` 冲突决策 `UNSAT Core`、Buck 热耗单调性与 $T_J$ 安全界、降额严格度格（`desktop <= strict <= automotive`）单调性、批量 PCBA 成本守恒与摊薄单调性 + **v1.3 `Z3-PHYS-08` 铜皮走线电阻 $R=\rho(T)L/(W\cdot t)$ 单调性与布板后回路压降 + `Z3-FIT-09` 3D 干涉体积等价与接插件净空档位格单调性** | **9/9 SMT 证明 PROVED + 精确 UNSAT Core** |
 | **Quint** | `v0.35.1` · [`formal/quint/conductor_repair.qnt`](../formal/quint/conductor_repair.qnt) | Conductor 自动回滚修复循环 + 无头 CLI 会话池 + `eval-suite --resume` 断点缓存协议 | **2,000 条随机轨迹 × 12 步 · 0 违规（~55ms）** |
 | **TLA+ TLC** | `TLC2` · [`formal/tla/ConductorRepair.tla`](../formal/tla/ConductorRepair.tla) | 对上述状态机的全状态空间穷举 BFS 模型检验（7 条安全不变量，含 `NoRegressionPromotion`） | **1,285 状态生成 / 141 去重状态 / 深度 7 · 0 错误** |
-| **Hypothesis** | `v6.179.0` · [`formal/hypothesis/test_dist_refinement.py`](../formal/hypothesis/test_dist_refinement.py) | 针对真实编译产物 `dist/`（Node.js 子进程桥接）的规范-代码精化性质检验（含 `signoff-ack` / `bom-optimizer` / `fix-planner` / `auto-board-rules`、`v1.3 geometry-guard` / `mechanical-fit` / `post-layout-parasitics` / `closure-metrics`，以及 **Suite 19 32-cell 放行门禁与退出码穷举对齐** + **Suite 20 KCL 并联降阻单调性与 Fixed-K 闭环指标对齐**） | **20/20 性质套件 PASS（~2,100+ 自动生成对抗用例）** |
+| **Hypothesis** | `v6.179.0` · [`formal/hypothesis/test_dist_refinement.py`](../formal/hypothesis/test_dist_refinement.py) | 针对真实编译产物 `dist/`（Node.js 子进程桥接）的规范-代码精化性质检验（含 `signoff-ack` / `bom-optimizer` / `fix-planner` / `auto-board-rules`、`v1.3 geometry-guard` / `mechanical-fit` / `post-layout-parasitics` / `closure-metrics`，以及 **Suite 19 32-cell PCBA 放行门禁 + `physError` + 960-cell 统一 5 态放行门禁 Lean `#eval` 穷举对齐** + **Suite 20 KCL 并联降阻单调性与 Fixed-K 闭环指标对齐** + **Suite 21 `test_prop_r3_fragmented_copper_tht_and_unpoured_invariants`：断裂电源铜皮阻断 `solved_network/PASS`、远端地回流 `>30mm` 标 `remote_unverified`、多层金属化过孔焊盘 L12 连通 L1↔L2 与未灌铜框 `hasPouredResult=false` 永不误判连通**） | **21/21 性质套件 PASS（~3,100+ 自动生成与穷举对抗用例）** |
 
 ---
 

@@ -25,6 +25,7 @@ import {
   buildAutoActivePowerWaveform,
   runActivePowerSimChecks,
   runLcscTruthCheck,
+  type RawPcbSimContext,
 } from './active-lcsc-runner.js';
 import { detectNgspice, NgspiceCliDriver } from '../drivers/ngspice-driver.js';
 
@@ -48,6 +49,7 @@ export async function runL4SimAndDerating(
   schematicSheets?: Array<{ name: string; text: string }>,
   pcbGeometry?: ParsedPcbGeometry | null,
   stackup?: PcbStackupSummary | null,
+  rawPcb?: RawPcbSimContext,
 ): Promise<LayerResult> {
   let l4 = baseL4;
   const simSpec = assertions?.physicsSim;
@@ -223,7 +225,7 @@ export async function runL4SimAndDerating(
     }
 
     if (simSpec.activePowerChecks && simSpec.activePowerChecks.length > 0) {
-      const actRes = await runActivePowerSimChecks(netlist, simSpec.activePowerChecks, spice, waveforms, pcbGeometry, stackup, artDir);
+      const actRes = await runActivePowerSimChecks(netlist, simSpec.activePowerChecks, spice, waveforms, pcbGeometry, stackup, artDir, rawPcb);
       findings.push(...actRes.findings);
       Object.assign(metrics, actRes.metrics);
       notes.push(...actRes.notes);

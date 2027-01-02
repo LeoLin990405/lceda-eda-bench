@@ -27,7 +27,11 @@ import type {
   ReturnPathCheckSpec,
   ReturnPathEvaluationResult,
 } from '../core/post-layout-parasitics.js';
-import type { SignOffEvaluationResult } from '../core/signoff-ack.js';
+import {
+  resolveUnifiedReleaseOutcome,
+  type SignOffEvaluationResult,
+  type UnifiedBoardReleaseStatus,
+} from '../core/signoff-ack.js';
 import type { LcscCatalogPart } from '../core/sim-types.js';
 import type { EdaDriverPort, LcscCatalogPort } from '../core/types.js';
 import { LcscCatalogClient } from '../drivers/lcsc-catalog.js';
@@ -396,8 +400,9 @@ export interface VerifyBoardUnifiedResult {
   returnPathAudit?: ReturnPathEvaluationResult;
   physicalGateStatus?: PhysicalGateStatus;
   physicalBlockingReasons?: string[];
+  artifactWriteErrors?: string[];
   fixPlan?: DeterministicFixPlan;
-  releaseStatus?: 'READY' | 'NEEDS_SIGN_OFF' | 'NOT_READY' | 'INFRA_ERROR';
+  releaseStatus?: UnifiedBoardReleaseStatus;
   designAuditDetail?: {
     resolvedProjectPath: string;
     verdict: string;
@@ -405,6 +410,10 @@ export interface VerifyBoardUnifiedResult {
     fabGateStatus?: AuditFabGateStatus;
     physicalGateStatus?: PhysicalGateStatus;
     physicalBlockingReasons?: string[];
+    artifactWriteErrors?: string[];
+    returnPathStatus?: 'PASS' | 'FAIL' | 'ERROR' | 'SKIPPED' | 'skipped_no_return_spec';
+    autoSimEngine?: string;
+    autoSimInfraError?: boolean;
     score: number;
     componentCount: number;
     netCount: number;
@@ -485,12 +494,13 @@ export async function verifyBoardUnified(opts: {
   let returnPathAudit: ReturnPathEvaluationResult | undefined;
   let physicalGateStatus: PhysicalGateStatus | undefined;
   let physicalBlockingReasons: string[] | undefined;
+  let artifactWriteErrors: string[] | undefined;
   let fixPlan: DeterministicFixPlan | undefined;
   let designAuditDetail: VerifyBoardUnifiedResult['designAuditDetail'];
 
   if (opts.projectPath) {
     kind = 'eprj3';
-    boardName = path.basename(opts.projectPath, '.eprj3');
+    boardName = path.basename(opts.projectPath).replace(/\.eprj3$/i, '');
     const auditRes = await auditProject({
       projectPath: opts.projectPath,
       outDir: path.join(opts.outDir, 'design-audit'),
@@ -514,6 +524,7 @@ export async function verifyBoardUnified(opts: {
     returnPathAudit = auditRes.returnPathAudit ?? undefined;
     physicalGateStatus = auditRes.summary.physicalGateStatus;
     physicalBlockingReasons = auditRes.summary.physicalBlockingReasons;
+    artifactWriteErrors = auditRes.summary.artifactWriteErrors;
     fixPlan = auditRes.summary.fixPlan;
     designAuditSummary = {
       verdict: auditRes.summary.verdict,
@@ -566,6 +577,10 @@ export async function verifyBoardUnified(opts: {
       fabGateStatus: auditRes.summary.fabGateStatus,
       physicalGateStatus,
       ...(physicalBlockingReasons?.length ? { physicalBlockingReasons } : {}),
+      ...(artifactWriteErrors?.length ? { artifactWriteErrors } : {}),
+      ...(auditRes.summary.returnPathStatus ? { returnPathStatus: auditRes.summary.returnPathStatus } : {}),
+      ...(auditRes.summary.autoSimEngine ? { autoSimEngine: auditRes.summary.autoSimEngine } : {}),
+      ...(auditRes.summary.autoSimInfraError !== undefined ? { autoSimInfraError: auditRes.summary.autoSimInfraError } : {}),
       score: auditRes.summary.score,
       componentCount: auditRes.summary.componentCount,
       netCount: auditRes.summary.netCount,
@@ -655,8 +670,17 @@ export async function verifyBoardUnified(opts: {
     realBoardReconcile: reconciliation,
   });
 
+  const physicalError = physicalGateStatus === 'ERROR';
   const physicalBlocked = physicalGateStatus === 'FAIL' || physicalGateStatus === 'NEEDS_SIGN_OFF';
-  if (physicalBlocked && scorecard.overallGate !== 'INFRA_ERROR') {
+  if (physicalError) {
+    const detail = physicalBlockingReasons?.join('; ') || 'physicalGateStatus=ERROR';
+    scorecard.blockingIssues.unshift(`[物理闭环异常] ERROR: ${detail}`);
+    scorecard.overallGate = 'INFRA_ERROR';
+    scorecard.compositeScore = null;
+    if (scorecard.stages[0]?.stage === 'design_audit') {
+      scorecard.stages[0].status = 'ERROR';
+    }
+  } else if (physicalBlocked && scorecard.overallGate !== 'INFRA_ERROR') {
     const detail = physicalBlockingReasons?.join('; ') || `physicalGateStatus=${physicalGateStatus}`;
     scorecard.blockingIssues.push(`[物理闭环阻断] ${physicalGateStatus}: ${detail}`);
     if (scorecard.overallGate === 'READY' || scorecard.overallGate === 'IN_PROGRESS') {
@@ -670,29 +694,29 @@ export async function verifyBoardUnified(opts: {
     }
   }
 
-  const designFiveLayerHardFail =
-    (designAuditDetail?.fiveLayerVerdict ?? designAuditDetail?.verdict) === 'FAIL' ||
-    (designAuditDetail?.failingLayers.length ?? 0) > 0;
+  const fiveLayerVerdict = designAuditDetail?.fiveLayerVerdict ?? designAuditDetail?.verdict;
   const otherHardFail =
+    (designAuditDetail?.failingLayers.length ?? 0) > 0 ||
     Boolean(decisionSummary?.blocked) ||
     Boolean(lcscSummary && lcscSummary.notFoundCount + lcscSummary.outOfStockCount + lcscSummary.packageMismatchCount > 0) ||
     Boolean(reconciliation && (reconciliation.mismatchCount > 0 || reconciliation.suspectedDefectsCount > 0));
-  const releaseStatus: 'READY' | 'NEEDS_SIGN_OFF' | 'NOT_READY' | 'INFRA_ERROR' =
-    scorecard.overallGate === 'INFRA_ERROR' || effectiveFabGate === 'ERROR'
-      ? 'INFRA_ERROR'
-      : effectiveFabGate === 'FAIL' || physicalGateStatus === 'FAIL' || designFiveLayerHardFail || otherHardFail
-        ? 'NOT_READY'
-        : effectiveFabGate === 'NEEDS_SIGN_OFF' || physicalGateStatus === 'NEEDS_SIGN_OFF'
-          ? 'NEEDS_SIGN_OFF'
-          : scorecard.overallGate === 'READY'
-            ? 'READY'
-            : 'NOT_READY';
+  const { releaseStatus } = resolveUnifiedReleaseOutcome({
+    fiveLayerVerdict,
+    fabGateStatus: effectiveFabGate,
+    physicalGateStatus,
+    hasInfraError:
+      scorecard.overallGate === 'INFRA_ERROR' ||
+      designAuditDetail?.verdict === 'ERROR' ||
+      Boolean(artifactWriteErrors?.length),
+    hasOtherHardFail: otherHardFail,
+    overallReady: scorecard.overallGate === 'READY',
+  });
 
   const scorecardPath = path.join(opts.outDir, 'unified-scorecard.json');
   const fixPromptPath = path.join(opts.outDir, 'agent-fix-prompt.md');
   await writeFile(
     scorecardPath,
-    `${JSON.stringify({ boardName, expectedBom, reconciliation, scorecard, releaseStatus, powerTree, fabSignOff, boardFingerprint, signOffEvaluation, autoBoardAudit, bomOptimization, mechanicalFit, postLayoutParasitics, returnPathAudit, physicalGateStatus, physicalBlockingReasons, fixPlan }, null, 2)}\n`,
+    `${JSON.stringify({ boardName, expectedBom, reconciliation, scorecard, releaseStatus, powerTree, fabSignOff, boardFingerprint, signOffEvaluation, autoBoardAudit, bomOptimization, mechanicalFit, postLayoutParasitics, returnPathAudit, physicalGateStatus, physicalBlockingReasons, ...(artifactWriteErrors?.length ? { artifactWriteErrors } : {}), fixPlan }, null, 2)}\n`,
     'utf8',
   );
   await writeFile(fixPromptPath, `${scorecard.agentFixPrompt}\n`, 'utf8');
@@ -715,6 +739,7 @@ export async function verifyBoardUnified(opts: {
     returnPathAudit,
     physicalGateStatus,
     physicalBlockingReasons,
+    ...(artifactWriteErrors?.length ? { artifactWriteErrors } : {}),
     fixPlan,
     releaseStatus,
     designAuditDetail,

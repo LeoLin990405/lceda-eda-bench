@@ -23,7 +23,11 @@ import { decideRepairLoopStep } from './dist/core/repair-loop.js';
 import { computeHardwareDiff } from './dist/core/hardware-diff.js';
 import { compareAgentRuns } from './dist/eval/run-comparator.js';
 import { parseEngineeringValue } from './dist/core/mna-solver.js';
-import { evaluateSignOffAgainstFabGate, evaluatePcbaReleaseGate } from './dist/core/signoff-ack.js';
+import {
+  evaluateSignOffAgainstFabGate,
+  evaluatePcbaReleaseGate,
+  resolveUnifiedReleaseOutcome,
+} from './dist/core/signoff-ack.js';
 import { computeBatchPcbaCost, optimizeBomForJlcpcb } from './dist/core/bom-optimizer.js';
 import { nearestE24Ohm, nextStandardVoltageV, computeI2cPullupTargetOhm, buildDeterministicFixPlan } from './dist/core/fix-planner.js';
 import { computeIpc2221ClearanceMm, evaluateAutoBoardRules } from './dist/core/auto-board-rules.js';
@@ -82,6 +86,8 @@ rl.on('line', (line) => {
           ? 2
           : 1;
       out = { release, exitCode };
+    } else if (req.op === 'unified_release') {
+      out = resolveUnifiedReleaseOutcome(req.input);
     } else if (req.op === 'bom_cost') {
       out = computeBatchPcbaCost(req.input);
     } else if (req.op === 'bom_opt') {
@@ -119,8 +125,10 @@ rl.on('line', (line) => {
       out = evaluateMechanicalFit(req.input);
     } else if (req.op === 'copper_seg') {
       out = computeCopperSegmentParasitics(req.seg);
-    } else if (req.op === 'post_power_drop') {
+    } else if (req.op === 'post_power_drop' || req.op === 'post_layout_drop') {
       out = evaluatePostRoutePowerDrop(req.input);
+    } else if (req.op === 'return_path_trace') {
+      out = traceGroundReturnPath(req.pcb, req.spec, req.opts);
     } else if (req.op === 'return_path') {
       const trace = traceGroundReturnPath(req.pcb, req.spec, req.opts);
       const evalRes = evaluateReturnPathContinuity(req.pcb, [req.spec], req.opts);
@@ -1554,7 +1562,8 @@ def _lean_model_pcba_release_status(
     physical_gate_status: str | None = None,
 ) -> tuple[str, int]:
     """Exact mirror of Lean 4 `pcbaReleaseStatus` & `cliExitCode`."""
-    has_error = judge_verdict == "ERROR" or fab_gate == "ERROR"
+    phys_error = physical_gate_status == "ERROR"
+    has_error = judge_verdict == "ERROR" or fab_gate == "ERROR" or phys_error
     phys_fail = physical_gate_status == "FAIL"
     phys_signoff = physical_gate_status == "NEEDS_SIGN_OFF"
     has_fail = (
@@ -1577,6 +1586,38 @@ def _lean_model_pcba_release_status(
         status = "READY"
     exit_code = 0 if status == "READY" else (2 if status in ("BLOCKED_ERROR", "BLOCKED_INCONCLUSIVE") else 1)
     return status, exit_code
+
+
+def _lean_model_unified_release_outcome(
+    five_layer_verdict: str,
+    fab_gate: str,
+    physical_gate: str,
+    has_infra_error: bool,
+    has_other_hard_fail: bool,
+    overall_ready: bool = True,
+) -> tuple[str, str, int]:
+    """Exact mirror of Lean 4 `unifiedReleaseOutcome` and `resolveUnifiedReleaseOutcome`."""
+    if (
+        five_layer_verdict == "ERROR"
+        or fab_gate == "ERROR"
+        or physical_gate == "ERROR"
+        or has_infra_error
+    ):
+        return ("INFRA_ERROR", "ERROR", 2)
+    if (
+        five_layer_verdict == "FAIL"
+        or fab_gate == "FAIL"
+        or physical_gate == "FAIL"
+        or has_other_hard_fail
+    ):
+        return ("NOT_READY", "FAIL", 1)
+    if five_layer_verdict == "INCONCLUSIVE":
+        return ("INCONCLUSIVE", "INCONCLUSIVE", 2)
+    if fab_gate == "NEEDS_SIGN_OFF" or physical_gate == "NEEDS_SIGN_OFF":
+        return ("NEEDS_SIGN_OFF", "FAIL", 1)
+    if overall_ready is False:
+        return ("NOT_READY", "FAIL", 1)
+    return ("READY", "PASS", 0)
 
 
 def _make_signoff_eval_for_gate(fab_gate: str) -> dict:
@@ -1656,16 +1697,22 @@ def test_parity_32cell_release_gate_and_exit_code_lean_vs_ts(bridge):
         for has_art in (True, False):
             assert cell_map[(verdict, "ERROR", has_art)] == ("BLOCKED_ERROR", 2)
 
-    # Physical gate override checks (FAIL -> BLOCKED_FAIL/1, NEEDS_SIGN_OFF -> NEEDS_SIGN_OFF/1, precedence vs ERROR/INCONCLUSIVE)
+    # Physical gate override checks (ERROR -> BLOCKED_ERROR/2, FAIL -> BLOCKED_FAIL/1,
+    # NEEDS_SIGN_OFF -> NEEDS_SIGN_OFF/1, precedence vs ERROR/INCONCLUSIVE/missing artifacts)
     phys_cases = [
         ("PASS", "PASS", True, "FAIL", "BLOCKED_FAIL", 1),
         ("PASS", "PASS", True, "NEEDS_SIGN_OFF", "NEEDS_SIGN_OFF", 1),
         ("PASS", "PASS", True, "PASS", "READY", 0),
         ("PASS", "PASS", True, "WARN", "READY", 0),
         ("PASS", "PASS", True, "SKIPPED", "READY", 0),
+        ("PASS", "PASS", True, "ERROR", "BLOCKED_ERROR", 2),
+        ("PASS", "FAIL", False, "ERROR", "BLOCKED_ERROR", 2),
+        ("FAIL", "FAIL", False, "ERROR", "BLOCKED_ERROR", 2),
         ("INCONCLUSIVE", "PASS", True, "FAIL", "BLOCKED_FAIL", 1),
         ("INCONCLUSIVE", "PASS", True, "NEEDS_SIGN_OFF", "BLOCKED_INCONCLUSIVE", 2),
+        ("INCONCLUSIVE", "PASS", True, "ERROR", "BLOCKED_ERROR", 2),
         ("ERROR", "PASS", True, "FAIL", "BLOCKED_ERROR", 2),
+        ("ERROR", "PASS", True, "ERROR", "BLOCKED_ERROR", 2),
     ]
     for verdict, fab, has_art, phys, exp_status, exp_exit in phys_cases:
         res = bridge.call(
@@ -1686,7 +1733,65 @@ def test_parity_32cell_release_gate_and_exit_code_lean_vs_ts(bridge):
         assert (model_status, model_exit) == (exp_status, exp_exit)
         assert res["release"]["allowed"] == (exp_status == "READY")
 
-    # Live Lean 4 executable 32-cell + physical-override + Codex P6.1 #eval cross-check
+    # Exhaustive 32-cell Theorem 22 check: physicalGateStatus="ERROR" ALWAYS -> BLOCKED_ERROR / exit 2
+    for verdict in VERDICTS:
+        for fab in fab_states:
+            for has_art in (True, False):
+                res = bridge.call(
+                    {
+                        "op": "release_gate",
+                        "input": {
+                            "judgeVerdict": verdict,
+                            "signOff": _make_signoff_eval_for_gate(fab),
+                            "hasGerber": has_art,
+                            "hasBom": has_art,
+                            "hasPnp": has_art,
+                            "physicalGateStatus": "ERROR",
+                        },
+                    }
+                )
+                model_status, model_exit = _lean_model_pcba_release_status(verdict, fab, has_art, "ERROR")
+                assert (res["release"]["status"], res["exitCode"]) == ("BLOCKED_ERROR", 2)
+                assert (model_status, model_exit) == ("BLOCKED_ERROR", 2)
+                assert res["release"]["allowed"] is False
+
+    # Exhaustive SPEC-02 / R3-01 / R3-05 unified release outcome matrix:
+    # fiveLayerVerdict (4) x fabGateStatus (5 incl NOT_RUN) x physicalGateStatus (6)
+    # x hasInfraError (2) x hasOtherHardFail (2) x overallReady (2) = 960 cells!
+    unified_fab_states = ["PASS", "NOT_RUN", "NEEDS_SIGN_OFF", "FAIL", "ERROR"]
+    unified_phys_states = ["PASS", "WARN", "SKIPPED", "NEEDS_SIGN_OFF", "FAIL", "ERROR"]
+    ts_unified_cells: list[tuple[str, str, int]] = []
+    for v5 in VERDICTS:
+        for fab in unified_fab_states:
+            for phys in unified_phys_states:
+                for infra_err in (False, True):
+                    for other_fail in (False, True):
+                        for overall_ready in (True, False):
+                            u = bridge.call(
+                                {
+                                    "op": "unified_release",
+                                    "input": {
+                                        "fiveLayerVerdict": v5,
+                                        "fabGateStatus": fab,
+                                        "physicalGateStatus": phys,
+                                        "hasInfraError": infra_err,
+                                        "hasOtherHardFail": other_fail,
+                                        "overallReady": overall_ready,
+                                    },
+                                }
+                            )
+                            got_u = (u["releaseStatus"], u["auditVerdict"], u["exitCode"])
+                            exp_u = _lean_model_unified_release_outcome(
+                                v5, fab, phys, infra_err, other_fail, overall_ready
+                            )
+                            assert got_u == exp_u, (
+                                f"Unified cell ({v5}, {fab}, {phys}, infra={infra_err}, fail={other_fail}, "
+                                f"ready={overall_ready}) mismatch: TS={got_u} != model={exp_u}"
+                            )
+                            ts_unified_cells.append(got_u)
+    assert len(ts_unified_cells) == 960
+
+    # Live Lean 4 executable 32-cell + physical-override (incl physError) + 960-cell unifiedReleaseOutcome #eval cross-check
     env = dict(os.environ)
     env["PATH"] = f"{Path.home() / '.elan' / 'bin'}:{env.get('PATH', '')}"
     lake_bin = shutil.which("lake", path=env["PATH"])
@@ -1701,8 +1806,23 @@ def test_parity_32cell_release_gate_and_exit_code_lean_vs_ts(bridge):
                 "  | .BLOCKED_FAIL => \"BLOCKED_FAIL\"",
                 "  | .BLOCKED_INCONCLUSIVE => \"BLOCKED_INCONCLUSIVE\"",
                 "  | .BLOCKED_ERROR => \"BLOCKED_ERROR\"",
+                "def uStStr : UnifiedBoardReleaseStatus → String",
+                "  | .READY => \"READY\"",
+                "  | .NEEDS_SIGN_OFF => \"NEEDS_SIGN_OFF\"",
+                "  | .INCONCLUSIVE => \"INCONCLUSIVE\"",
+                "  | .NOT_READY => \"NOT_READY\"",
+                "  | .INFRA_ERROR => \"INFRA_ERROR\"",
+                "def vStr : Verdict → String",
+                "  | .PASS => \"PASS\"",
+                "  | .FAIL => \"FAIL\"",
+                "  | .INCONCLUSIVE => \"INCONCLUSIVE\"",
+                "  | .ERROR => \"ERROR\"",
                 "def allVerdicts : List Verdict := [.PASS, .FAIL, .INCONCLUSIVE, .ERROR]",
                 "def allFabs : List EffectiveFabGateStatus := [.PASS, .NEEDS_SIGN_OFF, .FAIL, .ERROR]",
+                "def unifiedFabs : List EffectiveFabGateStatus := [.PASS, .PASS, .NEEDS_SIGN_OFF, .FAIL, .ERROR]",
+                "def unifiedPhys : List (Bool × Bool × Bool) :=",
+                "  [(false, false, false), (false, false, false), (false, false, false),",
+                "   (false, false, true), (false, true, false), (true, false, false)]",
                 "def cells32 : List (String × Nat) :=",
                 "  allVerdicts.flatMap fun v =>",
                 "    allFabs.flatMap fun f =>",
@@ -1712,10 +1832,23 @@ def test_parity_32cell_release_gate_and_exit_code_lean_vs_ts(bridge):
                 "  [(stStr (pcbaReleaseStatus .PASS .PASS true true true false), cliExitCode .PASS .PASS true true true false),"
                 "   (stStr (pcbaReleaseStatus .PASS .PASS true true false true), cliExitCode .PASS .PASS true true false true),"
                 "   (stStr (pcbaReleaseStatus .INCONCLUSIVE .PASS true true true false), cliExitCode .INCONCLUSIVE .PASS true true true false),"
-                "   (stStr (pcbaReleaseStatus .INCONCLUSIVE .PASS true true false true), cliExitCode .INCONCLUSIVE .PASS true true false true)]",
+                "   (stStr (pcbaReleaseStatus .INCONCLUSIVE .PASS true true false true), cliExitCode .INCONCLUSIVE .PASS true true false true),"
+                "   (stStr (pcbaReleaseStatus .PASS .PASS true true false false true), cliExitCode .PASS .PASS true true false false true),"
+                "   (stStr (pcbaReleaseStatus .FAIL .FAIL false true false false true), cliExitCode .FAIL .FAIL true false false false true),"
+                "   (stStr (pcbaReleaseStatus .INCONCLUSIVE .NEEDS_SIGN_OFF true true false false true), cliExitCode .INCONCLUSIVE .NEEDS_SIGN_OFF true true false false true)]",
+                "def unifiedCells : List String :=",
+                "  allVerdicts.flatMap fun v =>",
+                "    unifiedFabs.flatMap fun f =>",
+                "      unifiedPhys.flatMap fun p =>",
+                "        [false, true].flatMap fun infra =>",
+                "          [false, true].flatMap fun hardFail =>",
+                "            [true, false].map fun ready =>",
+                "              let r := unifiedReleaseOutcome v f p.1 p.2.1 p.2.2 infra hardFail ready",
+                "              s!\"{uStStr r.1}:{vStr r.2.1}:{r.2.2}\"",
                 "#eval cliExitCode .INCONCLUSIVE .PASS true",
                 "#eval IO.println (String.intercalate \";\" (cells32.map fun p => s!\"{p.1}:{p.2}\"))",
                 "#eval IO.println (String.intercalate \";\" (physCells.map fun p => s!\"{p.1}:{p.2}\"))",
+                "#eval IO.println (String.intercalate \";\" unifiedCells)",
             ]
         )
         proc = subprocess.run(
@@ -1731,7 +1864,14 @@ def test_parity_32cell_release_gate_and_exit_code_lean_vs_ts(bridge):
         assert lines[0] == "2", f"Lean #eval cliExitCode .INCONCLUSIVE .PASS true returned {lines[0]!r}, expected '2'"
         expected_32_str = ";".join(f"{s}:{e}" for _, _, _, s, e in ts_cells)
         assert lines[1] == expected_32_str, f"Lean 32-cell table mismatch:\nLean={lines[1]}\nTS  ={expected_32_str}"
-        assert lines[2] == "BLOCKED_FAIL:1;NEEDS_SIGN_OFF:1;BLOCKED_FAIL:1;BLOCKED_INCONCLUSIVE:2"
+        assert (
+            lines[2]
+            == "BLOCKED_FAIL:1;NEEDS_SIGN_OFF:1;BLOCKED_FAIL:1;BLOCKED_INCONCLUSIVE:2;BLOCKED_ERROR:2;BLOCKED_ERROR:2;BLOCKED_ERROR:2"
+        )
+        expected_unified_str = ";".join(f"{st}:{v}:{ec}" for st, v, ec in ts_unified_cells)
+        assert lines[3] == expected_unified_str, (
+            f"Lean 960-cell unifiedReleaseOutcome mismatch against live dist/core/signoff-ack.js"
+        )
 
 
 @settings(max_examples=120, deadline=None)
@@ -1853,3 +1993,193 @@ def test_prop_copper_graph_parallel_reduces_r_and_fixed_k_closure(
     assert epp["avgAtKPct"] == 100
     assert epp["passAtKPct"] == 100
     assert epp["repeatableAllKPct"] == 100
+
+
+# --- Codex Round-3 Refinement Suite (Suite 21: R3-02, R3-04) ---
+
+
+@settings(max_examples=120, deadline=None)
+@given(
+    half_len_mm=st.floats(min_value=4.0, max_value=25.0, allow_nan=False, allow_infinity=False),
+    gap_mm=st.floats(min_value=0.5, max_value=12.0, allow_nan=False, allow_infinity=False),
+    trace_w_mm=st.floats(min_value=0.15, max_value=1.2, allow_nan=False, allow_infinity=False),
+    remote_gnd_y_mm=st.floats(min_value=30.5, max_value=120.0, allow_nan=False, allow_infinity=False),
+    tht_l1_mm=st.floats(min_value=4.0, max_value=25.0, allow_nan=False, allow_infinity=False),
+    tht_l2_mm=st.floats(min_value=4.0, max_value=25.0, allow_nan=False, allow_infinity=False),
+    load_a=st.floats(min_value=0.1, max_value=2.0, allow_nan=False, allow_infinity=False),
+)
+def test_prop_r3_fragmented_copper_tht_and_unpoured_invariants(
+    bridge, half_len_mm, gap_mm, trace_w_mm, remote_gnd_y_mm, tht_l1_mm, tht_l2_mm, load_a
+):
+    """Suite 21 (Codex Round-3 R3-02 & R3-04): Fuzzes live dist/core/pcb-copper-graph.js and
+    dist/core/post-layout-parasitics.js for fragmented power traces, spatially remote GND return
+    loops (> 30mm), intermediate plated THT pad (layerId=12) L1<->L2 continuity, and unpoured
+    copper outlines (hasPouredResult=False)."""
+    # 1. Broken power trace (2 disconnected halves with physical edge-to-edge gap >= 0.5mm):
+    #    solveNetEffectiveDcResistanceOhm MUST set fragmented=True, solved=False, evidenceLevel='heuristic_estimate';
+    #    evaluatePostRoutePowerDrop MUST NEVER produce status='PASS' or evidenceLevel='solved_network'.
+    x_second_start = half_len_mm + trace_w_mm + gap_mm
+    x_second_end = x_second_start + half_len_mm
+    frag_pcb = _make_empty_pcb(120.0, 60.0)
+    frag_pcb["deep"]["segments"] = [
+        {"netName": "VDD_3V3", "layerId": 1, "x1Mm": 0.0, "y1Mm": 5.0, "x2Mm": half_len_mm, "y2Mm": 5.0, "widthMm": trace_w_mm},
+        {"netName": "VDD_3V3", "layerId": 1, "x1Mm": x_second_start, "y1Mm": 5.0, "x2Mm": x_second_end, "y2Mm": 5.0, "widthMm": trace_w_mm},
+        {"netName": "GND", "layerId": 1, "x1Mm": 0.0, "y1Mm": 8.0, "x2Mm": x_second_end, "y2Mm": 8.0, "widthMm": 1.0},
+    ]
+    frag_sol = bridge.call(
+        {
+            "op": "copper_graph_solve",
+            "pcb": frag_pcb,
+            "netName": "VDD_3V3",
+            "opts": {"copperOzOuter": 1.0, "tempC": 25.0},
+        }
+    )
+    assert frag_sol["fragmented"] is True
+    assert frag_sol["componentCount"] == 2
+    assert frag_sol["solved"] is False
+    assert frag_sol["evidenceLevel"] == "heuristic_estimate"
+
+    frag_drop = bridge.call(
+        {
+            "op": "post_layout_drop",
+            "input": {"pcb": frag_pcb, "defaultLoadCurrentA": load_a, "tempC": 25.0},
+        }
+    )
+    assert frag_drop["status"] != "PASS"
+    assert frag_drop["evidenceLevel"] != "solved_network"
+    assert frag_drop["evidenceLevel"] == "heuristic_estimate"
+    assert len(frag_drop["powerDropChecks"]) == 1
+    frag_chk = frag_drop["powerDropChecks"][0]
+    assert frag_chk["status"] != "PASS"
+    assert frag_chk["evidenceLevel"] == "heuristic_estimate"
+    assert "POST_LAYOUT_NET_FRAGMENTED" in {f["code"] for f in frag_drop["findings"]}
+
+    # 2. Spatially remote GND return segment (> 30mm away from VDD_3V3 power trace):
+    #    MUST set returnPathStatus='remote_unverified' and evidenceLevel='heuristic_estimate'.
+    remote_pcb = _make_empty_pcb(120.0, remote_gnd_y_mm + 20.0)
+    remote_pcb["deep"]["segments"] = [
+        {"netName": "VDD_3V3", "layerId": 1, "x1Mm": 0.0, "y1Mm": 0.0, "x2Mm": half_len_mm, "y2Mm": 0.0, "widthMm": trace_w_mm},
+        {"netName": "GND", "layerId": 1, "x1Mm": 0.0, "y1Mm": remote_gnd_y_mm, "x2Mm": half_len_mm, "y2Mm": remote_gnd_y_mm, "widthMm": 1.0},
+    ]
+    remote_drop = bridge.call(
+        {
+            "op": "post_layout_drop",
+            "input": {"pcb": remote_pcb, "defaultLoadCurrentA": load_a, "tempC": 25.0},
+        }
+    )
+    assert remote_drop["status"] != "PASS"
+    assert remote_drop["evidenceLevel"] == "heuristic_estimate"
+    assert len(remote_drop["powerDropChecks"]) == 1
+    remote_chk = remote_drop["powerDropChecks"][0]
+    assert remote_chk["returnPathStatus"] == "remote_unverified"
+    assert remote_chk["evidenceLevel"] == "heuristic_estimate"
+
+    # 3. Intermediate plated THT pad (layerId=12) contacted by L1 and L2 segments (no vias):
+    #    MUST report connected in BOTH solveNetEffectiveDcResistanceOhm AND traceGroundReturnPath
+    #    with layerTransitions == 1 and layersTraversed == [1, 2].
+    x_start = 2.0
+    x_tht = x_start + tht_l1_mm
+    x_end = x_tht + tht_l2_mm
+    y_tht = 10.0
+    tht_pcb = _make_empty_pcb(x_end + 10.0, 30.0)
+    tht_pcb["deep"]["worldPads"] = [
+        {"designator": "U1", "padNum": "1", "layerId": 1, "box": {"minX": x_start - 0.35, "minY": y_tht - 0.35, "maxX": x_start + 0.35, "maxY": y_tht + 0.35}},
+        {"designator": "J_THT", "padNum": "1", "layerId": 12, "box": {"minX": x_tht - 0.6, "minY": y_tht - 0.6, "maxX": x_tht + 0.6, "maxY": y_tht + 0.6}},
+        {"designator": "U2", "padNum": "1", "layerId": 2, "box": {"minX": x_end - 0.35, "minY": y_tht - 0.35, "maxX": x_end + 0.35, "maxY": y_tht + 0.35}},
+    ]
+    tht_pcb["deep"]["segments"] = [
+        {"netName": "GND", "layerId": 1, "x1Mm": x_start, "y1Mm": y_tht, "x2Mm": x_tht, "y2Mm": y_tht, "widthMm": trace_w_mm},
+        {"netName": "GND", "layerId": 2, "x1Mm": x_tht, "y1Mm": y_tht, "x2Mm": x_end, "y2Mm": y_tht, "widthMm": trace_w_mm},
+    ]
+    tht_sol = bridge.call(
+        {
+            "op": "copper_graph_solve",
+            "pcb": tht_pcb,
+            "netName": "GND",
+            "opts": {
+                "copperOzOuter": 1.0,
+                "tempC": 25.0,
+                "sourceNode": {"xMm": x_start, "yMm": y_tht, "layerId": 1},
+                "loadNode": {"xMm": x_end, "yMm": y_tht, "layerId": 2},
+            },
+        }
+    )
+    assert tht_sol["solved"] is True
+    assert tht_sol["fragmented"] is False
+    assert tht_sol["componentCount"] == 1
+    assert tht_sol["evidenceLevel"] == "solved_network"
+    assert tht_sol["resistanceOhm"] is not None and tht_sol["resistanceOhm"] > 0
+
+    tht_trace = bridge.call(
+        {
+            "op": "return_path_trace",
+            "pcb": tht_pcb,
+            "spec": {
+                "id": "RET-THT-L12",
+                "netName": "GND",
+                "fromDesignator": "U1",
+                "fromPin": "1",
+                "toDesignator": "U2",
+                "toPin": "1",
+                "requireSameLayer": False,
+            },
+        }
+    )
+    assert tht_trace["connected"] is True
+    assert tht_trace["layerTransitions"] == 1
+    assert tht_trace["layersTraversed"] == [1, 2]
+    assert tht_trace["sameLayerContinuous"] is False
+    assert tht_trace["evidenceLevel"] == "verified_physical"
+    assert tht_trace["passed"] is True
+
+    # 4. Copper pour with hasPouredResult=False MUST NEVER be treated as connected copper in
+    #    traceGroundReturnPath (connected == False) or evaluatePostRoutePowerDrop
+    #    (returnPathStatus == 'missing_unverified').
+    unpoured_pcb = _make_empty_pcb(x_end + 10.0, 30.0)
+    unpoured_pcb["deep"]["worldPads"] = [
+        {"designator": "U1", "padNum": "1", "layerId": 1, "box": {"minX": x_start - 0.35, "minY": y_tht - 0.35, "maxX": x_start + 0.35, "maxY": y_tht + 0.35}},
+        {"designator": "U2", "padNum": "1", "layerId": 1, "box": {"minX": x_end - 0.35, "minY": y_tht - 0.35, "maxX": x_end + 0.35, "maxY": y_tht + 0.35}},
+    ]
+    unpoured_pcb["deep"]["segments"] = [
+        {"netName": "VDD_3V3", "layerId": 1, "x1Mm": x_start, "y1Mm": y_tht, "x2Mm": x_end, "y2Mm": y_tht, "widthMm": trace_w_mm},
+    ]
+    unpoured_pcb["deep"]["pours"] = [
+        {
+            "netName": "GND",
+            "layerId": 1,
+            "areaMm2": (x_end + 8.0) * 26.0,
+            "polygonMm": [[0.0, 0.0], [x_end + 8.0, 0.0], [x_end + 8.0, 26.0], [0.0, 26.0]],
+            "hasPouredResult": False,
+        }
+    ]
+    unpoured_trace = bridge.call(
+        {
+            "op": "return_path_trace",
+            "pcb": unpoured_pcb,
+            "spec": {
+                "id": "RET-UNPOURED",
+                "netName": "GND",
+                "fromDesignator": "U1",
+                "fromPin": "1",
+                "toDesignator": "U2",
+                "toPin": "1",
+                "requireSameLayer": True,
+            },
+        }
+    )
+    assert unpoured_trace["connected"] is False
+    assert unpoured_trace["passed"] is False
+
+    unpoured_drop = bridge.call(
+        {
+            "op": "post_layout_drop",
+            "input": {"pcb": unpoured_pcb, "defaultLoadCurrentA": load_a, "tempC": 25.0},
+        }
+    )
+    assert unpoured_drop["status"] != "PASS"
+    assert unpoured_drop["evidenceLevel"] == "heuristic_estimate"
+    assert len(unpoured_drop["powerDropChecks"]) == 1
+    unpoured_chk = unpoured_drop["powerDropChecks"][0]
+    assert unpoured_chk["returnPathStatus"] == "missing_unverified"
+    assert unpoured_chk["returnResistanceOhm"] is None
+    assert unpoured_chk["evidenceLevel"] == "heuristic_estimate"

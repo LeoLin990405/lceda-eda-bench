@@ -778,6 +778,7 @@
           <span class="tag">#嘉立创EDA AI生态热身赛</span>
           <span class="chip">3 OS × 60 Tasks = 360/360</span>
           <span class="chip">Lean 4 · Z3 · Quint · TLA+ · Hypothesis</span>
+          <span class="chip">24 MCP Tools / Dual-MCP 27 Tools</span>
         </div>
         <h2 class="hero-title">裁判器零误差校准 · 三端互认与形式化证明台</h2>
         <p class="hero-desc">所有 Oracle 成绩单均在真实无头 <code>lceda-pro</code> 沙箱中成对校验洁净 PASS 与故障注入 FAIL，并叠加 Lean 4 / Z3 / Quint / TLA+ / Hypothesis 五引擎形式化证明证书。</p>
@@ -802,7 +803,7 @@
       <div class="gauge-cell"><div class="gauge-label">INV-EDD-4 校准门禁</div><div class="gauge-val" style="color:var(--ok);">ALL READY</div><div class="gauge-sub">0 误报 · 0 漏报</div></div>
       <div class="gauge-cell"><div class="gauge-label">里程碑校准 / 轮次</div><div class="gauge-val">15 套 / 130 轮</div><div class="gauge-sub">Max P95 22420 ms</div></div>
       <div class="gauge-cell"><div class="gauge-label">全局 FPR / FNR</div><div class="gauge-val" style="color:var(--ok);">0% / 0%</div><div class="gauge-sub">ERROR 0/130</div></div>
-      <div class="gauge-cell"><div class="gauge-label">形式化证明引擎</div><div class="gauge-val" style="color:var(--ok);">5/5 PASS</div><div class="gauge-sub">Lean4 11 Thm · 0 sorry</div></div>
+      <div class="gauge-cell"><div class="gauge-label">形式化证明引擎</div><div class="gauge-val" style="color:var(--ok);">5/5 PASS</div><div class="gauge-sub">Lean4 23 Thm · Z3 9 · 0 sorry</div></div>
     </div>
   </section>
 
@@ -1145,8 +1146,8 @@
   <section class="card" id="agentKitSection">
     <div class="sec-head">
       <div>
-        <h2>一键多 Agent 原生插件分发套件（Claude Code / Codex / Cursor / OpenCode / Antigravity）</h2>
-        <p class="sub">仓库内置标准 <code>.mcp.json</code>、<code>.claude-plugin/</code>、<code>.codex-plugin/</code>、<code>.cursor/</code>、<code>.opencode/</code> 原生清单与零依赖 <code>scripts/install-agent-kit.mjs</code> 一键安装脚本。</p>
+        <h2>一键多 Agent 原生插件分发套件（24 MCP Tools / Dual-MCP 27 工具）</h2>
+        <p class="sub">仓库内置标准 <code>.mcp.json</code>、<code>.claude-plugin/</code>、<code>.codex-plugin/</code>、<code>.cursor/</code>、<code>.opencode/</code> 原生清单与零依赖 <code>scripts/install-agent-kit.mjs</code> 一键安装脚本，支持 Claude Code / Codex / Cursor / OpenCode / Antigravity。</p>
       </div>
       <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench/blob/main/docs/JUDGES_GUIDE.md" target="_blank" rel="noopener">评委 3 分钟验收指南 ↗</a>
     </div>
@@ -1206,19 +1207,19 @@
       <a class="nav-pill" href="formal-verification-certificate.json" target="_blank" rel="noopener">原始证明 JSON ↗</a>
     </div>
     <div class="row-between" style="background:var(--ok-soft);border:1px solid var(--line-1);border-radius:6px;padding:10px 14px;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
-      <strong style="color:var(--ok);font-size:13px;font-family:var(--font-mono);">5/5 Formal Engines PASSED · Lean 4: 11 Theorems (0 sorry) · Z3: 4 SMT Proofs · Quint: 2000 Traces · TLA+ TLC: 1285 States (141 Distinct) · Hypothesis: 10 Suites · 4 Real Bugs Caught &amp; Fixed</strong>
+      <strong style="color:var(--ok);font-size:13px;font-family:var(--font-mono);">5/5 Formal Engines PASSED · Lean 4: 23 Theorems (0 sorry) · Z3: 9 SMT Proofs · Quint: 2000 Traces · TLA+ TLC: 1285 States (141 Distinct) · Hypothesis: 21 Suites · 4 Real Bugs Caught &amp; Fixed</strong>
       <span class="badge badge-pass">MACHINE-CHECKED · 0 SORRY</span>
     </div>
     <div class="formal-pipeline" aria-label="五引擎形式化验证流水线">
       <div class="fp-node ok">
         <div class="fp-step">LEAN4</div>
         <div class="fp-name">Lean 4</div>
-        <div class="fp-stat">11 theorems proved</div>
+        <div class="fp-stat">23 theorems proved</div>
       </div>
       <div class="fp-node ok">
         <div class="fp-step">Z3-SMT</div>
         <div class="fp-name">Z3 SMT</div>
-        <div class="fp-stat">4/4 SMT theorems + UNSAT core</div>
+        <div class="fp-stat">9/9 SMT theorems + UNSAT core</div>
       </div>
       <div class="fp-node ok">
         <div class="fp-step">QUINT</div>
@@ -1233,7 +1234,7 @@
       <div class="fp-node ok">
         <div class="fp-step">HYPOTHESIS</div>
         <div class="fp-name">Hypothesis Spec-to-Code</div>
-        <div class="fp-stat">10/10 property &amp; parity suites (~940+ generated cases)</div>
+        <div class="fp-stat">21/21 property &amp; parity suites (~3,100+ generated &amp; exhaustive cases)</div>
       </div>
     </div>
     <div class="grid-cards">
@@ -1242,7 +1243,7 @@
           <h3>Lean 4 Machine-Checked Proofs</h3>
           <span class="badge badge-pass">已证明</span>
         </div>
-        <div class="sub"><strong>11 theorems proved · 0 sorry</strong> · <code>Lean 4.37.1</code></div>
+        <div class="sub"><strong>23 theorems proved · 0 sorry</strong> · <code>Lean 4.37.1</code></div>
         <div class="sub">规范文件：<code>formal/lean/EdaBenchFormal/JudgeAxioms.lean</code></div>
         <ul class="finding-ul" style="margin:6px 0 0;padding-left:16px;font-size:12px;"><li><code>verdict_error_absorbs (ERROR &gt; FAIL &gt; INCONCLUSIVE &gt; PASS)</code></li><li><code>verdict_fail_dominates_pass &amp; verdict_all_pass_iff</code></li><li><code>confusion_error_invariant (INV-EDD-1)</code></li><li><code>confusion_inconclusive_invariant (INV-NDD-2)</code></li></ul>
       </article>
@@ -1251,7 +1252,7 @@
           <h3>Z3 SMT Physics &amp; Decision-Conflict Solver</h3>
           <span class="badge badge-pass">已证明</span>
         </div>
-        <div class="sub"><strong>4/4 SMT theorems + UNSAT core</strong> · <code>Z3 5.5.0</code></div>
+        <div class="sub"><strong>9/9 SMT theorems + UNSAT core</strong> · <code>Z3 5.5.0</code></div>
         <div class="sub">规范文件：<code>formal/z3/verify_eda_physics_and_guard.py</code></div>
         <ul class="finding-ul" style="margin:6px 0 0;padding-left:16px;font-size:12px;"><li><code>Z3-PHYS-01: I2C 400kHz Pull-Up Feasible Window (Sink Current &amp; Rise Time)</code></li><li><code>Z3-PHYS-02: T8 LED Current-Limiting Window &amp; Overcurrent Fix Synthesis</code></li><li><code>Z3-PHYS-03: BOM Capacitor Voltage (1.5x) &amp; Resistor Power (0.5x) Derating Proofs</code></li><li><code>Z3-GUARD-04: memfw Multi-Turn Decision Ledger Conflict Detection (UNSAT Core)</code></li></ul>
       </article>
@@ -1278,12 +1279,12 @@
           <h3>Hypothesis Spec-to-Code Refinement (dist/)</h3>
           <span class="badge badge-pass">已证明</span>
         </div>
-        <div class="sub"><strong>10/10 property &amp; parity suites (~940+ generated cases)</strong> · <code>Hypothesis + pytest on compiled Node.js dist/</code></div>
+        <div class="sub"><strong>21/21 property &amp; parity suites (~3,100+ generated &amp; exhaustive cases)</strong> · <code>Hypothesis + pytest on compiled Node.js dist/</code></div>
         <div class="sub">规范文件：<code>formal/hypothesis/test_dist_refinement.py</code></div>
         <ul class="finding-ul" style="margin:6px 0 0;padding-left:16px;font-size:12px;"><li><code>aggregateVerdict &amp; computeDeterministicScore [0, 100] + Lean weight/half-up parity</code></li><li><code>computeEddConfusionMetrics 4-state isolation + Lean FF/PF/PP/FP cell parity</code></li><li><code>buildVendorLeaderboard dual-denominator monotonicity</code></li><li><code>evaluatePreWriteGate case/whitespace/JSON bypass resistance</code></li></ul>
       </article>
     </div>
-    <h3 style="margin:18px 0 8px;font-size:14.5px;">对抗式性质检验实捕并修复的 4 个真实边界缺陷（原 100/100 单测全绿时捕获，现已全部固化为离线单测回归锁）</h3>
+    <h3 style="margin:18px 0 8px;font-size:14.5px;">对抗式性质检验实捕并修复的 4 个真实边界缺陷（已全部固化为离线单测回归锁）</h3>
     <div style="overflow-x:auto;">
       <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
         <thead>
@@ -1322,7 +1323,7 @@
         </tbody>
       </table>
     </div>
-    <div class="sub" style="margin-top:10px;">一键复现命令：<code>bash formal/run_formal.sh</code>（隔离于 <code>formal/</code> 目录，零增加 <code>package.json</code> 依赖，离线 <code>npm test</code> 仍 9 秒全绿）· 生成时间：<code>2027-01-01T19:48:59Z</code></div>
+    <div class="sub" style="margin-top:10px;">一键复现命令：<code>bash formal/run_formal.sh</code>（隔离于 <code>formal/</code> 目录，零增加 <code>package.json</code> 依赖，离线 <code>npm test</code> 仍 9 秒全绿）· 生成时间：<code>2027-01-02T07:14:07Z</code></div>
   </section>
 
   <section class="card" id="realWorldStress">
@@ -1443,7 +1444,7 @@ function updateCmd() {
       cmd: ['npm ci && npm run build', 'node dist/cli.js quickstart'].join('\n')
     },
     studio: {
-      hint: '启动本地 Studio v4.3 原生 Agent 极简可视化外壳（零 CDN 离线可用）：自动探测本机 Claude Code / Codex / Cursor / OpenCode / Gemini CLI，拖入工程包或实板照片即可隔离沙箱跑板、客观裁决、导出已验证 .zip 并横向对比多 Agent。',
+      hint: '启动本地 Studio v4.6 原生 Agent 极简可视化外壳（零 CDN 离线可用）：自动探测本机 Claude Code / Codex / Cursor / OpenCode / Gemini CLI，支持哈希链人工签核、Verified PCBA 一键导出、3D 机械装配与后仿真寄生闭环体检、BOM 换料省钱优化、自动板级 EMC 审计与确定性整改计划。',
       cmd: 'node dist/cli.js studio --port 4546'
     },
     watch: {
@@ -1503,7 +1504,7 @@ function updateCmd() {
       cmd: 'node dist/cli.js repair-loop --vendor ' + vendor + ' --task ' + task + ' --max-attempts 3 --out runs/repair-loop'
     },
     mcp: {
-      hint: '双 MCP 联合协同（官方 lceda-pro --mcp stdio 3 工具画图 + eda-bench mcp 18 工具 · 4 资源 · 6 Prompts 含 eda_eval_skill、万能 drop-and-run 与画布定位 locate-and-fix-in-editor，共 21 工具 0 冲突），可直接运行 dual-mcp --verify 实机验活。',
+      hint: "双 MCP 联合协同（官方 lceda-pro --mcp stdio 3 工具画图 + eda-bench mcp 24 工具 · 4 资源 · 6 Prompts，共 27 工具 0 冲突），可直接运行 dual-mcp --verify 实机验活。",
       cmd: JSON.stringify({
         mcpServers: {
           'lceda-pro': { command: 'lceda-pro', args: ['--mcp', 'stdio'] },
@@ -1528,7 +1529,7 @@ function updateCmd() {
       cmd: 'node dist/cli.js compare-runs --baseline "mistral:7b" --candidate "mistral-nemo:12b" --runs-dir runs/m3a --fail-on-regression --out reports/ab-compare.md'
     },
     formal: {
-      hint: '隔离式 5 引擎形式化验证套件（Lean 4 机器证明 + Z3 SMT 电路物理/memfw 冲突求解 + Quint 模拟 + TLA+ TLC 全状态空间模型检验 + Hypothesis 实测编译后 dist/），零增加 npm 依赖，自动生成 reports/formal-verification-certificate.json。',
+      hint: "隔离式 5 引擎形式化验证套件（Lean 4 23 定理 0 sorry + Z3 9 证明 + Quint 2000 轨迹 + TLA+ TLC 1285 状态 + Hypothesis 21 套件），零增加 npm 依赖，自动生成 reports/formal-verification-certificate.json。",
       cmd: 'bash formal/run_formal.sh'
     },
     action: {
@@ -1568,7 +1569,7 @@ document.getElementById('copyBuilderBtn').addEventListener('click', async () => 
   try {
     await navigator.clipboard.writeText(outEl.textContent || '');
     const btn = document.getElementById('copyBuilderBtn');
-    btn.textContent = '已复制 ✓';
+    btn.textContent = '已复制';
     setTimeout(() => { btn.textContent = '复制命令 / 配置'; }, 1500);
   } catch {}
 });

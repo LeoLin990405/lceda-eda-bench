@@ -1,6 +1,6 @@
 # EDA-Bench 模块化分层架构（SDD / EDD / NDD / AIDD）
 
-本仓库（`v1.0.0-rc1` · `v1.3` 物理闭环增强）严格遵循四套工程规范（位于 [`docs/specs/`](./specs/)）并由 [`src/test/sdd-architecture.test.ts`](../src/test/sdd-architecture.test.ts)、[`AGENTS.md`](../AGENTS.md) 与 **5 引擎形式化验证套件**（`formal/`：**Lean 4 · 21 定理 0 `sorry` / Z3 · 9 证明 / Quint · 2,000 traces / TLA+ TLC · 1,285 states / Hypothesis · 20 套件**）机械化守门：
+本仓库（`v1.0.0-rc1` · `v1.3` 物理闭环增强）严格遵循四套工程规范（位于 [`docs/specs/`](./specs/)）并由 [`src/test/sdd-architecture.test.ts`](../src/test/sdd-architecture.test.ts)、[`AGENTS.md`](../AGENTS.md) 与 **5 引擎形式化验证套件**（`formal/`：**Lean 4 · 23 定理 0 `sorry` / Z3 · 9 证明 / Quint · 2,000 traces / TLA+ TLC · 1,285 states / Hypothesis · 21 套件**）机械化守门：
 
 - **SDD（Spec-Driven Development）**：[`SPEC-01-modular-architecture.md`](./specs/SPEC-01-modular-architecture.md) — 分层单向依赖 DAG、`src/core/` 与 `src/eval/` 零 I/O 纯净度检查（`INV-SDD-1`）、**134 个规范导出模块**（含 `src/core/pcb-copper-graph.ts`、`src/runners/closure-collector.ts`，另含 3 个纯类型定义核心模块，共 137 个非测试源码模块）与 `dist/` 1:1 双向导出核验（`INV-SDD-3`）。
 - **EDD（Eval-Driven Development）**：[`SPEC-02-edd-four-state-judge.md`](./specs/SPEC-02-edd-four-state-judge.md) — 四态混淆矩阵（`INV-EDD-1..2`）、双分母排行榜纪律（决断通过率 vs 端到端可用率，`INV-EDD-3`）、`calibrationReady` 校准门禁（`INV-EDD-4`）、PrimePCB 对齐闭环指标并排输出（四态决断 + Fixed-K 对照），以及冻结的 **Wave 0 放行门禁与退出码真值表**（`BLOCKED_ERROR`→`2`、`BLOCKED_FAIL`→`1`、`BLOCKED_INCONCLUSIVE`→`2`、`NEEDS_SIGN_OFF`→`1`、`READY`→`0`）。
@@ -19,7 +19,7 @@ src/
 │   ├── netlist-parser.ts, pin-contract.ts, gerber-parser.ts, gerber-primitives.ts, gerber-scene.ts, dfm-parser.ts
 │   ├── pcb-evaluator.ts, pcb-layout-quality.ts, pcb-geometry-deep.ts, pcb-deep-rules.ts, pcb-spatial-si.ts, pcb-stackup.ts
 │   ├── pcb-copper-graph.ts  # Pure 3D copper connectivity graph & exact KCL nodal DC conductance solver
-│   ├── geometry-guard.ts, mechanical-fit.ts, post-layout-parasitics.ts, error-catalog-closure.ts  # v1.3 physical closure
+│   ├── geometry-guard.ts, mechanical-fit.ts, post-layout-parasitics.ts, error-catalog-closure.ts  # v1.3 physical closure (18 diagnostic codes)
 │   ├── mna-solver.ts, spice-sim.ts, waveform-sim.ts, active-spice.ts, power-tree.ts
 │   ├── bom-derating.ts, bom-optimizer.ts, fab-verify.ts, signoff-ack.ts, auto-board-rules.ts, fix-planner.ts
 │   └── lcsc-truth.ts, jlc-native-lib.ts, kicad-bridge.ts, eprj3-family.ts, dual-mcp.ts, jlc-extension*.ts, board-vision.ts, ...
@@ -39,11 +39,11 @@ src/
 └── test/                    # Sub-2s pure-core fast gate (npm run test:fast) + full offline CLI/MCP/Studio suite (npm test)
 
 formal/                      # Isolated 5-engine formal verification (0 extra package.json runtime deps)
-├── lean/                    # Lean 4 · 21 定理 0 sorry（含 Theorem 21 inconclusive_maps_to_exit_code_2）
+├── lean/                    # Lean 4 · 23 定理 0 sorry（含 Theorem 21–23 统一 5 态放行门禁全序与 physError 闭环）
 ├── z3/                      # Z3 SMT · 9 证明 + memfw UNSAT Core
 ├── quint/                   # Quint · 2,000 traces × 12 steps · 0 violations
 ├── tla/                     # TLA+ TLC · 1,285 states / 141 distinct / depth 7 · 0 errors
-└── hypothesis/              # Hypothesis · 20 套件直测编译产物 dist/（含 Suite 19 32-cell 门禁 & Suite 20 KCL/Fixed-K）
+└── hypothesis/              # Hypothesis · 21 套件直测编译产物 dist/（含 Suite 19 32+960-cell 门禁、Suite 20 KCL/Fixed-K & Suite 21 R3 铜皮不变量）
 ```
 
 ## 快速验证门禁

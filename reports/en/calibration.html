@@ -778,6 +778,7 @@
           <span class="tag">#嘉立创EDA AI生态热身赛</span>
           <span class="chip">3 OS × 60 Tasks = 360/360</span>
           <span class="chip">Lean 4 · Z3 · Quint · TLA+ · Hypothesis</span>
+          <span class="chip">24 MCP Tools / Dual-MCP 27 Tools</span>
         </div>
         <h2 class="hero-title">Zero-Error Oracle Calibration & 5-Engine Formal Verification</h2>
         <p class="hero-desc">Every oracle suite is verified end-to-end inside real headless <code>lceda-pro</code> sandboxes with paired clean PASS & fault-injected FAIL cases, backed by machine-checked Lean 4 / Z3 / Quint / TLA+ TLC / Hypothesis certificates.</p>
@@ -802,7 +803,7 @@
       <div class="gauge-cell"><div class="gauge-label">INV-EDD-4 Calibration Gate</div><div class="gauge-val" style="color:var(--ok);">ALL READY</div><div class="gauge-sub">0 FP · 0 FN</div></div>
       <div class="gauge-cell"><div class="gauge-label">Milestone Suites / Trials</div><div class="gauge-val">15 Suites / 130</div><div class="gauge-sub">Max P95 22420 ms</div></div>
       <div class="gauge-cell"><div class="gauge-label">Global FPR / FNR</div><div class="gauge-val" style="color:var(--ok);">0% / 0%</div><div class="gauge-sub">ERROR 0/130</div></div>
-      <div class="gauge-cell"><div class="gauge-label">Formal Proof Engines</div><div class="gauge-val" style="color:var(--ok);">5/5 PASS</div><div class="gauge-sub">Lean4 11 Thm · 0 sorry</div></div>
+      <div class="gauge-cell"><div class="gauge-label">Formal Proof Engines</div><div class="gauge-val" style="color:var(--ok);">5/5 PASS</div><div class="gauge-sub">Lean4 23 Thm · Z3 9 · 0 sorry</div></div>
     </div>
   </section>
 
@@ -1145,8 +1146,8 @@
   <section class="card" id="agentKitSection">
     <div class="sec-head">
       <div>
-        <h2>1-Click Multi-Agent Native Plugin Kit (Claude Code / Codex / Cursor / OpenCode / Antigravity)</h2>
-        <p class="sub">Ships root <code>.mcp.json</code>, <code>.claude-plugin/</code>, <code>.codex-plugin/</code>, <code>.cursor/</code>, <code>.opencode/</code> manifests plus zero-dependency <code>scripts/install-agent-kit.mjs</code>.</p>
+        <h2>1-Click Multi-Agent Native Plugin Kit (24 MCP Tools / Dual-MCP 27 Tools)</h2>
+        <p class="sub">Ships root <code>.mcp.json</code>, <code>.claude-plugin/</code>, <code>.codex-plugin/</code>, <code>.cursor/</code>, <code>.opencode/</code> manifests plus zero-dependency <code>scripts/install-agent-kit.mjs</code> for Claude Code, Codex, Cursor, OpenCode, and Antigravity.</p>
       </div>
       <a class="nav-pill" href="https://github.com/LeoLin990405/lceda-eda-bench/blob/main/docs/JUDGES_GUIDE.md" target="_blank" rel="noopener">3-Minute Judges Guide ↗</a>
     </div>
@@ -1206,19 +1207,19 @@
       <a class="nav-pill" href="../formal-verification-certificate.json" target="_blank" rel="noopener">Raw Proof JSON ↗</a>
     </div>
     <div class="row-between" style="background:var(--ok-soft);border:1px solid var(--line-1);border-radius:6px;padding:10px 14px;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
-      <strong style="color:var(--ok);font-size:13px;font-family:var(--font-mono);">5/5 Formal Engines PASSED · Lean 4: 11 Theorems (0 sorry) · Z3: 4 SMT Proofs · Quint: 2000 Traces · TLA+ TLC: 1285 States (141 Distinct) · Hypothesis: 10 Suites · 4 Real Bugs Caught &amp; Fixed</strong>
+      <strong style="color:var(--ok);font-size:13px;font-family:var(--font-mono);">5/5 Formal Engines PASSED · Lean 4: 23 Theorems (0 sorry) · Z3: 9 SMT Proofs · Quint: 2000 Traces · TLA+ TLC: 1285 States (141 Distinct) · Hypothesis: 21 Suites · 4 Real Bugs Caught &amp; Fixed</strong>
       <span class="badge badge-pass">MACHINE-CHECKED · 0 SORRY</span>
     </div>
     <div class="formal-pipeline" aria-label="5-Engine Formal Verification Pipeline">
       <div class="fp-node ok">
         <div class="fp-step">LEAN4</div>
         <div class="fp-name">Lean 4</div>
-        <div class="fp-stat">11 theorems proved</div>
+        <div class="fp-stat">23 theorems proved</div>
       </div>
       <div class="fp-node ok">
         <div class="fp-step">Z3-SMT</div>
         <div class="fp-name">Z3 SMT</div>
-        <div class="fp-stat">4/4 SMT theorems + UNSAT core</div>
+        <div class="fp-stat">9/9 SMT theorems + UNSAT core</div>
       </div>
       <div class="fp-node ok">
         <div class="fp-step">QUINT</div>
@@ -1233,7 +1234,7 @@
       <div class="fp-node ok">
         <div class="fp-step">HYPOTHESIS</div>
         <div class="fp-name">Hypothesis Spec-to-Code</div>
-        <div class="fp-stat">10/10 property &amp; parity suites (~940+ generated cases)</div>
+        <div class="fp-stat">21/21 property &amp; parity suites (~3,100+ generated &amp; exhaustive cases)</div>
       </div>
     </div>
     <div class="grid-cards">
@@ -1242,7 +1243,7 @@
           <h3>Lean 4 Machine-Checked Proofs</h3>
           <span class="badge badge-pass">PROVED</span>
         </div>
-        <div class="sub"><strong>11 theorems proved · 0 sorry</strong> · <code>Lean 4.37.1</code></div>
+        <div class="sub"><strong>23 theorems proved · 0 sorry</strong> · <code>Lean 4.37.1</code></div>
         <div class="sub">Spec：<code>formal/lean/EdaBenchFormal/JudgeAxioms.lean</code></div>
         <ul class="finding-ul" style="margin:6px 0 0;padding-left:16px;font-size:12px;"><li><code>verdict_error_absorbs (ERROR &gt; FAIL &gt; INCONCLUSIVE &gt; PASS)</code></li><li><code>verdict_fail_dominates_pass &amp; verdict_all_pass_iff</code></li><li><code>confusion_error_invariant (INV-EDD-1)</code></li><li><code>confusion_inconclusive_invariant (INV-NDD-2)</code></li></ul>
       </article>
@@ -1251,7 +1252,7 @@
           <h3>Z3 SMT Physics &amp; Decision-Conflict Solver</h3>
           <span class="badge badge-pass">PROVED</span>
         </div>
-        <div class="sub"><strong>4/4 SMT theorems + UNSAT core</strong> · <code>Z3 5.5.0</code></div>
+        <div class="sub"><strong>9/9 SMT theorems + UNSAT core</strong> · <code>Z3 5.5.0</code></div>
         <div class="sub">Spec：<code>formal/z3/verify_eda_physics_and_guard.py</code></div>
         <ul class="finding-ul" style="margin:6px 0 0;padding-left:16px;font-size:12px;"><li><code>Z3-PHYS-01: I2C 400kHz Pull-Up Feasible Window (Sink Current &amp; Rise Time)</code></li><li><code>Z3-PHYS-02: T8 LED Current-Limiting Window &amp; Overcurrent Fix Synthesis</code></li><li><code>Z3-PHYS-03: BOM Capacitor Voltage (1.5x) &amp; Resistor Power (0.5x) Derating Proofs</code></li><li><code>Z3-GUARD-04: memfw Multi-Turn Decision Ledger Conflict Detection (UNSAT Core)</code></li></ul>
       </article>
@@ -1278,7 +1279,7 @@
           <h3>Hypothesis Spec-to-Code Refinement (dist/)</h3>
           <span class="badge badge-pass">PROVED</span>
         </div>
-        <div class="sub"><strong>10/10 property &amp; parity suites (~940+ generated cases)</strong> · <code>Hypothesis + pytest on compiled Node.js dist/</code></div>
+        <div class="sub"><strong>21/21 property &amp; parity suites (~3,100+ generated &amp; exhaustive cases)</strong> · <code>Hypothesis + pytest on compiled Node.js dist/</code></div>
         <div class="sub">Spec：<code>formal/hypothesis/test_dist_refinement.py</code></div>
         <ul class="finding-ul" style="margin:6px 0 0;padding-left:16px;font-size:12px;"><li><code>aggregateVerdict &amp; computeDeterministicScore [0, 100] + Lean weight/half-up parity</code></li><li><code>computeEddConfusionMetrics 4-state isolation + Lean FF/PF/PP/FP cell parity</code></li><li><code>buildVendorLeaderboard dual-denominator monotonicity</code></li><li><code>evaluatePreWriteGate case/whitespace/JSON bypass resistance</code></li></ul>
       </article>
@@ -1322,7 +1323,7 @@
         </tbody>
       </table>
     </div>
-    <div class="sub" style="margin-top:10px;">Reproduce all 5 engines: <code>bash formal/run_formal.sh</code> (isolated in <code>formal/</code>, zero extra npm deps) · Generated: <code>2027-01-01T19:48:59Z</code></div>
+    <div class="sub" style="margin-top:10px;">Reproduce all 5 engines: <code>bash formal/run_formal.sh</code> (isolated in <code>formal/</code>, zero extra npm deps) · Generated: <code>2027-01-02T07:14:07Z</code></div>
   </section>
 
   <section class="card" id="realWorldStress">
@@ -1438,7 +1439,7 @@ function updateCmd() {
       cmd: ['npm ci && npm run build', 'node dist/cli.js quickstart'].join('\n')
     },
     studio: {
-      hint: 'Launch Studio v4.3 Native Agent Visual Shell (100% offline): auto-detects local Claude Code / Codex / Cursor / OpenCode / Gemini CLI, runs them in an isolated sandbox, renders @tracespace PCB + NGspice waveforms, and exports verified .zip bundles.',
+      hint: 'Launch Studio v4.6 Native Agent Visual Shell (100% offline): auto-detects local Claude Code / Codex / Cursor / OpenCode / Gemini CLI, runs isolated sandbox audits, supports hash-chained human sign-off, verified PCBA release zip export, 3D mechanical fit & post-layout parasitics closure, BOM cost optimization, auto-board EMC audit, and deterministic fix planning.',
       cmd: 'node dist/cli.js studio --port 4546'
     },
     watch: {
@@ -1498,7 +1499,7 @@ function updateCmd() {
       cmd: 'node dist/cli.js repair-loop --vendor ' + vendor + ' --task ' + task + ' --max-attempts 3 --out runs/repair-loop'
     },
     mcp: {
-      hint: 'Dual-MCP Synergy (official lceda-pro --mcp stdio 3 builder tools + eda-bench mcp 18 tools · 4 resources · 6 prompts incl. eda_eval_skill, drop-and-run & locate-and-fix-in-editor = 21 tools, 0 collisions). Verify live via dual-mcp --verify.',
+      hint: "Dual-MCP Synergy (official lceda-pro --mcp stdio 3 builder tools + eda-bench mcp 24 tools · 4 resources · 6 prompts = 27 tools, 0 collisions). Verify live via dual-mcp --verify.",
       cmd: JSON.stringify({
         mcpServers: {
           'lceda-pro': { command: 'lceda-pro', args: ['--mcp', 'stdio'] },
@@ -1523,7 +1524,7 @@ function updateCmd() {
       cmd: 'node dist/cli.js compare-runs --baseline "mistral:7b" --candidate "mistral-nemo:12b" --runs-dir runs/m3a --fail-on-regression --out reports/ab-compare.md'
     },
     formal: {
-      hint: '隔离式 5 引擎形式化验证套件（Lean 4 机器证明 + Z3 SMT 电路物理/memfw 冲突求解 + Quint 模拟 + TLA+ TLC 全状态空间模型检验 + Hypothesis 实测编译后 dist/），零增加 npm 依赖，自动生成 reports/formal-verification-certificate.json。',
+      hint: "Isolated 5-engine formal verification suite (Lean 4 23 theorems / 0 sorry + Z3 9 SMT proofs + Quint 2000 traces + TLA+ TLC 1285 states + Hypothesis 21 suites), zero extra npm dependencies.",
       cmd: 'bash formal/run_formal.sh'
     },
     action: {
@@ -1563,8 +1564,8 @@ document.getElementById('copyBuilderBtn').addEventListener('click', async () => 
   try {
     await navigator.clipboard.writeText(outEl.textContent || '');
     const btn = document.getElementById('copyBuilderBtn');
-    btn.textContent = '已复制 ✓';
-    setTimeout(() => { btn.textContent = '复制命令 / 配置'; }, 1500);
+    btn.textContent = 'Copied';
+    setTimeout(() => { btn.textContent = 'Copy Command'; }, 1500);
   } catch {}
 });
 updateCmd();

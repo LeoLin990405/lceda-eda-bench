@@ -116,6 +116,8 @@ export interface AuditCertificateInput {
   lcscTruth?: LcscTruthResult | null;
   waveformSvg?: string;
   simEngine?: string;
+  autoSimInfraError?: boolean;
+  artifactWriteErrors?: string[];
   powerTree?: CertificatePowerTreeInput | null;
   fabSignOff?: CertificateFabSignOffInput | null;
   boardFingerprint?: string | null;
@@ -148,6 +150,8 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
     lcscTruth,
     waveformSvg,
     simEngine,
+    autoSimInfraError,
+    artifactWriteErrors,
     powerTree,
     fabSignOff,
     signOffEvaluation,
@@ -177,7 +181,7 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
         : 'NOT_RUN');
   const displayVerdict: Verdict =
     input.finalVerdict ??
-    (report.verdict === 'ERROR' || fabGateLabel === 'ERROR'
+    (report.verdict === 'ERROR' || fabGateLabel === 'ERROR' || Boolean(artifactWriteErrors?.length)
       ? 'ERROR'
       : signOffEvaluation
         ? signOffEvaluation.effectiveGateStatus === 'PASS'
@@ -304,13 +308,30 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
       </section>`
       : '';
 
-  const simWaveformSection = waveformSvg
-    ? `<section class="panel">
-        <h2>SPICE Transient &amp; AC Bode Simulation (${esc(simEngine ?? 'ngspice')})</h2>
-        <div class="sub" style="margin-bottom:12px;">Real time-domain step response (.tran) and frequency-domain Bode transfer (.ac) computed deterministically from extracted .enet passives.</div>
-        <div style="display:flex;justify-content:center;overflow-x:auto;max-width:100%;">${waveformSvg}</div>
+  const artifactWriteErrorSection =
+    artifactWriteErrors && artifactWriteErrors.length > 0
+      ? `<section class="panel" style="border-color:var(--fail-fg);background:var(--fail-bg);">
+          <h2 style="color:var(--fail-fg);">产物落盘失败（PHYSICAL_ARTIFACT_WRITE_ERROR）</h2>
+          <p class="sub" style="color:var(--fail-fg);">以下审计产物写入磁盘失败，物理闭环门禁已自动按 Fail-Closed 策略升级为 <code>ERROR</code>，禁止放行 <code>READY</code>。/ Required audit artifact write failed; physical closure gate escalated to <code>ERROR</code>.</p>
+          <ul class="finding-list">${artifactWriteErrors
+            .map((err) => `<li><code>PHYSICAL_ARTIFACT_WRITE_ERROR</code>: <code>${esc(err)}</code></li>`)
+            .join('')}</ul>
+        </section>`
+      : '';
+
+  const isAutoSimError = autoSimInfraError === true || simEngine === 'ngspice-error';
+  const simWaveformSection = isAutoSimError
+    ? `<section class="panel" style="border-color:var(--warn-fg);background:var(--warn-bg);">
+        <h2 style="color:var(--warn-fg);">SPICE 辅助波形仿真异常（<code>ngspice-error</code>）</h2>
+        <p class="sub" style="color:var(--ink);">辅助自动波形 NGspice 仿真执行超时或失败（<code>ngspice-error</code>），系统已严格中止渲染，未捏造或回退生成伪波形 SVG。/ Auxiliary auto-waveform NGspice simulation timed out or failed (<code>ngspice-error</code>); waveform SVG was not fabricated.</p>
       </section>`
-    : '';
+    : waveformSvg
+      ? `<section class="panel">
+          <h2>SPICE Transient &amp; AC Bode Simulation (${esc(simEngine ?? 'ngspice')})</h2>
+          <div class="sub" style="margin-bottom:12px;">Real time-domain step response (.tran) and frequency-domain Bode transfer (.ac) computed deterministically from extracted .enet passives.</div>
+          <div style="display:flex;justify-content:center;overflow-x:auto;max-width:100%;">${waveformSvg}</div>
+        </section>`
+      : '';
 
   const powerTreeSection =
     powerTree && (powerTree.nodes.length > 0 || powerTree.rcSimResults.length > 0)
@@ -881,6 +902,8 @@ export function renderAuditCertificateHtml(input: AuditCertificateInput): string
     <div class="kpi"><div class="lbl">审计耗时</div><div class="val">${(report.totalDurationMs / 1000).toFixed(2)} s</div></div>
     <div class="kpi"><div class="lbl">SHA-256 账本</div><div class="val">${ledger.ok ? '已验签' : '异常'}</div></div>
   </section>
+
+  ${artifactWriteErrorSection}
 
   <section class="panel">
     <h2>五层确定性裁判结果（L1–L5）</h2>

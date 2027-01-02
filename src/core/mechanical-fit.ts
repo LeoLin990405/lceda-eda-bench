@@ -23,7 +23,7 @@ export interface ConnectorEnvelopeRule {
 }
 
 export type MechanicalEvidenceSource = 'courtyard' | 'explicit_rule' | 'fallback_box';
-export type PhysicalGateStatus = 'PASS' | 'WARN' | 'NEEDS_SIGN_OFF' | 'FAIL' | 'SKIPPED';
+export type PhysicalGateStatus = 'PASS' | 'WARN' | 'NEEDS_SIGN_OFF' | 'FAIL' | 'ERROR' | 'SKIPPED';
 
 export interface MechanicalInterferenceItem {
   kind: 'height' | 'connector_interference' | 'connector_clearance' | 'board_edge_overhang';
